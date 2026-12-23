@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Concept Map trial</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;font-family:var(--font-sans,system-ui,sans-serif);font-size:15px;line-height:1.5;color:var(--foreground,light-dark(#1b1b1b,#ececec))}
+main{max-width:860px;margin:0 auto}
+main.alone{padding:24px 16px 64px}
+:root.alone{background:light-dark(#fff,#161616)}
+h2{font-size:19px;line-height:1.3;margin:40px 0 6px}h2:first-child{margin-top:0}
+p{margin:0 0 12px;max-width:68ch}.q{color:var(--muted-foreground,light-dark(#666,#a0a0a0))}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:10px 0;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);align-items:start}
+.row small{display:block;font-size:13px}
+select{background:var(--background,light-dark(#fff,#161616))}select.flag{border-color:currentColor;font-weight:600}
+.btns{display:flex;gap:4px;flex-wrap:wrap}
+button,select{font:inherit;font-size:13px;line-height:1.2;padding:6px 10px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+button:hover{border-color:currentColor}button:focus-visible{outline:2px solid var(--ring,#4a7dff);outline-offset:1px}
+button[aria-pressed=true]{background:var(--foreground,light-dark(#1b1b1b,#ececec));color:var(--background,light-dark(#fff,#161616));border-color:transparent}
+.grp{margin-top:22px}.grp>b{display:block;padding-bottom:6px}
+.pg{border:0;padding:0;font-size:13px;text-decoration:underline;color:inherit}
+textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;background:transparent;color:inherit}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}ol{margin:6px 0 12px;padding-left:24px}
+#wrap{overflow-x:auto}#map{position:relative}
+.n{position:absolute;width:126px;height:50px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;line-height:1.2;padding:2px 4px;border:1px solid color-mix(in srgb,currentColor 45%,transparent);border-radius:6px;background:var(--card,light-dark(#fff,#1f1f1f));cursor:pointer;white-space:normal}
+.n.dim{opacity:.25}svg path{fill:none;stroke:currentColor;stroke-width:1.2;opacity:.45}svg path.u{stroke-dasharray:4 4}svg path.dim{opacity:.07}svg path.hot{opacity:1;stroke-width:1.8}
+#pv{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;overflow:auto;text-align:center;z-index:9}#pv img{max-width:min(96vw,1000px);margin:16px auto;background:#fff}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+</style></head><body><main>
+<h2>1. Which size of Concept?</h2>
+<p>The same chapter extracted twice. A Concept should be small enough that one answer shows whether you have it, and big enough to be worth about four questions.</p>
+<div class="two" id="sizes"></div><div class="btns" id="size"></div>
+<h2>2. Are these the right Concepts?</h2>
+<p>These are the 20 from the longer list. Change only the ones with a problem.</p>
+<div id="cs"></div>
+<p style="margin-top:14px">Missing Concepts, or anything else about the list:</p><textarea id="t-missing" rows="2"></textarea>
+<h2>3. Are the prerequisite links right?</h2>
+<p>For each Concept, would the tutor have to make sure of the other one first? <b>Must</b>: without it, the Concept or its question makes no sense. <b>Only helps</b>: it's used in a proof or example, but you could understand the Concept without it. <b>Wrong</b>: not needed, or backwards.</p>
+<p class="q" id="prog"></p><div id="ls"></div>
+<p style="margin-top:14px">Missing links:</p><textarea id="t-links" rows="2"></textarea>
+<h2>4. The map your answers make</h2>
+<p>Solid lines are links you marked as must. Dashed lines aren't judged yet. The rest are left out, and so is any link already implied by a longer path. Click a Concept to see what it needs and what needs it.</p>
+<div id="wrap"><div id="map"></div></div>
+<h2>5. A map drafted without a book</h2>
+<p>Made from this goal alone: <span class="q" id="gt"></span></p>
+<div id="g"></div><div class="btns" id="gv"></div>
+<p style="margin-top:14px">What you'd change:</p><textarea id="t-goal" rows="2"></textarea>
+<h2>6. Send your answers back</h2>
+<p>Copy this into the chat. If the button does nothing, select the text and copy it.</p>
+<textarea id="out" rows="7" readonly></textarea><div class="btns" style="margin-top:8px"><button id="copy">Copy answers</button></div>
+</main><div id="pv"></div>
+<script>
+const D=/*DATA*/null, $=i=>document.getElementById(i), KEY='concept-map-trial-1';
+let S={c:{},l:{},t:{}};try{S=JSON.parse(localStorage.getItem(KEY))||S}catch{}
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+const N=Object.fromEntries(D.fine.map(c=>[c.id,c])); let pagesOk=false;
+const alone=window===window.top; if(alone){document.documentElement.classList.add('alone');document.querySelector('main').classList.add('alone')}
+const src=p=>`../parser-trial/ch8/pages/h-${p}.png`;
+const pg=p=>{const b=el('button',{className:'pg',textContent:`page ${p-22}`,title:'Open the book page'});b.onclick=()=>{if(!pagesOk)return;$('pv').replaceChildren(el('img',{src:src(p),alt:`Book page ${p-22}`}));$('pv').style.display='block'};return b};
+$('pv').onclick=()=>$('pv').style.display='none';addEventListener('keydown',e=>{if(e.key==='Escape')$('pv').style.display='none'});
+function choice(box,opts,get,set){const r=()=>box.replaceChildren(...opts.map(([v,t])=>{const b=el('button',{textContent:t});b.setAttribute('aria-pressed',get()===v);b.onclick=()=>{set(get()===v?undefined:v);r();save()};return b}));r()}
+const btns=(o,g,s)=>{const d=el('div',{className:'btns'});choice(d,o,g,s);return d};
+function pick(c){const s=el('select',{ariaLabel:'Verdict on '+c.name},...[['','Fine'],['broad','Too broad'],['narrow','Too narrow'],['drop',"Doesn't belong"],['question','Bad question']].map(([v,t])=>el('option',{value:v,textContent:t})));s.value=S.c[c.id]||'';const f=()=>s.classList.toggle('flag',!!s.value);f();s.onchange=()=>{S.c[c.id]=s.value||undefined;f();save()};return s}
+function list(t,cs){return el('div',{},el('b',{textContent:t}),el('ol',{},...cs.map(c=>el('li',{textContent:c.name}))))}
+$('sizes').append(list(`Shorter: ${D.coarse.length} Concepts`,D.coarse),list(`Longer: ${D.fine.length} Concepts`,D.fine));
+choice($('size'),[['short','Shorter'],['long','Longer'],['between','Somewhere between'],['longer','Even finer']],()=>S.size,v=>S.size=v);
+$('cs').append(...D.fine.map(c=>el('div',{className:'row'},el('div',{},el('b',{textContent:c.name}),el('small',{textContent:c.question}),el('small',{className:'q'},`Section ${c.section}, `,...c.pages.flatMap((p,i)=>i?[', ',pg(p)]:[pg(p)]))),pick(c))));
+const by={};D.links.forEach(l=>(by[l.to]??=[]).push(l));
+$('ls').append(...D.fine.filter(c=>by[c.id]).map(c=>el('div',{className:'grp'},el('b',{textContent:`Before “${c.name}”`}),...by[c.id].map(l=>{const k=l.from+'>'+l.to;return el('div',{className:'row'},el('div',{},N[l.from].name,el('small',{className:'q'},l.why+' “'+l.quote+'”, ',pg(l.page))),btns([['m','Must'],['h','Only helps'],['w','Wrong']],()=>S.l[k],v=>S.l[k]=v))}))));
+$('gt').textContent='“'+D.goal.text+'”';
+{const gn=Object.fromEntries(D.goal.concepts.map(c=>[c.id,c.name]));$('g').append(el('ol',{},...D.goal.concepts.map(c=>{const need=D.goal.links.filter(l=>l.to===c.id).map(l=>gn[l.from]);return el('li',{},c.name,el('small',{className:'q',style:'display:block;font-size:13px',textContent:need.length?'Needs: '+need.join(', '):'Needs nothing on the list'}))})),el('p',{className:'q',textContent:'Assumed known: '+D.goal.assumed.join('; ')+'.'}))}
+choice($('gv'),[['yes','Good enough to start from'],['edits','Usable after a few edits'],['no','Not usable']],()=>S.goal,v=>S.goal=v);
+for(const i of['missing','links','goal']){const t=$('t-'+i);t.value=S.t[i]||'';t.oninput=()=>{S.t[i]=t.value;save()}}
+let hot=null;
+function draw(){
+ const E=D.links.map(l=>({a:l.from,b:l.to,v:S.l[l.from+'>'+l.to]})).filter(e=>!e.v||e.v==='m');
+ const out={};E.forEach(e=>(out[e.a]??=[]).push(e.b));
+ const reach=(a,b,skip)=>{const s=[a],seen=new Set;while(s.length){const n=s.pop();for(const k of out[n]||[]){if(skip&&n===a&&k===b)continue;if(k===b)return true;if(!seen.has(k)){seen.add(k);s.push(k)}}}return false};
+ const R=E.filter(e=>!reach(e.a,e.b,true));
+ const rank={};D.fine.forEach(c=>rank[c.id]=0);for(let i=0;i<D.fine.length;i++)R.forEach(e=>rank[e.b]=Math.max(rank[e.b],Math.min(rank[e.a]+1,D.fine.length)));
+ const rows=[];D.fine.forEach(c=>(rows[rank[c.id]]??=[]).push(c.id));const X={},W=126,H=50,GX=10,GY=42;
+ const maxn=Math.max(...rows.map(r=>r.length)),width=Math.max(maxn*(W+GX)-GX,560);
+ const place=()=>rows.forEach(r=>{const w=r.length*(W+GX)-GX;r.forEach((n,i)=>X[n]=(width-w)/2+i*(W+GX)+W/2)});place();
+ const bary=(n,f,t)=>{const p=R.filter(e=>e[t]===n).map(e=>X[e[f]]);return p.length?p.reduce((a,b)=>a+b)/p.length:X[n]};
+ for(let k=0;k<6;k++){rows.forEach(r=>{const m=Object.fromEntries(r.map(n=>[n,k%2?bary(n,'b','a'):bary(n,'a','b')]));r.sort((a,b)=>m[a]-m[b])});place()}
+ const Y=n=>rank[n]*(H+GY)+4,h=rows.length*(H+GY)-GY+8,near=new Set([hot]);if(hot)R.forEach(e=>{if(e.a===hot)near.add(e.b);if(e.b===hot)near.add(e.a)});
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width',width);svg.setAttribute('height',h);svg.style.cssText='position:absolute;inset:0';
+ R.forEach(e=>{const p=document.createElementNS(svg.namespaceURI,'path'),x=X[e.a],y=Y(e.a)+H,x2=X[e.b],y2=Y(e.b),m=(y2-y)/2;p.setAttribute('d',`M${x} ${y}C${x} ${y+m} ${x2} ${y2-m} ${x2} ${y2}`);p.setAttribute('class',(e.v?'':'u ')+(hot?(e.a===hot||e.b===hot?'hot':'dim'):''));svg.append(p)});
+ $('map').style.cssText=`width:${width}px;height:${h}px`;
+ $('map').replaceChildren(svg,...D.fine.map(c=>{const b=el('button',{className:'n'+(hot&&!near.has(c.id)?' dim':''),textContent:c.name});b.style.left=X[c.id]-W/2+'px';b.style.top=Y(c.id)+'px';b.onclick=()=>{hot=hot===c.id?null:c.id;draw()};return b}));
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}
+ const n=D.links.filter(l=>S.l[l.from+'>'+l.to]).length;$('prog').textContent=`${n} of ${D.links.length} judged`;
+ const g=v=>D.links.map(l=>l.from+'>'+l.to).filter(k=>S.l[k]===v).join(' ');
+ $('out').value=`Concept Map trial answers\nsize: ${S.size||'-'}\nconcepts: ${Object.entries(S.c).filter(x=>x[1]).map(x=>x.join('=')).join(' ')||'all fine'}\nmissing concepts: ${S.t.missing||'-'}\nmust: ${g('m')}\nhelps: ${g('h')}\nwrong: ${g('w')}\nmissing links: ${S.t.links||'-'}\ngoal map: ${S.goal||'-'} ${S.t.goal||''}`;draw()}
+$('copy').onclick=()=>{$('out').select();let ok=false;try{ok=document.execCommand('copy')}catch{}if(!ok)navigator.clipboard?.writeText($('out').value);$('copy').textContent='Copied'};
+const probe=new Image;probe.onload=()=>{pagesOk=true};probe.onerror=()=>document.querySelectorAll('.pg').forEach(b=>b.replaceWith(b.textContent));probe.src=src(259);
+save();
+</script></body></html>
