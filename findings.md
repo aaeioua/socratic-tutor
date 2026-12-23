@@ -58,7 +58,7 @@ Scaled by pages, all of Hungerford would cost about $4 on Sonnet. Everything her
 
 Judson only, one request a chapter. Seven free models were tried with these prompts, and **one worked**: Particle-1 (`particle-ai/particle-1:free`).
 
-- It answered 3 of 4 requests, taking 184 to 267 seconds. Chapter 6 ran past my 280-second limit.
+- It answered 3 of 5 requests, taking 184 to 267 seconds. One was refused as busy, and chapter 6 ran past my 280-second limit.
 - On chapter 11 it found the same 8 Concepts as Sonnet, and on chapter 10 a finer split (8 against 6). None of its links looked reversed.
 - It was weaker on links. On chapter 11 it graded every link "must" and left the Correspondence Theorem with none.
 - GLM-5.3, INTELLECT-4 and two Gemma 4 models were refused as busy on every try. Two Nemotron 3.5 models failed or gave no answer in 4 minutes, and Nemotron 3 Ultra returned "not found".
