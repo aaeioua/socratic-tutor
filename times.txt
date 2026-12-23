@@ -1,0 +1,5 @@
+mineru-auto hungerford 109.37s wall 3580696KB peak 350%CPU
+mineru-auto lecun 17.07s wall 2588892KB peak 235%CPU
+mineru-auto judson 75.88s wall 3058156KB peak 359%CPU
+mineru-ocr hungerford 114.14s wall 4068944KB peak 366%CPU
+docling lecun 13.25s wall 1673724KB peak 246%CPU

@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>PROTOTYPE: parser trial</title><meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="vendor/x-katex-0.16.22/package/dist/katex.min.css">
+<script src="vendor/x-katex-0.16.22/package/dist/katex.min.js"></script><script src="vendor/x-marked-15.0.12/package/marked.min.js"></script>
+<script src="data.js"></script><script src="notes.js"></script>
+<style>
+:root{color-scheme:light dark;--l:light-dark(#ccc,#444);--m:light-dark(#666,#aaa);--c:light-dark(#f3f3f1,#262626)}
+body{margin:0;font:15px/1.5 system-ui;height:100vh;display:flex;flex-direction:column}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--l)}
+select,button{font:inherit;padding:4px 10px;border:1px solid var(--l);border-radius:6px;background:var(--c);color:inherit;cursor:pointer}
+button.on{outline:2px solid #3b82f6}
+main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}main>*{overflow:auto;min-width:0}
+#img img{width:100%;display:block}#o{padding:12px 20px;border-left:1px solid var(--l)}
+#o table{border-collapse:collapse;display:block;overflow:auto}#o td,#o th{border:1px solid var(--l);padding:2px 8px}
+#n{padding:8px 12px;background:var(--c);border-bottom:1px solid var(--l);min-height:22px}.bad{color:#dc2626}
+pre{white-space:pre-wrap;font-size:13px}.katex-display{overflow:auto hidden}h1{font-size:1.3em}h2{font-size:1.2em}
+</style>
+<header><b>Parser trial (prototype)</b><button id="p">←</button><select id="s"></select><button id="x">→</button><span id="t"></span><label><input type="checkbox" id="raw"> raw text</label></header>
+<div id="n"></div><main><div id="img"></div><div id="o"></div></main>
+<script>
+const N={'lite-text':'LiteParse','mineru-auto':'MinerU (auto)','mineru-ocr':'MinerU (forced OCR)','docling':'Docling','docling-ocr':'Docling (forced OCR)','haiku':'Claude Haiku','free-particle':'Particle-1 (free)'};
+const $=i=>document.getElementById(i);let i=0,t='haiku';
+DATA.forEach((d,k)=>$('s').add(new Option(`${d.book} p. ${d.page}`,k)));
+function render(md){const K=[];const put=(x,d)=>{let h;try{h=katex.renderToString(x.trim().replace(/^\$|\$$/g,''),{displayMode:d,throwOnError:true})}catch(e){h='<code class="bad">'+x.replace(/</g,'&lt;')+'</code>'}K.push(h);return `@@${K.length-1}@@`};
+ md=md.replace(/\$\$([\s\S]+?)\$\$/g,(_,x)=>'\n\n'+put(x,true)+'\n\n').replace(/\$([^$\n]+?)\$/g,(_,x)=>put(x,false)).replace(/<(?!\/?(su[bp]|u|b|i|table|tr|t[dh]|small)\b)/g,'&lt;');
+ return marked.parse(md).replace(/@@(\d+)@@/g,(_,k)=>K[k])}
+function show(){const d=DATA[i];$('s').value=i;if(!d.out[t])t='haiku';
+ $('t').innerHTML='';for(const k in N)if(d.out[k]){const b=document.createElement('button');b.textContent=N[k];b.className=k==t?'on':'';b.onclick=()=>{t=k;show()};$('t').append(b,' ')}
+ const o=d.out[t];$('img').innerHTML=`<img src="${d.img}">`;
+ $('n').innerHTML=`Prose kept: <b class="${o.prose<.7?'bad':''}">${Math.round(o.prose*100)}%</b> &nbsp; ${(window.NOTES?.[d.book+' '+d.page]?.[t])||''}`;
+ $('o').innerHTML=$('raw').checked?'<pre></pre>':render(o.md);if($('raw').checked)$('o').firstChild.textContent=o.md;$('o').scrollTop=0}
+$('s').onchange=e=>{i=+e.target.value;show()};$('p').onclick=()=>{i=(i+DATA.length-1)%DATA.length;show()};$('x').onclick=()=>{i=(i+1)%DATA.length;show()};$('raw').onchange=show;
+onkeydown=e=>{if(e.key=='ArrowLeft')$('p').click();if(e.key=='ArrowRight')$('x').click()};show();
+</script>
