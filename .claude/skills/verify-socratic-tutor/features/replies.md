@@ -19,7 +19,7 @@ The tutor's reply appears in the Thread as it is written, and carries on if the 
 
 Preconditions:
 
-- A new Project is open. Run `$V open /new`, `$V fill "What do you want to learn?" "Replies"`, `$V click button "Create Project"` and `$V wait "Write a message to start a Thread."`.
+- A new Project is open. Run `$V project "Replies"`.
 
 - **Growing.** Run `$V send "Teach me about groups" '["What do ",4000,"you know?"]'`, `$V reply "What do"`, `$V wait "The tutor is writing…"` and `$V proof reply-growing`. The picture shows half the reply.
 - **Finished.** Run `$V reply "What do you know?"`, `$V finished` and `$V proof reply-finished`. The line under it is gone.

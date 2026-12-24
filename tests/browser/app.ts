@@ -1,6 +1,10 @@
 // What the browser tests share.
-import puppeteer, { type Page } from "puppeteer-core";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import puppeteer, { type ElementHandle, type Page } from "puppeteer-core";
 import type { Step } from "../fakeModel";
+import { makePdf, prose } from "../pdf";
 
 export const APP_URL = "http://localhost:3999";
 
@@ -15,12 +19,33 @@ export function openBrowser() {
   });
 }
 
+/** Starts a Project from a small PDF with its name, and opens it ready for a message. */
 export async function createProject(page: Page, name: string) {
   page.setDefaultTimeout(5000);
   await page.goto(`${APP_URL}/new`);
-  await page.locator("::-p-aria([role='textbox'][name='What do you want to learn?'])").fill(name);
-  await page.locator("::-p-aria([role='button'][name='Create Project'])").click();
+  await chooseFile(page, `${name}.pdf`, makePdf([prose(["A", "group", "is", "a", "set."])]));
+  await page.locator("::-p-aria([role='link'][name='New Thread'])").click();
   await page.locator(MESSAGE_BOX).wait();
+}
+
+/** As if picked in the window that "Choose a PDF" opens. */
+export async function chooseFile(page: Page, name: string, content: Uint8Array) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "socratic-tutor-test-"));
+  try {
+    const file = path.join(folder, name);
+    fs.writeFileSync(file, content);
+    const input = await page.waitForSelector("main input[type=file]");
+    await (input as ElementHandle<HTMLInputElement>).uploadFile(file);
+    // The browser reads the file only when it sends it.
+    await page.waitForFunction(() => /\/sources\/(?!new)|isn't a PDF/.test(location.pathname + document.body.innerText));
+  } finally {
+    fs.rmSync(folder, { recursive: true });
+  }
+}
+
+export async function waitForText(page: Page, text: string, timeout = 10_000) {
+  const shows = (text: string) => document.body.innerText.includes(text);
+  await page.waitForFunction(shows, { timeout }, text);
 }
 
 /** Sends a message that tells the fake how to answer it. */

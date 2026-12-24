@@ -1,0 +1,46 @@
+# Sources
+
+The Learner adds a PDF by dropping it or choosing it. The app reads its text in the background, one Source at a time. The Source's page and the left column show how far it has got, or why the file can't be read.
+
+## Sub-features
+
+- `source-add` adds a PDF to an open Project.
+- `source-progress` counts the pages while they are read.
+- `source-queue` keeps the other Sources waiting for their turn.
+- `source-large` takes a 67 MB file.
+- `source-refused` says why a file can't be read, and lets the Learner try again or use another file.
+- `source-restart` carries on after Convex is stopped partway.
+- `source-missing` explains an address with no Source.
+
+## How to get to it (user POV)
+
+- Choose `Add a Source` in the left column of a Project.
+- Start a Project from a PDF. See [Projects](projects.md).
+- Choose a Source in the left column to see its page. Its link is named with its state, as in `Better 3 pp.`
+
+## Driving it with verify.mjs
+
+Preconditions:
+
+- A new Project is open. Run `$V project "Sources"`.
+
+- **Progress and queue.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Long text 4000)"`, `$V wait " of 4000 pages"`, `$V proof source-reading`, `$V click link "Add a Source"`, `$V choose "$($V pdf Next)"`, `$V wait "Waiting for another Source to be read first."`, `$V proof source-waiting` and `$V wait "The text has been read."`. The second Source waits for the first.
+- **Large file, dropped.** Run `$V click link "Add a Source"`, `$V drop "$($V pdf Large large)"`, `$V wait "The text has been read."` and `$V wait "Large"`. The file arrived whole.
+- **Scan.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Scan scan)"` and `$V wait "The text has been read."`. A scan with hidden text is accepted.
+- **Very dense page.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Dense dense)"` and `$V wait "The text has been read."`. A page with 9,000 pieces of text is saved.
+- **Another kind of file.** Run `$V click link "Add a Source"`, `$V drop "$($V pdf Notes other)"` and `$V wait "This isn't a PDF."`. The file isn't sent, and the page stays.
+- **Two files.** Run `$V drop "$($V pdf One)" "$($V pdf Two)"` and `$V wait "Add one file at a time."`. Neither is sent.
+- **Refused.** Run `while IFS=: read kind reason; do $V click link "Add a Source" && $V choose "$($V pdf Bad $kind)" && $V wait "$reason" || break; done <<< $'password:needs a password\nprotected:is copy-protected\ndamaged:is damaged\nno-text:without a text layer'` and `$V wait "can't be read"`. Each gives its own reason, and the left column marks it.
+- **Try again.** Run `$V proof source-refused`, `$V click button "Try again"` and `$V wait "This is a scan without a text layer"`. The same file gives the same reason.
+- **Use another file.** Run `$V choose "$($V pdf Better)"` and `$V wait "The text has been read."`. The same Source is now named `Better`.
+- **Stopped partway.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Cut text 4000)"`, `$V wait " of 4000 pages"`, `$V compose kill convex`, `$V compose start convex` and `$V wait "The text has been read."`. It carries on by itself.
+- **Proof of what is saved.** Run `$V rows jobs` and `$V rows pages`. The job for `Cut` has `attempts` 2, and the last page is saved once. The made-up PDFs print 5 on their first page, so a page's `printed` is its `n` plus 4. The newest row is page 4000.
+- **Missing Source.** Run `$V eval 'location.assign(location.pathname.replace(/[^/]+$/, "nope"))'` and `$V wait "There is no Source at this address."`. The left column still lists the Sources.
+
+## Gotchas
+
+- After Convex is stopped, it can need half a minute to start and read the book again. If `wait` runs out of time, wait once more.
+- A small PDF is read before the next command has looked. Use one with thousands of pages to see the progress.
+- `rows` prints only the last 100 rows, newest first.
+- A real book shows what made-up text can't: `choose` takes any path. Hungerford, in `~/socratic-tutor-materials/textbooks/`, should be ready in about 10 seconds. Don't publish its screenshots.
+- A Source can't be removed yet, and its book can't be opened. The right panel says so.

@@ -1,0 +1,62 @@
+import type { Browser, Page } from "puppeteer-core";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { makePdf, numberedWords, prose } from "../pdf";
+import { APP_URL, chooseFile, openBrowser, waitForText } from "./app";
+import { compose } from "./compose";
+
+let browser: Browser;
+let page: Page;
+
+beforeAll(async () => {
+  browser = await openBrowser();
+});
+afterAll(() => browser.close());
+
+beforeEach(async () => {
+  const context = await browser.createBrowserContext();
+  page = await context.newPage();
+  await page.goto(`${APP_URL}/new`);
+  return () => context.close();
+});
+
+/** Each Source in the left column, with what it says beside it. */
+function listed() {
+  return page.$$eval("nav section:last-of-type li", (items) =>
+    items.slice(0, -1).map((item) => item.innerText.replace("\n", ": ")),
+  );
+}
+
+const book = (pageCount: number) =>
+  Array.from({ length: pageCount }, (_, i) => prose(numberedWords(250, `p${i + 1}w`)));
+
+test("a 67 MB book starts a Project, and another file can be added to it", async () => {
+  const large = makePdf(book(3), { padding: 67_000_000 });
+
+  await chooseFile(page, "Large_book.pdf", large);
+  await waitForText(page, "The text has been read.");
+  expect(await page.$eval("h1", (title) => title.innerText)).toBe("Large book");
+
+  await page.locator("::-p-aria([role='link'][name='Add a Source'])").click();
+  await chooseFile(page, "Damaged.pdf", large.subarray(0, 60));
+  await waitForText(page, "This file is damaged.");
+  expect(await listed()).toEqual(["Large book: 3 pp.", "Damaged: can't be read"]);
+});
+
+test("a file that isn't a PDF is refused before it is sent", async () => {
+  await chooseFile(page, "Notes.pdf", Buffer.from("Only some notes."));
+
+  await waitForText(page, "This isn't a PDF.");
+  expect(page.url()).toBe(`${APP_URL}/new`);
+});
+
+test("reading carries on by itself after Convex is stopped partway", async () => {
+  await chooseFile(page, "Long.pdf", makePdf(book(2000)));
+  await waitForText(page, " of 2000 pages");
+
+  compose("kill", "convex");
+  expect(await listed()).toEqual(["Long: reading…"]);
+  compose("start", "convex");
+
+  await waitForText(page, "The text has been read.", 60_000);
+  expect(await listed()).toEqual(["Long: 2000 pp."]);
+}, 90_000);

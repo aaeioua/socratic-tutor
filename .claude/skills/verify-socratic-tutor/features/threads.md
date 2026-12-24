@@ -22,7 +22,7 @@ A Thread is one conversation in a Project. The Learner's first message starts it
 
 Preconditions:
 
-- A new Project is open. Run `$V open /new`, `$V fill "What do you want to learn?" "Analysis"`, `$V click button "Create Project"` and `$V wait "Write a message to start a Thread."`.
+- A new Project is open. Run `$V project "Analysis"`.
 
 - **First Thread, with Enter.** Run `$V fill "Your message" "Limits"`, `$V press Enter` and `$V reply "Go on."`. The left column lists `Limits`.
 - **Second Thread, with the button.** Run `$V click link "New Thread"`, `$V wait "Write a message to start a Thread."`, `$V send "Series" '["About series."]'` and `$V reply "About series."`. The new Thread is open.

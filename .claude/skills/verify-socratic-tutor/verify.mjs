@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import puppeteer from "puppeteer-core";
+import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, prose } from "../../../tests/pdf.ts";
 
 const HERE = import.meta.dirname;
 const ROOT = path.resolve(HERE, "../../..");
@@ -31,6 +32,10 @@ const commands = {
   open: (address) => act((page) => page.goto(new URL(address, page.app).href)),
   click: (role, name) => act((page) => page.locator(aria(role, name)).click()),
   fill: (name, text) => act((page) => fill(page, name, text)),
+  pdf: (name, kind, pages) => console.log(pdf(name, kind, pages)),
+  choose: (file) => act((page) => choose(page, file)),
+  drop: (...files) => act((page) => drop(page, files)),
+  project,
   press: (keys) => act((page) => press(page, keys.split("+"))),
   send,
   wait: (text) => act((page) => shows(page, text, true)),
@@ -255,6 +260,70 @@ async function fill(page, name, text) {
   await page.evaluate((pasted) => {
     document.execCommand(pasted ? "insertText" : "delete", false, pasted);
   }, text);
+}
+
+/** Makes a PDF of the given kind to add, and returns where it is. */
+function pdf(name, kind = "text", pages = "3") {
+  // Page numbers at the top, starting at 5, as if from the middle of a book.
+  const text = Array.from({ length: Number(pages) }, (_, i) => [
+    { text: String(i + 5), x: 520, y: 40 },
+    ...prose(numberedWords(250, `p${i + 1}w`)),
+  ]);
+  // More pieces of text on one page than Convex takes in one list.
+  const dots = Array.from({ length: 9000 }, (_, i) => ({
+    text: String(i),
+    x: 10 + (i % 60) * 60,
+    y: 100 + Math.floor(i / 60) * 20,
+  }));
+  const kinds = {
+    text: () => makePdf(text),
+    scan: () => makePdf(text, { scan: true }),
+    "no-text": () => makePdf(text.map(() => []), { scan: true }),
+    password: () => makePdf(text, { encrypt: NEEDS_PASSWORD }),
+    protected: () => makePdf(text, { encrypt: COPY_PROTECTED }),
+    damaged: () => makePdf(text).subarray(0, 60),
+    large: () => makePdf(text, { padding: 67_000_000 }),
+    dense: () => makePdf([dots], { size: [3700, 3200] }),
+    other: () => Buffer.from("Only some notes."),
+  };
+  if (!name || !Object.hasOwn(kinds, kind)) {
+    throw new Error(`Use: pdf <name> [${Object.keys(kinds).join("|")}] [pages]`);
+  }
+  const folder = path.join(TEMP, "files");
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, `${name}.pdf`);
+  fs.writeFileSync(file, kinds[kind]());
+  return file;
+}
+
+/** As if picked in the window that "Choose a PDF" opens. */
+async function choose(page, file) {
+  const input = await page.waitForSelector("main input[type=file]");
+  await input.uploadFile(path.resolve(file));
+}
+
+async function drop(page, files) {
+  const given = files.map((file) => [path.basename(file), fs.readFileSync(file, "base64")]);
+  const input = await page.waitForSelector("main input[type=file]");
+  await input.evaluate((element, given) => {
+    const dataTransfer = new DataTransfer();
+    for (const [name, base64] of given) {
+      dataTransfer.items.add(new File([Uint8Array.fromBase64(base64)], name));
+    }
+    const event = new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true });
+    element.parentElement.dispatchEvent(event);
+  }, given);
+}
+
+/** Starts a Project from a PDF with its name, and opens it ready for a message. */
+async function project(name) {
+  await act(async (page) => {
+    await page.goto(`${page.app}/new`);
+    await choose(page, pdf(name));
+    await shows(page, "The text has been read.", true);
+    await page.goto(page.url().replace(/\/sources\/.*/, ""));
+    await shows(page, "Write a message to start a Thread.", true);
+  });
 }
 
 /** The last key, with the ones before it held down: Shift+Enter. */

@@ -1,64 +1,75 @@
 import { convexTest } from "convex-test";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 
-const signedIn = () => convexTest(schema).withIdentity({ subject: "learner" });
+// Time stands still, so the Sources are never read. sources.test.ts does that.
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
-async function names(owner: ReturnType<typeof signedIn>) {
-  const projects = await owner.query(api.projects.list, {});
-  return projects.map((project) => project.name);
+function owners() {
+  const t = convexTest(schema);
+  const as = (subject: string) => {
+    const owner = t.withIdentity({ subject });
+    return {
+      async create(fileName: string) {
+        const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF-"])));
+        return await owner.mutation(api.projects.create, { file, fileName });
+      },
+      async names() {
+        return (await owner.query(api.projects.list, {})).map(({ name }) => name);
+      },
+    };
+  };
+  return { learner: as("learner"), other: as("other"), t };
 }
 
-test("a created Project is in the list", async () => {
-  const learner = signedIn();
-
-  const id = await learner.mutation(api.projects.create, { name: "Algebra" });
-
-  expect(await learner.query(api.projects.list, {})).toEqual([{ _id: id, name: "Algebra" }]);
-});
-
 test("the newest Project comes first", async () => {
-  const learner = signedIn();
+  const { learner } = owners();
 
-  await learner.mutation(api.projects.create, { name: "Algebra" });
-  await learner.mutation(api.projects.create, { name: "Topology" });
+  await learner.create("Algebra.pdf");
+  await learner.create("Topology.pdf");
 
-  expect(await names(learner)).toEqual(["Topology", "Algebra"]);
+  expect(await learner.names()).toEqual(["Topology", "Algebra"]);
 });
 
 test("another owner's Projects never appear", async () => {
-  const t = convexTest(schema);
-  const learner = t.withIdentity({ subject: "learner" });
-  const other = t.withIdentity({ subject: "other" });
+  const { learner, other } = owners();
 
-  await learner.mutation(api.projects.create, { name: "Algebra" });
-  await other.mutation(api.projects.create, { name: "Topology" });
+  await learner.create("Algebra.pdf");
+  await other.create("Topology.pdf");
 
-  expect(await names(learner)).toEqual(["Algebra"]);
-  expect(await names(other)).toEqual(["Topology"]);
+  expect(await learner.names()).toEqual(["Algebra"]);
+  expect(await other.names()).toEqual(["Topology"]);
 });
 
-test("a Project without a name is refused and nothing is added", async () => {
-  const learner = signedIn();
+test.each([
+  ["Abstract Algebra.pdf", "Abstract Algebra"],
+  ["  notes__on_groups .PDF", "notes on groups"],
+  ["Vol. 2.pdf.pdf", "Vol. 2.pdf"],
+  ["no extension", "no extension"],
+  [".pdf", "Untitled"],
+  [`${"a".repeat(300)}.pdf`, "a".repeat(200)],
+])("a Project made from %j is named %j", async (fileName, name) => {
+  const { learner } = owners();
 
-  await expect(learner.mutation(api.projects.create, { name: "  " })).rejects.toMatchObject({
-    data: { code: "NAME_MISSING", message: "Give the Project a name." },
-  });
+  await learner.create(fileName);
 
-  expect(await names(learner)).toEqual([]);
+  expect(await learner.names()).toEqual([name]);
 });
 
-test("a name over 200 characters is refused, not counting the spaces around it", async () => {
-  const learner = signedIn();
-  const longest = "a".repeat(200);
-
-  await expect(
-    learner.mutation(api.projects.create, { name: `${longest}a` }),
-  ).rejects.toMatchObject({
-    data: { code: "NAME_TOO_LONG", message: "Use a name of 200 characters or fewer." },
+test("a file that never arrived starts no Project", async () => {
+  const { t, learner } = owners();
+  const file = await t.run(async (ctx) => {
+    const id = await ctx.storage.store(new Blob(["%PDF-"]));
+    await ctx.storage.delete(id);
+    return id;
   });
-  await learner.mutation(api.projects.create, { name: ` ${longest} ` });
 
-  expect(await names(learner)).toEqual([longest]);
+  const create = t
+    .withIdentity({ subject: "learner" })
+    .mutation(api.projects.create, { file, fileName: "Algebra.pdf" });
+
+  await expect(create).rejects.toMatchObject({ data: { code: "NO_FILE" } });
+  expect(await learner.names()).toEqual([]);
 });

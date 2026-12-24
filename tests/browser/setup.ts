@@ -1,19 +1,8 @@
 // Starts the app from its Compose files before the browser tests, and removes it
 // and its data afterwards. Nothing in it touches an install on this computer.
-import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { APP_URL } from "./app";
-
-const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.yaml"];
-
-function compose(...args: string[]) {
-  const engine = process.env.CONTAINER_ENGINE ?? "podman";
-  const chosen = files.flatMap((file) => ["-f", file]);
-  execFileSync(engine, ["compose", "-p", "socratic-tutor-test", ...chosen, ...args], {
-    stdio: "inherit",
-    env: { ...process.env, PORT: new URL(APP_URL).port },
-  });
-}
+import { compose } from "./compose";
 
 export async function setup() {
   compose("down", "-v");

@@ -19,7 +19,7 @@ Replies come from the Learner's own Claude subscription. Until they sign in, a m
 Preconditions:
 
 - The instance was started with `$V up --model claude`. If another one is up, run `$V down` first.
-- A new Project is open. Run `$V open /new`, `$V fill "What do you want to learn?" "Signed out"`, `$V click button "Create Project"` and `$V wait "Write a message to start a Thread."`.
+- A new Project is open. Run `$V project "Signed out"`.
 
 - **Not signed in.** Run `$V send "Hello"`, `$V wait "Not answered. The app isn't signed in to Claude."` and `$V proof signed-out`. The message has the command to run.
 - **Status.** Run `$V compose exec -T app claude-login status`. Prints `"loggedIn": false` and exits 1, which is right when signed out.

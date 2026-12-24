@@ -4,8 +4,10 @@ import { statusPage, type Status } from "./status.ts";
 
 type Address = { host: string; port: number };
 
-// The only path that is passed on to Convex: the page's live connection.
+// The only two paths that are passed on to Convex: the page's live connection,
+// and a file the page sends. Next.js would cut the file off after 10 MB.
 const LIVE = /^\/convex(\/api\/\d[\w.-]*\/sync)$/;
+const UPLOAD = /^\/upload(\?token=[^&]+)$/;
 
 /**
  * The only way into the app. It answers from the first second: with a status
@@ -20,7 +22,9 @@ export function openDoor(port: number, convex: Address) {
       res.writeHead(403, { "Content-Type": "text/plain" });
       res.end("This app only answers to localhost and 127.0.0.1.\n");
     } else if (app) {
-      passOn(req, res, app);
+      const token = req.method === "POST" && UPLOAD.exec(req.url ?? "")?.[1];
+      if (token) passOn(req, res, { ...convex, path: `/api/storage/upload${token}` });
+      else passOn(req, res, { ...app, path: req.url });
     } else {
       const { headers, body } = statusPage(status);
       res.writeHead(503, headers).end(body);
@@ -59,9 +63,13 @@ function isAllowed({ headers }: http.IncomingMessage) {
   return headers.origin === undefined || headers.origin === `http://${host.toLowerCase()}`;
 }
 
-function passOn(req: http.IncomingMessage, res: http.ServerResponse, app: Address) {
-  const { method, url: path, headers } = req;
-  const forwarded = http.request({ ...app, method, path, headers }, (answer) => {
+function passOn(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  target: Address & { path?: string },
+) {
+  const { method, headers } = req;
+  const forwarded = http.request({ ...target, method, headers }, (answer) => {
     res.writeHead(answer.statusCode ?? 502, {
       ...answer.headers,
       "X-Content-Type-Options": "nosniff",

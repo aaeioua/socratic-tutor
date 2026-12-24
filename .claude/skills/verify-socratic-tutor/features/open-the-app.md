@@ -4,7 +4,7 @@ The Learner opens the app's address and is signed in without a password. While t
 
 ## Sub-features
 
-- `open-first` shows the New Project form when there are no Projects.
+- `open-first` shows the New Project page when there are no Projects.
 - `open-starting` shows a waiting page until Convex and the app are ready.
 - `open-restart` keeps every Project and Thread.
 - `open-refused` turns away other host names and other sites' pages.
@@ -20,8 +20,8 @@ Preconditions:
 
 - The database is empty, for the first step only.
 
-- **First page.** Open the app. Run `$V open /` and `$V wait "What do you want to learn?"`. The form has the button `Create Project`.
-- **Something to keep.** Run `$V open /new`, `$V fill "What do you want to learn?" "Kept"`, `$V click button "Create Project"`, `$V wait "Write a message to start a Thread."`, `$V send "Before" '["Safe."]'` and `$V reply "Safe."`. The reply shows.
+- **First page.** Open the app. Run `$V open /` and `$V wait "What do you want to learn?"`. The page has the button `Choose a PDF`.
+- **Something to keep.** Run `$V project "Kept"`, `$V send "Before" '["Safe."]'` and `$V reply "Safe."`. The reply shows.
 - **Starting page.** Restart both containers and hold Convex still, so that the app has to wait. Run `$V compose stop`, `$V compose start`, `$V compose pause convex`, `$V open /`, `$V wait "This usually takes a few seconds."` and `$V proof starting`. The heading is `Starting`.
 - **Opens by itself.** Let Convex go on and touch nothing else. Run `$V compose unpause convex` and `$V wait "New Project"`. The list of Projects takes the page's place.
 - **Kept.** Run `$V click link "Kept"`, `$V reply "Safe."` and `$V proof kept`. The Thread is as it was.

@@ -191,6 +191,8 @@ export default defineSchema({
     // Why it can't be read, in words for the Learner.
     problem: v.optional(v.string()),
     pageCount: v.optional(v.number()),
+    // How many of them have been read and saved so far.
+    pagesRead: v.optional(v.number()),
   }).index("by_project", ["project"]),
 
   chapters: ownedTable({
@@ -221,7 +223,8 @@ export default defineSchema({
     status: v.union(v.literal("waiting"), v.literal("read"), v.literal("may_have_errors")),
   }).index("by_source", ["source", "n"]),
 
-  // Kept apart from pages so that reading a page's text doesn't load them.
+  // Kept apart from pages so that reading a page's text doesn't load them. A page
+  // with very many pieces has several records.
   positions: ownedTable({
     source: v.id("sources"),
     page: v.number(),
@@ -263,6 +266,8 @@ export default defineSchema({
       v.literal("failed"),
     ),
     attempts: v.number(),
+    // The action doing it. Its state shows whether a restart cut it short.
+    run: v.optional(v.id("_scheduled_functions")),
     // Why it failed, in words for the Learner.
     problem: v.optional(v.string()),
   })

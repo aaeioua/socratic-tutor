@@ -1,5 +1,7 @@
 import type { Auth } from "convex/server";
 import { ConvexError } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 
 /** Returns the caller's owner ID. Every public function calls this first. */
 export async function requireOwner(ctx: { auth: Auth }): Promise<string> {
@@ -11,4 +13,11 @@ export async function requireOwner(ctx: { auth: Auth }): Promise<string> {
     });
   }
   return identity.subject;
+}
+
+export async function requireProject(ctx: QueryCtx, owner: string, id: Id<"projects">) {
+  const project = await ctx.db.get(id);
+  if (project?.owner !== owner) {
+    throw new ConvexError({ code: "NO_PROJECT", message: "This Project doesn't exist." });
+  }
 }

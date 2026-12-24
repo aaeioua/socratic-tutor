@@ -17,16 +17,17 @@ A wide window shows three columns: the Project's Threads and Sources, the Thread
 
 Preconditions:
 
-- A new Project is open. Run `$V open /new`, `$V fill "What do you want to learn?" "Layout"`, `$V click button "Create Project"` and `$V wait "This Project has no book yet."`.
+- A new Project is open. Run `$V project "Layout"`.
 
 - **Tabs.** Run `$V proof layout-wide`, `$V click tab "Concepts"` and `$V wait "This Project has no Concepts yet."`. The panel changes.
-- **Close and open.** Run `$V click button "Close the panel"`, `$V gone "This Project has no Concepts yet."`, `$V click button "Open the book and Concepts"` and `$V wait "This Project has no book yet."`. The panel is back, on Book.
-- **Narrow.** Run `$V resize 390 844`, `$V open /`, `$V click link "Layout"`, `$V wait "Write a message to start a Thread."`, `$V gone "No Sources yet"` and `$V proof layout-narrow`. Only the Thread shows.
-- **Menu.** Run `$V click button "Open the menu"`, `$V wait "No Sources yet"`, `$V proof layout-menu`, `$V click link "New Thread"` and `$V gone "No Sources yet"`. Following a link closes the menu.
-- **Panel over the Thread.** Run `$V click button "Open the book and Concepts"`, `$V wait "This Project has no book yet."`, `$V proof layout-narrow-panel`, `$V click button "Close the panel"` and `$V gone "This Project has no book yet."`. The Thread shows again.
-- **Wide again.** Run `$V resize 1400 900` and `$V wait "No Sources yet"`. The left column is back.
+- **Close and open.** Run `$V click button "Close the panel"`, `$V gone "This Project has no Concepts yet."`, `$V click button "Open the book and Concepts"` and `$V wait "The app can't show the book here yet."`. The panel is back, on Book.
+- **Narrow.** Run `$V resize 390 844`, `$V open /`, `$V click link "Layout"`, `$V wait "Write a message to start a Thread."`, `$V gone "Add a Source"` and `$V proof layout-narrow`. Only the Thread shows.
+- **Menu.** Run `$V click button "Open the menu"`, `$V wait "Add a Source"`, `$V proof layout-menu`, `$V click link "New Thread"` and `$V gone "Add a Source"`. Following a link closes the menu.
+- **Panel over the Thread.** Run `$V click button "Open the book and Concepts"`, `$V wait "The app can't show the book here yet."`, `$V proof layout-narrow-panel`, `$V click button "Close the panel"` and `$V gone "The app can't show the book here yet."`. The Thread shows again.
+- **Wide again.** Run `$V resize 1400 900` and `$V wait "Add a Source"`. The left column is back.
 
 ## Gotchas
 
 - Whether the panel starts open is decided when the Project is opened, so resizing an open Project doesn't close it.
-- The left column, Book, Concepts and Sources only have their empty states yet.
+- Book and Concepts only say that there is nothing to see yet.
+- A Source's page has no right panel.

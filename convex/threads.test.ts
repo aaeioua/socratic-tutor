@@ -13,7 +13,10 @@ async function learnerWithProject(script: Step[] | ((request: ModelRequest) => S
   vi.stubGlobal("fetch", fakeFetch(typeof script === "function" ? script : () => script));
   const t = convexTest(schema);
   const learner = t.withIdentity({ subject: "learner" });
-  const project = await learner.mutation(api.projects.create, { name: "Algebra" });
+  // Without the Source that a Project starts from, which would be read meanwhile.
+  const project = await t.run((ctx) =>
+    ctx.db.insert("projects", { owner: "learner", name: "Algebra" }),
+  );
 
   return {
     t,

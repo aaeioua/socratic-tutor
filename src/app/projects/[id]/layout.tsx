@@ -2,15 +2,20 @@
 
 import { PanelRight } from "lucide-react";
 import Link from "next/link";
+import { useSelectedLayoutSegment } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { Page } from "@/components/page";
 import { RightPanel } from "@/components/right-panel";
 import { Button } from "@/components/ui/button";
 import { useOpenProject } from "@/lib/use-open-project";
 
-/** What stays on the page while the Learner goes from one Thread to another. */
+/**
+ * What stays on the page while the Learner goes from one Thread to another. A
+ * Source's page takes the whole width beside the left column instead.
+ */
 export default function ProjectLayout({ children }: { children: ReactNode }) {
   const project = useOpenProject();
+  const segment = useSelectedLayoutSegment();
   // Narrower than Tailwind's `md`, the panel covers the Thread, so it starts closed.
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 768);
 
@@ -27,6 +32,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       </Page>
     );
   }
+  if (segment === "sources") return children;
   const openPanel = (
     <Button
       variant="ghost"
@@ -42,7 +48,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       <Page title={project.name} actions={!panelOpen && openPanel}>
         {children}
       </Page>
-      {panelOpen && <RightPanel onClose={() => setPanelOpen(false)} />}
+      {panelOpen && <RightPanel project={project._id} onClose={() => setPanelOpen(false)} />}
     </>
   );
 }

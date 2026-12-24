@@ -1,27 +1,18 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireOwner } from "./owner";
+import { addSource, nameFrom, sentFile } from "./sources";
 
-const MAX_NAME_LENGTH = 200;
 const MAX_LISTED = 1000;
 
-/** Adds a Project and returns its ID. */
+/** Starts a Project from its first Source, and names it after the file. */
 export const create = mutation({
-  args: { name: v.string() },
-  returns: v.id("projects"),
-  handler: async (ctx, args) => {
+  args: sentFile,
+  returns: v.object({ project: v.id("projects"), source: v.id("sources") }),
+  handler: async (ctx, { file, fileName }) => {
     const owner = await requireOwner(ctx);
-    const name = args.name.trim();
-    if (name === "") {
-      throw new ConvexError({ code: "NAME_MISSING", message: "Give the Project a name." });
-    }
-    if (name.length > MAX_NAME_LENGTH) {
-      throw new ConvexError({
-        code: "NAME_TOO_LONG",
-        message: `Use a name of ${MAX_NAME_LENGTH} characters or fewer.`,
-      });
-    }
-    return await ctx.db.insert("projects", { owner, name });
+    const project = await ctx.db.insert("projects", { owner, name: nameFrom(fileName) });
+    return { project, source: await addSource(ctx, { owner, project, file, fileName }) };
   },
 });
 

@@ -1,8 +1,7 @@
-import { ConvexError, v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { v } from "convex/values";
+import { mutation, query } from "./_generated/server";
 import { checkedText, sendMessage } from "./messages";
-import { requireOwner } from "./owner";
+import { requireOwner, requireProject } from "./owner";
 
 const MAX_TITLE_LENGTH = 60;
 const MAX_LISTED = 1000;
@@ -42,13 +41,6 @@ export const list = query({
     return threads.map(({ _id, title }) => ({ _id, title }));
   },
 });
-
-async function requireProject(ctx: QueryCtx, owner: string, id: Id<"projects">) {
-  const project = await ctx.db.get(id);
-  if (project?.owner !== owner) {
-    throw new ConvexError({ code: "NO_PROJECT", message: "This Project doesn't exist." });
-  }
-}
 
 /** The first line of the message, cut at a word if it is long. */
 function titleFrom(text: string) {

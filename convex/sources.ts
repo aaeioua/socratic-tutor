@@ -1,0 +1,120 @@
+import { ConvexError, type Infer, v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import { mutation, type MutationCtx, query } from "./_generated/server";
+import { addReading } from "./jobs";
+import { requireOwner, requireProject } from "./owner";
+import schema from "./schema";
+
+const MAX_NAME_LENGTH = 200;
+const MAX_LISTED = 1000;
+
+const { name, status, problem, pageCount, pagesRead } = schema.tables.sources.validator.fields;
+
+/** A file that the page has sent, and what it was called. */
+export const sentFile = v.object({ file: v.id("_storage"), fileName: v.string() });
+
+/**
+ * An address that takes one file, for an hour. It is Convex's own, which the
+ * page can't reach, so the page sends the file through the app with its token.
+ */
+export const uploadUrl = mutation({
+  args: {},
+  returns: v.string(),
+  handler: async (ctx) => {
+    await requireOwner(ctx);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/** Adds an uploaded file to a Project. It is read when its turn comes. */
+export const add = mutation({
+  args: { project: v.id("projects"), ...sentFile.fields },
+  returns: v.id("sources"),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    await requireProject(ctx, owner, args.project);
+    return await addSource(ctx, { owner, ...args });
+  },
+});
+
+/** Reads a Source again that couldn't be read, from another file if one is given. */
+export const tryAgain = mutation({
+  args: {
+    source: v.id("sources"),
+    replacement: v.optional(sentFile),
+  },
+  returns: v.null(),
+  handler: async (ctx, { source: id, replacement }) => {
+    const owner = await requireOwner(ctx);
+    const source = await ctx.db.get(id);
+    if (source?.owner !== owner) {
+      throw new ConvexError({ code: "NO_SOURCE", message: "This Source doesn't exist." });
+    }
+    if (source.status !== "failed") {
+      throw new ConvexError({ code: "NOT_FAILED", message: "This Source can already be read." });
+    }
+    if (replacement) {
+      await requireFile(ctx, replacement.file);
+      await ctx.db.patch(id, { file: replacement.file, name: nameFrom(replacement.fileName) });
+      await ctx.storage.delete(source.file);
+    }
+    await ctx.db.patch(id, { status: "waiting", problem: undefined });
+    await addReading(ctx, { owner, project: source.project, source: id });
+    return null;
+  },
+});
+
+/** A Project's Sources in the order they were added, and how far each has got. */
+export const list = query({
+  args: { project: v.id("projects") },
+  returns: v.array(
+    v.object({ _id: v.id("sources"), name, status, problem, pageCount, pagesRead }),
+  ),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    await requireProject(ctx, owner, args.project);
+    const sources = await ctx.db
+      .query("sources")
+      .withIndex("by_project", (q) => q.eq("project", args.project))
+      .take(MAX_LISTED);
+    return sources.map(({ _id, name, status, problem, pageCount, pagesRead }) => ({
+      _id,
+      name,
+      status,
+      problem,
+      pageCount,
+      pagesRead,
+    }));
+  },
+});
+
+type NewSource = { owner: string; project: Id<"projects"> } & Infer<typeof sentFile>;
+
+export async function addSource(ctx: MutationCtx, { owner, project, file, fileName }: NewSource) {
+  await requireFile(ctx, file);
+  const source = await ctx.db.insert("sources", {
+    owner,
+    project,
+    name: nameFrom(fileName),
+    kind: "pdf",
+    file,
+    status: "waiting",
+  });
+  await addReading(ctx, { owner, project, source });
+  return source;
+}
+
+async function requireFile(ctx: MutationCtx, file: Id<"_storage">) {
+  if (!(await ctx.db.system.get(file))) {
+    throw new ConvexError({ code: "NO_FILE", message: "The file didn't arrive. Add it again." });
+  }
+}
+
+/** "Abstract_Algebra.pdf" becomes "Abstract Algebra". */
+export function nameFrom(fileName: string) {
+  const name = fileName
+    .replace(/\.pdf$/i, "")
+    .replace(/[_\s]+/g, " ")
+    .trim();
+  return name.slice(0, MAX_NAME_LENGTH).trim() || "Untitled";
+}

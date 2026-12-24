@@ -8,11 +8,19 @@
  * @module
  */
 
+import type * as clearText from "../clearText.js";
+import type * as jobs from "../jobs.js";
 import type * as messages from "../messages.js";
 import type * as model from "../model.js";
 import type * as owner from "../owner.js";
+import type * as passages from "../passages.js";
+import type * as pdf from "../pdf.js";
+import type * as printedNumbers from "../printedNumbers.js";
 import type * as projects from "../projects.js";
+import type * as readText from "../readText.js";
 import type * as reply from "../reply.js";
+import type * as sourceText from "../sourceText.js";
+import type * as sources from "../sources.js";
 import type * as threads from "../threads.js";
 
 import type {
@@ -22,11 +30,19 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  clearText: typeof clearText;
+  jobs: typeof jobs;
   messages: typeof messages;
   model: typeof model;
   owner: typeof owner;
+  passages: typeof passages;
+  pdf: typeof pdf;
+  printedNumbers: typeof printedNumbers;
   projects: typeof projects;
+  readText: typeof readText;
   reply: typeof reply;
+  sourceText: typeof sourceText;
+  sources: typeof sources;
   threads: typeof threads;
 }>;
 

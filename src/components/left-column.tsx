@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { useOpenProject } from "@/lib/use-open-project";
 import { cn } from "@/lib/utils";
 
@@ -28,10 +28,7 @@ export function LeftColumn() {
       {project && (
         <>
           <Threads project={project._id} />
-          <section className="mt-5">
-            <h2 className={heading}>Sources</h2>
-            <p className="px-2.5 py-1.5 text-muted-foreground">No Sources yet</p>
-          </section>
+          <Sources project={project._id} />
         </>
       )}
     </nav>
@@ -105,5 +102,58 @@ function Threads({ project }: { project: Id<"projects"> }) {
         </li>
       </ul>
     </section>
+  );
+}
+
+function Sources({ project }: { project: Id<"projects"> }) {
+  const sources = useQuery(api.sources.list, { project });
+  const { source: current } = useParams<{ source?: string }>();
+
+  return (
+    <section className="mt-5">
+      <h2 className={heading}>Sources</h2>
+      <ul>
+        {sources?.map((source) => (
+          <li key={source._id}>
+            <Link
+              href={`/projects/${project}/sources/${source._id}`}
+              aria-current={source._id === current ? "page" : undefined}
+              className={cn(row, "justify-between")}
+            >
+              <span className="truncate">{source.name}</span>{" "}
+              <SourceState {...source} />
+            </Link>
+          </li>
+        ))}
+        <li>
+          <Link
+            href={`/projects/${project}/sources/new`}
+            className={cn(row, "font-medium text-primary")}
+          >
+            <Plus className="size-4" />
+            Add a Source
+          </Link>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function SourceState({ status, pageCount }: Pick<Doc<"sources">, "status" | "pageCount">) {
+  const words = {
+    waiting: "waiting",
+    reading: "reading…",
+    ready: `${pageCount} pp.`,
+    failed: "can't be read",
+  };
+  return (
+    <span
+      className={cn(
+        "shrink-0 text-xs",
+        status === "failed" ? "text-destructive" : "text-muted-foreground",
+      )}
+    >
+      {words[status]}
+    </span>
   );
 }
