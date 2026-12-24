@@ -65,7 +65,9 @@ export default defineSchema({
     modelStartsAt: v.optional(v.number()),
     // When the Learner last wrote in it.
     usedAt: v.number(),
-  }).index("by_project", ["project", "usedAt"]),
+  })
+    .index("by_project", ["project", "usedAt"])
+    .index("by_chapter", ["project", "chapter"]),
 
   messages: ownedTable({
     thread: v.id("threads"),
@@ -165,8 +167,8 @@ export default defineSchema({
       v.object({
         source: v.id("sources"),
         chapter: v.id("chapters"),
-        // Where the words were found.
-        page: v.number(),
+        // Where the words were found, if they were.
+        page: v.optional(v.number()),
         words: v.string(),
         // What the tutor is given.
         pages: v.array(v.number()),
@@ -183,8 +185,8 @@ export default defineSchema({
     concept: v.id("concepts"),
     prerequisite: v.union(
       v.object({ concept: v.id("concepts") }),
-      // A section of a Chapter that isn't started yet.
-      v.object({ chapter: v.id("chapters"), section: v.string() }),
+      // An idea from a section of a Chapter whose Concepts haven't been found yet.
+      v.object({ chapter: v.id("chapters"), section: v.string(), idea: v.string() }),
     ),
     reason: v.string(),
     quote: v.string(),
@@ -295,8 +297,11 @@ export default defineSchema({
     waitsFor: v.optional(problem),
     // Why it failed, in words for the Learner.
     problem: v.optional(v.string()),
+    // The reply to the first of its two requests, so that it isn't paid for twice.
+    firstReply: v.optional(v.string()),
   })
     .index("by_status", ["status", "task.kind"])
+    .index("by_chapter", ["task.chapter"])
     .index("by_source", ["source", "task.kind"]),
 
   flaggedReplies: ownedTable({

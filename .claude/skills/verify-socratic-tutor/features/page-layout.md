@@ -19,15 +19,16 @@ Preconditions:
 
 - A new Project is open. Run `$V project "Layout"`.
 
-- **Tabs.** Run `$V proof layout-wide`, `$V click tab "Concepts"` and `$V wait "This Project has no Concepts yet."`. The panel changes.
-- **Close and open.** Run `$V click button "Close the panel"`, `$V gone "This Project has no Concepts yet."`, `$V click button "Open the book and Concepts"` and `$V click button "Next page"`. The panel is back, on Book.
+- **Tabs.** Run `$V proof layout-wide`, `$V click tab "Concepts"` and `$V wait "Start"`. The panel changes.
+- **Close and open.** Run `$V click button "Close the panel"`, `$V gone "Start"`, `$V click button "Open the book and Concepts"` and `$V wait "Start"`. The panel is back, on Concepts.
 - **Narrow.** Run `$V resize 390 844`, `$V open /`, `$V click link "Layout"`, `$V wait "Write a message to start a Thread."`, `$V gone "Add a Source"` and `$V proof layout-narrow`. Only the Thread shows.
 - **Menu.** Run `$V click button "Open the menu"`, `$V wait "Add a Source"`, `$V proof layout-menu`, `$V click link "New Thread"` and `$V gone "Add a Source"`. Following a link closes the menu.
-- **Panel over the Thread.** Run `$V click button "Open the book and Concepts"`, `$V click tab "Concepts"`, `$V wait "This Project has no Concepts yet."`, `$V proof layout-narrow-panel`, `$V click button "Close the panel"` and `$V gone "This Project has no Concepts yet."`. The Thread shows again.
+- **Panel over the Thread.** Run `$V click button "Open the book and Concepts"`, `$V click tab "Concepts"`, `$V wait "Start"`, `$V proof layout-narrow-panel`, `$V click button "Close the panel"` and `$V gone "Start"`. The Thread shows again.
 - **Wide again.** Run `$V resize 1400 900` and `$V wait "Add a Source"`. The left column is back.
 
 ## Gotchas
 
 - Whether the panel starts open is decided when the Project is opened, so resizing an open Project doesn't close it.
-- Concepts only says that there is nothing to see yet. [Book](book.md) has a file of its own.
+- [Book](book.md) and [Concepts](concepts.md) have files of their own.
+- `Write a message to start a Thread.` has "start" in small letters, so waiting for `Start` finds only the button in the panel.
 - A Source's page has no right panel.

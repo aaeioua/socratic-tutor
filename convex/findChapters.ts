@@ -15,7 +15,7 @@ import {
   unsorted,
 } from "./bookContents";
 import { type Attempt, attempt } from "./jobs";
-import { ask, BrokeOff, ModelError, type Problem } from "./model";
+import { askForConceptMap, type NoReply } from "./model";
 
 // A page has a few passages, or some dozens at most.
 const CLEARED_AT_ONCE = 50;
@@ -26,42 +26,25 @@ export const run = internalAction({
   returns: v.null(),
   handler: async (ctx, attempt) => {
     const { file, name } = await ctx.runQuery(internal.chapters.book, attempt);
-    const pages = await pagesOf(ctx, attempt);
+    const pages = await pagesOf(ctx, attempt, 1);
     const bytes = Buffer.from(await (await ctx.storage.get(file))!.arrayBuffer());
     const outline = await outlineOf(bytes, pages.length);
 
-    const makeDo = async (problem: Problem, broken = false) => {
+    const makeDo = async ({ problem, broken }: NoReply) => {
       const chapters = withPrinted(unsorted(outline, pages, name), pages);
       await ctx.runMutation(internal.chapters.makeDo, { ...attempt, chapters, problem, broken });
       return null;
     };
 
     const request = contentsRequest(outline, pages);
-    let reply = "";
-    try {
-      await ask(
-        {
-          job: "concept_map",
-          system: SYSTEM,
-          messages: [{ role: "learner", text: request.text }],
-        },
-        (soFar) => {
-          reply = soFar;
-        },
-        new AbortController().signal,
-      );
-    } catch (error) {
-      if (error instanceof ModelError) return await makeDo(error.problem);
-      if (error instanceof BrokeOff) {
-        return await makeDo({ message: "The connection to the model broke off." });
-      }
-      throw error;
-    }
+    const answer = await askForConceptMap({ system: SYSTEM, text: request.text });
+    if ("problem" in answer) return await makeDo(answer);
 
-    const starts = request.read(reply);
+    const starts = request.read(answer.reply);
     if (!starts) {
-      console.error("The model's list of Chapters made no sense:", reply.slice(0, 1000));
-      return await makeDo({ message: "The model's list of Chapters made no sense." }, true);
+      console.error("The model's list of Chapters made no sense:", answer.reply.slice(0, 1000));
+      const problem = { message: "The model's list of Chapters made no sense." };
+      return await makeDo({ problem, broken: true });
     }
 
     const chapters = chaptersFrom(starts, pages, name);
@@ -82,18 +65,19 @@ export const run = internalAction({
   },
 });
 
-async function pagesOf(ctx: ActionCtx, attempt: Attempt) {
+/** The pages of a job's Source from one to another, or to the last. */
+export async function pagesOf(ctx: ActionCtx, attempt: Attempt, first: number, last = Infinity) {
   const pages: BookPage[] = [];
   for (;;) {
-    const after = pages.length;
-    const more: BookPage[] = await ctx.runQuery(internal.chapters.somePages, { ...attempt, after });
+    const range = { first: first + pages.length, last };
+    const more: BookPage[] = await ctx.runQuery(internal.chapters.somePages, { ...attempt, ...range });
     if (more.length === 0) return pages;
     pages.push(...more);
   }
 }
 
 /** The PDF's own contents list. Reading the whole text again isn't needed for it. */
-async function outlineOf(bytes: Buffer, pageCount: number): Promise<OutlineEntry[]> {
+export async function outlineOf(bytes: Buffer, pageCount: number): Promise<OutlineEntry[]> {
   const parser = new LiteParse({ maxPages: 1, ocrEnabled: false, imageMode: "off", quiet: true });
   const { outline } = await parser.parse(bytes);
   const entries = outline

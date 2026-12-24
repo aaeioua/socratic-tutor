@@ -8,14 +8,14 @@ import { Chapters } from "@/components/chapters";
 import { PdfDrop } from "@/components/pdf-drop";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
-import { useOpenBook } from "@/lib/reader";
+import { usePanel } from "@/lib/reader";
 import { cn } from "@/lib/utils";
 
 type SourceProps = FunctionReturnType<typeof api.sources.list>[number];
 
 /** A Source's Chapters, how far it has got until then, or why it can't be read. */
 export function Source(source: SourceProps) {
-  const openBook = useOpenBook();
+  const { openBook } = usePanel();
   const found = useQuery(api.chapters.list, { source: source._id });
   const count = found?.chapters.filter(({ kind }) => kind === "chapter").length ?? 0;
   // A first guess stays while they are looked for again.

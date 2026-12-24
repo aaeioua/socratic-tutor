@@ -5,17 +5,23 @@ import { X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Book } from "@/components/book";
+import { Concepts } from "@/components/concepts";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { usePlace } from "@/lib/reader";
+
+/** Which tab is open, and the Concept chosen in the second. */
+export type Shown = { tab: "book" | "concepts"; concept?: Id<"concepts"> };
 
 /** The book and the Concepts, beside the Thread. */
 export function RightPanel(props: {
   project: Id<"projects">;
   place: ReturnType<typeof usePlace>;
+  shown: Shown;
+  onShow: (shown: Shown) => void;
   onClose: () => void;
 }) {
-  const { place } = props;
+  const { place, shown, onShow } = props;
   const sources = useQuery(api.sources.list, { project: props.project });
   const readable = sources?.filter(({ status }) => status !== "failed");
   const book = readable?.find(({ _id }) => _id === place.book) ?? readable?.[0];
@@ -25,7 +31,11 @@ export function RightPanel(props: {
       aria-label="Book and Concepts"
       className="fixed inset-0 z-10 bg-muted md:static md:w-[46%] md:max-w-3xl md:shrink-0 md:border-l"
     >
-      <Tabs defaultValue="book" className="h-full gap-0">
+      <Tabs
+        value={shown.tab}
+        onValueChange={(tab) => onShow({ ...shown, tab: tab as Shown["tab"] })}
+        className="h-full gap-0"
+      >
         <div className="flex min-h-14 items-center justify-between border-b bg-background px-3">
           <TabsList>
             <TabsTrigger value="book">Book</TabsTrigger>
@@ -53,8 +63,15 @@ export function RightPanel(props: {
             </p>
           )}
         </TabsContent>
-        <TabsContent value="concepts" className="p-6 text-muted-foreground">
-          This Project has no Concepts yet.
+        <TabsContent value="concepts" className="min-h-0 overflow-y-auto bg-background p-6">
+          {readable && (
+            <Concepts
+              project={props.project}
+              sources={readable}
+              chosen={shown.concept}
+              onChoose={(concept) => onShow({ tab: "concepts", concept })}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </aside>

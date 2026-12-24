@@ -27,8 +27,18 @@ export function usePlace() {
   };
 }
 
-const OpenBookContext = createContext<(source: Id<"sources">) => void>(() => undefined);
+type Panel = {
+  /** Shows a Source at one of its pages, or where the Learner left it. */
+  openBook: (source: Id<"sources">, page?: number) => void;
+  /** Shows the list of Concepts. */
+  openConcepts: () => void;
+};
 
-/** Lets a page of the Project open a Source in the right panel. */
-export const OpenBookProvider = OpenBookContext.Provider;
-export const useOpenBook = () => useContext(OpenBookContext);
+const PanelContext = createContext<Panel>({
+  openBook: () => undefined,
+  openConcepts: () => undefined,
+});
+
+/** Lets a page of the Project choose what the right panel shows. */
+export const PanelProvider = PanelContext.Provider;
+export const usePanel = () => useContext(PanelContext);

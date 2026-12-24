@@ -10,10 +10,14 @@
 
 import type * as access from "../access.js";
 import type * as bookContents from "../bookContents.js";
+import type * as chapterConcepts from "../chapterConcepts.js";
 import type * as chapters from "../chapters.js";
 import type * as clearText from "../clearText.js";
+import type * as concepts from "../concepts.js";
 import type * as findChapters from "../findChapters.js";
+import type * as findConcepts from "../findConcepts.js";
 import type * as jobs from "../jobs.js";
+import type * as markers from "../markers.js";
 import type * as messages from "../messages.js";
 import type * as model from "../model.js";
 import type * as owner from "../owner.js";
@@ -37,10 +41,14 @@ import type {
 declare const fullApi: ApiFromModules<{
   access: typeof access;
   bookContents: typeof bookContents;
+  chapterConcepts: typeof chapterConcepts;
   chapters: typeof chapters;
   clearText: typeof clearText;
+  concepts: typeof concepts;
   findChapters: typeof findChapters;
+  findConcepts: typeof findConcepts;
   jobs: typeof jobs;
+  markers: typeof markers;
   messages: typeof messages;
   model: typeof model;
   owner: typeof owner;

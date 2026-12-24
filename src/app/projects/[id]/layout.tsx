@@ -6,9 +6,9 @@ import { useRouter, useSelectedLayoutSegment } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Page } from "@/components/page";
-import { RightPanel } from "@/components/right-panel";
+import { RightPanel, type Shown } from "@/components/right-panel";
 import { Button } from "@/components/ui/button";
-import { OpenBookProvider, usePlace } from "@/lib/reader";
+import { PanelProvider, usePlace } from "@/lib/reader";
 import { useOpenProject } from "@/lib/use-open-project";
 
 /**
@@ -22,6 +22,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   const segment = useSelectedLayoutSegment();
   // Narrower than Tailwind's `md`, the panel covers the Thread, so it starts closed.
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 768);
+  const [shown, setShown] = useState<Shown>({ tab: "book" });
 
   if (project === undefined) return null;
   if (project === null) {
@@ -36,14 +37,21 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       </Page>
     );
   }
-  if (segment === "sources") {
-    const openBook = (source: Id<"sources">) => {
-      place.open(source);
-      setPanelOpen(true);
-      router.push(`/projects/${project._id}`);
-    };
-    return <OpenBookProvider value={openBook}>{children}</OpenBookProvider>;
-  }
+  const besideThread = segment !== "sources";
+  const show = (next: Shown) => {
+    setShown(next);
+    setPanelOpen(true);
+    if (!besideThread) router.push(`/projects/${project._id}`);
+  };
+  const panel = {
+    openBook: (source: Id<"sources">, page?: number) => {
+      if (page === undefined) place.open(source);
+      else place.turnTo(source, page);
+      show({ ...shown, tab: "book" });
+    },
+    openConcepts: () => show({ tab: "concepts" }),
+  };
+  if (!besideThread) return <PanelProvider value={panel}>{children}</PanelProvider>;
   const openPanel = (
     <Button
       variant="ghost"
@@ -55,13 +63,19 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
     </Button>
   );
   return (
-    <>
+    <PanelProvider value={panel}>
       <Page title={project.name} actions={!panelOpen && openPanel}>
         {children}
       </Page>
       {panelOpen && (
-        <RightPanel project={project._id} place={place} onClose={() => setPanelOpen(false)} />
+        <RightPanel
+          project={project._id}
+          place={place}
+          shown={shown}
+          onShow={setShown}
+          onClose={() => setPanelOpen(false)}
+        />
       )}
-    </>
+    </PanelProvider>
   );
 }

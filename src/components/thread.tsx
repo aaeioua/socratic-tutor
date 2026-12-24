@@ -2,14 +2,15 @@
 
 import { useMutation, usePaginatedQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { memo, type ReactNode, useState } from "react";
+import { memo, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { ActionButton } from "@/components/action-button";
 import { Markdown } from "@/components/markdown";
 import { MessageBox } from "@/components/message-box";
 import { ProblemText } from "@/components/problem";
+import { StartedChapter } from "@/components/started-chapter";
 import { Button } from "@/components/ui/button";
-import { messageOf } from "@/lib/message-of";
 import { cn } from "@/lib/utils";
 
 // Few, because all of these are sent again each time a reply grows.
@@ -38,6 +39,7 @@ export function Thread({ id }: { id: Id<"threads"> }) {
               Show earlier messages
             </Button>
           )}
+          <StartedChapter thread={id} />
           <ol aria-label="Messages" className="space-y-6">
             {results.toReversed().map((message) => (
               <MessageItem
@@ -138,49 +140,6 @@ function WaitingMessage({ _id, shown, problem, busy }: Message & { busy: boolean
           {draft === undefined ? "Edit" : "Cancel"}
         </Button>
       </div>
-    </>
-  );
-}
-
-/** Does one thing, once a press, and says so if it is refused. */
-function ActionButton(props: {
-  act: () => Promise<unknown>;
-  otherwise: string;
-  disabled?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  const [acting, setActing] = useState(false);
-  const [problem, setProblem] = useState<string>();
-
-  async function press() {
-    setActing(true);
-    setProblem(undefined);
-    try {
-      await props.act();
-    } catch (error) {
-      setProblem(messageOf(error, props.otherwise));
-    } finally {
-      setActing(false);
-    }
-  }
-
-  return (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        className={props.className}
-        disabled={props.disabled || acting}
-        onClick={() => void press()}
-      >
-        {props.children}
-      </Button>
-      {problem && (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      )}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { Problem } from "./model";
+import type { NoReply, Problem } from "./model";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
 
@@ -27,9 +27,9 @@ type OfSource = { owner: string; project: Id<"projects">; source: Id<"sources"> 
 type Kind = Doc<"jobs">["task"]["kind"];
 
 /** Has something done with a Source when its turn comes. */
-export async function addJob(ctx: MutationCtx, ofSource: OfSource, kind: "read_text" | "find_chapters") {
-  await ctx.db.insert("jobs", { ...ofSource, task: { kind }, status: "waiting", attempts: 0 });
-  await startNext(ctx, kind);
+export async function addJob(ctx: MutationCtx, ofSource: OfSource, task: Doc<"jobs">["task"]) {
+  await ctx.db.insert("jobs", { ...ofSource, task, status: "waiting", attempts: 0 });
+  await startNext(ctx, task.kind);
 }
 
 export function latestJob(ctx: QueryCtx, source: Id<"sources">, kind: Kind) {
@@ -38,6 +38,20 @@ export function latestJob(ctx: QueryCtx, source: Id<"sources">, kind: Kind) {
     .withIndex("by_source", (q) => q.eq("source", source).eq("task.kind", kind))
     .order("desc")
     .first();
+}
+
+/** The job that finds a Chapter's Concepts, if it was ever started. */
+export function conceptsJob(ctx: QueryCtx, chapter: Id<"chapters">) {
+  return ctx.db
+    .query("jobs")
+    .withIndex("by_chapter", (q) => q.eq("task.chapter", chapter))
+    .order("desc")
+    .first();
+}
+
+/** Why a job waits or failed, if it did. */
+export function problemOf(job: Doc<"jobs"> | null): Problem | undefined {
+  return job?.waitsFor ?? (job?.problem ? { message: job.problem } : undefined);
 }
 
 /** The job, or an error if this try is over. */
@@ -58,18 +72,25 @@ export async function endReading(ctx: MutationCtx, job: Doc<"jobs">, problem?: s
   await ctx.db.patch(job.source, { status: problem ? "failed" : "ready", problem });
   await endJob(ctx, job, problem);
   const { owner, project, source } = job;
-  if (!problem) await addJob(ctx, { owner, project, source }, "find_chapters");
+  if (!problem) await addJob(ctx, { owner, project, source }, { kind: "find_chapters" });
+}
+
+/** Puts a job off that got no reply, or ends it if too many tries came to nothing. */
+export async function putOff(ctx: MutationCtx, job: Doc<"jobs">, { problem, broken }: NoReply) {
+  // Each try costs the Learner something, so there is an end to them.
+  if (broken && (await breaksForGood(ctx, job))) await endJob(ctx, job, problem.message);
+  else await pauseJob(ctx, job, problem);
 }
 
 /** Counts an attempt that came to nothing, and says if it was one too many. */
-export async function breaksForGood(ctx: MutationCtx, job: Doc<"jobs">) {
+async function breaksForGood(ctx: MutationCtx, job: Doc<"jobs">) {
   const broken = (job.broken ?? 0) + 1;
   await ctx.db.patch(job._id, { broken });
   return broken >= MAX_BROKEN;
 }
 
 /** Puts a job off until a model may be able to answer. The next one gets its turn. */
-export async function pauseJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
+async function pauseJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
   const pause = Math.min(FIRST_PAUSE_MS * 4 ** (job.attempts - 1), LONGEST_PAUSE_MS);
   const now = Date.now();
   // The time a model gives may have just passed without its answering.
@@ -79,7 +100,13 @@ export async function pauseJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Prob
   await startNext(ctx, job.task.kind);
 }
 
-export async function resumeJob(ctx: MutationCtx, job: Doc<"jobs">) {
+/** Has a job done now that waits for a model, or that failed. What it had so far still counts. */
+export async function repeatJob(ctx: MutationCtx, job: Doc<"jobs">) {
+  if (job.status === "failed") await ctx.db.patch(job._id, { broken: undefined, problem: undefined });
+  await resumeJob(ctx, job);
+}
+
+async function resumeJob(ctx: MutationCtx, job: Doc<"jobs">) {
   await ctx.db.patch(job._id, { status: "waiting", waitsFor: undefined });
   await startNext(ctx, job.task.kind);
 }
@@ -132,6 +159,7 @@ function actionFor(kind: Kind) {
     case "find_chapters":
       return internal.findChapters.run;
     case "find_concepts":
+      return internal.findConcepts.run;
     case "read_page":
       throw new Error("Nothing does this kind of job yet.");
   }

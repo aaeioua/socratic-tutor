@@ -79,13 +79,39 @@ export function openModelAddress(port: number, secret: string) {
       const { text } = request.messages.at(-1)!;
       // The browser test writes the script it wants into the Learner's message.
       const [, script] = /```script\n(.*)\n```/s.exec(text) ?? [];
-      const usual = request.job === "concept_map" ? sortedByTitle(text) : ["Go on."];
+      const usual = request.job === "concept_map" ? mapped(text) : ["Go on."];
       const reply = play(script ? (JSON.parse(script) as Step[]) : usual);
       for await (const line of reply.body!) res.write(line);
       return res.end();
     })();
   });
   server.listen(port);
+}
+
+/** Answers any request for the Concept Map: for the Chapters, a Chapter's Concepts, or their Parts. */
+function mapped(request: string): Step[] {
+  if (request.includes('<page n="')) return onePerPage(request);
+  const concepts = [...request.matchAll(/^(c\d+): /gm)].map(([, id]) => ({
+    id,
+    parts: ["what it says", "why it holds"],
+  }));
+  return concepts.length > 0 ? [1000, JSON.stringify({ concepts })] : sortedByTitle(request);
+}
+
+/** Makes a Concept of each page, which needs the one before it. The first needs the book's beginning. */
+function onePerPage(request: string): Step[] {
+  const pages = [...request.matchAll(/<page n="(\d+)">\n(.*?)\n<\/page>/gs)];
+  const concepts = pages.map(([, n, text], i) => ({
+    id: `c${i + 1}`,
+    name: `Idea on page ${n}`,
+    shows: `Can explain the idea on page ${n}.`,
+    pages: [Number(n)],
+    quote: text!.split(/\s+/).slice(0, 6).join(" "),
+  }));
+  const why = { why: "It is built on it.", quote: "words from the book", strength: "must" };
+  const links = concepts.slice(1).map(({ id }, i) => ({ from: `c${i + 1}`, to: id, ...why }));
+  const earlier = [{ name: "The first idea", section: "s1", needed_by: ["c1"], ...why }];
+  return [3000, JSON.stringify({ concepts, links, earlier })];
 }
 
 /** Sorts the top level of an outline by its titles, after a wait in which the page can be seen. */

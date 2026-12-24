@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
@@ -11,22 +11,31 @@ import {
 import {
   addJob,
   attempt,
-  breaksForGood,
+  conceptsJob,
   endJob,
   latestJob,
-  pauseJob,
+  problemOf,
+  putOff,
+  repeatJob,
   requireAttempt,
-  resumeJob,
 } from "./jobs";
-import { requireOwner, requireSource } from "./owner";
+import { requireChapter, requireOwner, requireSource } from "./owner";
 import schema, { problem } from "./schema";
 
 const PAGES_AT_ONCE = 100;
 // Of one page.
 const MAX_PASSAGES = 100;
 const MAX_CHAPTERS = 2000;
+const MAX_THREADS = 1000;
 
 const { title, kind, firstPage, lastPage, first, last } = schema.tables.chapters.validator.fields;
+const state = v.union(
+  v.literal("not_read"),
+  v.literal("finding"),
+  v.literal("waiting"),
+  v.literal("found"),
+  v.literal("not_found"),
+);
 const found = v.array(v.object({ title, kind, firstPage, lastPage, first, last }));
 
 /**
@@ -37,35 +46,90 @@ const found = v.array(v.object({ title, kind, firstPage, lastPage, first, last }
 export const list = query({
   args: { source: v.id("sources") },
   returns: v.object({
-    state: v.union(
-      v.literal("not_read"),
-      v.literal("finding"),
-      v.literal("waiting"),
-      v.literal("found"),
-      v.literal("not_found"),
-    ),
+    state,
     problem: v.optional(problem),
-    chapters: v.array(v.object({ _id: v.id("chapters"), title, kind, first, last })),
+    chapters: v.array(
+      v.object({
+        _id: v.id("chapters"),
+        title,
+        kind,
+        first,
+        last,
+        // The one it was started in.
+        thread: v.optional(v.id("threads")),
+      }),
+    ),
   }),
   handler: async (ctx, { source }) => {
     const owner = await requireOwner(ctx);
-    if ((await requireSource(ctx, owner, source)).status !== "ready") {
-      return { state: "not_read" as const, chapters: [] };
-    }
+    const { project, status } = await requireSource(ctx, owner, source);
+    if (status !== "ready") return { state: "not_read" as const, chapters: [] };
     const job = await latestJob(ctx, source, "find_chapters");
     const chapters = await chaptersOf(ctx, source);
-    const states = {
-      waiting: "finding",
-      running: "finding",
-      paused: "waiting",
-      done: "found",
-      failed: "not_found",
-    } as const;
+    const threads = await ctx.db
+      .query("threads")
+      .withIndex("by_chapter", (q) => q.eq("project", project).gt("chapter", undefined))
+      .take(MAX_THREADS);
     return {
-      state: job ? states[job.status] : "not_found",
-      problem: job?.waitsFor ?? (job?.problem ? { message: job.problem } : undefined),
-      chapters: chapters.map(({ _id, title, kind, first, last }) => ({ _id, title, kind, first, last })),
+      state: stateOf(job),
+      problem: problemOf(job),
+      chapters: chapters.map(({ _id, title, kind, first, last }) => {
+        const thread = threads.find(({ chapter }) => chapter === _id)?._id;
+        return { _id, title, kind, first, last, thread };
+      }),
     };
+  },
+});
+
+function stateOf(job: Doc<"jobs"> | null): (typeof state)["type"] {
+  const states = {
+    waiting: "finding",
+    running: "finding",
+    paused: "waiting",
+    done: "found",
+    failed: "not_found",
+  } as const;
+  return job ? states[job.status] : "not_found";
+}
+
+/**
+ * Opens a Thread on a Chapter and has its Concepts found. A Chapter that was
+ * started before keeps its Thread, and its Concepts aren't looked for again.
+ */
+export const start = mutation({
+  args: { chapter: v.id("chapters") },
+  returns: v.id("threads"),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    const { _id: chapter, source, title, kind } = await requireChapter(ctx, owner, args.chapter);
+    const { project } = await requireSource(ctx, owner, source);
+    if (kind !== "chapter") {
+      throw new ConvexError({ code: "NOT_A_CHAPTER", message: "Only a Chapter can be started." });
+    }
+    // A first guess is about to be replaced.
+    if (["finding", "waiting"].includes(stateOf(await latestJob(ctx, source, "find_chapters")))) {
+      throw new ConvexError({
+        code: "STILL_FINDING",
+        message: "Wait until the app has found this Source's Chapters.",
+      });
+    }
+
+    if (!(await conceptsJob(ctx, chapter))) {
+      await addJob(ctx, { owner, project, source }, { kind: "find_concepts", chapter });
+    }
+    const existing = await ctx.db
+      .query("threads")
+      .withIndex("by_chapter", (q) => q.eq("project", project).eq("chapter", chapter))
+      .first();
+    if (existing) return existing._id;
+    return await ctx.db.insert("threads", {
+      owner,
+      project,
+      title,
+      lead: "learner",
+      chapter,
+      usedAt: Date.now(),
+    });
   },
 });
 
@@ -80,9 +144,16 @@ export const find = mutation({
       throw new ConvexError({ code: "NOT_READ", message: "This Source hasn't been read yet." });
     }
     const job = await latestJob(ctx, id, "find_chapters");
-    if (job?.status === "paused") await resumeJob(ctx, job);
+    if (job?.status === "paused") await repeatJob(ctx, job);
     else if (!job || job.status === "failed") {
-      await addJob(ctx, { owner, project: source.project, source: id }, "find_chapters");
+      // New Chapters would take the place of the one the Learner is in.
+      if (await latestJob(ctx, id, "find_concepts")) {
+        throw new ConvexError({
+          code: "ALREADY_STARTED",
+          message: "One of these Chapters has been started, so they stay as they are.",
+        });
+      }
+      await addJob(ctx, { owner, project: source.project, source: id }, { kind: "find_chapters" });
     }
     return null;
   },
@@ -98,15 +169,15 @@ export const book = internalQuery({
   },
 });
 
-/** The next pages after the `after`th, or none after the last. */
+/** Some of the pages from the first to the last, or none if there are no such pages. */
 export const somePages = internalQuery({
-  args: { ...attempt.fields, after: v.number() },
+  args: { ...attempt.fields, first: v.number(), last: v.number() },
   returns: v.array(v.object({ n: v.number(), printed: v.string(), text: v.string() })),
-  handler: async (ctx, { after, ...args }) => {
+  handler: async (ctx, { first, last, ...args }) => {
     const { source } = await requireAttempt(ctx, args);
     const pages = await ctx.db
       .query("pages")
-      .withIndex("by_source", (q) => q.eq("source", source).gt("n", after))
+      .withIndex("by_source", (q) => q.eq("source", source).gte("n", first).lte("n", last))
       .take(PAGES_AT_ONCE);
     return pages.map(({ n, printed, text }) => ({ n, printed, text }));
   },
@@ -149,14 +220,12 @@ export const makeDo = internalMutation({
     const job = await requireAttempt(ctx, args);
     // An earlier try has saved the same ones.
     if ((await chaptersOf(ctx, job.source)).length === 0) await save(ctx, job, chapters);
-    // Each try costs the Learner something, so there is an end to them.
-    if (broken && (await breaksForGood(ctx, job))) await endJob(ctx, job, problem.message);
-    else await pauseJob(ctx, job, problem);
+    await putOff(ctx, job, { problem, broken });
     return null;
   },
 });
 
-function chaptersOf(ctx: QueryCtx, source: Id<"sources">) {
+export function chaptersOf(ctx: QueryCtx, source: Id<"sources">) {
   return ctx.db
     .query("chapters")
     .withIndex("by_source", (q) => q.eq("source", source))

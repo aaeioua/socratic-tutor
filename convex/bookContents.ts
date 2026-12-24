@@ -3,6 +3,8 @@
  * only says what each entry is. Which pages an entry covers is worked out here.
  */
 
+import { withoutMarkers } from "./markers";
+
 export type OutlineEntry = { level: number; title: string; pageIndex: number };
 export type BookPage = { n: number; printed: string; text: string };
 
@@ -59,7 +61,8 @@ export function contentsRequest(outline: OutlineEntry[], pages: BookPage[]): Req
 }
 
 function outlineRequest(outline: OutlineEntry[]): Request {
-  const lines = shortened(outline).map(
+  const numbered = outline.map((entry, n) => ({ ...entry, n }));
+  const lines = shortened(numbered, MAX_OUTLINE).map(
     ({ level, title, pageIndex, n }) =>
       `${n}: ${"  ".repeat(Math.max(0, level - 1))}${title} (page ${pageIndex + 1})`,
   );
@@ -81,14 +84,13 @@ Return {"entries": [{"n": <entry number>, "kind": ...}]}.`;
   };
 }
 
-/** The entries with their numbers, without the deepest levels if there are too many. */
-function shortened(outline: OutlineEntry[]) {
-  const numbered = outline.map((entry, n) => ({ ...entry, n }));
-  let kept = numbered;
-  while (kept.length > MAX_OUTLINE) {
+/** The entries without the deepest levels, if there are too many. */
+export function shortened<Entry extends { level: number }>(entries: Entry[], most: number) {
+  let kept = entries;
+  while (kept.length > most) {
     const deepest = Math.max(...kept.map(({ level }) => level));
     const rest = kept.filter(({ level }) => level < deepest);
-    if (rest.length === 0) return kept.slice(0, MAX_OUTLINE);
+    if (rest.length === 0) return kept.slice(0, most);
     kept = rest;
   }
   return kept;
@@ -97,7 +99,7 @@ function shortened(outline: OutlineEntry[]) {
 function printedRequest(pages: BookPage[]): Request {
   const front = pages
     .slice(0, FRONT_PAGES)
-    .map(({ n, text }) => `<page pdf="${n}">\n${text.slice(0, MAX_PAGE_LENGTH)}\n</page>`);
+    .map(({ n, text }) => `<page pdf="${n}">\n${withoutMarkers(text).slice(0, MAX_PAGE_LENGTH)}\n</page>`);
   const text = `The first pages of a document, as read by a parser. It has no outline of its own.
 
 ${front.join("\n")}
@@ -153,7 +155,8 @@ function isSorted(entry: unknown): entry is Record<string, unknown> & { kind: Ki
   );
 }
 
-function jsonIn(reply: string): unknown {
+/** The JSON object in a reply, or undefined if there is none that can be read. */
+export function jsonIn(reply: string): unknown {
   const found = /\{.*\}/s.exec(reply)?.[0];
   if (!found) return undefined;
   // Titles with formulas come with single backslashes, which JSON doesn't allow.
@@ -242,8 +245,8 @@ function withoutContents(pages: BookPage[], name: string): Entry[] {
   });
 }
 
-/** The headings of the highest level that splits the pages at all. */
-function headingsToSplitAt(pages: BookPage[]) {
+/** The headings on some pages, without running headers. */
+export function headingsOf(pages: BookPage[]) {
   const all = pages.flatMap(({ n, text }) =>
     [...text.matchAll(HEADING)].map((found) => ({
       level: found[1]!.length,
@@ -253,8 +256,12 @@ function headingsToSplitAt(pages: BookPage[]) {
     })),
   );
   const times = Map.groupBy(all, ({ title }) => title);
-  const headings = all.filter(({ title }) => title !== "" && times.get(title)!.length < REPEATED);
+  return all.filter(({ title }) => title !== "" && times.get(title)!.length < REPEATED);
+}
 
+/** The headings of the highest level that splits the pages at all. */
+function headingsToSplitAt(pages: BookPage[]) {
+  const headings = headingsOf(pages);
   for (const level of HEADING_LEVELS) {
     const spaced: typeof headings = [];
     for (const heading of headings.filter((heading) => heading.level <= level)) {
@@ -307,11 +314,11 @@ function contentsPages(
 }
 
 /** Without spaces, dots and table lines, which differ between an outline and a page. */
-function lettersOf(text: string) {
+export function lettersOf(text: string) {
   return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
-function tidy(title: string) {
+export function tidy(title: string) {
   const plain = title.replace(/<\/?su[bp]>|\*\*/g, "").replace(/\s+/g, " ");
   return plain.trim().slice(0, MAX_TITLE_LENGTH);
 }

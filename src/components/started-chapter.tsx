@@ -1,0 +1,54 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { ActionButton } from "@/components/action-button";
+import { ProblemText } from "@/components/problem";
+import { Button } from "@/components/ui/button";
+import { usePanel } from "@/lib/reader";
+
+/** At the top of a Thread that was started from a Chapter: the wait for its Concepts, then how many there are. */
+export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
+  const progress = useQuery(api.concepts.progress, { thread });
+  const find = useMutation(api.concepts.find);
+  const { openBook, openConcepts } = usePanel();
+  if (!progress) return null;
+
+  const { state, problem, chapter, source, firstPage, added } = progress;
+  return (
+    <div role="status" className="mb-6 rounded-lg border p-4">
+      {state === "queued" && <p>Waiting for another Chapter&apos;s Concepts to be found first.</p>}
+      {state === "finding" && <p>Finding this Chapter&apos;s Concepts… This takes about a minute.</p>}
+      {state === "found" && (
+        <p>{added === 1 ? "1 new Concept is on your map." : `${added} new Concepts are on your map.`}</p>
+      )}
+      {(state === "waiting" || state === "not_found") && (
+        <>
+          <p>
+            This Chapter&apos;s Concepts haven&apos;t been found. {problem && <ProblemText {...problem} />}
+          </p>
+          {state === "waiting" && (
+            <p className="mt-2 text-sm text-muted-foreground">The app tries again by itself.</p>
+          )}
+        </>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {(state === "waiting" || state === "not_found") && (
+          <ActionButton act={() => find({ chapter })} otherwise="That didn't work. Try again.">
+            Try again now
+          </ActionButton>
+        )}
+        {state === "found" ? (
+          <Button variant="outline" size="sm" onClick={openConcepts}>
+            See them
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" onClick={() => openBook(source, firstPage)}>
+            Read the Chapter meanwhile
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

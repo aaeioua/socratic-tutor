@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ProblemText } from "@/components/problem";
+import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 
@@ -23,13 +24,14 @@ export function Chapters({ source, state, problem, chapters }: Found & { source:
           Finding the Chapters… Until then, these are a first guess.
         </p>
       )}
-      {(state === "waiting" || state === "not_found") && (
+      {/* Once one has been started, they stay as they are. */}
+      {(state === "waiting" || state === "not_found") && !chapters.some(({ thread }) => thread) && (
         <NotSorted source={source} state={state} problem={problem} listed={chapters.length > 0} />
       )}
       {startable.length > 0 && (
         <section>
           <h2 className="mb-2 font-semibold">Chapters</h2>
-          <EntryList entries={startable} />
+          <EntryList entries={startable} settled={canStart(state)} />
         </section>
       )}
       {others.length > 0 && (
@@ -42,15 +44,13 @@ export function Chapters({ source, state, problem, chapters }: Found & { source:
   );
 }
 
-function EntryList({ entries }: { entries: Found["chapters"] }) {
+function EntryList({ entries, settled }: { entries: Found["chapters"]; settled?: boolean }) {
   return (
     <ul className="divide-y">
-      {entries.map(({ _id, title, first, last }) => (
-        <li key={_id} className="flex justify-between gap-4 py-2.5">
-          <span>{title}</span>{" "}
-          <span className="shrink-0 text-sm text-muted-foreground">
-            {first === last ? `p. ${first}` : `pp. ${first}–${last}`}
-          </span>
+      {entries.map((entry) => (
+        <li key={entry._id} className="flex items-center gap-4 py-2.5">
+          <span className="min-w-0 flex-1">{entry.title}</span> <PageRange {...entry} />
+          {settled && <StartChapter {...entry} />}
         </li>
       ))}
     </ul>
@@ -81,6 +81,7 @@ function NotSorted(props: Pick<Found, "state" | "problem"> & { source: Id<"sourc
         <p className="mt-2 text-sm text-muted-foreground">
           Until a model has sorted them, these Chapters are a first guess.
           {state === "waiting" && " The app tries again by itself."}
+          {state === "not_found" && " Once you start one, they stay as they are."}
         </p>
       )}
       <Button variant="outline" className="mt-3" onClick={() => void look()}>

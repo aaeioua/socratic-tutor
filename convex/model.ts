@@ -32,7 +32,11 @@ export type ModelEvent =
   | { type: "problem"; problem: Problem };
 
 export class ModelError extends Error {
-  constructor(readonly problem: Problem) {
+  constructor(
+    readonly problem: Problem,
+    // The model was busy with the reply all the time, so another try costs as much again.
+    readonly tookTooLong = false,
+  ) {
     super(problem.message);
   }
 }
@@ -71,12 +75,39 @@ export async function ask(
     }
   } catch (error) {
     if (error instanceof ModelError) throw error;
-    if (tookTooLong) throw new ModelError({ message: "The reply took too long." });
+    if (tookTooLong) throw new ModelError({ message: "The reply took too long." }, true);
     if (!signal.aborted) console.error("The model's address failed:", error);
   } finally {
     clearTimeout(timer);
   }
   throw new BrokeOff();
+}
+
+/** No whole reply, why, and whether the try counts as one that came to nothing. */
+export type NoReply = { problem: Problem; broken: boolean };
+
+/** Asks for a reply that is only of use when it is whole. */
+export async function askForConceptMap(
+  request: { system: string; text: string },
+): Promise<{ reply: string } | NoReply> {
+  const { system, text } = request;
+  let reply = "";
+  try {
+    await ask(
+      { job: "concept_map", system, messages: [{ role: "learner", text }] },
+      (soFar) => {
+        reply = soFar;
+      },
+      new AbortController().signal,
+    );
+    return { reply };
+  } catch (error) {
+    if (error instanceof ModelError) return { problem: error.problem, broken: error.tookTooLong };
+    if (error instanceof BrokeOff) {
+      return { problem: { message: "The connection to the model broke off." }, broken: false };
+    }
+    throw error;
+  }
 }
 
 /** Why no model can answer until the Learner does something, or null if none is known. */

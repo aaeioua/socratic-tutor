@@ -2,7 +2,7 @@ import { paginationOptsValidator, paginationResultValidator } from "convex/serve
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx, query, type QueryCtx } from "./_generated/server";
-import { requireOwner } from "./owner";
+import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
 import schema from "./schema";
 
@@ -179,11 +179,4 @@ async function requireMessage(ctx: QueryCtx, owner: string, id: Id<"messages">) 
     throw new ConvexError({ code: "NO_MESSAGE", message: "This message doesn't exist." });
   }
   return message;
-}
-
-async function requireThread(ctx: QueryCtx, owner: string, id: Id<"threads">) {
-  const thread = await ctx.db.get(id);
-  if (thread?.owner !== owner) {
-    throw new ConvexError({ code: "NO_THREAD", message: "This Thread doesn't exist." });
-  }
 }

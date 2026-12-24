@@ -56,7 +56,7 @@ export const tryAgain = mutation({
       await ctx.storage.delete(source.file);
     }
     await ctx.db.patch(id, { status: "waiting", problem: undefined });
-    await addJob(ctx, { owner, project: source.project, source: id }, "read_text");
+    await addJob(ctx, { owner, project: source.project, source: id }, { kind: "read_text" });
     return null;
   },
 });
@@ -113,7 +113,7 @@ export async function addSource(ctx: MutationCtx, { owner, project, file, fileNa
     file,
     status: "waiting",
   });
-  await addJob(ctx, { owner, project, source }, "read_text");
+  await addJob(ctx, { owner, project, source }, { kind: "read_text" });
   return source;
 }
 

@@ -1,0 +1,148 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { ArrowLeft } from "lucide-react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
+import { Button } from "@/components/ui/button";
+
+type Concept = FunctionReturnType<typeof api.concepts.list>[number];
+type Source = FunctionReturnType<typeof api.sources.list>[number];
+
+const STATUS = { not_started: "Not started", learning: "Learning", mastered: "Mastered" };
+
+/** The Project's Concepts under their Chapters, or the details of the chosen one. */
+export function Concepts(props: {
+  project: Id<"projects">;
+  sources: Source[];
+  chosen?: Id<"concepts">;
+  onChoose: (concept?: Id<"concepts">) => void;
+}) {
+  const { sources, chosen, onChoose } = props;
+  const concepts = useQuery(api.concepts.list, { project: props.project });
+  if (!concepts) return null;
+
+  const concept = concepts.find(({ _id }) => _id === chosen);
+  if (concept) return <Details {...concept} concepts={concepts} onChoose={onChoose} />;
+  if (sources.length === 0) {
+    return <p className="text-muted-foreground">Concepts come from a book, and this Project has none yet.</p>;
+  }
+  return sources.map((source) => (
+    <ChapterList
+      key={source._id}
+      source={source}
+      isOnly={sources.length === 1}
+      concepts={concepts}
+      onChoose={onChoose}
+    />
+  ));
+}
+
+function ChapterList(props: {
+  source: Source;
+  isOnly: boolean;
+  concepts: Concept[];
+  onChoose: (concept: Id<"concepts">) => void;
+}) {
+  const { source, isOnly, concepts, onChoose } = props;
+  const found = useQuery(api.chapters.list, { source: source._id });
+  if (!found) return null;
+
+  const settled = canStart(found.state);
+  const chapters = settled ? found.chapters.filter(({ kind }) => kind === "chapter") : [];
+  return (
+    <section className="mb-8">
+      {!isOnly && <h2 className="mb-2 font-semibold">{source.name}</h2>}
+      {chapters.length === 0 && (
+        <p className="text-muted-foreground">
+          {settled
+            ? "Its Chapters haven't been looked for yet. Choose it under Sources."
+            : "Its Chapters show here once they have been found."}
+        </p>
+      )}
+      <ul className="divide-y">
+        {chapters.map((chapter) => (
+          <li key={chapter._id} className="py-3">
+            <div className="flex items-center gap-3">
+              <h3 className="min-w-0 flex-1 font-medium">{chapter.title}</h3>
+              <PageRange {...chapter} />
+              <StartChapter {...chapter} />
+            </div>
+            <ConceptList
+              concepts={concepts.filter((concept) => concept.chapter === chapter._id)}
+              onChoose={onChoose}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ConceptList({ concepts, onChoose }: Pick<Parameters<typeof ChapterList>[0], "concepts" | "onChoose">) {
+  if (concepts.length === 0) return null;
+  return (
+    <ul className="mt-2">
+      {concepts.map(({ _id, name }) => (
+        <li key={_id}>
+          <button
+            type="button"
+            onClick={() => onChoose(_id)}
+            className="w-full rounded-md px-2.5 py-1.5 text-left hover:bg-secondary"
+          >
+            {name}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Details(
+  props: Concept & { concepts: Concept[]; onChoose: (concept?: Id<"concepts">) => void },
+) {
+  const { name, can, status, parts, needs, needsAhead, leadsTo, concepts, onChoose } = props;
+  const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
+
+  return (
+    <article>
+      <Button variant="ghost" size="sm" className="mb-4 -ml-2" onClick={() => onChoose()}>
+        <ArrowLeft />
+        All Concepts
+      </Button>
+      <h2 className="text-lg font-semibold">{name}</h2>
+      <p className="text-sm text-muted-foreground">{STATUS[status]}</p>
+      <p className="mt-3">{can}</p>
+
+      <h3 className="mt-6 mb-2 font-semibold">Parts</h3>
+      <ul className="list-disc space-y-1 pl-5">
+        {parts.map(({ id, text }) => (
+          <li key={id}>{text}</li>
+        ))}
+      </ul>
+
+      <h3 className="mt-6 mb-2 font-semibold">Needs</h3>
+      <ConceptList concepts={withIds(needs)} onChoose={onChoose} />
+      {needsAhead.length > 0 && (
+        <ul className="mt-2 space-y-1 px-2.5">
+          {needsAhead.map(({ idea, section }) => (
+            <li key={`${section} ${idea}`}>
+              {idea} <span className="text-sm text-muted-foreground">from {section}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {needs.length + needsAhead.length === 0 && <Nothing />}
+
+      <h3 className="mt-6 mb-2 font-semibold">Leads to</h3>
+      <ConceptList concepts={withIds(leadsTo)} onChoose={onChoose} />
+      {leadsTo.length === 0 && <Nothing />}
+    </article>
+  );
+}
+
+function Nothing() {
+  return <p className="text-muted-foreground">Nothing on your map.</p>;
+}

@@ -67,7 +67,7 @@ The second argument of `send` is a JSON list of steps for the scripted model: te
 $V send "Teach me about groups" '["What do ",3000,"you know?"]' && $V reply "What do" && $V proof growing && $V reply "What do you know?"
 ```
 
-For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list.
+For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list. For a started Chapter, it makes one Concept of each page after three seconds, each needing the one before it, and gives them two Parts a second later.
 
 The script shows on the page as part of the Learner's message. So `wait` can find a reply's text there before the tutor has written a word: use `reply` for anything that is in the script.
 

@@ -22,6 +22,22 @@ export async function requireProject(ctx: QueryCtx, owner: string, id: Id<"proje
   }
 }
 
+export async function requireThread(ctx: QueryCtx, owner: string, id: Id<"threads">) {
+  const thread = await ctx.db.get(id);
+  if (thread?.owner !== owner) {
+    throw new ConvexError({ code: "NO_THREAD", message: "This Thread doesn't exist." });
+  }
+  return thread;
+}
+
+export async function requireChapter(ctx: QueryCtx, owner: string, id: Id<"chapters">) {
+  const chapter = await ctx.db.get(id);
+  if (chapter?.owner !== owner) {
+    throw new ConvexError({ code: "NO_CHAPTER", message: "This Chapter doesn't exist." });
+  }
+  return chapter;
+}
+
 export async function requireSource(ctx: QueryCtx, owner: string, id: Id<"sources">) {
   const source = await ctx.db.get(id);
   if (source?.owner !== owner) {
