@@ -65,3 +65,18 @@ export function latestReply(page: Page) {
     return [...replies].at(-1)?.innerText ?? "";
   });
 }
+
+/**
+ * Where the first line of text is on the book's page, in points from the top of
+ * a letter-sized page. The tests' PDFs differ in it, so it tells pages apart.
+ */
+export function firstLineDrawn(page: Page) {
+  return page.evaluate(() => {
+    const canvas = document.querySelector("canvas");
+    if (!canvas) return undefined;
+    const { width, height } = canvas;
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, width, height);
+    const firstDark = data.findIndex((value, i) => i % 4 === 0 && value < 100);
+    return firstDark < 0 ? undefined : Math.round((firstDark / 4 / width / height) * 792);
+  });
+}

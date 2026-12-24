@@ -4,10 +4,12 @@ import { statusPage, type Status } from "./status.ts";
 
 type Address = { host: string; port: number };
 
-// The only two paths that are passed on to Convex: the page's live connection,
-// and a file the page sends. Next.js would cut the file off after 10 MB.
+// The only paths that are passed on to Convex: the page's live connection, a file
+// the page sends, and a file it reads. Next.js would cut the first file off after
+// 10 MB. Both files go by a secret that only a signed-in page is given.
 const LIVE = /^\/convex(\/api\/\d[\w.-]*\/sync)$/;
 const UPLOAD = /^\/upload(\?token=[^&]+)$/;
+const FILE = /^\/file(\/[\da-f-]{36})$/;
 
 /**
  * The only way into the app. It answers from the first second: with a status
@@ -23,7 +25,9 @@ export function openDoor(port: number, convex: Address) {
       res.end("This app only answers to localhost and 127.0.0.1.\n");
     } else if (app) {
       const token = req.method === "POST" && UPLOAD.exec(req.url ?? "")?.[1];
+      const file = req.method === "GET" && FILE.exec(req.url ?? "")?.[1];
       if (token) passOn(req, res, { ...convex, path: `/api/storage/upload${token}` });
+      else if (file) passOn(req, res, { ...convex, path: `/api/storage${file}` }, AS_PDF);
       else passOn(req, res, { ...app, path: req.url });
     } else {
       const { headers, body } = statusPage(status);
@@ -63,15 +67,22 @@ function isAllowed({ headers }: http.IncomingMessage) {
   return headers.origin === undefined || headers.origin === `http://${host.toLowerCase()}`;
 }
 
+// Convex repeats the type that the file was sent with. As a web page, the file
+// could run its own scripts inside the app.
+const AS_PDF = { "content-type": "application/pdf" };
+
 function passOn(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   target: Address & { path?: string },
+  // Named in small letters, as Node names the answer's own, so that these win.
+  changed: http.OutgoingHttpHeaders = {},
 ) {
   const { method, headers } = req;
   const forwarded = http.request({ ...target, method, headers }, (answer) => {
     res.writeHead(answer.statusCode ?? 502, {
       ...answer.headers,
+      ...changed,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "same-origin",
     });

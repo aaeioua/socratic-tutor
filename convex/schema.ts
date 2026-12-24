@@ -221,7 +221,9 @@ export default defineSchema({
     // The vision model's text.
     vision: v.optional(v.object({ text: v.string(), model: v.string() })),
     status: v.union(v.literal("waiting"), v.literal("read"), v.literal("may_have_errors")),
-  }).index("by_source", ["source", "n"]),
+  })
+    .index("by_source", ["source", "n"])
+    .index("by_printed", ["source", "printed", "n"]),
 
   // Kept apart from pages so that reading a page's text doesn't load them. A page
   // with very many pieces has several records.

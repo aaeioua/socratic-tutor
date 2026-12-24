@@ -2,7 +2,7 @@ import { ConvexError, type Infer, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx, query } from "./_generated/server";
 import { addReading } from "./jobs";
-import { requireOwner, requireProject } from "./owner";
+import { requireOwner, requireProject, requireSource } from "./owner";
 import schema from "./schema";
 
 const MAX_NAME_LENGTH = 200;
@@ -46,10 +46,7 @@ export const tryAgain = mutation({
   returns: v.null(),
   handler: async (ctx, { source: id, replacement }) => {
     const owner = await requireOwner(ctx);
-    const source = await ctx.db.get(id);
-    if (source?.owner !== owner) {
-      throw new ConvexError({ code: "NO_SOURCE", message: "This Source doesn't exist." });
-    }
+    const source = await requireSource(ctx, owner, id);
     if (source.status !== "failed") {
       throw new ConvexError({ code: "NOT_FAILED", message: "This Source can already be read." });
     }
@@ -85,6 +82,22 @@ export const list = query({
       pageCount,
       pagesRead,
     }));
+  },
+});
+
+/**
+ * Where a Source's file is. Like `uploadUrl`, it is Convex's own address, so the
+ * page asks the app for the file by the last part of it.
+ */
+export const fileUrl = query({
+  args: { source: v.id("sources") },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    const { file } = await requireSource(ctx, owner, args.source);
+    const url = await ctx.storage.getUrl(file);
+    if (!url) throw new ConvexError({ code: "NO_FILE", message: "This Source's file is gone." });
+    return url;
   },
 });
 

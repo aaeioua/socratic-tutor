@@ -7,16 +7,23 @@ import { api } from "../../convex/_generated/api";
 import { PdfDrop } from "@/components/pdf-drop";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
+import { useOpenBook } from "@/lib/reader";
 
 type SourceProps = FunctionReturnType<typeof api.sources.list>[number];
 
 /** How far a Source has got, or why it can't be read. */
 export function Source(source: SourceProps) {
+  const openBook = useOpenBook();
+
   return (
     <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-6 py-10">
-      <p className="mb-4 text-muted-foreground">
-        PDF{source.pageCount !== undefined && `, ${pages(source.pageCount)}`}
-      </p>
+      <div className="mb-4 flex min-h-9 items-center justify-between gap-4">
+        <p className="text-muted-foreground">
+          PDF{source.pageCount !== undefined && `, ${pages(source.pageCount)}`}
+        </p>
+        {/* The file can be opened as soon as it is here, before its text is read. */}
+        {source.status !== "failed" && <Button onClick={() => openBook(source._id)}>Read</Button>}
+      </div>
       {source.status === "failed" ? <Failed {...source} /> : <Progress {...source} />}
     </div>
   );

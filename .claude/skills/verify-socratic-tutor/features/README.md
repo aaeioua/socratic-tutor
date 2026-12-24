@@ -27,6 +27,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Open the app](open-the-app.md): the first page, the page shown while it starts, restarts, and refused addresses.
 - [Projects](projects.md): start one from a PDF, list and switch.
 - [Sources](sources.md): add a PDF, follow its reading, files that are refused, and a restart partway.
+- [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page.
 - [Threads](threads.md): start, list, reopen, and read back a long one.
 - [Replies](replies.md): text that appears as it is written, a closed page, failures, maths, code and links.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.

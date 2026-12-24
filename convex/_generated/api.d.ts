@@ -13,6 +13,7 @@ import type * as jobs from "../jobs.js";
 import type * as messages from "../messages.js";
 import type * as model from "../model.js";
 import type * as owner from "../owner.js";
+import type * as pages from "../pages.js";
 import type * as passages from "../passages.js";
 import type * as pdf from "../pdf.js";
 import type * as printedNumbers from "../printedNumbers.js";
@@ -35,6 +36,7 @@ declare const fullApi: ApiFromModules<{
   messages: typeof messages;
   model: typeof model;
   owner: typeof owner;
+  pages: typeof pages;
   passages: typeof passages;
   pdf: typeof pdf;
   printedNumbers: typeof printedNumbers;

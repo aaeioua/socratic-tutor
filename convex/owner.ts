@@ -21,3 +21,11 @@ export async function requireProject(ctx: QueryCtx, owner: string, id: Id<"proje
     throw new ConvexError({ code: "NO_PROJECT", message: "This Project doesn't exist." });
   }
 }
+
+export async function requireSource(ctx: QueryCtx, owner: string, id: Id<"sources">) {
+  const source = await ctx.db.get(id);
+  if (source?.owner !== owner) {
+    throw new ConvexError({ code: "NO_SOURCE", message: "This Source doesn't exist." });
+  }
+  return source;
+}

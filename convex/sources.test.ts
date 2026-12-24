@@ -254,6 +254,46 @@ test.each<[string, PdfPage[], Record<number, string> | undefined, string[]]>([
   expect(saved.pages.map(({ printed }) => printed)).toEqual(expected);
 });
 
+test("a page is found by its printed number, and shows it, once the book is read", async () => {
+  vi.useFakeTimers();
+  const app = learnerApp();
+  const { learner } = app;
+  const book = makePdf(appendix(5), { labels: { 0: "<<>>", 1: "<</S/r>>", 3: "<</S/D/P(A-)>>" } });
+  const { project, source } = await app.startProject(book);
+  const find = (printed: string) => learner.query(api.pages.find, { source, printed });
+  const printedOn = (n: number) => learner.query(api.pages.printedOn, { source, n });
+
+  while ((await app.sources(project))[0]?.status !== "ready") {
+    // The PDF's own count would pass for a printed number.
+    expect(await find("2")).toBeNull();
+    expect(await printedOn(2)).toBeNull();
+    await vi.advanceTimersToNextTimerAsync();
+  }
+
+  expect(await printedOn(1)).toBe("[1]");
+  expect(await printedOn(3)).toBe("ii");
+  expect(await printedOn(6)).toBeNull();
+  expect(await find(" ii ")).toBe(3);
+  expect(await find("II")).toBe(3);
+  expect(await find("a-2")).toBe(5);
+  expect(await find("[1]")).toBe(1);
+  expect(await find("2")).toBeNull();
+});
+
+test("the file can be opened before the Source is read, by its owner only", async () => {
+  vi.useFakeTimers();
+  const app = learnerApp();
+  const { source } = await app.startProject(onePage());
+
+  expect(await app.learner.query(api.sources.fileUrl, { source })).toMatch(/^https?:/);
+
+  const other = app.t.withIdentity({ subject: "someone else" });
+  const refused = { data: { code: "NO_SOURCE" } };
+  await expect(other.query(api.sources.fileUrl, { source })).rejects.toMatchObject(refused);
+  await expect(other.query(api.pages.printedOn, { source, n: 1 })).rejects.toMatchObject(refused);
+  await expect(other.query(api.pages.find, { source, printed: "1" })).rejects.toMatchObject(refused);
+});
+
 test("a scan with a hidden text layer is read", async () => {
   const app = learnerApp();
   const scan = makePdf([prose(["A", "group", "is", "a", "set."])], { scan: true });
