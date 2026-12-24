@@ -1,0 +1,1 @@
+services: { convex: { extra_hosts: ["registry.npmjs.org:127.0.0.1"] } }

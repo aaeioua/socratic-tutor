@@ -1,0 +1,2 @@
+import {open,login,send,top,sleep} from './lib.mjs'
+const {b,p}=await open(); await login(p); await send(p,'What is a kernel?','claude-sonnet-5-6'); const t=Date.now(); let prev=''; while(Date.now()-t<45000){ const s=await top(p), k=s?.head; if(k!==prev){ console.log('+'+((Date.now()-t)/1e3).toFixed(1)+'s',JSON.stringify(s)); prev=k } if(/cut off|done/.test(s?.status)&&Date.now()-t>1500) break; await sleep(200) } await b.close()

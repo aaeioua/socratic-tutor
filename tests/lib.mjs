@@ -1,0 +1,11 @@
+import puppeteer from 'puppeteer-core'
+export const open=async(base='http://localhost:3000',vp={width:1200,height:900})=>{ const b=await puppeteer.launch({browser:'firefox',executablePath:'/usr/bin/firefox',headless:true}); const p=await b.newPage(); await p.setViewport(vp); p.on('pageerror',e=>console.log('PAGE ERROR',String(e).slice(0,200))); await p.goto(base); return {b,p,base} }
+export const state=(p,t)=>p.waitForFunction(t=>document.querySelector('#state')?.textContent.includes(t),{timeout:20000},t)
+export const login=async(p,pw='trial')=>{ await state(p,'Signed out'); await p.type('input[name=p]',pw); await p.click('button'); await state(p,'Signed in') }
+export const send=async(p,text='hi',model)=>{ if(model) await p.select('#model',model); await p.type('input[name=t]',text); await p.click('#send') }
+export const top=p=>p.evaluate(()=>{ const m=document.querySelector('#thread [data-role=tutor]'); return m&&{status:m.dataset.status,len:m.querySelector('.t').textContent.length,head:m.querySelector('small').textContent,end:m.querySelector('.t').textContent.slice(-5)} })
+// records each change to the newest reply: [ms, length]
+export const watch=p=>p.evaluate(()=>{ window.rec=[]; let last=-1; const f=()=>{ const m=document.querySelector('#thread [data-role=tutor]'); if(!m) return; const n=m.querySelector('.t').textContent.length; if(m.dataset.status==='writing'&&n!==last){ last=n; window.rec.push([performance.now(),n]) } else if(m.dataset.status==='done'&&last>0&&n!==last){ last=n; window.rec.push([performance.now(),n]) } }; new MutationObserver(f).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true}) })
+export const gaps=async p=>{ const r=(await p.evaluate(()=>window.rec)).filter(x=>x[1]>0); const g=r.slice(1).map((x,i)=>x[0]-r[i][0]).sort((a,b)=>a-b), c=r.slice(1).map((x,i)=>x[1]-r[i][1]).sort((a,b)=>a-b); const q=(a,f)=>Math.round(a[Math.floor(a.length*f)]??0); return {updates:r.length,gap_ms:{median:q(g,.5),p95:q(g,.95),max:Math.round(g.at(-1))},chars:{median:q(c,.5),p95:q(c,.95),max:c.at(-1)}} }
+export const done=(p,ms=60000)=>p.waitForFunction(()=>document.querySelector('#thread [data-role=tutor]')?.dataset.status==='done',{timeout:ms})
+export const sleep=ms=>new Promise(r=>setTimeout(r,ms))

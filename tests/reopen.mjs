@@ -1,0 +1,2 @@
+import {open,login,send,top,sleep,done,state} from './lib.mjs'
+const {b,p,base}=await open('http://localhost:3100'); await login(p); await send(p); await sleep(4000); console.log('before closing',JSON.stringify(await top(p))); await p.close(); await sleep(4000); const p2=await b.newPage(); await p2.goto(base); await p2.waitForSelector('#thread [data-role=tutor]'); console.log('4 s later, new page',JSON.stringify(await top(p2))); await done(p2); console.log('finished',JSON.stringify(await top(p2))); await b.close()

@@ -1,0 +1,37 @@
+# PROTOTYPE, throwaway. The whole self-hosted install: `podman-compose up -d`
+name: tutor-stack
+services:
+  convex:
+    image: ghcr.io/convex/convex-backend:${CONVEX_TAG:-26984c6a3edad03fda0d181642f0eb25b1107ed2}
+    # Writes the admin key where the app can read it, then starts as usual.
+    entrypoint: ["bash", "-c", "source ./read_credentials.sh && ./generate_key \"$$INSTANCE_NAME\" \"$$INSTANCE_SECRET\" > /keys/new && chmod 400 /keys/new && chown 1000:1000 /keys/new && mv /keys/new /keys/admin_key && exec ./run_backend.sh"]
+    stop_signal: SIGINT
+    restart: unless-stopped
+    environment:
+      DISABLE_BEACON: "true"
+      # Stays internal: Node actions call back to this address. The page swaps in its own origin.
+      CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
+      CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
+      RUST_LOG: ${RUST_LOG:-warn,common::errors=info}
+    volumes: ["data:/convex/data", "keys:/keys"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3210/version"]
+      interval: 2s
+      start_period: 30s
+  app:
+    build:
+      context: ./app
+      args: { WITH_CLAUDE: "${WITH_CLAUDE:-1}", APP_VERSION: "${APP_VERSION:-1}" }
+    image: tutor-stack-app:${APP_VERSION:-1}
+    restart: unless-stopped
+    depends_on:
+      convex: { condition: service_healthy }
+    ports: ["${BIND:-0.0.0.0}:${PORT:-3000}:3000"]
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:-}
+    volumes: ["keys:/keys:ro", "state:/state", "claude-login:/claude"]
+volumes:
+  data:
+  keys:
+  state:
+  claude-login:
