@@ -1,0 +1,22 @@
+{
+  "name": "scripts",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@lingo-reader/epub-parser": "^0.4.7",
+    "defuddle": "^0.19.13",
+    "fflate": "^0.8.4",
+    "katex": "^0.19.1",
+    "linkedom": "^0.18.15",
+    "mathml-to-latex": "^1.8.0",
+    "pdfjs-dist": "^6.5.438",
+    "turndown": "^7.2.5"
+  }
+}
