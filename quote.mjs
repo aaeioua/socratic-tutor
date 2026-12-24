@@ -1,0 +1,3 @@
+// PROTOTYPE. Find a short quote in a page's text, ignoring case, punctuation, markup and line breaks. Returns [start,end] in the original, or null.
+export function locate(text,quote){ const n=s=>{let o='',at=[],gap=true; const t=s.replace(/\\[a-zA-Z]+/g,m=>' '.repeat(m.length)); for(let i=0;i<t.length;i++){ for(const c of t[i].normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g,'')){ if(/[\p{L}\p{N}]/u.test(c)){o+=c;at.push(i);gap=false} else if(!gap&&!/[*_$]/.test(c)){o+=' ';at.push(i);gap=true} } } return {o:o.trimEnd(),at}}
+  const a=n(text.replace(/-\n/g,'\n ')),b=n(quote).o; if(!b) return null; let i=a.o.indexOf(b); if(i<0) return null; return [a.at[i],a.at[i+b.length-1]+1] }
