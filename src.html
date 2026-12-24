@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE: the other screens</title>
+<!--
+PROTOTYPE, throwaway. Question: how do the screens around the Thread look and work?
+Four arrangements, switched by ?variant=, each screen by &screen=, at desktop and phone width (&phone=1).
+  A  Pages:   every screen takes the place of the Thread. The left column stays.
+  B  Panel:   the Thread never leaves. Every screen opens in the right panel.
+  C  Dialogs: setup and Sources happen as cards inside the Thread, the rest in dialogs over it.
+  D  Mix:     pages for Sources, Instructions and settings, the panel for Concepts, the Thread for starting things.
+Nothing is saved and no model is called. Book pages: Judson, Abstract Algebra: Theory and Applications (2022), GNU Free Documentation License.
+-->
+<style>/*OLDCSS*/
+.pg{max-width:720px;margin:0 auto;padding:22px 24px 60px}.a-panel .pg{padding:16px 18px 50px}
+.pg h1{font-size:23px;line-height:1.2;letter-spacing:-.015em}.pg h2{font-size:15.5px;margin:26px 0 8px}.pg h2:first-child{margin-top:0}
+.pg p.lead{color:var(--soft);margin-top:5px}
+.f{display:block;margin:12px 0}.f>span{display:block;font-weight:600;margin-bottom:4px}.f>small,.hint{display:block;color:var(--soft);font-size:12.5px;margin-top:4px}
+input[type=text],input[type=password],select,.ta{width:100%;font:inherit;color:inherit;border:1px solid #b9c4cd;border-radius:7px;padding:8px 10px;background:#fff;min-height:38px}
+.ta{resize:vertical;min-height:110px;font:16px/1.5 var(--prose);display:block}
+input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.set{display:flex;gap:14px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}.set>div:first-child{flex:1;min-width:0}.set select{width:auto;max-width:55%}.set b{font-weight:600}
+.opt{display:flex;gap:11px;width:100%;align-items:flex-start;padding:12px 13px;border:1px solid var(--line);border-radius:9px;background:var(--paper);margin-bottom:8px}.opt:hover{border-color:#9aa8b4}.opt.on{border:2px solid var(--blue);padding:11px 12px}.opt b{display:block}
+.warn{background:#fff5df;border:1px solid #ecd49a;border-radius:9px;padding:10px 13px;margin:12px 0}.good{color:var(--ok);font-weight:600}.bad{color:var(--due);font-weight:600}
+.chap{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding:9px 0;min-height:52px}.chap .t{flex:1;min-width:0}.chap .t b{font-weight:600;display:block}.chap .n{width:22px;color:var(--soft);text-align:right;flex:none}
+.barr{height:6px;background:#dbe1e6;border-radius:3px;overflow:hidden;margin-top:6px}.barr i{display:block;height:100%;background:var(--blue);transition:width .5s}
+.card{border:1px solid var(--line);border-radius:11px;padding:14px 16px;background:var(--paper);margin:0 0 18px}.card h3{font-size:15px;margin-bottom:3px}
+.dlg{position:absolute;z-index:41;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--paper);border-radius:13px;box-shadow:0 18px 60px rgba(15,25,35,.35);width:620px;max-width:calc(100% - 24px);max-height:calc(100% - 40px);display:flex;flex-direction:column}
+.dlg.wide{width:860px;height:620px}.dlg .pg{padding:18px 22px 24px;margin:0;max-width:none}.scrim.top{z-index:40}
+.dlg.small-d{width:440px}.act{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.nav2{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0 18px}.nav2 button{padding:6px 11px;border-radius:7px;font-weight:600;color:var(--soft)}.nav2 button.on{background:var(--bluet);color:var(--blue)}
+.drop{border:2px dashed #aab6c0;border-radius:11px;padding:24px;text-align:center;background:var(--tint)}.drop b{display:block;margin-bottom:4px}
+.pe{display:flex;gap:6px;align-items:center;margin-bottom:6px}.pe input{flex:1}
+.undo{display:flex;gap:12px;align-items:center;background:var(--ink);color:#fff;border-radius:8px;padding:8px 14px;position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;max-width:calc(100% - 24px)}.undo button{color:#a9c0ff;font-weight:650;white-space:nowrap}
+.photo{display:grid;grid-template-columns:200px 1fr;gap:12px;border:1px solid #b9c4cd;border-radius:9px;padding:10px;background:#fff}.photo svg{width:100%;border-radius:5px;display:block}.photo .ln{display:block;width:100%;font:17px/1.5 var(--prose);padding:3px 6px;border-radius:5px}.photo .ln:hover{background:var(--tint)}.gap{background:var(--hl);padding:0 4px;border-radius:3px;font-weight:650}
+.flag{margin:-10px 0 18px;font-size:12.5px;color:var(--soft)}.flag button{min-height:28px}.flag .ops{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.danger{color:var(--due)!important}.tbl{width:100%;border-collapse:collapse}.tbl td,.tbl th{padding:7px 0;border-top:1px solid var(--line);text-align:left;font-weight:400}.tbl td:last-child,.tbl th:last-child{text-align:right;font-variant-numeric:tabular-nums}.tbl th{color:var(--soft);font-size:12.5px;border:0}
+.code{font:13px ui-monospace,monospace;background:var(--tint);border:1px solid var(--line);border-radius:6px;padding:7px 9px;display:block;overflow:auto;white-space:nowrap}
+.pair{border-top:1px solid var(--line);padding:9px 0}.pair select{margin-top:5px}
+.empty{max-width:600px;margin:0 auto;padding:9vh 24px 40px}.empty h1{font-size:26px;letter-spacing:-.02em;margin-bottom:14px}.or{color:var(--soft);margin:16px 0 8px}
+.foot{position:sticky;bottom:0}.a-side{display:flex;flex-direction:column}.a-side>.push{flex:1}
+.pt1{min-height:38px;font:inherit;resize:none;flex:1}.hasbar~.scroll h1.dup{display:none}.tbl td+td,.tbl th+th{padding-left:10px}
+#bar select{width:auto;min-height:0;padding:4px 8px;color:#000}
+@media(max-width:759px){.pg{padding:16px 16px 60px}.set{flex-wrap:wrap}.set>div:first-child{flex-basis:100%}.set select{max-width:none;width:100%}details .set{flex-wrap:nowrap}details .set>div:first-child{flex-basis:0}.dlg,.dlg.wide{inset:0;transform:none;width:auto;height:auto;max-width:none;max-height:none;border-radius:0}.dlg.small-d{width:auto;inset:auto 0 0 0;border-radius:14px 14px 0 0}.photo{grid-template-columns:1fr}.photo svg{max-height:180px;object-fit:cover}.chap{align-items:flex-start}.empty{padding-top:28px}input[type=text],input[type=password],select{min-height:44px;font-size:16px}.nav2{flex-wrap:nowrap;overflow:auto;scrollbar-width:none}.nav2 button{white-space:nowrap}#bar .v{min-width:0!important}}
+</style></head><body><div id="app"></div><div id="bar"></div>
+<script>
+/*DATA*/
+/*APP*/
+</script></body></html>
