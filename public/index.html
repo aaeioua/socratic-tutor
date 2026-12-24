@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tutor turn prototype</title>
+<link rel="stylesheet" href="katex.min.css"><script src="katex.min.js"></script><script src="marked.min.js"></script>
+<style>
+:root{--bg:#fbfaf8;--fg:#1f1e1c;--mute:#6b6862;--line:#e2dfd9;--card:#fff;--accent:#2f5d8a;--soft:#eaf0f6}
+@media(prefers-color-scheme:dark){:root{--bg:#1a1a1b;--fg:#e8e6e2;--mute:#9c9890;--line:#35343a;--card:#232325;--accent:#8db7e0;--soft:#24303c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+h1{font-size:16px;margin:0 8px 0 0}select{max-width:100%}button,select,textarea,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}button.on,button.main{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.seg{display:flex}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
+main{max-width:1180px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}main.side{grid-template-columns:minmax(0,1fr) 320px}
+.me{margin:18px 0 18px auto;background:var(--soft);padding:10px 14px;border-radius:12px;max-width:80%;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere}
+.tu{margin:18px 0}.tu .body{overflow-x:auto}.tu p{margin:0 0 10px}.flags{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}.flags button{padding:2px 9px;color:var(--mute)}.flags button.on{color:var(--bg)}
+.compose{position:sticky;bottom:0;background:var(--bg);padding:12px 0 16px;border-top:1px solid var(--line)}textarea{width:100%;min-height:76px;resize:vertical}.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.grow{flex:1}
+aside{font-size:14px;color:var(--mute)}aside h2{font-size:14px;color:var(--fg);margin:0 0 6px}aside section{border-bottom:1px solid var(--line);padding:0 0 14px;margin:0 0 14px}aside b{color:var(--fg);font-weight:600}
+.err{color:#b3422e}.intro{color:var(--mute);max-width:68ch}@media(max-width:820px){main.side{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header><h1>Prototype: a tutor's turn</h1>
+<div class="seg" id="tutor"><button data-v="A" class="on">Tutor A</button><button data-v="B">Tutor B</button></div>
+<select id="concept" aria-label="Concept"></select>
+<div class="seg" id="mode"><button data-v="learner" class="on">I lead</button><button data-v="tutor">Tutor leads</button></div>
+<button id="new" class="main">New Thread</button><span class="grow"></span><button id="peek">Show its decisions</button></header>
+<main id="main"><div><div id="thread"><div class="intro"><p>Two tutors with different policies, both on Claude Sonnet through your Pro plan, teaching from Hungerford chapter 8. Pick a tutor and a Concept, then press New Thread.</p><p>Flag any reply that felt right or wrong. "Show its decisions" gives away which tutor is which, so leave it until you have tried both.</p></div></div>
+<div class="compose" id="compose" hidden><textarea id="text" placeholder="Write to the tutor. Enter sends, Shift+Enter makes a new line. Maths between $ signs."></textarea>
+<div class="row"><button id="send" class="main">Send</button><button id="tell">Just tell me</button><button id="nextq" hidden>Next question</button><span class="grow"></span><input id="verdict" placeholder="Overall, this tutor was..." size="26"><button id="saveV">Save</button></div></div></div>
+<aside id="side" hidden></aside></main>
+<script>
+const $=i=>document.getElementById(i);let tutor='A',mode='learner',id=null,busy=false,last=null,view=null
+const post=(u,b)=>fetch(u,{method:'POST',body:JSON.stringify(b)})
+const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;')
+function render(t){const m=[];t=t.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^$\n]+?)\$|\\\((.+?)\\\)/g,(_,a,b,c,d)=>{m.push([a??b??c??d,a!=null||b!=null]);return`@@${m.length-1}@@`});return marked.parse(esc(t)).replace(/@@(\d+)@@/g,(_,i)=>katex.renderToString(m[i][0],{displayMode:m[i][1],throwOnError:false}))}
+fetch('/concepts').then(r=>r.json()).then(c=>{$('concept').innerHTML=c.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('concept').value='c4'})
+const seg=(el,f)=>{for(const b of $(el).children)b.onclick=()=>{for(const x of $(el).children)x.classList.toggle('on',x===b);f(b.dataset.v)}}
+seg('tutor',v=>{tutor=v});seg('mode',async v=>{mode=v;if(id){view=(await(await post('/mode',{id,mode})).json()).view;side();buttons()}})
+function buttons(){for(const b of['send','tell','new'])$(b).disabled=busy;$('nextq').disabled=busy;$('nextq').hidden=mode!=='tutor'}
+$('new').onclick=async()=>{const r=await(await post('/new',{tutor,concept:$('concept').value,mode})).json();id=r.id;view=r.view;last=null;$('thread').innerHTML=`<p class="intro">Tutor ${tutor}, ${esc(view.concept)}, ${mode==='tutor'?'tutor leads':'you lead. Ask or say anything to start.'}</p>`;$('compose').hidden=false;$('verdict').value='';side();buttons();if(mode==='tutor')go({open:true});else $('text').focus()}
+async function go(b){if(busy||!id)return;busy=true;buttons();if(b.text||b.button){const d=document.createElement('div');d.className='me';d.textContent=b.button?'Just tell me':b.text;$('thread').append(d)}
+ const d=document.createElement('div');d.className='tu';d.innerHTML='<div class="body">...</div>';$('thread').append(d);scrollTo(0,document.body.scrollHeight)
+ try{const r=await post('/turn',{id,...b}),rd=r.body.getReader(),dec=new TextDecoder();let buf='';for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const x=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);if(x.text)d.firstChild.innerHTML=render(x.text);if(x.error)d.innerHTML=`<p class="err">${esc(x.error)}</p>`;else if(x.done){d.firstChild.innerHTML=render(x.reply);last=x;view=x.view;flags(d,x.row);side()}}}}catch(e){d.innerHTML=`<p class="err">${esc(String(e))}</p>`}
+ busy=false;buttons();scrollTo(0,document.body.scrollHeight);$('text').focus()}
+function flags(d,row){const f=document.createElement('div');f.className='flags';for(const n of['Good','Asked when it should have told','Told too much','Misjudged me','Wrong maths','Too long','Note...']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{let note=null;if(n==='Note...'){note=prompt('What about this reply?');if(!note)return}b.classList.add('on');post('/flag',{id,row,flag:n,note})};f.append(b)}d.append(f)}
+function side(){if($('side').hidden||!view)return;const j=last?.judge;$('side').innerHTML=!view.record?`<section><h2>This tutor keeps no record</h2>One prompt: always answer with a question, and only tell on the button.</section>`:`<section><h2>Last decision</h2>${j?`Judged as <b>${j.kind?.replaceAll('_',' ')}</b>. ${esc(j.check||'')}`:'Nothing judged yet.'}${last?.move?`<br><br>Told to: ${esc(last.move)}`:''}</section><section><h2>${esc(view.concept)}</h2>${view.parts.map(p=>`<b>${p.status}</b> ${esc(p.text)}`).join('<br>')}<br><br>Open question: ${view.open?`yes, ${view.tries} failed so far`:'none'}</section><section><h2>Evidence</h2>${view.log.map(l=>`<b>${l.result}</b> ${esc(l.part||'')}`).join('<br>')||'None yet.'}</section>`+(last?`<section>${last.calls.length} request${last.calls.length>1?'s':''}, ${(last.calls.reduce((a,c)=>a+c.ms,0)/1000).toFixed(1)} s</section>`:'')}
+$('peek').onclick=async()=>{const s=$('side');s.hidden=!s.hidden;$('main').classList.toggle('side',!s.hidden);$('peek').textContent=s.hidden?'Show its decisions':'Hide its decisions';side()}
+$('send').onclick=()=>{const t=$('text').value.trim();if(!t)return;$('text').value='';go({text:t})};$('text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('send').click()}}
+$('tell').onclick=()=>go({button:true});$('nextq').onclick=()=>go({text:'Next question, please.'})
+$('saveV').onclick=()=>{if(id)post('/verdict',{id,text:$('verdict').value}).then(()=>{$('saveV').textContent='Saved';setTimeout(()=>$('saveV').textContent='Save',1500)})}
+</script></body></html>
