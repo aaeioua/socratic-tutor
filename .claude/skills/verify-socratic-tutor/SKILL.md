@@ -1,0 +1,89 @@
+---
+name: verify-socratic-tutor
+description: Verify Socratic Tutor in the real app - start a throwaway copy with a scripted model, drive its web page in Firefox as the Learner, and keep screenshots and database rows as proof. Use after a change to src/, convex/, server/ or a Compose file, to reproduce a bug in the running app, or when asked to run, drive or screenshot the app.
+---
+
+# Verify Socratic Tutor
+
+`verify.mjs`, beside this file, builds the app from this checkout, starts it from its own Compose files and drives it in headless Firefox. Run it from the root of the checkout, and set `V` at the top of each shell command, because it doesn't last between them:
+
+```
+V=.claude/skills/verify-socratic-tutor/verify.mjs
+$V up
+$V doctor
+# drive one feature, following its file in features/
+$V proof <name>
+$V down
+```
+
+Each checkout has one instance, with its own Compose project (`socratic-tutor-verify-<hash of the checkout's path>`), port, image, volumes and browser. Worktrees can each run one at the same time. If `up` says there is one already, another agent may be using it: read the last lines of `transcript.log` in the folder `doctor` prints, and take it down only if it is yours or abandoned.
+
+The Compose project `socratic-tutor`, on port 3000, is the developer's own install, with their data and Claude sign-in. Drive only what `up` started. `npm run test:browser` is separate too: it uses port 3999, once at a time for the whole computer.
+
+## Launch
+
+You need `npm ci` done, Firefox at `/usr/bin/firefox`, and Podman with `podman-compose`. For Docker, put `CONTAINER_ENGINE=docker` before every command (not tried yet).
+
+`$V up` ends with `ready: http://localhost:<port>`, once the functions are loaded, the browser is signed in and the first page shows. The database starts empty; there is nothing to seed. Give it a timeout of five minutes. It takes 20 to 100 seconds: up to 60 for the build, then 5 to 55 for Convex, which sometimes backs off and tries again on an empty database.
+
+- `$V up` puts the scripted model in place of `server/claude.ts`. Every feature but one uses this.
+- `$V up --model claude` runs the real `server/claude.ts`, signed out. See [claude-sign-in](features/claude-sign-in.md).
+
+A change to the code needs `$V down` and `$V up` again. If `up` fails, read what it printed, run `$V compose logs`, then `$V down`.
+
+## Doctor
+
+`$V doctor` changes nothing and exits 1 if any check fails. Run it before the first drive and whenever something looks off. `FAIL the build matches the files on disk` means a file changed after `up`, so a proof would be of the old code.
+
+## Drive
+
+Names are accessible names, matched whole. Every command waits up to 10 or 15 seconds for what it needs, and exits 1 if that doesn't come, so chain them with `&&`.
+
+| Command | What it does |
+| --- | --- |
+| `look` | Prints the address, the visible text, and every control with its role, name and state. Start here. |
+| `open <path>` | Goes to an address, such as `/new`. `about:blank` closes the app's page. |
+| `click <role> <name>` | `click button "Create Project"`, `click link "New Thread"`, `click tab Concepts` |
+| `fill <name> <text>` | Replaces what is in a text box, as a paste does. |
+| `press <keys>` | `press Enter`, `press Shift+Enter` |
+| `send <text> [script]` | Fills in the message, presses Send and waits until it is saved. |
+| `reply <text>` | Waits until the tutor's last reply is exactly this text. |
+| `finished` | Waits until no reply is being written, however the last one ended. |
+| `wait <text>`, `gone <text>` | Waits until the text is somewhere on the page, or nowhere on it. |
+| `resize <width> <height>` | 1400 by 900 at first. |
+| `eval <expression>` | Prints a value from the page. For reading only. |
+| `rows <table>` | Prints the last 100 rows of a table in `convex/schema.ts`, read by Convex's own tool. |
+| `compose <args>` | Runs Compose on this instance: `compose logs app`, `compose restart app`. `exec` needs `-T`. Read its output, because it can fail and still exit 0. |
+
+### Scripting a reply
+
+The second argument of `send` is a JSON list of steps for the scripted model: text to write, or a number of milliseconds to wait. Without it the reply is `Go on.` The steps that end a reply badly are in the `Step` type in `tests/fakeModel.ts`.
+
+```
+$V send "Teach me about groups" '["What do ",3000,"you know?"]' && $V reply "What do" && $V proof growing && $V reply "What do you know?"
+```
+
+The script shows on the page as part of the Learner's message. So `wait` can find a reply's text there before the tutor has written a word: use `reply` for anything that is in the script.
+
+## Evidence
+
+`up` prints the evidence folder, `.scratch/verification/<start time, UTC>-<hash>/` in the main checkout. Git ignores it and `down` leaves it alone.
+
+- `$V proof <name>` writes `<name>.png` and `<name>.txt` (what `look` prints). Open the picture; a page can have the right text and still look broken.
+- `transcript.log` gets every command and how it went. `down` adds `containers.log`.
+
+A proof holds when:
+
+- It goes through the page as the Learner would. `eval` and `rows` only confirm.
+- It shows the action and the state after it, not just the last screen.
+- `rows` agrees with the page about anything saved.
+- The scripted model stands in for `server/claude.ts` alone. A change to that file isn't proved by it.
+- Every way in that the feature's file lists was driven. Report one you couldn't drive with the command and what stopped it.
+
+## Cleanup
+
+`$V down` stops the browser and removes the containers, volumes, network and image that this checkout's `up` made, and nothing else. It also works after a failed `up`, and when there is nothing to remove. Run it when you finish and after every failed try.
+
+## Features
+
+[features/README.md](features/README.md) lists what the Learner can do, with one file for each feature. Read the one for what you changed before driving it.

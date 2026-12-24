@@ -1,0 +1,10 @@
+# Added last to the app's own Compose files by verify.mjs: an image and a backups
+# folder of its own, so that an install on this computer keeps both of its own.
+services:
+  app:
+    image: ${VERIFY_IMAGE}
+    volumes:
+      - backups:/backups
+
+volumes:
+  backups:

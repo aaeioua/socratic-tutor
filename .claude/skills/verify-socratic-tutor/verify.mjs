@@ -1,0 +1,406 @@
+#!/usr/bin/env node
+// Runs and drives a throwaway copy of the app. SKILL.md says how to use it.
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import puppeteer from "puppeteer-core";
+
+const HERE = import.meta.dirname;
+const ROOT = path.resolve(HERE, "../../..");
+const ENGINE = process.env.CONTAINER_ENGINE ?? "podman";
+// One instance a checkout, under a name that `down` can work out again.
+const ID = createHash("sha256").update(ROOT).digest("hex").slice(0, 8);
+const PROJECT = `socratic-tutor-verify-${ID}`;
+const IMAGE = `localhost/socratic-tutor:verify-${ID}`;
+const TEMP = path.join(os.tmpdir(), PROJECT);
+const STATE = path.join(TEMP, "state.json");
+const FAKE = "tests/browser/compose.yaml";
+// What decides how the app behaves: the image's contents and how it is started.
+const INPUTS = `convex server src convex.json next.config.ts package.json package-lock.json
+  postcss.config.mjs tsconfig.json Dockerfile .dockerignore compose.yaml compose.override.yaml
+  tests/browser/compose.yaml tests/fakeModel.ts`.split(/\s+/);
+
+const commands = {
+  up,
+  doctor,
+  down,
+  open: (address) => act((page) => page.goto(new URL(address, page.app).href)),
+  click: (role, name) => act((page) => page.locator(aria(role, name)).click()),
+  fill: (name, text) => act((page) => fill(page, name, text)),
+  press: (keys) => act((page) => press(page, keys.split("+"))),
+  send,
+  wait: (text) => act((page) => shows(page, text, true)),
+  reply: (text) => act((page) => latestReplyIs(page, text)),
+  finished: () => act(finished),
+  gone: (text) => act((page) => shows(page, text, false)),
+  resize: (width, height) => {
+    save({ ...load(), viewport: { width: Number(width), height: Number(height) } });
+    return act(() => undefined);
+  },
+  look: () => act(async (page) => console.log(await outline(page))),
+  eval: (code) => act(async (page) => console.log(JSON.stringify(await page.evaluate(code)))),
+  proof,
+  rows,
+  // Straight to the terminal, because Compose can fail and still exit 0.
+  compose: (...args) => void compose(args, load(), { stdio: "inherit" }),
+};
+
+const [name = "", ...args] = process.argv.slice(2);
+if (!Object.hasOwn(commands, name)) {
+  console.error(`Commands: ${Object.keys(commands).join(", ")}. See ${HERE}/SKILL.md`);
+  process.exit(2);
+}
+try {
+  await commands[name](...args);
+  note("ok");
+} catch (error) {
+  note(`FAILED: ${error.message}`);
+  console.error(`${name} failed: ${error.message}`);
+  process.exitCode = 1;
+}
+
+// The instance
+
+async function up(flag, model = "fake") {
+  if (flag && (flag !== "--model" || !["fake", "claude"].includes(model))) {
+    throw new Error("Use: up [--model fake|claude]");
+  }
+  if (fs.existsSync(STATE) || containers().length > 0) {
+    throw new Error("This checkout already has an instance. Use it, or run `down` first.");
+  }
+  const evidence = path.join(mainCheckout(), ".scratch/verification", `${stamp()}-${ID}`);
+  fs.mkdirSync(evidence, { recursive: true });
+  fs.mkdirSync(TEMP, { recursive: true });
+  const state = {
+    model,
+    evidence,
+    port: await freePort(),
+    inputs: hashInputs(),
+    viewport: { width: 1400, height: 900 },
+  };
+  save(state);
+  console.log(`evidence: ${evidence}`);
+
+  compose(["up", "-d", "--build"], state);
+  const app = `http://localhost:${state.port}`;
+  // Until the functions are loaded and Next.js answers, this is a 503.
+  await until("The app", 180, async () => (await fetch(app)).ok);
+
+  const log = path.join(TEMP, "firefox.log");
+  const output = fs.openSync(log, "w");
+  const profile = path.join(TEMP, "firefox");
+  fs.mkdirSync(profile, { recursive: true });
+  const firefox = spawn(
+    "/usr/bin/firefox",
+    ["--headless", "--no-remote", "--profile", profile, "--remote-debugging-port=0", "about:blank"],
+    { detached: true, stdio: ["ignore", output, output] },
+  );
+  firefox.unref();
+  save({ ...state, firefox: firefox.pid });
+  const address = await until("Firefox", 30, () => /ws:\/\/\S+/.exec(fs.readFileSync(log, "utf8"))?.[0]);
+  save({ ...state, firefox: firefox.pid, browser: `${String(address)}/session` });
+
+  await act(async (page) => {
+    await page.goto(app);
+    await page.waitForSelector("main h1", { timeout: 15_000 });
+  });
+  console.log(`ready: ${app} (model: ${model})`);
+}
+
+/** Changes nothing. Says of each thing a proof rests on whether it holds. */
+async function doctor() {
+  const state = load();
+  const app = `http://localhost:${state.port}`;
+  const checks = {
+    "both containers run": () => {
+      const running = containers().filter(({ status }) => status.startsWith("Up"));
+      return ["app", "convex"].every((service) => running.some((one) => one.service === service));
+    },
+    "the port is this instance's": () =>
+      engine(["port", appContainer(), "3000/tcp"]).includes(`:${state.port}`),
+    "the app answers": async () => (await fetch(app)).ok,
+    "the app signs the Learner in": async () =>
+      Boolean((await (await fetch(`${app}/auth/token`)).json()).token),
+    "Convex answers and has the functions": () => readTable("projects") !== undefined,
+    "the browser shows the app": () =>
+      withPage(async (page) => page.url().startsWith(app) && Boolean(await page.$("main h1"))),
+    "the build matches the files on disk": () => state.inputs === hashInputs(),
+  };
+  let failed = 0;
+  for (const [check, holds] of Object.entries(checks)) {
+    let result;
+    try {
+      result = (await holds()) ? "ok  " : "FAIL";
+    } catch (error) {
+      result = `FAIL (${error.message.split("\n")[0]})`;
+    }
+    if (result !== "ok  ") failed++;
+    console.log(`${result} ${check}`);
+  }
+  console.log(`model: ${state.model}\nurl: ${app}\nevidence: ${state.evidence}`);
+  if (failed) throw new Error(`${failed} of ${Object.keys(checks).length} checks`);
+}
+
+/** Works after a failed `up` too. Leaves the evidence. */
+function down() {
+  const state = fs.existsSync(STATE) ? load() : { port: 0, model: "fake" };
+  if (state.evidence && containers().length > 0) {
+    fs.writeFileSync(path.join(state.evidence, "containers.log"), compose(["logs"], state));
+  }
+  if (state.firefox && commandOf(state.firefox).includes(TEMP)) process.kill(-state.firefox);
+  compose(["down", "-v"], state);
+  if (engine(["images", "-q", IMAGE])) engine(["image", "rm", "--no-prune", IMAGE]);
+
+  const left = [
+    ...containers().map((one) => one.name),
+    ...engine(["volume", "ls", "-q", "--filter", `name=${PROJECT}`]).split("\n").filter(Boolean),
+  ];
+  if (left.length > 0) throw new Error(`Still there: ${left.join(", ")}`);
+  note("down");
+  fs.rmSync(TEMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  console.log(`removed. evidence: ${state.evidence ?? "none"}`);
+}
+
+function compose(args, state, options) {
+  const files = ["compose.yaml", "compose.override.yaml"];
+  if (state.model === "fake") files.push(FAKE);
+  files.push(path.relative(ROOT, path.join(HERE, "compose.yaml")));
+  const chosen = files.flatMap((file) => ["-f", file]);
+  return engine(["compose", "-p", PROJECT, ...chosen, ...args], {
+    env: { ...process.env, PORT: String(state.port), VERIFY_IMAGE: IMAGE },
+    ...options,
+  });
+}
+
+function engine(args, options = {}) {
+  try {
+    const settings = { cwd: ROOT, encoding: "utf8", stdio: "pipe", maxBuffer: 2 ** 28 };
+    return execFileSync(ENGINE, args, { ...settings, ...options })?.trim();
+  } catch (error) {
+    const said = `${error.stdout ?? ""}${error.stderr ?? ""}`.trim().split("\n").slice(-30);
+    throw new Error(`${ENGINE} ${args.join(" ")}\n${said.join("\n") || error.message}`);
+  }
+}
+
+function containers() {
+  const label = "com.docker.compose";
+  const format = `{{.Names}}|{{.Status}}|{{.Label "${label}.service"}}`;
+  return engine(["ps", "-a", "--filter", `label=${label}.project=${PROJECT}`, "--format", format])
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [name, status, service] = line.split("|");
+      return { name, status, service };
+    });
+}
+
+function appContainer() {
+  return containers().find(({ service }) => service === "app")?.name ?? "(no app container)";
+}
+
+/** Reads a table with Convex's own tool: a second view, beside what the page says. */
+function rows(table) {
+  console.log(readTable(table));
+}
+
+function readTable(table) {
+  const read = `CI=1 HOME=/tmp CONVEX_SELF_HOSTED_URL=http://convex:3210 \
+    CONVEX_SELF_HOSTED_ADMIN_KEY=$(cat /keys/admin_key) \
+    node_modules/.bin/convex data "$1" --limit 100 --format jsonl`;
+  return engine(["exec", appContainer(), "sh", "-c", read, "sh", table]);
+}
+
+// The page
+
+async function act(action) {
+  await withPage(async (page) => {
+    await action(page);
+    note(`at ${page.url()}`);
+  });
+}
+
+async function withPage(action) {
+  const state = load();
+  if (!state.browser) throw new Error("There is no browser. Run `down`, then `up`.");
+  const browser = await puppeteer.connect({
+    browserWSEndpoint: state.browser,
+    protocol: "webDriverBiDi",
+    defaultViewport: null,
+  });
+  try {
+    const page = (await browser.pages())[0];
+    page.app = `http://localhost:${state.port}`;
+    page.setDefaultTimeout(10_000);
+    await page.setViewport(state.viewport);
+    return await action(page);
+  } finally {
+    await browser.disconnect();
+  }
+}
+
+function aria(role, name) {
+  if (!role || !name) throw new Error("Give a role and an accessible name.");
+  return `::-p-aria([role='${role}'][name=${JSON.stringify(name)}])`;
+}
+
+/** As if pasted over what is there. Typed out, a new line would be Enter, which sends. */
+async function fill(page, name, text) {
+  const box = await page.locator(aria("textbox", name)).waitHandle();
+  await box.focus();
+  await box.evaluate((element) => element.select());
+  await page.evaluate((pasted) => {
+    document.execCommand(pasted ? "insertText" : "delete", false, pasted);
+  }, text);
+}
+
+/** The last key, with the ones before it held down: Shift+Enter. */
+async function press(page, keys) {
+  const last = keys.pop();
+  for (const key of keys) await page.keyboard.down(key);
+  await page.keyboard.press(last);
+  for (const key of keys) await page.keyboard.up(key);
+}
+
+/** Sends a message, with a script that tells the fake model how to answer it. */
+async function send(text, script) {
+  if (script) JSON.parse(script);
+  const message = script ? `${text}\n\`\`\`script\n${script}\n\`\`\`` : text;
+  await act(async (page) => {
+    await fill(page, "Your message", message);
+    await page.locator(aria("button", "Send")).click();
+    // The box empties once the message is saved, and its reply has begun by then.
+    const outcome = await page.waitForFunction(() => {
+      const refusal = document.querySelector("form [role=alert]")?.innerText;
+      return refusal ?? (document.querySelector("textarea")?.value === "" && "sent");
+    });
+    const said = await outcome.jsonValue();
+    if (said !== "sent") throw new Error(`The app refused it: ${said}`);
+  });
+}
+
+async function shows(page, text, wanted) {
+  const found = (text, wanted) => document.body.innerText.includes(text) === wanted;
+  await page.waitForFunction(found, { timeout: 15_000 }, text, wanted);
+}
+
+/** Unlike `shows`, can't be met by the script inside the Learner's own message. */
+async function latestReplyIs(page, text) {
+  const matches = (text) => {
+    const replies = document.querySelectorAll("li[aria-label='Tutor'] .markdown");
+    return [...replies].at(-1)?.innerText.trim() === text;
+  };
+  await page.waitForFunction(matches, { timeout: 15_000 }, text);
+}
+
+/** Whether it ended well or not: no reply is being written in the open Thread. */
+async function finished(page) {
+  await page.waitForFunction(() => {
+    const status = document.querySelector("main p[role=status]");
+    return document.querySelector("main ol li") && status?.innerText === "";
+  });
+}
+
+/** The visible text, then everything that can be pressed or filled in. */
+async function outline(page) {
+  const { text, controls } = await page.evaluate(() => {
+    const visible = [...document.querySelectorAll("a, button, input, textarea, [role=tab]")]
+      .filter((element) => element.checkVisibility());
+    return {
+      text: document.body.innerText,
+      controls: visible.map((element) => {
+        const roles = { A: "link", BUTTON: "button", INPUT: "textbox", TEXTAREA: "textbox" };
+        const role = element.getAttribute("role") ?? roles[element.tagName];
+        const label = element.ariaLabel ?? element.labels?.[0]?.innerText ?? element.innerText;
+        const states = ["aria-current", "aria-expanded", "aria-selected", "aria-invalid"]
+          .filter((name) => element.hasAttribute(name))
+          .map((name) => `${name}=${element.getAttribute(name)}`);
+        if (element.disabled) states.push("disabled");
+        if (element.value) states.push(`value=${JSON.stringify(element.value)}`);
+        return [role, JSON.stringify(label.trim()), ...states].join(" ");
+      }),
+    };
+  });
+  return `${page.url()}\n\n${text}\n\n--- controls\n${controls.join("\n")}`;
+}
+
+async function proof(label) {
+  if (!/^[\w-]+$/.test(label ?? "")) throw new Error("Give a name such as create-project.");
+  const file = path.join(load().evidence, label);
+  await act(async (page) => {
+    fs.writeFileSync(`${file}.txt`, `${await outline(page)}\n`);
+    await page.screenshot({ path: `${file}.png` });
+  });
+  console.log(`${file}.png\n${file}.txt`);
+}
+
+// Odds and ends
+
+function load() {
+  if (!fs.existsSync(STATE)) throw new Error("This checkout has no instance. Run `up` first.");
+  return JSON.parse(fs.readFileSync(STATE, "utf8"));
+}
+
+function save(state) {
+  fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
+}
+
+/** Keeps every command and how it went beside the screenshots. */
+function note(what) {
+  if (!fs.existsSync(STATE)) return;
+  const command = [name, ...args].join(" ").slice(0, 1000);
+  const line = `${new Date().toISOString()} ${command} -> ${what}\n`;
+  fs.appendFileSync(path.join(load().evidence, "transcript.log"), line);
+}
+
+function hashInputs() {
+  const listed = ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...INPUTS];
+  const files = execFileSync("git", listed, { cwd: ROOT, encoding: "utf8" }).split("\0");
+  const hash = createHash("sha256");
+  for (const file of new Set(files.filter(Boolean).sort())) {
+    const full = path.join(ROOT, file);
+    hash.update(file).update(fs.existsSync(full) ? fs.readFileSync(full) : "gone");
+  }
+  return hash.digest("hex");
+}
+
+/** Evidence goes there because removing a worktree would take its own copy along. */
+function mainCheckout() {
+  const ask = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+  return path.dirname(execFileSync("git", ask, { cwd: ROOT, encoding: "utf8" }).trim());
+}
+
+function stamp() {
+  return new Date().toISOString().slice(0, 19).replaceAll(":", "-");
+}
+
+function commandOf(pid) {
+  try {
+    return execFileSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" });
+  } catch {
+    return "";
+  }
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer().on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+async function until(what, seconds, isReady) {
+  const giveUp = Date.now() + seconds * 1000;
+  for (;;) {
+    const result = await Promise.resolve().then(isReady).catch(() => undefined);
+    if (result) return result;
+    if (Date.now() > giveUp) throw new Error(`${what} wasn't ready within ${seconds} seconds.`);
+    await sleep(300);
+  }
+}

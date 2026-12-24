@@ -9,6 +9,7 @@
   "scripts": {
     "prepare": "[ ! -e .git ] || git config core.hooksPath .githooks",
     "check": "tsc && oxlint && vitest run",
+    "codegen": "sh scripts/codegen.sh",
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
