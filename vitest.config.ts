@@ -1,7 +1,9 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // These have a configuration of their own.
+    exclude: [...configDefaults.exclude, "tests/browser/**"],
     // Runs tests in a runtime close to the one Convex runs functions in.
     environment: "edge-runtime",
     // convex-test imports the function files itself, so Vitest has to process it.

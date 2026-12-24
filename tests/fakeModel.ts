@@ -1,0 +1,69 @@
+// The scripted fake: stands in for server/claude.ts, at the same address and in
+// the same form. It isn't in the app's image, so an install can't choose it.
+import http from "node:http";
+import type { ModelEvent, ModelRequest, Problem } from "../convex/model.ts";
+
+/**
+ * Text to write, a wait in milliseconds, or starting the text over. Or how it
+ * ends: by naming a model, with a problem, by breaking off, or, as the only
+ * step, by not answering at all.
+ */
+export type Step =
+  | string
+  | number
+  | { restart: true }
+  | { model: string }
+  | Problem
+  | { breakOff: true }
+  | { refuse: true };
+
+export const FAKE_MODEL = "fake-1";
+
+/** Plays the steps. A script that doesn't say how it ends is a complete reply. */
+export function play(script: Step[]): Response {
+  if (script.some((step) => typeof step === "object" && "refuse" in step)) {
+    return new Response(null, { status: 503 });
+  }
+  const lines = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: ModelEvent) =>
+        controller.enqueue(lines.encode(`${JSON.stringify(event)}\n`));
+      for (const step of script) {
+        if (typeof step === "object" && "breakOff" in step) return controller.close();
+        if (typeof step === "string") send({ type: "text", text: step });
+        else if (typeof step === "number") await new Promise((go) => setTimeout(go, step));
+        else if ("restart" in step) send({ type: "restart" });
+        else if (!("refuse" in step)) {
+          if ("model" in step) send({ type: "done", model: step.model });
+          else send({ type: "problem", problem: step });
+          return controller.close();
+        }
+      }
+      send({ type: "done", model: FAKE_MODEL });
+      controller.close();
+    },
+  });
+  return new Response(body);
+}
+
+/** A stand-in for `fetch` that answers each request with the script made for it. */
+export function fakeFetch(scriptFor: (request: ModelRequest) => Step[]): typeof fetch {
+  return async (_url, init) => play(scriptFor(JSON.parse(init!.body as string) as ModelRequest));
+}
+
+/** Same as in server/claude.ts, which tests/browser/compose.yaml puts this file in place of. */
+export function openModelAddress(port: number, secret: string) {
+  const server = http.createServer((req, res) => {
+    void (async () => {
+      if (req.headers.authorization !== `Bearer ${secret}`) return res.writeHead(401).end();
+      const { messages } = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
+      // The browser test writes the script it wants into the Learner's message.
+      const [, script] = /```script\n(.*)\n```/s.exec(messages.at(-1)!.text) ?? [];
+      const reply = play(script ? (JSON.parse(script) as Step[]) : ["Go on."]);
+      for await (const line of reply.body!) res.write(line);
+      return res.end();
+    })();
+  });
+  server.listen(port);
+}

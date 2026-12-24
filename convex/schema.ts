@@ -7,6 +7,9 @@ function ownedTable<Fields extends PropertyValidators>(fields: Fields) {
   return defineTable({ ...fields, owner: v.string() });
 }
 
+/** Why there is no answer, in words for the Learner, and when that will change. */
+export const problem = v.object({ message: v.string(), until: v.optional(v.number()) });
+
 const role = v.union(v.literal("learner"), v.literal("tutor"));
 
 // The log refers to a Part by its ID, so the ID is made once with
@@ -55,7 +58,9 @@ export default defineSchema({
     ),
     // The `n` of the message where the model's own copy of the Thread starts.
     modelStartsAt: v.optional(v.number()),
-  }).index("by_project", ["project"]),
+    // When the Learner last wrote in it.
+    usedAt: v.number(),
+  }).index("by_project", ["project", "usedAt"]),
 
   messages: ownedTable({
     thread: v.id("threads"),
@@ -74,8 +79,8 @@ export default defineSchema({
       v.literal("stopped"),
       v.literal("cut_off"),
     ),
-    // Why it got no reply, in words for the Learner, and when that will change.
-    problem: v.optional(v.object({ message: v.string(), until: v.optional(v.number()) })),
+    // Why it got no reply, or why the reply was cut off.
+    problem: v.optional(problem),
     citations: v.optional(
       v.array(
         v.object({

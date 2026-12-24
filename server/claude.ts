@@ -1,0 +1,176 @@
+import { type Options, query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { createHash, timingSafeEqual } from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/model.ts";
+
+const JOBS = {
+  tutoring: { model: "claude-sonnet-5-6", effort: "low" },
+} satisfies Record<ModelRequest["job"], Pick<Options, "model" | "effort">>;
+
+// Claude Code reads the folder it runs in, so it gets an empty one.
+const EMPTY_FOLDER = "/tmp/empty";
+
+// All that Claude Code is told about where it runs.
+const ENVIRONMENT = {
+  PATH: process.env.PATH,
+  // Where `claude-login` keeps the sign-in. Only Claude Code reads it.
+  HOME: "/claude",
+  CLAUDE_CONFIG_DIR: "/claude",
+  // Usage reports, error reports and updates.
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  DISABLE_TELEMETRY: "1",
+  DISABLE_ERROR_REPORTING: "1",
+  // What it would add to the prompt.
+  CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO: "1",
+  CLAUDE_CODE_DISABLE_CURRENT_DATE: "1",
+  // The usual ten would leave the Learner waiting for minutes without a word.
+  CLAUDE_CODE_MAX_RETRIES: "2",
+};
+
+const THREAD_FORMAT = `The Thread so far comes in one message: what the Learner wrote is in <learner> tags and your own replies are in <tutor> tags. Reply to the last <learner> message, without any tags.`;
+
+/**
+ * The address that Convex calls to reach Claude Pro. compose.yaml doesn't open
+ * its port, and it answers only to a caller who knows the secret.
+ */
+export function openModelAddress(port: number, secret: string) {
+  fs.mkdirSync(EMPTY_FOLDER, { recursive: true });
+  const server = http.createServer((req, res) => {
+    if (!sameText(req.headers.authorization ?? "", `Bearer ${secret}`)) {
+      res.writeHead(401).end();
+      return;
+    }
+    answer(req, res).catch((error: unknown) => {
+      console.error("[claude] failed:", error);
+      res.destroy();
+    });
+  });
+  server.listen(port);
+}
+
+async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
+  const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
+  // Stops Claude Code when Convex goes away.
+  const gone = new AbortController();
+  res.on("close", () => gone.abort());
+
+  res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+  const send = (event: ModelEvent) => res.write(`${JSON.stringify(event)}\n`);
+  try {
+    send(await askClaude(request, gone, send));
+  } catch (error) {
+    if (gone.signal.aborted) return;
+    console.error("[claude] failed:", error);
+    send({ type: "problem", problem: { message: "Claude Code stopped unexpectedly." } });
+  }
+  res.end();
+}
+
+async function askClaude(
+  { job, system, messages }: ModelRequest,
+  abortController: AbortController,
+  send: (event: ModelEvent) => void,
+): Promise<ModelEvent> {
+  const output = query({
+    prompt: once(toClaude(messages)),
+    options: {
+      ...JOBS[job],
+      systemPrompt: `${system}\n\n${THREAD_FORMAT}`,
+      tools: [],
+      settingSources: [],
+      strictMcpConfig: true,
+      verbatimPrompts: true,
+      includePartialMessages: true,
+      maxTurns: 1,
+      persistSession: false,
+      cwd: EMPTY_FOLDER,
+      env: ENVIRONMENT,
+      abortController,
+    },
+  });
+
+  let model: string | undefined;
+  let streamed = "";
+  // The finished message, which is what counts.
+  const final = { id: "", text: "" };
+  let allowanceReturns: number | undefined;
+  let problem: Problem | undefined;
+  for await (const message of output) {
+    if (message.type === "stream_event") {
+      const { event } = message;
+      if (event.type === "message_start") {
+        model = event.message.model;
+        // Claude Code lost the connection halfway and is trying again.
+        if (streamed) send({ type: "restart" });
+        streamed = "";
+      }
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        streamed += event.delta.text;
+        send({ type: "text", text: event.delta.text });
+      }
+    } else if (message.type === "rate_limit_event") {
+      const { status, resetsAt } = message.rate_limit_info;
+      if (status === "rejected" && resetsAt) allowanceReturns = resetsAt * 1000;
+    } else if (message.type === "assistant" && message.error) {
+      problem = problemFor(message.error, allowanceReturns);
+    } else if (message.type === "assistant") {
+      // It comes in one piece a block, all with the same ID.
+      const { id, content } = message.message;
+      if (id !== final.id) Object.assign(final, { id, text: "" });
+      for (const block of content) if (block.type === "text") final.text += block.text;
+      model = message.message.model;
+    } else if (message.type === "result") {
+      if (message.is_error || !model) {
+        console.error("[claude] no reply:", "errors" in message ? message.errors : message.result);
+        return { type: "problem", problem: problem ?? { message: "Claude couldn't answer." } };
+      }
+      // After some failures Claude Code asks again without streaming the answer.
+      if (final.text !== streamed) {
+        send({ type: "restart" });
+        send({ type: "text", text: final.text });
+      }
+      return { type: "done", model };
+    }
+  }
+  throw new Error("Claude Code ended without a result.");
+}
+
+function problemFor(error: string, until: number | undefined): Problem {
+  switch (error) {
+    case "authentication_failed":
+      return {
+        message:
+          "The app isn't signed in to Claude. In the app's folder, run: podman compose exec app claude-login",
+      };
+    case "rate_limit":
+      return { message: "Your Claude allowance is used up.", until };
+    case "overloaded":
+    case "server_error":
+      return { message: "Claude is busy or out of order." };
+    default:
+      return { message: `Claude couldn't answer (${error}).` };
+  }
+}
+
+/** One block a message, so that Claude can reuse what it has already read. */
+function toClaude(messages: ModelMessage[]): SDKUserMessage {
+  const content = messages.flatMap(({ role, text, images = [] }) => [
+    ...images.map(({ type, base64 }) => ({
+      type: "image" as const,
+      source: { type: "base64" as const, media_type: type, data: base64 },
+    })),
+    { type: "text" as const, text: `<${role}>\n${text}\n</${role}>` },
+  ]);
+  return { type: "user", message: { role: "user", content }, parent_tool_use_id: null };
+}
+
+async function* once<Item>(item: Item) {
+  yield item;
+}
+
+/** Compares without giving away how much of a guess was right. */
+function sameText(a: string, b: string) {
+  const digest = (text: string) => createHash("sha256").update(text).digest();
+  return timingSafeEqual(digest(a), digest(b));
+}

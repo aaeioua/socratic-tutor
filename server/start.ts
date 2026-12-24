@@ -1,16 +1,20 @@
-// Runs on every start of the app's container: makes the app's secrets once,
-// waits for Convex, loads the functions into it, then serves.
+// Runs on every start of the app's container: makes the app's secrets, opens the
+// model's address, waits for Convex, loads the functions into it, then serves.
 import { execFile, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { loadAuthKey } from "./authKey.ts";
+import { openModelAddress } from "./claude.ts";
 import { openDoor } from "./door.ts";
 
 const CONVEX = { host: "convex", port: 3210 };
 const CONVEX_URL = `http://${CONVEX.host}:${CONVEX.port}`;
 const APP = { host: "127.0.0.1", port: 3001 };
 const APP_URL = `http://${APP.host}:${APP.port}`;
+// Where Convex reaches the model. compose.yaml doesn't open this port.
+const MODEL = { url: "http://app:3002", port: 3002, secret: randomBytes(32).toString("hex") };
 const ADMIN_KEY = "/keys/admin_key";
 
 const began = Date.now();
@@ -22,6 +26,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exi
 
 try {
   const authKey = loadAuthKey("/state/auth-key.json");
+  openModelAddress(MODEL.port, MODEL.secret);
   await loadFunctions(authKey.publicKeys);
   await startApp(authKey.privateKey);
   door.openTo(APP);
@@ -42,8 +47,12 @@ async function loadFunctions(publicKeys: string) {
     log("Convex is up");
     try {
       // Before the functions, because loading them reads it.
-      await convex("env", "set", "--force", "AUTH_JWKS", publicKeys);
-      await convex("deploy", "--yes", "--typecheck=disable", "--codegen=disable");
+      await convex(["env", "set", "--force"], {
+        AUTH_JWKS: publicKeys,
+        MODEL_URL: MODEL.url,
+        MODEL_SECRET: MODEL.secret,
+      });
+      await convex(["deploy", "--yes", "--typecheck=disable", "--codegen=disable"]);
       log("functions loaded");
       return;
     } catch (error) {
@@ -54,9 +63,12 @@ async function loadFunctions(publicKeys: string) {
   }
 }
 
-/** Runs Convex's own command line tool against the Convex container. */
-async function convex(...args: string[]) {
-  await promisify(execFile)("node_modules/.bin/convex", args, {
+/**
+ * Runs Convex's own command line tool against the Convex container. Variables
+ * go in as its input, because other programs can see a command's arguments.
+ */
+async function convex(args: string[], variables: Record<string, string> = {}) {
+  const running = promisify(execFile)("node_modules/.bin/convex", args, {
     env: {
       PATH: process.env.PATH,
       HOME: "/tmp",
@@ -67,6 +79,9 @@ async function convex(...args: string[]) {
       CI: "1",
     },
   });
+  const lines = Object.entries(variables).map(([name, value]) => `${name}="${value}"\n`);
+  running.child.stdin?.end(lines.join(""));
+  await running;
 }
 
 /** Starts Next.js where only this container can reach it. */

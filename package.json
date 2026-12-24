@@ -8,18 +8,24 @@
   },
   "scripts": {
     "prepare": "[ ! -e .git ] || git config core.hooksPath .githooks",
-    "check": "tsc && oxlint && vitest run"
+    "check": "tsc && oxlint && vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "convex": "1.52.0",
     "jose": "6.3.1",
+    "katex": "0.16.47",
     "lucide-react": "1.96.0",
     "next": "16.5.3",
     "radix-ui": "1.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "rehype-katex": "7.0.1",
+    "remark-math": "6.0.0",
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
@@ -31,6 +37,7 @@
     "convex-test": "0.0.76",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
+    "puppeteer-core": "26.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vitest": "5.1.2"

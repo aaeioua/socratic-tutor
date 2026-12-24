@@ -14,6 +14,6 @@ if [ "$uid" = 0 ] && [ "$outside" = 0 ]; then
   chown "$uid:$gid" /backups
 fi
 
-chown -R "$uid:$gid" /state
+chown -R "$uid:$gid" /state /claude
 exec setpriv --reuid="$uid" --regid="$gid" --clear-groups \
   --inh-caps=-all --bounding-set=-all node server/start.ts

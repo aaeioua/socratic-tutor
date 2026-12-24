@@ -3,10 +3,15 @@
 import { useQuery } from "convex/react";
 import { ChevronDown, Plus } from "lucide-react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import { useOpenProject } from "@/lib/use-open-project";
 import { cn } from "@/lib/utils";
+
+const row = "flex items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-secondary aria-[current]:bg-accent";
+const heading = "px-2.5 text-xs font-semibold text-muted-foreground";
 
 export function LeftColumn() {
   const project = useOpenProject();
@@ -22,8 +27,11 @@ export function LeftColumn() {
       />
       {project && (
         <>
-          <Section title="Threads" empty="No Threads yet" />
-          <Section title="Sources" empty="No Sources yet" />
+          <Threads project={project._id} />
+          <section className="mt-5">
+            <h2 className={heading}>Sources</h2>
+            <p className="px-2.5 py-1.5 text-muted-foreground">No Sources yet</p>
+          </section>
         </>
       )}
     </nav>
@@ -33,7 +41,6 @@ export function LeftColumn() {
 function ProjectSwitcher(props: { current?: string; title: string; startsOpen: boolean }) {
   const projects = useQuery(api.projects.list);
   const [open, setOpen] = useState(props.startsOpen);
-  const row = "flex items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-secondary";
 
   return (
     <>
@@ -53,7 +60,7 @@ function ProjectSwitcher(props: { current?: string; title: string; startsOpen: b
               <Link
                 href={`/projects/${_id}`}
                 aria-current={_id === props.current ? "page" : undefined}
-                className={cn(row, "aria-[current]:bg-accent")}
+                className={row}
               >
                 <span className="truncate">{name}</span>
               </Link>
@@ -71,11 +78,32 @@ function ProjectSwitcher(props: { current?: string; title: string; startsOpen: b
   );
 }
 
-function Section({ title, empty }: { title: string; empty: string }) {
+function Threads({ project }: { project: Id<"projects"> }) {
+  const threads = useQuery(api.threads.list, { project });
+  const { thread: current } = useParams<{ thread?: string }>();
+
   return (
-    <section className="mt-5 px-2.5">
-      <h2 className="text-xs font-semibold text-muted-foreground">{title}</h2>
-      <p className="py-1.5 text-muted-foreground">{empty}</p>
+    <section className="mt-5">
+      <h2 className={heading}>Threads</h2>
+      <ul>
+        {threads?.map(({ _id, title }) => (
+          <li key={_id}>
+            <Link
+              href={`/projects/${project}/threads/${_id}`}
+              aria-current={_id === current ? "page" : undefined}
+              className={row}
+            >
+              <span className="truncate">{title}</span>
+            </Link>
+          </li>
+        ))}
+        <li>
+          <Link href={`/projects/${project}/new`} className={cn(row, "font-medium text-primary")}>
+            <Plus className="size-4" />
+            New Thread
+          </Link>
+        </li>
+      </ul>
     </section>
   );
 }

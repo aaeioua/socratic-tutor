@@ -1,13 +1,13 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import { useRouter } from "next/navigation";
 import { type SyntheticEvent, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { messageOf } from "@/lib/message-of";
 
 export function NewProject() {
   const router = useRouter();
@@ -23,7 +23,7 @@ export function NewProject() {
     try {
       router.push(`/projects/${await create({ name })}`);
     } catch (error) {
-      setProblem(messageOf(error));
+      setProblem(messageOf(error, "The Project couldn't be created. Try again."));
       setCreating(false);
     }
   }
@@ -64,9 +64,4 @@ export function NewProject() {
       </form>
     </Page>
   );
-}
-
-function messageOf(error: unknown) {
-  if (error instanceof ConvexError) return (error.data as { message: string }).message;
-  return "The Project couldn't be created. Try again.";
 }

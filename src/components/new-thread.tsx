@@ -1,0 +1,25 @@
+"use client";
+
+import { useMutation } from "convex/react";
+import { useRouter } from "next/navigation";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { MessageBox } from "@/components/message-box";
+
+export function NewThread({ project }: { project: Id<"projects"> }) {
+  const router = useRouter();
+  const start = useMutation(api.threads.start);
+
+  return (
+    <>
+      <div className="grid flex-1 place-items-center p-6 text-muted-foreground">
+        <p>Write a message to start a Thread.</p>
+      </div>
+      <MessageBox
+        onSend={async (text) => {
+          router.push(`/projects/${project}/threads/${await start({ project, text })}`);
+        }}
+      />
+    </>
+  );
+}

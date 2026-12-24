@@ -53,3 +53,62 @@
     @apply cursor-pointer;
   }
 }
+
+@layer components {
+  .markdown {
+    @apply leading-relaxed wrap-anywhere;
+
+    > * + *,
+    li > * + * {
+      @apply mt-3;
+    }
+
+    /* The Learner's own line breaks count. */
+    p {
+      @apply whitespace-pre-line;
+    }
+
+    :is(h1, h2, h3, h4, h5, h6) {
+      @apply font-semibold;
+    }
+
+    ul {
+      @apply list-disc pl-6;
+    }
+
+    ol {
+      @apply list-decimal pl-6;
+    }
+
+    blockquote {
+      @apply border-l-2 pl-4 text-muted-foreground;
+    }
+
+    a {
+      @apply text-primary underline;
+    }
+
+    code {
+      @apply rounded bg-muted px-1 py-0.5 font-mono text-sm;
+    }
+
+    pre {
+      @apply overflow-x-auto rounded-md border bg-muted p-3;
+    }
+
+    pre code {
+      @apply bg-transparent p-0 wrap-normal;
+    }
+
+    /* Keeps a formula with negative spaces from drawing over the text around it. */
+    .katex .base {
+      overflow: clip;
+      overflow-clip-margin: 0.25em;
+    }
+
+    /* A formula wider than the page scrolls by itself. */
+    .katex-display {
+      @apply overflow-x-auto overflow-y-hidden py-1;
+    }
+  }
+}

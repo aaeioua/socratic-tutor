@@ -23,5 +23,7 @@ export function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);
+  // The policy doesn't stop a browser from looking up the name in a link.
+  response.headers.set("X-DNS-Prefetch-Control", "off");
   return response;
 }

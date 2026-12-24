@@ -1,0 +1,11 @@
+# Added to compose.yaml and compose.override.yaml for the browser tests: the same
+# install under names of its own, with the fake in place of Claude Code.
+services:
+  app:
+    image: localhost/socratic-tutor:test
+    volumes:
+      - ./tests/fakeModel.ts:/app/server/claude.ts:ro,z
+      - backups:/backups
+
+volumes:
+  backups:

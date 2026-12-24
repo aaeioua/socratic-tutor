@@ -2,7 +2,7 @@
 
 A self-hosted AI tutor that teaches one person from their own material by asking before telling.
 
-It is at an early stage: you can create Projects, and nothing more yet.
+It is at an early stage: you can create Projects and talk to Claude in Threads, but it doesn't teach from your material yet.
 
 ## Running it
 
@@ -13,6 +13,14 @@ podman compose up -d
 ```
 
 Then open <http://localhost:3000>. The first time, this builds the app, which takes about a minute. With Docker, use `docker` in place of `podman` here and below.
+
+The replies come from your own Claude subscription. Sign in once, which takes about a minute:
+
+```
+podman compose exec app claude-login
+```
+
+It prints an address to open in your browser, then asks for the code you get there. The sign-in survives an update and ends after about four weeks; the same command renews it.
 
 - **Another port**: put `PORT=4000`, for example, in a file named `.env` in this folder, and run the command again.
 - **Updating**: get the new source, then run `podman compose up -d --build --force-recreate`. Without the last part, Podman keeps the old version running.
@@ -36,3 +44,11 @@ npm run check
 ```
 
 This runs the TypeScript compiler, then the linter (Oxlint), then the tests (Vitest), and stops at the first that fails. It also runs before each commit or merge, and on GitHub after each push. The commit hook checks the files as they are on disk, including changes you haven't staged.
+
+Test the whole app in Firefox, with a scripted model in place of Claude:
+
+```
+npm run test:browser
+```
+
+This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It takes a minute or two and also runs on GitHub after each push. For Docker, set `CONTAINER_ENGINE=docker`.

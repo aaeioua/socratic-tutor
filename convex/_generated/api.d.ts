@@ -8,8 +8,12 @@
  * @module
  */
 
+import type * as messages from "../messages.js";
+import type * as model from "../model.js";
 import type * as owner from "../owner.js";
 import type * as projects from "../projects.js";
+import type * as reply from "../reply.js";
+import type * as threads from "../threads.js";
 
 import type {
   ApiFromModules,
@@ -18,8 +22,12 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  messages: typeof messages;
+  model: typeof model;
   owner: typeof owner;
   projects: typeof projects;
+  reply: typeof reply;
+  threads: typeof threads;
 }>;
 
 /**
