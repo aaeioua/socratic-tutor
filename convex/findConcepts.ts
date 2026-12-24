@@ -7,7 +7,7 @@ import { conceptsRequest, nextStretch, partsRequest, sectionsUpTo } from "./chap
 import { SYSTEM } from "./conceptPrompt";
 import { outlineOf, pagesOf } from "./findChapters";
 import { attempt } from "./jobs";
-import { askForConceptMap, type NoReply } from "./model";
+import { askForWhole, type NoReply } from "./model";
 
 /**
  * Finds the Concepts of a job's Chapter with one request, and the Parts of the
@@ -43,7 +43,7 @@ export const run = internalAction({
     const isKept = work.firstReply && request.read(work.firstReply);
     const first = isKept
       ? { reply: work.firstReply! }
-      : await askForConceptMap({ system: SYSTEM, text: request.text });
+      : await askForWhole("concept_map", { system: SYSTEM, text: request.text });
     if ("problem" in first) return await putOff(first);
     const found = request.read(first.reply);
     if (!found) return await makesNoSense("list of Concepts", first.reply);
@@ -52,7 +52,7 @@ export const run = internalAction({
     if (found.concepts.length > 0) {
       await ctx.runMutation(internal.concepts.keepFirstReply, { ...attempt, firstReply: first.reply });
       const split = partsRequest(found.concepts);
-      const second = await askForConceptMap({ system: SYSTEM, text: split.text });
+      const second = await askForWhole("concept_map", { system: SYSTEM, text: split.text });
       if ("problem" in second) return await putOff(second);
       const lists = split.read(second.reply);
       if (!lists) return await makesNoSense("list of Parts", second.reply);

@@ -6,7 +6,8 @@
 import { withoutMarkers } from "./markers";
 
 export type OutlineEntry = { level: number; title: string; pageIndex: number };
-export type BookPage = { n: number; printed: string; text: string };
+/** A page with the best text there is. `parsed` is LiteParse's, if `text` is the vision model's. */
+export type BookPage = { n: number; printed: string; text: string; parsed?: string };
 
 export type Kind = "chapter" | "answers" | "index" | "other";
 /** A Chapter, or another stretch of the book that its contents list names. */

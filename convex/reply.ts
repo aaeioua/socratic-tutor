@@ -8,7 +8,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { isAlive } from "./jobs";
+import { goOnWithPages, isAlive } from "./jobs";
 import { ask, BrokeOff, ModelError, type ModelMessage, type Problem } from "./model";
 import { problem } from "./schema";
 
@@ -48,6 +48,7 @@ export function isUnfinished({ status, writing }: Doc<"messages">) {
 export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
   if (reply.shown.trim() === "") await leaveWaiting(ctx, reply);
   else await ctx.db.patch(reply._id, { status: "stopped", writing: undefined });
+  await goOnWithPages(ctx);
 }
 
 /** Writes one reply, from the Learner's message to its last word. */
@@ -63,7 +64,8 @@ export const write = internalAction({
     const onText = (soFar: string) => {
       text = soFar;
     };
-    const ending = ask({ job: "tutoring", system: SYSTEM, messages }, onText, stop.signal).catch(
+    const ending = ask({ job: "tutoring", system: SYSTEM, messages }, onText, stop.signal).then(
+      ({ model }) => ({ model }),
       endingFrom,
     );
 
@@ -141,6 +143,7 @@ export const finish = internalMutation({
         model: end.model,
         writing: undefined,
       });
+      await goOnWithPages(ctx);
     }
     return null;
   },
@@ -208,6 +211,7 @@ async function giveUp(ctx: MutationCtx, reply: Doc<"messages">, text: string, pr
     const end = { status: "cut_off" as const, problem, writing: undefined };
     await ctx.db.patch(reply._id, { shown: kept, sent: kept, ...end });
   }
+  await goOnWithPages(ctx);
 }
 
 /** Takes the empty reply away, and puts the reason on the message it was for. */

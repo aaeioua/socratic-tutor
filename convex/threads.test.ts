@@ -83,6 +83,15 @@ test("a message gets a reply, with the model that wrote it", async () => {
   ]);
 });
 
+test("a reply is answered as usual when the allowance is nearly used up", async () => {
+  const app = await learnerWithProject(["Go on.", { model: FAKE_MODEL, nearLimit: { message: "Nearly used up." } }]);
+
+  const thread = await app.start("Teach me about groups");
+  await app.replyEnds();
+
+  expect((await app.read(thread)).at(-1)).toMatchObject({ shown: "Go on.", status: "complete" });
+});
+
 test("the text shows while the reply is still being written", async () => {
   const app = await learnerWithProject(["What do ", 300, "you know already?"]);
 

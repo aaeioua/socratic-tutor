@@ -9,7 +9,8 @@ import type { problem } from "./schema";
 export type ModelRequest = {
   // Which model does a job, and how, is decided behind the address.
   // "concept_map" covers all that builds the Concept Map, from finding the Chapters on.
-  job: "tutoring" | "concept_map";
+  // "reading" is for pictures of pages.
+  job: "tutoring" | "concept_map" | "reading";
   system: string;
   // The Thread so far, ending with the message to answer. Other jobs have one message.
   messages: ModelMessage[];
@@ -18,8 +19,10 @@ export type ModelRequest = {
 export type ModelMessage = {
   role: "learner" | "tutor";
   text: string;
-  images?: { type: "image/png" | "image/jpeg" | "image/webp"; base64: string }[];
+  images?: Image[];
 };
+
+type Image = { type: "image/png" | "image/jpeg" | "image/webp"; base64: string };
 
 export type Problem = Infer<typeof problem>;
 
@@ -28,14 +31,16 @@ export type ModelEvent =
   | { type: "text"; text: string }
   // The text so far doesn't count. It is written again from the start.
   | { type: "restart" }
-  | { type: "done"; model: string }
-  | { type: "problem"; problem: Problem };
+  // Work that can wait should, if it gives a reason: the allowance is nearly used up.
+  | { type: "done"; model: string; nearLimit?: Problem }
+  // Only this request gets no answer. Others still may.
+  | { type: "problem"; problem: Problem; onlyThis?: true };
 
 export class ModelError extends Error {
   constructor(
     readonly problem: Problem,
-    // The model was busy with the reply all the time, so another try costs as much again.
-    readonly tookTooLong = false,
+    // The fault is with this request, not the model, so another try costs as much again.
+    readonly onlyThis = false,
   ) {
     super(problem.message);
   }
@@ -49,14 +54,15 @@ const LONGEST_CHECK_MS = 15_000;
 
 /**
  * Hands over all the text so far each time it changes, then returns the exact
- * model that wrote it. If the reply doesn't reach its end, throws a ModelError
- * when a model said why, and BrokeOff when nothing did.
+ * model that wrote it, and why other work should wait if it should. If the reply
+ * doesn't reach its end, throws a ModelError when a model said why, and BrokeOff
+ * when nothing did.
  */
 export async function ask(
   request: ModelRequest,
   onText: (soFar: string) => void,
   signal: AbortSignal,
-): Promise<{ model: string }> {
+): Promise<{ model: string; nearLimit?: Problem }> {
   const giveUp = new AbortController();
   signal.addEventListener("abort", () => giveUp.abort());
   let tookTooLong = false;
@@ -70,8 +76,8 @@ export async function ask(
     for await (const event of events(request, giveUp.signal)) {
       if (event.type === "text") onText((text += event.text));
       else if (event.type === "restart") onText((text = ""));
-      else if (event.type === "done") return { model: event.model };
-      else throw new ModelError(event.problem);
+      else if (event.type === "done") return { model: event.model, nearLimit: event.nearLimit };
+      else throw new ModelError(event.problem, event.onlyThis);
     }
   } catch (error) {
     if (error instanceof ModelError) throw error;
@@ -86,23 +92,27 @@ export async function ask(
 /** No whole reply, why, and whether the try counts as one that came to nothing. */
 export type NoReply = { problem: Problem; broken: boolean };
 
+/** A reply that is all there, the exact model that wrote it, and why other work should wait if it should. */
+type WholeReply = { reply: string; model: string; nearLimit?: Problem };
+
 /** Asks for a reply that is only of use when it is whole. */
-export async function askForConceptMap(
-  request: { system: string; text: string },
-): Promise<{ reply: string } | NoReply> {
-  const { system, text } = request;
+export async function askForWhole(
+  job: "concept_map" | "reading",
+  request: { system: string; text: string; images?: Image[] },
+): Promise<WholeReply | NoReply> {
+  const { system, ...message } = request;
   let reply = "";
   try {
-    await ask(
-      { job: "concept_map", system, messages: [{ role: "learner", text }] },
+    const end = await ask(
+      { job, system, messages: [{ role: "learner", ...message }] },
       (soFar) => {
         reply = soFar;
       },
       new AbortController().signal,
     );
-    return { reply };
+    return { reply, ...end };
   } catch (error) {
-    if (error instanceof ModelError) return { problem: error.problem, broken: error.tookTooLong };
+    if (error instanceof ModelError) return { problem: error.problem, broken: error.onlyThis };
     if (error instanceof BrokeOff) {
       return { problem: { message: "The connection to the model broke off." }, broken: false };
     }

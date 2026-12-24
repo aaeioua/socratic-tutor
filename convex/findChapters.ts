@@ -15,7 +15,7 @@ import {
   unsorted,
 } from "./bookContents";
 import { type Attempt, attempt } from "./jobs";
-import { askForConceptMap, type NoReply } from "./model";
+import { askForWhole, type NoReply } from "./model";
 
 // A page has a few passages, or some dozens at most.
 const CLEARED_AT_ONCE = 50;
@@ -37,7 +37,7 @@ export const run = internalAction({
     };
 
     const request = contentsRequest(outline, pages);
-    const answer = await askForConceptMap({ system: SYSTEM, text: request.text });
+    const answer = await askForWhole("concept_map", { system: SYSTEM, text: request.text });
     if ("problem" in answer) return await makeDo(answer);
 
     const starts = request.read(answer.reply);

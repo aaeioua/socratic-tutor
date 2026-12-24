@@ -5,8 +5,10 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { Chapters } from "@/components/chapters";
+import { PageReading, PagesWithErrors } from "@/components/page-reading";
 import { PdfDrop } from "@/components/pdf-drop";
 import { Button } from "@/components/ui/button";
+import { counted } from "@/lib/counted";
 import { messageOf } from "@/lib/message-of";
 import { usePanel } from "@/lib/reader";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,7 @@ type SourceProps = FunctionReturnType<typeof api.sources.list>[number];
 export function Source(source: SourceProps) {
   const { openBook } = usePanel();
   const found = useQuery(api.chapters.list, { source: source._id });
+  const reading = useQuery(api.pages.reading, { source: source._id });
   const count = found?.chapters.filter(({ kind }) => kind === "chapter").length ?? 0;
   // A first guess stays while they are looked for again.
   const working = source.status !== "ready" || (found?.state === "finding" && count === 0);
@@ -37,7 +40,11 @@ export function Source(source: SourceProps) {
       ) : working ? (
         <Progress {...source} />
       ) : (
-        found && <Chapters source={source._id} {...found} />
+        <>
+          {reading && <PageReading {...reading} />}
+          {found && <Chapters source={source._id} {...found} />}
+          {reading && <PagesWithErrors source={source._id} pages={reading.mayHaveErrors} />}
+        </>
       )}
     </div>
   );
@@ -101,8 +108,4 @@ function Failed({ _id, problem }: SourceProps) {
       <PdfDrop onSent={(replacement) => tryAgain({ source: _id, replacement })} />
     </>
   );
-}
-
-function counted(count: number, thing: string) {
-  return `${count} ${thing}${count === 1 ? "" : "s"}`;
 }

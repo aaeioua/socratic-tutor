@@ -10,12 +10,14 @@ type Options = {
   labels?: Record<number, string>;
   /** The book's own contents list, by the index of the page each entry opens. */
   outline?: { level: number; title: string; page: number }[];
-  /** Draws a picture over each page and hides the text, as in a scan that was read by OCR. */
-  scan?: boolean;
+  /** Draws a picture over each page and hides the text, as in a scan that was read by OCR. Or only over some, by their index. */
+  scan?: boolean | number[];
   /** What the file says about its protection. Nothing is really encrypted. */
   encrypt?: string;
   /** Width and height in points, for a page larger than a letter. */
   size?: [number, number];
+  /** The width of a page that is to differ from the others, by its index. */
+  widths?: Record<number, number>;
   /** Extra bytes, to make the file large. */
   padding?: number;
 };
@@ -27,7 +29,7 @@ export const NEEDS_PASSWORD = `/Filter/Standard/V 1/R 2/P -4/O<${"11".repeat(32)
 export const COPY_PROTECTED = "/Filter/EBX_HANDLER/V 4/Length 128";
 
 export function makePdf(pages: PdfPage[], options: Options = {}): Uint8Array<ArrayBuffer> {
-  const { labels, outline = [], scan = false, encrypt, padding = 0, size: [width, height] = [612, 792] } = options;
+  const { labels, outline = [], scan = false, encrypt, padding = 0, size = [612, 792], widths } = options;
   const objects: string[] = [];
   const add = (body: string) => objects.push(body);
 
@@ -41,10 +43,12 @@ export function makePdf(pages: PdfPage[], options: Options = {}): Uint8Array<Arr
   add("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>");
   add(stream("\u00c0", "/Type/XObject/Subtype/Image/Width 1/Height 1/BitsPerComponent 8/ColorSpace/DeviceGray"));
   for (const [i, page] of pages.entries()) {
-    const picture = scan ? `q ${width} 0 0 ${height} 0 0 cm /Im Do Q\n` : "";
+    const [width, height] = [widths?.[i] ?? size[0], size[1]];
+    const isScan = Array.isArray(scan) ? scan.includes(i) : scan;
+    const picture = isScan ? `q ${width} 0 0 ${height} 0 0 cm /Im Do Q\n` : "";
     const text = page.map(({ text, x, y, size = 10 }) => {
       const escaped = text.replace(/[\\()]/g, "\\$&");
-      return `BT ${scan ? "3 Tr " : ""}/F ${size} Tf ${x} ${height - y} Td (${escaped}) Tj ET`;
+      return `BT ${isScan ? "3 Tr " : ""}/F ${size} Tf ${x} ${height - y} Td (${escaped}) Tj ET`;
     });
     const resources = "/Resources<</Font<</F 3 0 R>>/XObject<</Im 4 0 R>>>>";
     add(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${width} ${height}]${resources}/Contents ${6 + i * 2} 0 R>>`);

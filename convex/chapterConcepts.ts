@@ -78,7 +78,7 @@ export function sectionsUpTo<Chapter extends Entry>(
   const before = inOutline.filter((entry) => entry.chapter.firstPage < chapter.firstPage);
   const entries = [
     ...shortened(before, MAX_EARLIER),
-    ...(inside.length > 0 ? inside : headingsOf(pages).map(({ page, ...heading }) => ({ ...heading, firstPage: page, chapter }))),
+    ...(inside.length > 0 ? inside : headingsOf(pages.map(asParsed)).map(({ page, ...heading }) => ({ ...heading, firstPage: page, chapter }))),
   ];
   return book
     .filter(({ kind, firstPage }) => kind === "chapter" && firstPage <= chapter.firstPage)
@@ -111,7 +111,7 @@ function withChapters<Chapter extends Entry>(outline: OutlineEntry[], book: Chap
 export function nextStretch(pages: BookPage[], sections: Section[]): { pages: BookPage[]; next?: number } {
   // How much text comes before each page, and then how much there is in all.
   const before = [0];
-  for (const { text } of pages) before.push(before.at(-1)! + text.length);
+  for (const page of pages) before.push(before.at(-1)! + asParsed(page).text.length);
   const total = before.at(-1)!;
   if (total <= LONGEST_STRETCH || pages.length === 1) return { pages };
 
@@ -129,11 +129,24 @@ export function nextStretch(pages: BookPage[], sections: Section[]): { pages: Bo
   return { pages: pages.slice(0, end), next: pages[end]!.n };
 }
 
+/**
+ * A page as LiteParse read it. The vision model may be reading the Chapter at the
+ * same time, and what is worked out from this stays the same from try to try, so
+ * a reply that was kept still fits.
+ */
+function asParsed({ parsed, ...page }: BookPage): BookPage {
+  return { ...page, text: parsed ?? page.text };
+}
+
 /** What a request says, and how to read the reply: null if it makes no sense. */
 type Request<Result> = { text: string; read: (reply: string) => Result | null };
 
 export function conceptsRequest<Chapter extends Entry>(asRead: Asked<Chapter>): Request<Found<Chapter>> {
-  const pages = asRead.pages.map((page) => ({ ...page, text: withoutMarkers(page.text) }));
+  const pages = asRead.pages.map((page) => ({
+    ...page,
+    text: withoutMarkers(page.text),
+    parsed: page.parsed && withoutMarkers(page.parsed),
+  }));
   const asked = { ...asRead, pages };
   return { text: conceptsPrompt(asked), read: (reply) => foundIn(reply, asked) };
 }
@@ -238,10 +251,16 @@ function pagesOf(section: Section, inChapter: Section[], pages: BookPage[]) {
 }
 
 /**
- * Every page that these words begin on, and how far down. They may run on to the
- * next page. Line breaks, marks and case don't count.
+ * Every page that these words begin on, and how far down. A reply that was kept
+ * may quote a page as it was before the vision model read it.
  */
 function placesOf(words: string, pages: BookPage[]) {
+  const places = placesIn(words, pages);
+  return places.length > 0 ? places : placesIn(words, pages.map(asParsed));
+}
+
+/** They may run on to the next page. Line breaks, marks and case don't count. */
+function placesIn(words: string, pages: BookPage[]) {
   const wanted = plainLetters(words);
   if (wanted.length < FEWEST_LETTERS) return [];
   const letters = pages.map(({ text }) => plainLetters(text));
@@ -251,9 +270,9 @@ function placesOf(words: string, pages: BookPage[]) {
   });
 }
 
-/** Also without raised and lowered text's tags, and with joined letters such as "ﬁ" apart. */
+/** Also without raised and lowered text's tags and LaTeX's commands, and with joined letters such as "ﬁ" apart. */
 function plainLetters(text: string) {
-  return lettersOf(text.replace(/<\/?su[bp]>/g, "").normalize("NFKD"));
+  return lettersOf(text.replace(/<\/?su[bp]>|\\[a-z]+/gi, "").normalize("NFKD"));
 }
 
 /**

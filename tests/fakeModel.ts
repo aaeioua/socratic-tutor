@@ -12,8 +12,8 @@ export type Step =
   | string
   | number
   | { restart: true }
-  | { model: string }
-  | Problem
+  | { model: string; nearLimit?: Problem }
+  | (Problem & { onlyThis?: true })
   | { breakOff: true }
   | { refuse: true };
 
@@ -41,8 +41,11 @@ export function play(script: Step[], signal?: AbortSignal | null): Response {
         else if (typeof step === "number") await new Promise((go) => setTimeout(go, step));
         else if ("restart" in step) send({ type: "restart" });
         else if (!("refuse" in step)) {
-          if ("model" in step) send({ type: "done", model: step.model });
-          else send({ type: "problem", problem: step });
+          if ("model" in step) send({ type: "done", ...step });
+          else {
+            const { onlyThis, ...problem } = step;
+            send({ type: "problem", problem, onlyThis });
+          }
           return controller.close();
         }
       }
@@ -76,16 +79,28 @@ export function openModelAddress(port: number, secret: string) {
       // Always signed in.
       if (req.method !== "POST") return res.end("null");
       const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
-      const { text } = request.messages.at(-1)!;
+      const { text, images } = request.messages.at(-1)!;
       // The browser test writes the script it wants into the Learner's message.
       const [, script] = /```script\n(.*)\n```/s.exec(text) ?? [];
-      const usual = request.job === "concept_map" ? mapped(text) : ["Go on."];
+      const usual = images ? transcribed(images[0]!.base64) : request.job === "concept_map" ? mapped(text) : ["Go on."];
       const reply = play(script ? (JSON.parse(script) as Step[]) : usual);
       for await (const line of reply.body!) res.write(line);
       return res.end();
     })();
   });
   server.listen(port);
+}
+
+/** Reads any page in two seconds, but refuses one that is wider than it is high. */
+function transcribed(picture: string): Step[] {
+  const { width, height } = sizeOf(picture);
+  return [2000, width > height ? "I can't transcribe this page." : "A formula, $x^2 + y^2 = z^2$, and some words around it."];
+}
+
+/** The size in dots that a PNG gives at its start. */
+export function sizeOf(picture: string) {
+  const bytes = Buffer.from(picture.slice(0, 32), "base64");
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
 /** Answers any request for the Concept Map: for the Chapters, a Chapter's Concepts, or their Parts. */

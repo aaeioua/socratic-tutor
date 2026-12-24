@@ -8,6 +8,8 @@ import { clearSomeText } from "./clearText";
 /**
  * The app's own list of long work, because Convex doesn't repeat an action that
  * a restart cuts short. One job of each kind runs at a time, the oldest first.
+ * Only pages are read several at a time, and the one the Learner opened last
+ * goes first.
  */
 
 const CHECK_EVERY_MS = 3000;
@@ -19,6 +21,8 @@ const LONGEST_PAUSE_MS = 6 * 60 * 60_000;
 const RESUMED_AT_ONCE = 100;
 // Of one kind and status.
 const MAX_UNFINISHED = 1000;
+// A page takes a model about 10 seconds. Each runs a Claude Code of its own.
+const PAGES_AT_ONCE = 5;
 
 /** One try at a job. A try that was given up can't save anything any more. */
 export const attempt = v.object({ job: v.id("jobs"), attempt: v.number() });
@@ -34,6 +38,26 @@ export async function addJob(ctx: MutationCtx, ofSource: OfSource, task: Doc<"jo
   await startNext(ctx, task.kind);
 }
 
+/** Has pages of a Chapter read, except those that were to be read for another one. */
+export async function addPages(ctx: MutationCtx, ofSource: OfSource, chapter: Id<"chapters">, pages: number[]) {
+  // They shouldn't wait hours for a page that alone gets no answer.
+  for (const job of await unexplained(ctx)) await resumeJob(ctx, job);
+  for (const page of pages) {
+    if (await pageJob(ctx, ofSource.source, page)) continue;
+    const task = { kind: "read_page" as const, chapter, page };
+    await ctx.db.insert("jobs", { ...ofSource, task, status: "waiting", attempts: 0 });
+  }
+  await startNext(ctx, "read_page");
+}
+
+/** The job that reads a page, if the page was chosen for it. */
+export function pageJob(ctx: QueryCtx, source: Id<"sources">, page: number) {
+  return ctx.db
+    .query("jobs")
+    .withIndex("by_source", (q) => q.eq("source", source).eq("task.kind", "read_page").eq("task.page", page))
+    .first();
+}
+
 export function latestJob(ctx: QueryCtx, source: Id<"sources">, kind: Kind) {
   return ctx.db
     .query("jobs")
@@ -46,7 +70,7 @@ export function latestJob(ctx: QueryCtx, source: Id<"sources">, kind: Kind) {
 export function conceptsJob(ctx: QueryCtx, chapter: Id<"chapters">) {
   return ctx.db
     .query("jobs")
-    .withIndex("by_chapter", (q) => q.eq("task.chapter", chapter))
+    .withIndex("by_chapter", (q) => q.eq("task.chapter", chapter).eq("task.kind", "find_concepts"))
     .order("desc")
     .first();
 }
@@ -66,6 +90,7 @@ export async function requireAttempt(ctx: QueryCtx, { job: id, attempt }: Attemp
 /** Ends a job, with the reason if it failed, and starts the next of its kind. */
 export async function endJob(ctx: MutationCtx, job: Doc<"jobs">, problem?: string) {
   await ctx.db.patch(job._id, { status: problem ? "failed" : "done", problem });
+  if (problem && job.task.kind === "read_page") await markPage(ctx, job.source, job.task.page);
   await startNext(ctx, job.task.kind);
 }
 
@@ -73,6 +98,33 @@ export async function endJob(ctx: MutationCtx, job: Doc<"jobs">, problem?: strin
 export async function goOnFrom(ctx: MutationCtx, job: Doc<"jobs">, fromPage: number) {
   await ctx.db.patch(job._id, { status: "waiting", fromPage, broken: undefined });
   await startNext(ctx, job.task.kind);
+}
+
+/** Has a page read once more that was read badly, or gives it up if that was the second time. */
+export async function endMisread(ctx: MutationCtx, job: Doc<"jobs">) {
+  if (job.misread) return await endJob(ctx, job, "The page was read badly twice.");
+  await ctx.db.patch(job._id, { status: "waiting", misread: true });
+  await startNext(ctx, job.task.kind);
+}
+
+/** Moves a page to the front, if it still waits to be read. */
+export async function readFirst(ctx: MutationCtx, source: Id<"sources">, page: number) {
+  const job = await pageJob(ctx, source, page);
+  if (isWaiting(job)) await ctx.db.patch(job!._id, { openedAt: Date.now() });
+}
+
+/** Whether a job is still to begin, or to begin again. */
+export function isWaiting(job: Doc<"jobs"> | null) {
+  return job?.status === "waiting" || job?.status === "paused";
+}
+
+/** The Learner has only LiteParse's text of this page, and is told so. */
+async function markPage(ctx: MutationCtx, source: Id<"sources">, n: number) {
+  const page = await ctx.db
+    .query("pages")
+    .withIndex("by_source", (q) => q.eq("source", source).eq("n", n))
+    .unique();
+  await ctx.db.patch(page!._id, { status: "may_have_errors" });
 }
 
 /**
@@ -113,15 +165,61 @@ async function breaksForGood(ctx: MutationCtx, job: Doc<"jobs">) {
   return broken >= MAX_BROKEN;
 }
 
-/** Puts a job off until a model may be able to answer. The next one gets its turn. */
+/**
+ * Puts a job off until a model may be able to answer. The next one gets its turn,
+ * unless it is a page: those all wait for the same model.
+ */
 async function pauseJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
-  const pause = Math.min(FIRST_PAUSE_MS * 4 ** (job.attempts - 1), LONGEST_PAUSE_MS);
+  const pause = Math.min(FIRST_PAUSE_MS * 4 ** Math.max(0, job.attempts - 1), LONGEST_PAUSE_MS);
   const now = Date.now();
   // The time a model gives may have just passed without its answering.
   const until = problem.until && problem.until > now ? problem.until : now + pause;
   await ctx.db.patch(job._id, { status: "paused", waitsFor: problem });
   await ctx.scheduler.runAt(until, internal.jobs.resume, { job: job._id, attempt: job.attempts });
   await startNext(ctx, job.task.kind);
+}
+
+/**
+ * Puts off a page that got no answer. That counts against the page only if others
+ * have got one since it first failed. Otherwise no page can be read for now.
+ */
+export async function putPageOff(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
+  await putOff(ctx, job, { problem, broken: job.othersAnswered === true && !isExplained(problem) });
+}
+
+/** Notes that a page got an answer, for those that got none. */
+export async function pageAnswered(ctx: MutationCtx) {
+  for (const { _id } of await unexplained(ctx)) await ctx.db.patch(_id, { othersAnswered: true });
+}
+
+/** The pages that got no answer, for a reason that may be their own. */
+async function unexplained(ctx: QueryCtx) {
+  const paused = await ctx.db
+    .query("jobs")
+    .withIndex("by_status", (q) => q.eq("status", "paused").eq("task.kind", "read_page"))
+    .take(PAGES_AT_ONCE);
+  return paused.filter(({ waitsFor }) => !isExplained(waitsFor!));
+}
+
+/** Whether a problem is known to be the same for every request: the allowance, or signing in. */
+function isExplained({ until, command }: Problem) {
+  return until !== undefined || command !== undefined;
+}
+
+/** Why no page is being read, if one was put off. It holds for the pages of every Source. */
+export async function whyPagesWait(ctx: QueryCtx) {
+  return problemOf(await firstWith(ctx, "paused", "read_page"));
+}
+
+/** Stops reading pages for now, by putting off the one that is next. */
+export async function pausePages(ctx: MutationCtx, problem: Problem) {
+  const [next] = await nextWaiting(ctx, "read_page", 1);
+  if (next && !(await firstWith(ctx, "paused", "read_page"))) await pauseJob(ctx, next, problem);
+}
+
+/** Goes on reading pages if nothing keeps them waiting any more. */
+export async function goOnWithPages(ctx: MutationCtx) {
+  await startNext(ctx, "read_page");
 }
 
 /** Has a job done now that waits for a model, or that failed. What it had so far still counts. */
@@ -163,9 +261,44 @@ export const resumeSignedIn = internalMutation({
 });
 
 async function startNext(ctx: MutationCtx, kind: Kind) {
-  const next = await firstWith(ctx, "waiting", kind);
-  if (!next || (await firstWith(ctx, "running", kind))) return;
+  if (kind === "read_page") {
+    // On its own, because it looks at a reply that may be changing many times a
+    // second. Convex would have to repeat whatever is done together with it.
+    await ctx.scheduler.runAfter(0, internal.jobs.startPages, {});
+    return;
+  }
+  if (await firstWith(ctx, "running", kind)) return;
+  for (const job of await nextWaiting(ctx, kind, 1)) await startJob(ctx, job);
+}
 
+/** Starts as many pages as may be read at once. The Learner's messages go ahead of them. */
+export const startPages = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    if ((await firstWith(ctx, "paused", "read_page")) || (await isReplying(ctx))) return null;
+    const running = await ctx.db
+      .query("jobs")
+      .withIndex("by_status", (q) => q.eq("status", "running").eq("task.kind", "read_page"))
+      .take(PAGES_AT_ONCE);
+    for (const job of await nextWaiting(ctx, "read_page", PAGES_AT_ONCE - running.length)) {
+      await startJob(ctx, job);
+    }
+    return null;
+  },
+});
+
+/** Whether the tutor is writing a reply, in any Thread. */
+async function isReplying(ctx: QueryCtx) {
+  const reply = await ctx.db
+    .query("messages")
+    .withIndex("by_writing", (q) => q.gt("writing.attempt", undefined))
+    .first();
+  return reply !== null;
+}
+
+async function startJob(ctx: MutationCtx, next: Doc<"jobs">) {
+  const { kind } = next.task;
   const attempt = { job: next._id, attempt: next.attempts + 1 };
   const run = await ctx.scheduler.runAfter(0, actionFor(kind), attempt);
   await ctx.db.patch(next._id, { status: "running", attempts: attempt.attempt, run });
@@ -184,8 +317,10 @@ function actionFor(kind: Kind) {
       return internal.findChapters.run;
     case "find_concepts":
       return internal.findConcepts.run;
+    case "choose_pages":
+      return internal.readPages.choose;
     case "read_page":
-      throw new Error("Nothing does this kind of job yet.");
+      return internal.readPages.read;
   }
 }
 
@@ -194,6 +329,21 @@ function firstWith(ctx: QueryCtx, status: Doc<"jobs">["status"], kind: Kind) {
     .query("jobs")
     .withIndex("by_status", (q) => q.eq("status", status).eq("task.kind", kind))
     .first();
+}
+
+/** The jobs whose turn it is: those the Learner opened, the last one first, then the oldest. */
+async function nextWaiting(ctx: QueryCtx, kind: Kind, count: number) {
+  if (count === 0) return [];
+  const opened = await ctx.db
+    .query("jobs")
+    .withIndex("by_status", (q) => q.eq("status", "waiting").eq("task.kind", kind).gt("openedAt", undefined))
+    .order("desc")
+    .take(count);
+  const others = await ctx.db
+    .query("jobs")
+    .withIndex("by_status", (q) => q.eq("status", "waiting").eq("task.kind", kind).eq("openedAt", undefined))
+    .take(count - opened.length);
+  return [...opened, ...others];
 }
 
 function isRunning(job: Doc<"jobs">, attempt: number) {

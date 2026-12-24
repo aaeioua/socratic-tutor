@@ -249,6 +249,8 @@ async function withPage(action) {
 
 function aria(role, name) {
   if (!role || !name) throw new Error("Give a role and an accessible name.");
+  // For a control whose name has two lines, which can't be asked for.
+  if (role === "text") return `::-p-text(${name})`;
   return `::-p-aria([role='${role}'][name=${JSON.stringify(name)}])`;
 }
 
@@ -280,10 +282,13 @@ function pdf(name, kind = "text", pages = "3") {
     title,
     page: Math.floor((i * text.length) / 5),
   }));
+  // Every page has formulas, and the scripted model refuses the second, which is wider than it is high.
+  const formulas = text.map((page) => [...page, { text: "$x^2$ and $y^2$ make $z^2$", x: 72, y: 600 }]);
   const kinds = {
     text: () => makePdf(text),
     book: () => makePdf(text, { outline }),
     scan: () => makePdf(text, { scan: true }),
+    formulas: () => makePdf(formulas, { widths: { 1: 900 } }),
     "no-text": () => makePdf(text.map(() => []), { scan: true }),
     password: () => makePdf(text, { encrypt: NEEDS_PASSWORD }),
     protected: () => makePdf(text, { encrypt: COPY_PROTECTED }),

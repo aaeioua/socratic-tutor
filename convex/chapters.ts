@@ -20,6 +20,7 @@ import {
   requireAttempt,
 } from "./jobs";
 import { requireChapter, requireOwner, requireSource } from "./owner";
+import { bestText } from "./pageReading";
 import schema, { problem } from "./schema";
 
 const PAGES_AT_ONCE = 100;
@@ -93,8 +94,9 @@ function stateOf(job: Doc<"jobs"> | null): (typeof state)["type"] {
 }
 
 /**
- * Opens a Thread on a Chapter and has its Concepts found. A Chapter that was
- * started before keeps its Thread, and its Concepts aren't looked for again.
+ * Opens a Thread on a Chapter, and has its Concepts found and its pages read by
+ * the vision model, both at the same time. A Chapter that was started before keeps
+ * its Thread, and nothing is done again.
  */
 export const start = mutation({
   args: { chapter: v.id("chapters") },
@@ -116,6 +118,7 @@ export const start = mutation({
 
     if (!(await conceptsJob(ctx, chapter))) {
       await addJob(ctx, { owner, project, source }, { kind: "find_concepts", chapter });
+      await addJob(ctx, { owner, project, source }, { kind: "choose_pages", chapter });
     }
     const existing = await ctx.db
       .query("threads")
@@ -172,14 +175,16 @@ export const book = internalQuery({
 /** Some of the pages from the first to the last, or none if there are no such pages. */
 export const somePages = internalQuery({
   args: { ...attempt.fields, first: v.number(), last: v.number() },
-  returns: v.array(v.object({ n: v.number(), printed: v.string(), text: v.string() })),
+  returns: v.array(
+    v.object({ n: v.number(), printed: v.string(), text: v.string(), parsed: v.optional(v.string()) }),
+  ),
   handler: async (ctx, { first, last, ...args }) => {
     const { source } = await requireAttempt(ctx, args);
     const pages = await ctx.db
       .query("pages")
       .withIndex("by_source", (q) => q.eq("source", source).gte("n", first).lte("n", last))
       .take(PAGES_AT_ONCE);
-    return pages.map(({ n, printed, text }) => ({ n, printed, text }));
+    return pages.map(({ n, printed, ...page }) => ({ n, printed, ...bestText(page) }));
   },
 });
 

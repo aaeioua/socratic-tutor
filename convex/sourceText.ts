@@ -1,6 +1,7 @@
 // What reading a Source's text saves. The reading itself is in readText.ts.
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
 import { attempt, endReading, requireAttempt } from "./jobs";
 import { passagesIn } from "./passages";
@@ -46,14 +47,23 @@ export const savePages = internalMutation({
       for (const items of positions) {
         await ctx.db.insert("positions", { owner, source, page, items });
       }
-      for (const [n, passage] of passagesIn(text).entries()) {
-        await ctx.db.insert("passages", { owner, project, source, page, n, text: passage });
-      }
+      await savePassages(ctx, { owner, project, source, page }, text);
     }
     await ctx.db.patch(source, { pageCount: totalPages, pagesRead: pages.at(-1)!.n });
     return null;
   },
 });
+
+/** Makes a page's text findable. */
+export async function savePassages(
+  ctx: MutationCtx,
+  ofPage: { owner: string; project: Id<"projects">; source: Id<"sources">; page: number },
+  text: string,
+) {
+  for (const [n, passage] of passagesIn(text).entries()) {
+    await ctx.db.insert("passages", { ...ofPage, n, text: passage });
+  }
+}
 
 /** Puts in the printed numbers of some pages, from the page `first` on. */
 export const numberPages = internalMutation({

@@ -29,6 +29,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Sources](sources.md): add a PDF, follow its reading, files that are refused, and a restart partway.
 - [Chapters](chapters.md): see a book's Chapters, with the rest folded away, and what shows while no model can answer.
 - [Concepts](concepts.md): start a Chapter, follow the wait in its Thread, and see its Concepts, those it shares with the map, and their details.
+- [Page reading](page-reading.md): follow the closer reading of a started Chapter's pages, a pause, and the pages that may have errors.
 - [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page.
 - [Threads](threads.md): start, list, reopen, and read back a long one.
 - [Replies](replies.md): text that appears as it is written, a closed page, stopping, crashes, failures, maths, code and links.

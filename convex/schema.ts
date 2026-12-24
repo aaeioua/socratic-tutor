@@ -108,7 +108,10 @@ export default defineSchema({
         }),
       ),
     ),
-  }).index("by_thread", ["thread", "n"]),
+  })
+    .index("by_thread", ["thread", "n"])
+    // Finds a reply that hasn't ended.
+    .index("by_writing", ["writing.attempt"]),
 
   // The log is the record of learning. The status and estimate on a Concept are
   // a copy that can be rebuilt from it.
@@ -242,9 +245,11 @@ export default defineSchema({
     text: v.string(),
     // The vision model's text.
     vision: v.optional(v.object({ text: v.string(), model: v.string() })),
+    // Whether the vision model has read it. After two bad readings it may have errors.
     status: v.union(v.literal("waiting"), v.literal("read"), v.literal("may_have_errors")),
   })
     .index("by_source", ["source", "n"])
+    .index("by_status", ["source", "status", "n"])
     .index("by_printed", ["source", "printed", "n"]),
 
   // Kept apart from pages so that reading a page's text doesn't load them. A page
@@ -281,7 +286,8 @@ export default defineSchema({
       v.object({ kind: v.literal("read_text") }),
       v.object({ kind: v.literal("find_chapters") }),
       v.object({ kind: v.literal("find_concepts"), chapter: v.id("chapters") }),
-      v.object({ kind: v.literal("read_page"), page: v.number() }),
+      v.object({ kind: v.literal("choose_pages"), chapter: v.id("chapters") }),
+      v.object({ kind: v.literal("read_page"), chapter: v.id("chapters"), page: v.number() }),
     ),
     status: v.union(
       v.literal("waiting"),
@@ -304,10 +310,16 @@ export default defineSchema({
     firstReply: v.optional(v.string()),
     // In a Chapter too long for one request, the first page still to do.
     fromPage: v.optional(v.number()),
+    // A page has been read badly once.
+    misread: v.optional(v.literal(true)),
+    // A page that got no answer, although others have since.
+    othersAnswered: v.optional(v.literal(true)),
+    // When the Learner opened the page while it waited, which puts it first.
+    openedAt: v.optional(v.number()),
   })
-    .index("by_status", ["status", "task.kind"])
-    .index("by_chapter", ["task.chapter"])
-    .index("by_source", ["source", "task.kind"]),
+    .index("by_status", ["status", "task.kind", "openedAt"])
+    .index("by_chapter", ["task.chapter", "task.kind"])
+    .index("by_source", ["source", "task.kind", "task.page"]),
 
   flaggedReplies: ownedTable({
     project: v.id("projects"),

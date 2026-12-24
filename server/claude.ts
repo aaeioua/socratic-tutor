@@ -9,6 +9,8 @@ import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/
 const JOBS = {
   tutoring: { model: "claude-sonnet-5-6", effort: "low" },
   concept_map: { model: "claude-sonnet-5-6", effort: "low" },
+  // With less, it got a table wrong and wrote remarks of its own into the page.
+  reading: { model: "claude-haiku-5-5", effort: "high" },
 } satisfies Record<ModelRequest["job"], Pick<Options, "model" | "effort">>;
 
 // Claude Code reads the folder it runs in, so it gets an empty one.
@@ -134,6 +136,7 @@ async function askClaude(
   // The finished message, which is what counts.
   const final = { id: "", text: "" };
   let allowanceReturns: number | undefined;
+  let nearLimit: Problem | undefined;
   let failure: string | undefined;
   for await (const message of output) {
     if (message.type === "stream_event") {
@@ -150,9 +153,15 @@ async function askClaude(
       }
     } else if (message.type === "rate_limit_event") {
       const { status, resetsAt } = message.rate_limit_info;
-      if (status === "rejected" && resetsAt) allowanceReturns = resetsAt * 1000;
+      const until = resetsAt && resetsAt * 1000;
+      if (status === "rejected" && until) allowanceReturns = until;
+      if (status === "allowed_warning") {
+        nearLimit = { message: "Your Claude allowance is nearly used up.", until };
+      }
+    } else if (message.type === "system" && message.subtype === "model_refusal_no_fallback") {
+      failure = "refusal";
     } else if (message.type === "assistant" && message.error) {
-      failure = message.error;
+      failure ??= message.error;
     } else if (message.type === "assistant") {
       // It comes in one piece a block, all with the same ID.
       const { id, content } = message.message;
@@ -166,18 +175,22 @@ async function askClaude(
         const problem = failure
           ? problemFor(failure, allowanceReturns)
           : { message: "Claude couldn't answer." };
-        return { type: "problem", problem };
+        const onlyThis = failure && ONLY_THIS.includes(failure) ? (true as const) : undefined;
+        return { type: "problem", problem, onlyThis };
       }
       // After some failures Claude Code asks again without streaming the answer.
       if (final.text !== streamed) {
         send({ type: "restart" });
         send({ type: "text", text: final.text });
       }
-      return { type: "done", model };
+      return { type: "done", model, nearLimit };
     }
   }
   throw new Error("Claude Code ended without a result.");
 }
+
+// What fails because of the request, and would again.
+const ONLY_THIS = ["refusal", "invalid_request", "max_output_tokens"];
 
 function problemFor(error: string, until: number | undefined): Problem {
   switch (error) {
@@ -188,6 +201,8 @@ function problemFor(error: string, until: number | undefined): Problem {
     case "overloaded":
     case "server_error":
       return { message: "Claude is busy or out of order." };
+    case "refusal":
+      return { message: "Claude declined to answer this." };
     default:
       return { message: `Claude couldn't answer (${error}).` };
   }

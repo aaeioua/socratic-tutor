@@ -1,6 +1,6 @@
 "use client";
 
-import { useConvex, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { type SyntheticEvent, useEffect, useRef, useState } from "react";
@@ -26,6 +26,7 @@ export function Book({ source, name, page: asked, onTurn }: BookProps) {
   const [undrawable, setUndrawable] = useState<number>();
   // The file may have been replaced by a shorter one.
   const page = Math.min(asked, pdf?.numPages ?? asked);
+  const mayHaveErrors = usePageState(source, page) === "may_have_errors";
 
   return (
     <div className="flex h-full flex-col">
@@ -51,6 +52,11 @@ export function Book({ source, name, page: asked, onTurn }: BookProps) {
           <ChevronRight />
         </Button>
       </div>
+      {mayHaveErrors && (
+        <p role="status" className="border-b bg-background px-4 py-2 text-sm text-muted-foreground">
+          The app couldn&apos;t read this page well, so what the tutor says about it may have errors.
+        </p>
+      )}
       {failed || undrawable === page ? (
         <div role="alert" className="p-6">
           <p>The page couldn&apos;t be shown.</p>
@@ -70,6 +76,17 @@ export function Book({ source, name, page: asked, onTurn }: BookProps) {
       )}
     </div>
   );
+}
+
+/** How the vision model did with a page. One that it hasn't read yet goes first from now on. */
+function usePageState(source: Id<"sources">, page: number) {
+  const state = useQuery(api.pages.state, { source, n: page });
+  const opened = useMutation(api.pages.opened);
+  useEffect(() => {
+    // Without it, the page is only read later.
+    if (state === "waiting") opened({ source, n: page }).catch(console.error);
+  }, [state, opened, source, page]);
+  return state;
 }
 
 /** Opens the file, and lets go of it when the book is closed. */
