@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTYPE: main screen layouts</title>
+<!--
+PROTOTYPE, throwaway. Question: how should the main screen fit together?
+Three structurally different layouts and a mix of them on one page, switched by ?variant=A|B|C|D, each at desktop and phone width (&phone=1).
+  A  Thread first: the conversation is the page. Threads and Sources at the side, one panel for the book or the Concepts.
+  B  Book first:   the book is the page. Concepts hang off its contents, the Thread is docked.
+  C  Map first:    a Project opens on its Concept Map. Threads belong to Concepts and open on their own.
+  D  The mix:      A, with C's map inside the Concepts tab, B's marks on the page, and C's excerpt in the Thread on a phone.
+Nothing is saved and no model is called: the tutor's replies are scripted. Built by build.py from src.html.
+Book pages: Judson, Abstract Algebra: Theory and Applications (2022), GNU Free Documentation License.
+-->
+<style>
+:root{--ground:#e8ecef;--paper:#fff;--ink:#17212b;--soft:#586673;--line:#d2d9df;--tint:#f3f6f8;--blue:#2549b8;--bluet:#e5ebfa;--hl:#ffe14d;--ok:#1b7556;--mid:#a86c00;--due:#c9421a;
+--ui:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;--prose:Charter,"Bitstream Charter","Iowan Old Style","Source Serif 4",Georgia,"Noto Serif",serif;--bar:46px}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:14px/1.45 var(--ui);color:var(--ink);background:var(--ground);overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+#app{height:calc(100dvh - var(--bar));display:flex;overflow:hidden;position:relative}
+body.frame{--bar:0px}
+.scroll{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
+.btn{padding:7px 12px;border-radius:7px;border:1px solid var(--line);background:var(--paper);font-weight:550;white-space:nowrap}
+.btn:hover{border-color:#9aa8b4}.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn.pri:hover{background:#1c3a98}
+.link{color:var(--blue);font-weight:550}.link:hover{text-decoration:underline}
+.soft{color:var(--soft)}.small{font-size:12.5px}.due{color:var(--due);font-weight:600}
+.lab{font-size:12.5px;font-weight:650;color:var(--soft);padding:0 10px;margin:18px 0 4px;display:flex;justify-content:space-between}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.g{flex:none;width:15px;height:15px;vertical-align:-3px}
+/* lists */
+.li{display:flex;gap:8px;align-items:center;width:100%;padding:6px 10px;border-radius:7px;min-height:32px}
+.li:hover{background:rgba(20,40,60,.06)}.li.on{background:var(--bluet)}
+.li span.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .r{font-size:12px;color:var(--soft);white-space:nowrap}
+/* thread */
+.msgs{max-width:680px;margin:0 auto;padding:22px 22px 12px}
+.m{margin:0 0 18px}.m.t{font:16.5px/1.55 var(--prose)}.m.t p+p{margin-top:9px}
+.m.l{background:var(--bluet);border-radius:12px 12px 3px 12px;padding:9px 13px;margin-left:auto;width:fit-content;max-width:85%;font:16px/1.5 var(--prose)}
+.res{display:block;width:fit-content;margin:-12px 0 18px auto;font-size:12.5px;color:var(--soft)}button.res:hover{text-decoration:underline}
+.res.pass{color:var(--ok)}.note{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--soft);margin:0 0 18px;padding:7px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.eq{display:block;text-align:center;margin:8px 0;font-size:17px}
+.cite{font:600 13px/1.2 var(--ui);background:linear-gradient(transparent 10%,var(--hl) 10%,var(--hl) 92%,transparent 92%);padding:1px 4px;white-space:nowrap}.cite:hover{background:var(--hl)}
+.next{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.comp{border-top:1px solid var(--line);background:var(--paper);padding:10px 22px 12px}
+.comp .in{max-width:680px;margin:0 auto}
+.comp textarea{width:100%;resize:none;border:1px solid #b9c4cd;border-radius:9px;padding:9px 11px;font:16px/1.45 var(--prose);min-height:62px;display:block;color:var(--ink);background:#fff}
+.comp .row{margin-top:8px}.comp .sp{flex:1}
+.offer{display:flex;gap:10px;align-items:center;padding:8px 14px;background:#fdf1ec;border-bottom:1px solid #f1d5c9}.offer b{font-weight:650}.offer .sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--paper);flex:none}
+.seg button{padding:5px 10px;font-size:13px;color:var(--soft);white-space:nowrap}.seg button.on{background:var(--ink);color:#fff}
+.pips{display:inline-flex;gap:4px}.pips i{width:16px;height:6px;border-radius:3px;background:#c9d2d9}.pips i.passed{background:var(--ok)}.pips i.missed,.pips i.shown{background:#e0a63a}
+/* page */
+.page{position:relative;background:#fff;box-shadow:0 1px 5px rgba(20,40,60,.2);margin:0 auto 18px;padding:3%}
+.page .im{position:relative}.page img{display:block;width:100%}
+.hl{position:absolute;background:var(--hl);mix-blend-mode:multiply;border-radius:2px;opacity:.75}
+.crop{overflow:hidden;position:relative;background:#fff;border:1px solid var(--line);border-left:4px solid var(--hl);margin:10px 0 4px}.crop img{width:100%;display:block}
+.crop .im{position:relative}
+.pbar{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--paper)}
+.pbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic{width:30px;height:30px;border-radius:7px;display:inline-grid;place-items:center;flex:none;font-size:17px;line-height:1}.ic:hover{background:rgba(20,40,60,.08)}
+/* concept details */
+.det{padding:16px}.det h2{font-size:19px;line-height:1.25;letter-spacing:-.01em;margin-bottom:5px}.det h3{font-size:12.5px;color:var(--soft);font-weight:650;margin:18px 0 6px}
+.part{border-top:1px solid var(--line);padding:8px 0;width:100%;display:flex;gap:9px;align-items:flex-start}.part:hover .pt{text-decoration:underline}.part .pt{flex:1}.part .ps{font-size:12.5px;color:var(--soft);white-space:nowrap}
+.ps.passed{color:var(--ok)!important}.ps.missed,.ps.shown{color:var(--mid)!important}
+.ev{background:var(--tint);border-radius:7px;padding:9px 11px;margin:0 0 9px;font-size:13px}.ev p+p{margin-top:5px}.ev+.ev{margin-top:-3px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:4px 9px;font-size:13px;background:var(--paper)}.chip:hover{border-color:#9aa8b4}
+details summary{cursor:pointer;color:var(--soft);font-size:13px;margin-top:16px}details p{font-size:13px;margin-top:6px}
+.menu{position:absolute;z-index:30;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(20,40,60,.2);padding:6px;width:320px;max-width:calc(100vw - 16px);max-height:70vh;overflow:auto}
+.scrim{position:absolute;inset:0;z-index:20;background:rgba(15,25,35,.35)}.scrim.clear{background:none}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 14px;border-radius:8px;z-index:60;font-size:13px;max-width:90%}
+/* A */
+.a-side .li span.t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}.a-side{width:250px;flex:none;padding:10px 8px;overflow:auto;border-right:1px solid var(--line);background:var(--tint)}
+.a-main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--paper)}
+.a-head{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);min-height:50px}
+.a-head .c{flex:1;min-width:0;display:flex;gap:9px;align-items:center}.a-head .c b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.a-panel{width:46%;max-width:760px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--ground)}
+.tabs{display:flex;gap:4px;padding:8px 10px;background:var(--paper);border-bottom:1px solid var(--line);align-items:center;min-height:50px}.tabs button.tab{padding:6px 12px;border-radius:7px;font-weight:600;color:var(--soft)}.tabs button.tab.on{background:var(--bluet);color:var(--blue)}
+.proj{font-size:15px;font-weight:700;padding:7px 10px;width:100%;border-radius:7px;display:flex;justify-content:space-between}.proj:hover{background:rgba(20,40,60,.06)}
+/* D */.dm{position:absolute;left:-2.4%;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(20,40,60,.35)}.dm:hover{box-shadow:0 0 0 2px var(--blue)}
+/* B */
+.b-rail{width:280px;flex:none;overflow:auto;background:var(--tint);border-right:1px solid var(--line);padding:10px 8px}
+.b-book{flex:1;min-width:0;display:flex;flex-direction:column}
+.b-pages{padding:18px 22px 18px 150px}.b-pages .page{max-width:760px}
+.mark{position:absolute;right:calc(103.4% + 4px);width:126px;display:flex;gap:6px;justify-content:flex-end;align-items:flex-start;font-size:12.5px;line-height:1.25;text-align:right;padding:4px 6px;border-radius:7px}.mark:hover{background:rgba(20,40,60,.08)}.mark.on{background:var(--ink);color:#fff}
+.b-thread{width:400px;flex:none;display:flex;flex-direction:column;background:var(--paper);border-left:1px solid var(--line)}
+.ch{font-weight:600}.sec{padding:5px 10px 2px 26px;font-size:12.5px;color:var(--soft)}.b-rail .li.k{padding-left:26px}.b-rail .det{padding:4px 8px 14px 26px}.b-rail .det h2{display:none}
+.b-sheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-radius:14px 14px 0 0;box-shadow:0 -4px 22px rgba(20,40,60,.22);display:flex;flex-direction:column;z-index:10}
+.grab{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line)}
+/* C */
+.c-wrap{flex:1;min-width:0;display:flex;flex-direction:column}
+.c-top{display:flex;gap:8px;align-items:center;padding:8px 14px;background:var(--paper);border-bottom:1px solid var(--line);min-height:52px}
+.c-body{flex:1;min-height:0;display:flex}
+.map{position:relative;margin:14px auto}.map>svg{position:absolute;inset:0;pointer-events:none}
+.band{position:absolute;left:0;right:0;border-top:1px solid #c3ccd4;padding-top:6px;font-weight:650;font-size:13px;color:var(--soft)}
+.node{position:absolute;display:flex;gap:7px;align-items:center;background:var(--paper);border:1px solid #b9c4cd;border-radius:9px;padding:5px 9px;font-size:13px;line-height:1.2;width:176px;height:54px}.node:hover{border-color:var(--ink)}.node.on{border:2px solid var(--blue);padding:4px 8px}.node.not{background:#eef1f3;color:var(--soft)}.node.now{background:var(--bluet)}.node.dim{opacity:.35}
+.c-card{width:350px;flex:none;background:var(--paper);border-left:1px solid var(--line);overflow:auto}
+.c-path{display:flex;gap:6px;align-items:center;flex:1;min-width:0;overflow:auto;scrollbar-width:none}.c-path .chip{white-space:nowrap}.c-path .cur{border-color:var(--ink);font-weight:650}
+.c-thread{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--paper)}
+.plist{padding:4px 14px 90px}.plist .lab{padding:0}.pl{position:relative;display:flex;gap:12px;width:100%;padding:9px 6px;align-items:flex-start}.pl:before{content:"";position:absolute;left:13px;top:28px;bottom:-9px;width:1px;background:#b9c4cd}.pl:last-child:before{display:none}.pl .n{font-size:12.5px;color:var(--soft);display:block}
+/* phone */
+@media(max-width:759px){.msgs{padding:16px 14px 8px}.comp{padding:8px 12px 10px}.comp textarea{min-height:48px}.full{position:absolute;inset:0;z-index:25;background:var(--paper);display:flex;flex-direction:column}.a-side{width:290px;position:absolute;inset:0 auto 0 0;z-index:26}.b-rail{width:310px;position:absolute;inset:0 auto 0 0;z-index:26}
+.b-pages{padding:10px 10px 10px 10px}.mark{position:absolute;right:auto;left:0;width:auto;transform:translateY(-100%);background:var(--ink);color:#fff;padding:2px 7px;font-size:11.5px;text-align:left}.c-card{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:74%;z-index:25;border-radius:14px 14px 0 0;border:0}.li{min-height:42px}.btn{padding:9px 12px}.ic{width:38px;height:38px}}
+@media(max-width:899px){.dm{width:16px;height:16px;left:-4.6%}.dm .g{width:12px;height:12px}}
+/* prototype bar, not part of the design */
+#bar{height:var(--bar);background:#0b0f13;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font-size:13px}
+#bar button{padding:5px 11px;border-radius:6px;color:#fff}#bar button:hover{background:#2b343c}#bar .on{background:#fff;color:#000}#bar .on:hover{background:#fff}#bar .v{min-width:150px;text-align:center;font-weight:650}
+body.frame #bar{display:none}
+#phone{flex:1;display:grid;place-items:center;background:#c5cdd4}#phone iframe{width:390px;height:min(800px,calc(100dvh - var(--bar) - 16px));border:0;border-radius:18px;box-shadow:0 0 0 8px #10161c,0 14px 40px rgba(0,0,0,.35);background:#fff}
+@media(max-width:759px){#bar .wide{display:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="bar"></div>
+<script>
+const DATA=/*DATA*/, PAGES=/*PAGES*/, IMG=/*IMG*/;
+const Q=new URLSearchParams(location.search), FRAME=Q.has('frame')
+let V='ABCD'.includes(Q.get('variant')||'-')?Q.get('variant'):'A', PHONE=Q.get('phone')==='1'&&!FRAME
+const NAMES={A:'Thread first',B:'Book first',C:'Map first',D:'Mix of A, B and C'}
+if(FRAME) document.body.classList.add('frame')
+const BOOK='Judson, Abstract Algebra'
+// ---------- made-up content ----------
+const CH={1:'Preliminaries',2:'The Integers',3:'Groups',4:'Cyclic Groups',5:'Permutation Groups',6:"Cosets and Lagrange's Theorem",7:'Introduction to Cryptography',8:'Algebraic Coding Theory',9:'Isomorphisms',10:'Normal Subgroups and Factor Groups',11:'Homomorphisms',12:'Matrix Groups and Symmetry'}
+const SEC={'6':[['6.1 Cosets',[1,2,3]],["6.2 Lagrange's Theorem",[4,5,6,7]],["6.3 Fermat's and Euler's Theorems",[8,9]]],'10':[['10.1 Factor Groups and Normal Subgroups',[1,2,3]],['10.2 The Simplicity of the Alternating Group',[4,5,6]]],'11':[['11.1 Group Homomorphisms',[1,2,3]],['11.2 The Isomorphism Theorems',[4,5,6,7,8]]]}
+const PROJECTS=[['Abstract algebra','5 to review'],['Deep learning, the Nature paper',''],['Measure theory, from a goal','2 to review']]
+const fresh=()=>{
+  const C={}; for(const c of DATA) C[c.id]={...c,log:[],own:null,due:false,next:null}
+  const pass=(id,dates,next,due)=>{const c=C[id];let i=0;while(est(c)<.95||i<c.parts.length){c.log.push({part:i%c.parts.length,r:'pass',when:dates[Math.min(i,dates.length-1)]});i++}c.next=next;c.due=!!due}
+  pass('6.c1',['2 Dec','2 Dec','3 Dec'],'2 Jan'); pass('6.c2',['3 Dec'],'4 Jan'); pass('6.c3',['9 Dec','9 Dec','10 Dec'],null,1); pass('6.c4',['10 Dec'],null,1); pass('6.c5',['12 Dec','12 Dec','13 Dec'],null,1); pass('6.c8',['15 Dec'],null,1); pass('6.c9',['16 Dec'],null,1)
+  C['6.c6'].own='know';C['6.c6'].next='13 Mar'
+  C['6.c7'].log.push({part:0,r:'pass',when:'14 Dec',q:'Conjugate (1 2 3) by (3 4). What do you get, and how long is it?',a:'(1 2 4), still a 3-cycle, because it just renames 3 as 4'},{part:2,r:'miss',when:'14 Dec',q:'Find σ with σ(1 2 3)σ⁻¹ = (4 5 6).',a:'σ = (1 2 3)(4 5 6)'})
+  pass('10.c1',['20 Dec','20 Dec','21 Dec'],'28 Dec'); pass('10.c2',['22 Dec','22 Dec','23 Dec'],'30 Dec')
+  C['10.c3'].log.push({part:0,r:'pass',when:'23 Dec',q:'N = {(1), (1 2 3), (1 3 2)} in S₃. What are the elements of S₃/N, and how many are there?',a:'Two cosets, N and (1 2)N, since 6/3 = 2'},{part:2,r:'none',when:'23 Dec',q:'Why can’t we always multiply cosets by multiplying representatives?',a:'You asked to be told',why:'Shown, so it doesn’t count either way'},{part:1,r:'pass',when:'Today',q:'In S₃/N, what is (1 2)N · (1 2)N?',a:'N, because (1 2)(1 2) is the identity'})
+  return {C,mode:'learner',tid:'t1',stage:0,draft:'',panel:'page',tab:'page',cid:'10.c3',sel:null,cite:'126wd',pg:126,menu:null,drawer:false,offer:true,openPart:null,openRev:false,cmap:true,zoom:false,inline:{},cview:'home',beside:false,sheet:'half',rail:'10.c3',chOpen:{10:true},toast:null,rev:null,
+   threads:{
+    t1:{title:'Why cosets can’t always be multiplied',c:'10.c3',when:'Today',m:T1()},
+    t2:{title:'Normal without commuting',c:'10.c1',when:'21 Dec',m:[L('Is a normal subgroup the same as one that commutes with everything?'),T('<p>Not quite, and the gap matters. Try S₃ with N = {(1), (1 2 3), (1 3 2)}. Does (1 2) commute with (1 2 3)? And are (1 2)N and N(1 2) the same set? '+cite('125ex')+'</p>')]},
+    t3:{title:'What Lagrange rules out',c:'6.c5',when:'13 Dec',m:[T('<p>A group has 29 elements. What orders can its subgroups have? '+cite('76lag')+'</p>'),L('Only 1 and 29, because 29 is prime'),R('pass','Passed: what it implies for groups of prime order')]},
+    t4:{title:'Exercise 6.5.11, a photo of my attempt',c:'6.c4',when:'10 Dec',m:[T('<p>Your photo and what was read from it would show here.</p>')]}},
+   reviews:[['21 Dec','5 asked, 4 passed'],['16 Dec','5 asked, 5 passed'],['13 Dec','4 asked, 3 passed']]}
+}
+const T=h=>({k:'t',h}),L=h=>({k:'l',h}),R=(r,h)=>({k:'r',r,h}),N=h=>({k:'n',h})
+const CT={'125def':['p. 125',125],'125ex':['p. 125',125],'125thm':['p. 125',125],'126grp':['p. 126',126],'126wd':['p. 126',126],'76lag':['p. 76',76]}
+function cite(k){return `<button class="cite" data-a="cite" data-k="${k}">${CT[k][0]}</button>`}
+function T1(){return [
+ T(`<p>You have the elements of <i>G</i>/<i>N</i> and how to multiply them. The rule was ${'(<i>aN</i>)(<i>bN</i>) = <i>abN</i>'} ${cite('126grp')}. Now let’s see it break.</p><p>In S₃ take <i>H</i> = {(1), (1 2)}, which isn’t normal. The coset (1 2 3)<i>H</i> is the same set as (1 3)<i>H</i>. Multiply it by itself with the rule twice, once under each name. What do you get?</p>`),
+ L('(1 2 3)(1 2 3) = (1 3 2), so (1 3 2)H. With the other name (1 3)(1 3) = (1), so just H. Those aren’t the same coset?'),
+ T(`<p>Both are right, and no, they aren’t the same. One coset times itself gave two answers, depending on the name you used. So for this <i>H</i> the rule isn’t an operation at all.</p><p>The book calls what’s missing “well-defined” ${cite('126wd')}. What has to be true of <i>N</i> for the answer not to depend on the name?</p>`),
+ L('N has to be normal?'),
+ T(`<p>Yes. Where does that get used? Say <i>aN</i> = <i>a′N</i>, so <i>a</i> = <i>a′n</i> for some <i>n</i> in <i>N</i>, and compare <i>abN</i> with <i>a′bN</i>.</p>`)]}
+const SAMPLE=['abN = a′nbN. N is normal, so nb = bn′ for some n′ in N. That gives a′bn′N = a′bN, the same coset.','Only {0} and the whole group, since 5 is prime. So it has no proper normal subgroup to factor by.']
+const REVQ=[['6.c3',2-1,'<p>S₄ has 24 elements and <i>H</i> has 8. How many right cosets does <i>H</i> have, and how do you know without listing them?</p>','Three. 24/8 = 3 left cosets, and gH ↦ Hg⁻¹ matches left with right.'],['6.c4',0,'<p>Why does <i>h</i> ↦ <i>gh</i> reach every element of <i>gH</i>?</p>','Every element of gH is gh for some h, by definition.'],['6.c5',2,'<p>A group has 20 elements. Could one of them have order 8?</p>','No, 8 doesn’t divide 20.'],['6.c8',0,'<p>What is φ(12)?</p>','4: the numbers 1, 5, 7 and 11.'],['6.c9',1,'<p>Find 3¹⁰⁰ mod 7 without computing 3¹⁰⁰.</p>','3⁶ = 1 and 100 = 6·16 + 4, so 3⁴ = 81 = 4 mod 7.']]
+// ---------- the Learner Model, small enough to run for real ----------
+function est(c){let p=.2;for(const e of c.log){if(e.r==='none')continue;const ok=e.r==='pass';const a=p*(ok?.9:.1),b=(1-p)*(ok?.2:.8);p=a/(a+b);p=p+(1-p)*.1}return p}
+const pst=(c,i)=>{let s='';for(const e of c.log)if(e.part===i){if(e.r==='pass')s='passed';else if(e.r==='miss')s='missed';else if(!s)s='shown'}return s}
+const st=c=>c.own==='know'?'mastered':!c.log.length?'not':est(c)>=.95&&c.parts.every((_,i)=>pst(c,i)==='passed')?'mastered':'learning'
+const STN={mastered:'Mastered',learning:'Learning',not:'Not started'}, PSN={passed:'Passed',missed:'Missed, ask again',shown:'Shown, not passed','':'Not asked yet'}
+let S=fresh()
+const isA=()=>V==='A'||V==='D', inl=()=>V==='C'||V==='D'&&ph()
+const W=()=>document.documentElement.clientWidth, ph=()=>W()<760
+// ---------- shared content pieces (each layout arranges them its own way) ----------
+const glyph=c=>{const s=st(c),d=c.due?'<circle cx="13" cy="3" r="3" fill="var(--due)" stroke="#fff" stroke-width=".8"/>':'';return `<svg class="g" viewBox="0 0 16 16" role="img" aria-label="${STN[s]}${c.due?', due':''}">${s==='mastered'?'<circle cx="8" cy="8" r="7" fill="var(--ok)"/><path d="M4.8 8.2l2.2 2.2 4.2-4.6" fill="none" stroke="#fff" stroke-width="1.7"/>':s==='learning'?'<circle cx="8" cy="8" r="6.2" fill="#fff" stroke="var(--mid)" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 010 12.4z" fill="var(--mid)"/>':'<circle cx="8" cy="8" r="6.2" fill="none" stroke="#8d9aa6" stroke-width="1.5"/>'}${d}</svg>`}
+const pips=c=>`<span class="pips" aria-label="${c.parts.filter((_,i)=>pst(c,i)==='passed').length} of ${c.parts.length} Parts passed">${c.parts.map((_,i)=>`<i class="${pst(c,i)}"></i>`).join('')}</span>`
+const cur=()=>S.rev?null:S.C[S.threads[S.tid].c]
+const leads=id=>DATA.filter(c=>c.needs.includes(id)).map(c=>S.C[c.id])
+const chip=c=>`<button class="chip" data-a="concept" data-id="${c.id}">${glyph(c)}${c.name}</button>`
+function detail(id,{threads=false}={}){const c=S.C[id],s=st(c),n=c.log.filter(e=>e.r!=='none').length,here=S.tid&&!S.rev&&S.threads[S.tid].c===id
+ return `<div class="det"><h2>${c.name}</h2><p>${glyph(c)} ${STN[s]}${c.own?', by your own word':''}${c.due?' · <span class="due">due for review</span>':s==='mastered'&&c.next?` · next review ${c.next}`:''}</p>
+ <h3>Parts</h3>${c.parts.map((p,i)=>{const k=id+i,o=S.openPart===k,ev=c.log.filter(e=>e.part===i);return `<button class="part" data-a="part" data-k="${k}" aria-expanded="${o}"><span class="pt">${p[0].toUpperCase()+p.slice(1)}</span><span class="ps ${pst(c,i)}">${PSN[pst(c,i)]}</span></button>${o?ev.length?ev.map(e=>`<div class="ev">${e.q?`<p>${e.q}</p><p class="soft">${e.r==='none'?e.a:'You: '+e.a}</p>`:''}<p class="soft">${e.r==='pass'?'Passed':e.r==='miss'?'Missed':e.why}, ${e.when}</p></div>`).join(''):'<div class="ev soft">No answers yet.</div>':''}`}).join('')}
+ <div class="row" style="margin-top:12px">${here&&V==='C'&&S.cview==='home'?`<button class="btn pri" data-a="open" data-id="${S.tid}">Continue</button>`:here?'':`<button class="btn pri" data-a="ask" data-id="${id}">${s==='not'?'Start':'Ask me about this'}</button>`}${s==='mastered'?'':`<button class="btn" data-a="know" data-id="${id}">I know this</button>`}${s==='not'?'':`<button class="btn" data-a="dont" data-id="${id}">I don’t know this</button>`}</div>
+ ${c.needs.length?`<h3>Needs</h3><div class="chips">${c.needs.map(x=>chip(S.C[x])).join('')}</div>`:''}${leads(id).length?`<h3>Leads to</h3><div class="chips">${leads(id).map(chip).join('')}</div>`:''}
+ ${threads?`<h3>Threads</h3>${Object.entries(S.threads).filter(([,t])=>t.c===id).map(([k,t])=>`<button class="li" data-a="open" data-id="${k}"><span class="t">${t.title}</span><span class="r">${t.when}</span></button>`).join('')||'<p class="soft small">None yet.</p>'}`:''}
+ <details><summary>How this is worked out</summary><p>Estimate ${Math.round(est(c)*100)}%, from ${n} counted answer${n===1?'':'s'}. Mastered needs 95% and every Part passed.</p><p><button class="link" data-a="stub" data-t="Editing the map isn’t in this prototype">Edit name, Parts or links</button></p></details></div>`}
+const sheetPage=(p,marks='')=>`<div class="page" data-page="${p}" ${ph()?`data-a="zoom" style="width:${S.zoom?190:100}%"`:""}><div class="im"><img src="${IMG[p]}" alt="Page ${p} of ${BOOK}" style="aspect-ratio:${1/PAGES[p].ratio}">${CT[S.cite]&&CT[S.cite][1]===p?hl(S.cite):''}${marks}</div></div>`
+const box=k=>PAGES[CT[k][1]].cites[k]
+const hl=k=>{const b=box(k);return `<span class="hl" data-hl style="left:${b[0]-.6}%;top:${b[1]-.3}%;width:${b[2]+1.2}%;height:${b[3]+.6}%"></span>`}
+const crop=k=>{const p=CT[k][1],r=PAGES[p].ratio,b=box(k),pad=1.6,y=(b[1]-pad)/100*r,h=(b[3]+2*pad)/100*r;const big=ph()&&S.zoom;return `<div style="overflow-x:auto"><div class="crop" ${ph()?'data-a="zoomx"':''} style="aspect-ratio:${1/h}${big?';width:175%':''}"><div class="im" style="margin-top:${-y*100}%"><img src="${IMG[p]}" alt="Cited lines on page ${p}">${hl(k)}</div></div></div><p class="row" style="font:13px var(--ui)"><span class="soft" style="flex:1">${BOOK}, p. ${p}</span><button class="link" data-a="whole" data-k="${k}">Whole page</button></p>`}
+const pageBar=(x='')=>`<div class="pbar"><span class="t"><b>${BOOK}</b> <span class="soft">p. ${S.pg}</span></span><button class="ic" data-a="pg" data-d="-1" aria-label="Previous page">‹</button><button class="ic" data-a="pg" data-d="1" aria-label="Next page">›</button>${x}</div>`
+function msgs(){const list=S.rev?S.rev.m:S.threads[S.tid].m
+ return `<div class="msgs">${list.map(x=>x.k==='t'?`<div class="m t">${inl()?x.h.replace(/<p>(.*?)<\/p>/gs,(m,b)=>{const ks=[...b.matchAll(/data-k="(\w+)"/g)].map(z=>z[1]).filter(k=>S.inline[k]);return m+ks.map(crop).join('')}):x.h}</div>`:x.k==='l'?`<div class="m l">${x.h}</div>`:x.k==='r'?`<button class="res ${x.r}" data-a="concept" data-id="${x.id||(S.rev?S.rev.last:S.threads[S.tid].c)}">${x.r==='pass'?'✓ ':''}${x.h}</button>`:`<div class="note">${x.h}</div>`).join('')}</div>`}
+const asking=()=>S.rev?!S.rev.done:S.tid==='t1'&&S.stage<2&&!S.idle
+function composer(extra=''){const sm=S.rev?REVQ[S.rev.i]?.[3]:SAMPLE[S.stage]
+ return `<div class="comp"><div class="in"><textarea data-draft aria-label="Your answer" placeholder="${asking()?'Your answer. Send it empty to use a sample answer.':'Ask anything'}">${S.draft}</textarea><div class="row"><button class="ic" data-a="stub" data-t="Attach a photo: not in this prototype" aria-label="Attach a photo"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.8" y="4.3" width="14.4" height="10.4" rx="2"/><circle cx="9" cy="9.4" r="2.7"/><path d="M6 4.3l1-1.9h4l1 1.9"/></svg></button>${extra}<span class="sp"></span>${asking()?'<button class="btn" data-a="tell">Just tell me</button>':''}<button class="btn pri" data-a="send">Send</button></div></div></div>`}
+const modeSeg=()=>S.rev?'':ph()?`<button class="btn" style="padding:6px 10px;font-size:13px" data-a="mode" data-m="${S.mode==='tutor'?'learner':'tutor'}" aria-label="Switch who leads">${S.mode==='tutor'?'Tutor leads':'You lead'} ⇄</button>`:`<span class="seg" role="group" aria-label="Who leads"><button class="${S.mode==='learner'?'on':''}" data-a="mode" data-m="learner">You lead</button><button class="${S.mode==='tutor'?'on':''}" data-a="mode" data-m="tutor">Tutor leads</button></span>`
+const offer=()=>S.offer&&!S.rev?`<div class="offer"><b>5 to review</b><button class="link" data-a="review">Start</button><span class="sp"></span><button class="ic" data-a="nooffer" aria-label="Not now">×</button></div>`:''
+const projects=()=>PROJECTS.map(([n,r],i)=>`<button class="li ${i?'':'on'}" data-a="${i?'stub':'closemenu'}" data-t="Only Abstract algebra is filled in"><span class="t">${n}</span><span class="r ${r?'due':''}">${r}</span></button>`).join('')+'<button class="li link" data-a="stub" data-t="Not in this prototype">New Project</button>'
+const threadItems=()=>(S.rev?`<button class="li on"><span class="t">Review, today</span><span class="r">now</span></button>`:'')+Object.entries(S.threads).map(([k,t])=>`<button class="li ${!S.rev&&S.tid===k?'on':''}" data-a="open" data-id="${k}"><span class="t">${t.title}</span><span class="r">${t.when}</span></button>`).join('')
+const reviewItems=()=>`<button class="li" data-a="revs" aria-expanded="${S.openRev}"><span class="t">Reviews</span><span class="r">${S.reviews.length} ${S.openRev?'▾':'▸'}</span></button>${S.openRev?S.reviews.map(([d,t])=>`<button class="li" data-a="stub" data-t="Past reviews aren’t in this prototype" style="padding-left:24px"><span class="t">${d}</span><span class="r">${t}</span></button>`).join(''):''}`
+const sources=()=>`<button class="li" data-a="src"><span class="t">${BOOK}</span><span class="r">357 pp.</span></button><button class="li" data-a="stub" data-t="Only the book opens"><span class="t">Lecture notes, week 4.md</span><span class="r">6 pp.</span></button><button class="li link" data-a="stub" data-t="Not in this prototype">Add a Source</button>`
+const conceptRows=()=>['6','10','11'].map(h=>`<div class="lab">${h}. ${CH[h]}</div>`+DATA.filter(c=>c.id.startsWith(h+'.')).map(d=>{const c=S.C[d.id];return `<button class="li ${S.threads[S.tid].c===c.id?'on':''}" data-a="concept" data-id="${c.id}">${glyph(c)}<span class="t">${c.name}</span><span class="r">${c.due?'<span class="due">due</span>':''}</span></button>`}).join('')).join('')
+const toast=()=>S.toast?`<div class="toast" role="status">${S.toast}</div>`:''
+const threadName=()=>S.rev?`Review ${S.rev.done?'finished':`· ${S.rev.i+1} of 5`}`:S.threads[S.tid].title
+const dmarks=pg=>(ANCH[pg]||[]).map(([id,k,y])=>`<button class="dm" style="top:${k?box(k)[1]:y}%" data-a="concept" data-id="${id}" title="${S.C[id].name}">${glyph(S.C[id])}</button>`).join('')
+// ---------- A: Thread first (and D) ----------
+function A(){const p=ph(),narrow=W()<1180,c=cur(),panelOn=!!S.panel
+ const side=`<aside class="a-side" ><button class="proj" data-a="menu" data-k="project">Abstract algebra <span class="soft">▾</span></button>${S.menu==='project'?`<div style="border-bottom:1px solid var(--line);padding-bottom:6px">${projects()}</div>`:''}
+  <div class="lab">Threads <button class="link" data-a="stub" data-t="Not in this prototype">New</button></div>${threadItems()}${reviewItems()}<div class="lab">Sources</div>${sources()}<div class="lab">Tutor</div><button class="li" data-a="stub" data-t="Not in this prototype"><span class="t">Instructions</span></button></aside>`
+ const panel=`<section class="a-panel ${p?'full':''}" ${p?'style="width:auto;max-width:none;background:var(--ground)"':''}><div class="tabs">${p?'<button class="ic" data-a="closepanel" aria-label="Back to the Thread">‹</button>':''}<button class="tab ${S.panel==='page'?'on':''}" data-a="tab" data-k="page">Book</button><button class="tab ${S.panel!=='page'?'on':''}" data-a="tab" data-k="concepts">Concepts</button><span style="flex:1"></span>${p?'':'<button class="ic" data-a="closepanel" aria-label="Close panel">×</button>'}</div>
+  ${S.panel==='page'?pageBar()+`<div class="scroll" data-scroll="page" style="padding:${p?8:18}px">${sheetPage(S.pg,V==='D'?dmarks(S.pg):'')}</div>`:S.panel==='concept'?`<div class="scroll" data-scroll="con" style="background:var(--paper)"><div style="padding:10px 16px 0"><button class="link" data-a="tab" data-k="concepts">‹ ${V==='D'&&S.cmap&&!p?'Map':'All Concepts'}</button></div>${detail(S.sel)}</div>`:`${V==='D'&&!p?`<div class="pbar"><span class="t soft">${S.cmap?'What leads to what':'In the order of the book'}</span><span class="seg"><button class="${S.cmap?'':'on'}" data-a="cmap">List</button><button class="${S.cmap?'on':''}" data-a="cmap" data-v="1">Map</button></span></div>`:''}${V==='D'&&S.cmap&&!p?`<div class="scroll" data-scroll="cmap" style="padding:0 12px">${mapHTML(140,26,S.threads[S.tid].c,'concept')}</div>`:`<div class="scroll" data-scroll="cons" style="background:var(--paper);padding:0 8px 20px">${conceptRows()}</div>`}`}</section>`
+ const showSide=!p&&!(narrow&&panelOn)
+ return `${showSide||S.drawer?side:''}${S.drawer&&!showSide?'<div class="scrim" data-a="closemenu"></div>':''}
+ <main class="a-main"><header class="a-head">${showSide?'':'<button class="ic" data-a="drawer" aria-label="Threads and Sources">☰</button>'}${S.rev?`<div class="c"><b>${threadName()}</b></div>`:`<button class="c" data-a="concept" data-id="${c.id}">${glyph(c)}<b>${c.name}</b>${pips(c)}</button>`}${p?'':modeSeg()}${panelOn&&!p?'':'<button class="btn" style="padding:6px 10px;font-size:13px" data-a="tab" data-k="page">Book</button>'}</header>
+ ${offer()}<div class="scroll" data-scroll="thread">${msgs()}</div>${composer(p?modeSeg():'')}</main>${panelOn?panel:''}`}
+// ---------- B: Book first ----------
+const ANCH={125:[['10.c1','125def'],['10.c2','125thm']],126:[['10.c3','126grp']],76:[['6.c4',null,5.5],['6.c5','76lag'],['6.c6',null,72]]}
+function B(){const p=ph(),narrow=W()<1240,c=cur()
+ const rail=`<nav class="b-rail" aria-label="Contents"><button class="proj" data-a="menu" data-k="project">Abstract algebra <span class="soft">▾</span></button>${S.menu==='project'?projects():''}
+ ${S.offer&&!S.rev?'<button class="li due" data-a="review"><span class="t">5 to review</span><span class="r due">Start</span></button>':''}
+ <button class="li" data-a="menu" data-k="sources"><span class="t">${BOOK}</span><span class="r">▾</span></button>${S.menu==='sources'?sources():''}
+ ${Object.entries(CH).map(([h,n])=>`<button class="li ch" data-a="ch" data-k="${h}"><span class="t" title="${n}">${h}. ${n}</span><span class="r">${SEC[h]?(S.chOpen[h]?'▾':'▸'):''}</span></button>${SEC[h]&&S.chOpen[h]?SEC[h].map(([s,ks])=>`<div class="sec">${s}</div>`+ks.map(k=>{const c=S.C[h+'.c'+k],o=S.rail===c.id;return `<button class="li k ${o?'on':''}" data-a="rail" data-id="${c.id}" aria-expanded="${o}">${glyph(c)}<span class="t">${c.name}</span></button>${o?detail(c.id):''}`}).join('')).join(''):''}`).join('')}</nav>`
+ const marks=pg=>(ANCH[pg]||[]).map(([id,k,y])=>`<button class="mark ${c&&c.id===id?'on':''}" style="top:${k?box(k)[1]:y}%" data-a="rail" data-id="${id}">${p?'':S.C[id].name}${glyph(S.C[id])}${p?S.C[id].name:''}</button>`).join('')
+ const pgs=S.pg===76?[76]:[125,126]
+ const book=`<section class="b-book">${`<div class="pbar">${narrow||p?'<button class="ic" data-a="drawer" aria-label="Contents">☰</button>':''}<span class="t"><b>${S.pg===76?'6.2 Lagrange’s Theorem':'10.1 Factor Groups and Normal Subgroups'}</b> <span class="soft">p. ${S.pg}</span></span><button class="ic" data-a="pg" data-d="-1" aria-label="Previous page">‹</button><button class="ic" data-a="pg" data-d="1" aria-label="Next page">›</button></div>`}<div class="scroll" data-scroll="page"><div class="b-pages" ${p?`style="padding-bottom:${S.sheet==='full'?20:S.sheet==='half'?430:90}px"`:''}>${pgs.map(x=>sheetPage(x,marks(x))).join('')}</div></div></section>`
+ const head=`<button class="t" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;padding:6px 0" data-a="menu" data-k="threads">${threadName()} <span class="soft">▾</span></button>`
+ const menu=S.menu==='threads'?`<div class="scrim clear" data-a="closemenu"></div><div class="menu" style="right:8px;${p?'bottom:58%':'top:50px'}">${threadItems()}${reviewItems()}</div>`:''
+ if(p) return `${book}${S.drawer?rail+'<div class="scrim" data-a="closemenu"></div>':''}<section class="b-sheet" style="height:${{peek:'54px',half:'56%',full:'94%'}[S.sheet]}"><div class="grab">${head}${S.sheet==='peek'?'':modeSeg()}<button class="ic" data-a="sheet" data-k="${S.sheet==='full'?'half':S.sheet==='half'?'peek':'half'}" aria-label="Smaller or larger">${S.sheet==='peek'?'▴':'▾'}</button>${S.sheet==='half'?'<button class="ic" data-a="sheet" data-k="full" aria-label="Full height">▴</button>':''}</div>${S.sheet==='peek'?'':`<div class="scroll" data-scroll="thread">${msgs()}</div>${composer()}`}</section>${menu}`
+ return `${narrow?'':rail}${S.drawer&&narrow?`<div style="position:absolute;inset:0 auto 0 0;z-index:26;display:flex">${rail}</div><div class="scrim" data-a="closemenu"></div>`:''}${book}<section class="b-thread"><div class="pbar" style="min-height:50px">${head}${modeSeg()}</div><div class="scroll" data-scroll="thread">${msgs()}</div>${composer()}</section>${menu}`}
+// ---------- C: Map first ----------
+function layoutMap(NW,GX){const pos={},NH=NW<160?64:54,GY=12;let y=0,bands=[],maxX=0
+ for(const h of ['6','10','11']){const cs=DATA.filter(c=>c.id.startsWith(h+'.')),d={};const dep=c=>d[c.id]??=Math.max(-1,...c.needs.filter(n=>n.startsWith(h+'.')).map(n=>dep(DATA.find(x=>x.id===n))))+1
+  cs.forEach(dep);cs.forEach(c=>{const l=cs.filter(x=>x.needs.includes(c.id));if(!d[c.id]&&l.length)d[c.id]=Math.max(0,Math.min(...l.map(x=>d[x.id]))-1)})
+  const cols={};cs.forEach(c=>(cols[dep(c)]??=[]).push(c));const rows=Math.max(...Object.values(cols).map(a=>a.length));bands.push([h,y]);const top=y+34,H=rows*(NH+GY)
+  for(const [k,a] of Object.entries(cols)){const off=(H-a.length*(NH+GY))/2;a.forEach((c,i)=>{pos[c.id]={x:4+k*(NW+GX),y:top+off+i*(NH+GY)};maxX=Math.max(maxX,pos[c.id].x+NW)})}
+  y=top+H+22}
+ return {pos,bands,w:maxX+8,h:y,NW,NH}}
+function mapHTML(NW,GX,sel,act='node'){
+  const M=layoutMap(NW,GX),thru=(n,id)=>DATA.find(x=>x.id===id).needs.some(m=>m!==n&&DATA.find(x=>x.id===m).needs.includes(n))
+  const edges=DATA.flatMap(d=>d.needs.map(n=>{const a=M.pos[n],b=M.pos[d.id],same=n.split('.')[0]===d.id.split('.')[0],on=sel&&(n===sel||d.id===sel);if((!same||thru(n,d.id))&&!on)return'';const x1=same?a.x+M.NW:a.x+M.NW/2,y1=same?a.y+M.NH/2:a.y+M.NH,x2=same?b.x:b.x+M.NW/2,y2=same?b.y+M.NH/2:b.y,m=(x1+x2)/2,my=(y1+y2)/2;return `<path d="M${x1} ${y1}C${same?`${m} ${y1} ${m} ${y2}`:`${x1} ${my} ${x2} ${my}`} ${x2} ${y2}" fill="none" stroke="${on?'var(--blue)':'#9fadb9'}" stroke-width="${on?2:1.3}" marker-end="url(#${on?'ar2':'ar'})"/>`})).join('')
+  return `<div class="map" style="width:${M.w}px;height:${M.h}px">${M.bands.map(([h,y])=>`<div class="band" style="top:${y}px">${h}. ${CH[h]}</div>`).join('')}<svg width="${M.w}" height="${M.h}"><defs>${[['ar','#9fadb9'],['ar2','var(--blue)']].map(([i,f])=>`<marker id="${i}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0l8 4-8 4z" fill="${f}"/></marker>`).join('')}</defs>${edges}</svg>${DATA.map(d=>{const k=S.C[d.id],q=M.pos[d.id];return `<button class="node ${st(k)} ${sel===d.id?'on':''} ${S.threads.t1.c===d.id?'now':''}" style="left:${q.x}px;top:${q.y}px;width:${NW}px;height:${M.NH}px${NW<160?';font-size:12px;padding:4px 7px':''}" data-a="${act}" data-id="${d.id}">${glyph(k)}<span>${k.name}</span></button>`}).join('')}</div>`}
+function C(){const p=ph(),c=cur(),t=S.threads[S.tid]
+ const menus=S.menu?`<div class="scrim clear" data-a="closemenu"></div><div class="menu" style="top:50px;left:${p?8:S.menu==='project'?10:170}px">${S.menu==='project'?projects():S.menu==='threads'?threadItems()+reviewItems():sources()}</div>`:''
+ if(S.cview==='home'){
+  const cont=`<button class="btn pri" data-a="open" data-id="t1">Continue${p?'':': '+S.C[S.threads.t1.c].name}</button>`, rev=S.offer?'<button class="btn" data-a="review"><span class="due">5 to review</span></button>':''
+  const top=`<header class="c-top"><button data-a="menu" data-k="project" style="font-weight:700;font-size:15px;padding:6px 4px;white-space:nowrap">${p?'Algebra':'Abstract algebra'} <span class="soft">▾</span></button><button class="btn" style="border:0" data-a="menu" data-k="threads">Threads</button><button class="btn" style="border:0" data-a="menu" data-k="sources">Sources</button><span style="flex:1"></span>${p?'':rev+cont}</header>`
+  const card=S.sel?`${p?'<div class="scrim" data-a="unsel"></div>':''}<aside class="c-card"><div style="float:right;padding:10px"><button class="ic" data-a="unsel" aria-label="Close">×</button></div>${detail(S.sel,{threads:true})}</aside>`:''
+  if(p) return `<div class="c-wrap">${top}<div class="scroll" data-scroll="map"><div class="plist">${['6','10','11'].map(h=>`<div class="lab">${h}. ${CH[h]}</div>`+DATA.filter(c=>c.id.startsWith(h+'.')).map(d=>{const k=S.C[d.id];return `<button class="pl" data-a="node" data-id="${d.id}" ${S.threads.t1.c===d.id?'data-now':''}>${glyph(k)}<span><span style="${S.threads.t1.c===d.id?'font-weight:700':''}">${k.name}</span>${k.due?' <span class="due small">due</span>':''}<span class="n">${k.needs.length?'Needs '+k.needs.map(n=>S.C[n].name).join(', '):'Nothing needed first'}</span></span></button>`}).join('')).join('')}</div></div><div class="comp" style="padding:10px 14px"><div class="row" style="margin:0">${rev}<span class="sp"></span>${cont}</div></div></div>${card}${menus}`
+  return `<div class="c-wrap">${top}<div class="c-body"><div class="scroll" data-scroll="map">${mapHTML(176,W()>1500?80:56,S.sel)}</div>${card}</div></div>${menus}`}
+ // focused Thread
+ const path=c?`${c.needs.slice(0,p?0:2).map(n=>chip(S.C[n])+'<span class="soft">→</span>').join('')}<button class="chip cur" data-a="concept" data-id="${c.id}">${glyph(c)}${c.name} ${pips(c)}</button>${p?'':leads(c.id).slice(0,1).map(n=>'<span class="soft">→</span>'+chip(n)).join('')}`:`<b>${threadName()}</b>`
+ const beside=S.beside?`<section class="${p?'full':'a-panel'}" style="${p?'':'width:48%'}">${pageBar('<button class="ic" data-a="nobeside" aria-label="Close the page">×</button>')}<div class="scroll" data-scroll="page" style="padding:${p?8:18}px;background:var(--ground)">${sheetPage(S.pg)}</div></section>`:''
+ return `<div class="c-wrap"><header class="c-top"><button class="btn" data-a="home">‹ Map</button><div class="c-path">${path}</div></header><div class="c-body"><main class="c-thread"><div class="scroll" data-scroll="thread">${msgs()}</div>${composer(modeSeg())}</main>${beside}${S.sel?`${p?'<div class="scrim" data-a="unsel"></div>':''}<aside class="c-card"><div style="float:right;padding:10px"><button class="ic" data-a="unsel" aria-label="Close">×</button></div>${detail(S.sel,{threads:true})}</aside>`:''}</div></div>`}
+// ---------- wiring ----------
+const app=document.getElementById('app'); let want={thread:'end',page:'hl'}
+function render(){
+ const keep={}; app.querySelectorAll('[data-scroll]').forEach(e=>keep[e.dataset.scroll]=e.scrollTop); const foc=document.activeElement?.matches?.('[data-draft]')
+ bar(); if(PHONE){app.innerHTML=`<div id="phone"><iframe title="Phone width" src="${location.pathname}?variant=${V}&frame=1"></iframe></div>`;return}
+ app.innerHTML=({A,B,C,D:A}[V]()+toast()).replace(/\((\d(?: \d)+)\)/g,(m,x)=>`(${x.replace(/ /g,'\u00a0')})`)
+ app.querySelectorAll('[data-scroll]').forEach(e=>{const k=e.dataset.scroll;if(want[k]==='end')e.scrollTop=e.scrollHeight;else if(want[k]==='hl'){const h=e.querySelector('[data-hl]');if(h)e.scrollTop+=h.getBoundingClientRect().top-e.getBoundingClientRect().top-90;delete want[k]}else if(k in keep)e.scrollTop=keep[k];if(want[k]==='end')delete want[k]
+  if(k==='map'&&want.map==='now'){const n=e.querySelector('[data-now]');if(n)e.scrollTop+=n.getBoundingClientRect().top-e.getBoundingClientRect().top-120;delete want.map}})
+ if(foc)app.querySelector('[data-draft]')?.focus()}
+function bar(){document.getElementById('bar').innerHTML=`<button data-b="-1" aria-label="Previous layout">←</button><span class="v">${V} · ${NAMES[V]}</span><button data-b="1" aria-label="Next layout">→</button><span class="wide" style="width:14px"></span><button class="wide ${PHONE?'':'on'}" data-w="0">Desktop</button><button class="wide ${PHONE?'on':''}" data-w="1">Phone</button><span class="wide" style="width:14px"></span><button data-r="1">Reset</button>`}
+const url=()=>{try{history.replaceState(null,'',`?variant=${V}${PHONE?'&phone=1':''}`)}catch{}}
+const reset=()=>{S=fresh();want={thread:'end',page:'hl',map:'now'};if(ph())S.panel=null;if(V==='C'&&!ph())S.sel='10.c3'}
+const go=d=>{V='ABCD'[('ABCD'.indexOf(V)+d+4)%4];reset();url();render()}
+document.getElementById('bar').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.b)go(+b.dataset.b);else if(b.dataset.w){PHONE=b.dataset.w==='1';reset();url();render()}else{reset();render()}}
+addEventListener('keydown',e=>{if(FRAME||e.target.matches('textarea,input'))return;if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)})
+addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&e.target.matches('[data-draft]')){e.preventDefault();ACT.send()}if(e.key==='Escape'){S.menu=null;S.drawer=false;S.sel=V==='C'?null:S.sel;render()}})
+addEventListener('input',e=>{if(e.target.matches('[data-draft]'))S.draft=e.target.value})
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(render,80)})
+const say=t=>{S.toast=t;clearTimeout(say.t);say.t=setTimeout(()=>{S.toast=null;render()},2200)}
+const push=(...m)=>{(S.rev?S.rev.m:S.threads[S.tid].m).push(...m);want.thread='end'}
+const showThread=()=>{S.menu=null;S.drawer=false;if(V==='C'){S.cview='thread';S.sel=null}if(V==='B'&&ph()&&S.sheet==='peek')S.sheet='half';if(isA()&&ph())S.panel=null;want.thread='end'}
+const log=(id,part,r,q,a,why)=>S.C[id].log.push({part,r,q,a,why,when:'Today'})
+const Q4='<p>Take ℤ₅, with five elements. How many subgroups does it have, and what does that leave you to factor by?</p>'
+function step(kind,text){ // kind: pass | tell
+ if(S.rev){const r=S.rev,[id,part,q,s]=REVQ[r.i];r.last=id;const c=S.C[id];if(kind==='pass'){log(id,part,'pass',q.replace(/<[^>]+>/g,''),text);c.due=false;c.next='23 Jan';push(L(text),{...R('pass','Passed. Next review 23 Jan'),id});r.ok++}else push({...R('','Shown, so it stays due'),id},T(`<p>${s}</p>`))
+  r.i++;if(r.i<5)push(T((kind==='pass'?'<p>Right.</p>':'')+REVQ[r.i][2]));else{r.done=true;S.offer=false;push(T(`<p>That’s five. You passed ${r.ok} of them.</p><div class="next"><button class="btn pri" data-a="stub" data-t="Five more would start here">Five more</button><button class="btn" data-a="donerev">Done for now</button></div>`))}return}
+ if(!asking()){push(L(text||'Can you say more about that?'),T('<p class="soft" style="font:13px var(--ui)">The script ends here. Press Reset in the black bar to run it again.</p>'));return}
+ const id=S.stage?'10.c4':'10.c3',part=S.stage?1:2,q=S.stage?'How many subgroups does ℤ₅ have?':'Where does well-definedness use that N is normal?'
+ if(kind==='tell'){log(id,part,'none',q,'You asked to be told','Shown, so it doesn’t count either way');push({...R('',`Shown, not passed: ${S.C[id].parts[part]}`),id},T(S.stage?'<p>Two: {0} and ℤ₅ itself, because by Lagrange a subgroup’s size must divide 5 '+cite('76lag')+'. With no proper normal subgroup to factor by, ℤ₅ is simple.</p>':`<p>We need <i>abN</i> = <i>a′bN</i>. Put <i>a</i> = <i>a′n</i>, so <i>abN</i> = <i>a′nbN</i>. The <i>n</i> is stuck on the wrong side of <i>b</i>. Because <i>N</i> is normal, <i>Nb</i> = <i>bN</i>, so <i>nb</i> = <i>bn′</i> for some <i>n′</i> in <i>N</i> ${cite('126wd')}. Then <i>a′nbN</i> = <i>a′bn′N</i> = <i>a′bN</i>.</p><p>You can put the key step in your own words if you like. A different question on this will come up later.</p>`));S.idle=true;return}
+ const was=st(S.C[id]);log(id,part,'pass',q,text);push(L(text),{...R('pass',`Passed: ${S.C[id].parts[part]}`),id})
+ const m=st(S.C[id])==='mastered'&&was!=='mastered';if(m){S.C[id].next='31 Dec';push(N(`${glyph(S.C[id])}<span><b style="color:var(--ink)">${S.C[id].name}</b> is mastered. First review 31 Dec.</span>`))}
+ if(S.stage===0){S.stage=1;if(S.mode==='tutor'){S.threads.t1.c='10.c4';S.rail='10.c4';push(T(`<p>Exactly: normality lets <i>n</i> move past <i>b</i>. That finishes factor groups.</p><p>Next, simple groups. ${Q4.slice(3)}`))}else{S.idle=true;push(T(`<p>Exactly: normality lets <i>n</i> move past <i>b</i>, and it lands in <i>N</i> again.</p><div class="next"><button class="btn" data-a="ask" data-id="10.c4">Simple groups, which this leads to</button><button class="btn" data-a="stub" data-t="Type anything you like instead">Something else</button></div>`))}}
+ else{S.stage=2;push(T('<p>Right. A group like that is called simple.</p><p class="soft" style="font:13px var(--ui)">The script ends here. Press Reset in the black bar to run it again.</p>'))}}
+const ACT={
+ cite:d=>{S.cite=d.k;S.pg=CT[d.k][1];if(inl()){S.inline[d.k]=!S.inline[d.k]}else{want.page='hl';if(isA())S.panel='page';if(V==='B'&&ph())S.sheet='half'}},
+ whole:d=>{S.cite=d.k;S.pg=CT[d.k][1];want.page='hl';if(V==='D')S.panel='page';else{S.beside=true;S.sel=null}}, nobeside:()=>S.beside=false, zoom:()=>{S.zoom=!S.zoom;want.page='hl'}, zoomx:()=>S.zoom=!S.zoom,
+ tab:d=>{S.panel=d.k;if(d.k==='page')want.page='hl'}, closepanel:()=>S.panel=null,
+ concept:d=>{S.menu=null;if(isA()){S.panel='concept';S.sel=d.id}else if(V==='B'){ACT.rail({id:d.id,force:1})}else{S.sel=S.sel===d.id?null:d.id;S.beside=false}},
+ rail:d=>{S.rail=S.rail===d.id&&!d.force&&!ph()?null:d.id;S.chOpen[d.id.split('.')[0]]=true;if(W()<1240)S.drawer=true;const a=Object.entries(ANCH).find(([,l])=>l.some(x=>x[0]===d.id));if(a){S.pg=+a[0];const k=a[1].find(x=>x[0]===d.id)[1];if(k){S.cite=k;want.page='hl'}}},
+ ch:d=>{if(SEC[d.k])S.chOpen[d.k]=!S.chOpen[d.k];else say('Its Concepts are found when you start the chapter')},
+ cmap:d=>S.cmap=!!d.v, node:d=>S.sel=d.id, unsel:()=>S.sel=null, home:()=>{S.cview='home';S.sel=null;S.beside=false;S.rev=null;want.map='now'},
+ part:d=>S.openPart=S.openPart===d.k?null:d.k,
+ know:d=>{const c=S.C[d.id];c.own='know';c.due=false;c.next='24 Mar';say('Marked as mastered, by your own word')}, dont:d=>{const c=S.C[d.id];c.own=null;c.log=[];c.due=false;c.next=null;say('Started again from nothing')},
+ pg:d=>{const o=[76,125,126],i=o.indexOf(S.pg)+ +d.d;if(o[i]){S.pg=o[i];S.cite=null;app.querySelector('[data-scroll=page]')?.scrollTo(0,0)}else say('Only pages 76, 125 and 126 are here')},
+ src:()=>{S.menu=null;S.drawer=false;if(isA())S.panel='page';if(V==='C'){S.cview='thread';S.beside=true}want.page='hl'},
+ menu:d=>S.menu=S.menu===d.k?null:d.k, closemenu:()=>{S.menu=null;S.drawer=false}, drawer:()=>S.drawer=!S.drawer, revs:()=>S.openRev=!S.openRev, sheet:d=>S.sheet=d.k,
+ mode:d=>{S.mode=d.m;say(d.m==='tutor'?'The tutor now picks the next question':'The tutor now waits for you after a right answer')},
+ nooffer:()=>S.offer=false,
+ review:()=>{S.rev={i:0,ok:0,m:[T('<p>Five quick ones on things you’ve mastered.</p>'+REVQ[0][2])]};S.panel=null;S.beside=false;showThread()},
+ donerev:()=>{S.reviews.unshift(['Today',`5 asked, ${S.rev.ok} passed`]);S.rev=null;showThread();if(V==='C')S.cview='home'},
+ open:d=>{S.rev=null;S.tid=d.id;const c=S.threads[d.id].c;if(V==='B')S.rail=c;showThread()},
+ ask:d=>{S.rev=null;if(d.id==='10.c4'){S.tid='t1';S.stage=1;S.idle=false;S.threads.t1.c='10.c4';S.rail='10.c4';push(T(Q4))}else{const c=S.C[d.id],k='n'+Date.now();S.threads={[k]:{title:c.name,c:d.id,when:'Now',m:[T(`<p>${c.question}</p>`)]},...S.threads};S.tid=k}showThread()},
+ send:()=>{const s=S.rev?REVQ[S.rev.i]?.[3]:SAMPLE[S.stage];const esc=S.draft.trim().replace(/[<>&]/g,x=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[x]));step('pass',esc||(asking()?s:''));S.draft='';S.sel=V==='C'?null:S.sel;render()},
+ tell:()=>step('tell'), stub:d=>say(d.t)}
+app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;ACT[b.dataset.a]?.(b.dataset);render()})
+reset();render()
+</script>
+</body></html>
