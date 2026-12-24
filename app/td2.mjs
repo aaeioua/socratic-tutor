@@ -1,0 +1,2 @@
+import {db,vol} from './lib.mjs'; import {show,counts,tables} from './restore.mjs'; await show('restore zip the app built, fresh install','dm-d',['import','--replace-all','-y','../out/built2.zip'])
+const [a,b]=[await counts('dm-a'),await counts('dm-d')]; console.log('same counts',tables.every(t=>a[t]===b[t]),'same files',JSON.stringify(await db('dm-a').m('seed:files'))===JSON.stringify(await db('dm-d').m('seed:files')),vol('dm-d'))

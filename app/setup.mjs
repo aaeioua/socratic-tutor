@@ -1,0 +1,1 @@
+import {up,cli} from './lib.mjs'; const [n,p]=process.argv.slice(2); up(n,+p); if(process.argv[4]) { const r=cli(n,['deploy','--typecheck=disable','--codegen=disable','-y']); console.log(n,'first deploy',r.ok,r.s) } else console.log(n,'up, nothing deployed')

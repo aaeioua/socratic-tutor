@@ -1,0 +1,2 @@
+import {cli,vol,mem,db} from './lib.mjs'; import fs from 'node:fs'
+console.log('before',vol('dm-a')); for(const [f,x] of [['data.zip',[]],['full.zip',['--include-file-storage']],['full2.zip',['--include-file-storage']]]){ fs.rmSync('../out/'+f,{force:true}); const r=cli('dm-a',['export','--path','../out/'+f,...x]); console.log(f,r.ok,r.s+'s',r.ok?(fs.statSync('../out/'+f).size/1e6).toFixed(1)+' MB':r.out.slice(-400),'volume',vol('dm-a'),mem('dm-a')) }
