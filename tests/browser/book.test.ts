@@ -47,7 +47,7 @@ test("a large book is read beside the Thread, under the page policy", async () =
   // Two pages numbered i and ii, then 1 to 4.
   const labels = { 0: "<</S/r>>", 2: "<</S/D>>" };
   await chooseFile(page, "Algebra.pdf", makePdf(book(6), { labels, padding: 67_000_000 }));
-  await waitForText(page, "The text has been read.");
+  await waitForText(page, ", 1 Chapter");
 
   await press("Read");
   await expect.poll(pageDrawn, SOON).toBe(1);
@@ -135,5 +135,5 @@ test("a page that couldn't be fetched appears by itself once Convex is back", as
   await expect.poll(pageDrawn, { timeout: 30_000 }).toBe(4);
   // The last in line, so that no other test has to wait for these books.
   await page.locator("nav a[href*='/sources/']").click();
-  await waitForText(page, "The text has been read.", 60_000);
+  await waitForText(page, ", 1 Chapter", 60_000);
 }, 120_000);

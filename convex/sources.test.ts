@@ -2,6 +2,7 @@
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
+import { fakeFetch } from "../tests/fakeModel";
 import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, type PdfPage, prose } from "../tests/pdf";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -9,6 +10,8 @@ import schema from "./schema";
 
 // LiteParse's reasons for refusing a file go to the log.
 vi.spyOn(console, "error").mockImplementation(() => undefined);
+// Each Source that was read has its Chapters found next. Here it has none.
+vi.stubGlobal("fetch", fakeFetch(() => ['{"entries": []}']));
 afterEach(() => vi.useRealTimers());
 
 const onePage = () => makePdf([prose(["A", "group", "is", "a", "set."])]);

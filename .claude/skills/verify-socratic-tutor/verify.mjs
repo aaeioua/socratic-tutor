@@ -275,8 +275,14 @@ function pdf(name, kind = "text", pages = "3") {
     x: 10 + (i % 60) * 60,
     y: 100 + Math.floor(i / 60) * 20,
   }));
+  const outline = ["Preface", "Groups", "Rings", "Answers", "Index"].map((title, i) => ({
+    level: 1,
+    title,
+    page: Math.floor((i * text.length) / 5),
+  }));
   const kinds = {
     text: () => makePdf(text),
+    book: () => makePdf(text, { outline }),
     scan: () => makePdf(text, { scan: true }),
     "no-text": () => makePdf(text.map(() => []), { scan: true }),
     password: () => makePdf(text, { encrypt: NEEDS_PASSWORD }),
@@ -320,7 +326,7 @@ async function project(name) {
   await act(async (page) => {
     await page.goto(`${page.app}/new`);
     await choose(page, pdf(name));
-    await shows(page, "The text has been read.", true);
+    await shows(page, ", 1 Chapter", true);
     await page.goto(page.url().replace(/\/sources\/.*/, ""));
     await shows(page, "Write a message to start a Thread.", true);
   });

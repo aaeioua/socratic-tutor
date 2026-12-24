@@ -1,0 +1,92 @@
+"use client";
+
+import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { useState } from "react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { ProblemText } from "@/components/problem";
+import { Button } from "@/components/ui/button";
+import { messageOf } from "@/lib/message-of";
+
+type Found = FunctionReturnType<typeof api.chapters.list>;
+
+/** The Chapters, and folded away what can't be started. */
+export function Chapters({ source, state, problem, chapters }: Found & { source: Id<"sources"> }) {
+  const startable = chapters.filter(({ kind }) => kind === "chapter");
+  const others = chapters.filter(({ kind }) => kind !== "chapter");
+
+  return (
+    <>
+      {state === "finding" && startable.length > 0 && (
+        <p role="status" className="mb-6 rounded-lg border p-4">
+          Finding the Chapters… Until then, these are a first guess.
+        </p>
+      )}
+      {(state === "waiting" || state === "not_found") && (
+        <NotSorted source={source} state={state} problem={problem} listed={chapters.length > 0} />
+      )}
+      {startable.length > 0 && (
+        <section>
+          <h2 className="mb-2 font-semibold">Chapters</h2>
+          <EntryList entries={startable} />
+        </section>
+      )}
+      {others.length > 0 && (
+        <details className="mt-6 text-muted-foreground">
+          <summary className="cursor-pointer font-medium">Contents, answers, index and other pages</summary>
+          <EntryList entries={others} />
+        </details>
+      )}
+    </>
+  );
+}
+
+function EntryList({ entries }: { entries: Found["chapters"] }) {
+  return (
+    <ul className="divide-y">
+      {entries.map(({ _id, title, first, last }) => (
+        <li key={_id} className="flex justify-between gap-4 py-2.5">
+          <span>{title}</span>{" "}
+          <span className="shrink-0 text-sm text-muted-foreground">
+            {first === last ? `p. ${first}` : `pp. ${first}–${last}`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Why the list isn't final, or that there is none, with a button to look again. */
+function NotSorted(props: Pick<Found, "state" | "problem"> & { source: Id<"sources">; listed: boolean }) {
+  const { source, state, problem, listed } = props;
+  const find = useMutation(api.chapters.find);
+  const [refusal, setRefusal] = useState<string>();
+
+  async function look() {
+    setRefusal(undefined);
+    try {
+      await find({ source });
+    } catch (error) {
+      setRefusal(messageOf(error, "That didn't work. Try again."));
+    }
+  }
+
+  return (
+    <div role="status" className="mb-6 rounded-lg border p-4">
+      <p>
+        {problem ? <ProblemText {...problem} /> : "This Source's Chapters haven't been looked for yet."}
+      </p>
+      {listed && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Until a model has sorted them, these Chapters are a first guess.
+          {state === "waiting" && " The app tries again by itself."}
+        </p>
+      )}
+      <Button variant="outline" className="mt-3" onClick={() => void look()}>
+        {problem ? "Try again now" : "Find the Chapters"}
+      </Button>
+      {refusal && <p className="mt-2 text-sm text-destructive">{refusal}</p>}
+    </div>
+  );
+}

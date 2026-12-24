@@ -1,7 +1,7 @@
 import { ConvexError, type Infer, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx, query } from "./_generated/server";
-import { addReading } from "./jobs";
+import { addJob } from "./jobs";
 import { requireOwner, requireProject, requireSource } from "./owner";
 import schema from "./schema";
 
@@ -56,7 +56,7 @@ export const tryAgain = mutation({
       await ctx.storage.delete(source.file);
     }
     await ctx.db.patch(id, { status: "waiting", problem: undefined });
-    await addReading(ctx, { owner, project: source.project, source: id });
+    await addJob(ctx, { owner, project: source.project, source: id }, "read_text");
     return null;
   },
 });
@@ -113,7 +113,7 @@ export async function addSource(ctx: MutationCtx, { owner, project, file, fileNa
     file,
     status: "waiting",
   });
-  await addReading(ctx, { owner, project, source });
+  await addJob(ctx, { owner, project, source }, "read_text");
   return source;
 }
 

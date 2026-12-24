@@ -21,8 +21,8 @@ Preconditions:
 
 - No Project is named `Abstract Algebra` or `Topology`.
 
-- **Create.** Run `$V open /new`, `$V wait "What do you want to learn?"`, `$V choose "$($V pdf Abstract_Algebra)"`, `$V wait "The text has been read."` and `$V proof project-created`. The Project and its Source are both named `Abstract Algebra`.
-- **Create from the left column.** Run `$V click button "Abstract Algebra"`, `$V click link "New Project"`, `$V choose "$($V pdf Topology)"` and `$V wait "The text has been read."`. The title is `Topology`.
+- **Create.** Run `$V open /new`, `$V wait "What do you want to learn?"`, `$V choose "$($V pdf Abstract_Algebra)"`, `$V wait "3 pages, 1 Chapter"` and `$V proof project-created`. The Project and its Source are both named `Abstract Algebra`.
+- **Create from the left column.** Run `$V click button "Abstract Algebra"`, `$V click link "New Project"`, `$V choose "$($V pdf Topology)"` and `$V wait "3 pages, 1 Chapter"`. The title is `Topology`.
 - **Switch.** Run `$V click button "Topology"`, `$V click link "Abstract Algebra"`, `$V wait "Write a message to start a Thread."` and `$V eval 'document.querySelector("h1").innerText'`. Prints `"Abstract Algebra"`.
 - **List.** Run `$V open /`, `$V wait "Topology"`, `$V proof project-list` and `$V eval '[...document.querySelectorAll("main li")].map((item) => item.innerText)'`. Prints `Topology` before `Abstract Algebra`.
 - **New Project from the list.** Run `$V click link "New Project"` and `$V wait "What do you want to learn?"`. The page shows.

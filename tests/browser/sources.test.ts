@@ -33,7 +33,7 @@ test("a 67 MB book starts a Project, and another file can be added to it", async
   const large = makePdf(book(3), { padding: 67_000_000 });
 
   await chooseFile(page, "Large_book.pdf", large);
-  await waitForText(page, "The text has been read.");
+  await waitForText(page, "3 pages, 1 Chapter");
   expect(await page.$eval("h1", (title) => title.innerText)).toBe("Large book");
 
   await page.locator("::-p-aria([role='link'][name='Add a Source'])").click();
@@ -57,6 +57,6 @@ test("reading carries on by itself after Convex is stopped partway", async () =>
   expect(await listed()).toEqual(["Long: reading…"]);
   compose("start", "convex");
 
-  await waitForText(page, "The text has been read.", 60_000);
+  await waitForText(page, "2000 pages, 50 Chapters", 60_000);
   expect(await listed()).toEqual(["Long: 2000 pp."]);
 }, 90_000);

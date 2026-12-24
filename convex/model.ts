@@ -8,9 +8,10 @@ import type { problem } from "./schema";
 
 export type ModelRequest = {
   // Which model does a job, and how, is decided behind the address.
-  job: "tutoring";
+  // "concept_map" covers all that builds the Concept Map, from finding the Chapters on.
+  job: "tutoring" | "concept_map";
   system: string;
-  // The Thread so far, ending with the message to answer.
+  // The Thread so far, ending with the message to answer. Other jobs have one message.
   messages: ModelMessage[];
 };
 

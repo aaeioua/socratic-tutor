@@ -221,6 +221,9 @@ export default defineSchema({
     ),
     firstPage: v.number(),
     lastPage: v.number(),
+    // The numbers printed on those two pages.
+    first: v.string(),
+    last: v.string(),
     conceptsFound: v.boolean(),
   }).index("by_source", ["source", "n"]),
 
@@ -278,17 +281,23 @@ export default defineSchema({
     status: v.union(
       v.literal("waiting"),
       v.literal("running"),
+      // Put off, mostly because no model can answer. It goes back to waiting by itself.
+      v.literal("paused"),
       v.literal("done"),
       v.literal("failed"),
     ),
     attempts: v.number(),
+    // How many of them were cut short or came to nothing. A pause isn't one.
+    broken: v.optional(v.number()),
     // The action doing it. Its state shows whether a restart cut it short.
     run: v.optional(v.id("_scheduled_functions")),
+    // Why it is paused.
+    waitsFor: v.optional(problem),
     // Why it failed, in words for the Learner.
     problem: v.optional(v.string()),
   })
-    .index("by_status", ["status"])
-    .index("by_source", ["source"]),
+    .index("by_status", ["status", "task.kind"])
+    .index("by_source", ["source", "task.kind"]),
 
   flaggedReplies: ownedTable({
     project: v.id("projects"),

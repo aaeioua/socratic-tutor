@@ -2,7 +2,7 @@
 
 A self-hosted AI tutor that teaches one person from their own material by asking before telling.
 
-It is at an early stage: you can add PDFs to Projects, read them, and talk to Claude in Threads, but it doesn't teach from your material yet.
+It is at an early stage: you can add PDFs to Projects, read them, see their Chapters, and talk to Claude in Threads, but it doesn't teach from your material yet.
 
 ## Running it
 

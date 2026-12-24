@@ -45,8 +45,8 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `open <path>` | Goes to an address, such as `/new`. `about:blank` closes the app's page. |
 | `click <role> <name>` | `click button "Try again"`, `click link "New Thread"`, `click tab Concepts` |
 | `fill <name> <text>` | Replaces what is in a text box, as a paste does. |
-| `project <name>` | Starts a Project from a small PDF with this name, waits until it is read, and opens it ready for a message. |
-| `pdf <name> [kind] [pages]` | Makes a PDF and prints where it is. Kinds: `text`, `scan`, `large` (67 MB), `dense` (9,000 pieces of text on a page), and `password`, `protected`, `damaged`, `no-text` and `other`, which the app refuses. |
+| `project <name>` | Starts a Project from a small PDF with this name, waits until its Chapter is found, and opens it ready for a message. |
+| `pdf <name> [kind] [pages]` | Makes a PDF and prints where it is. Kinds: `text`, `book` (with an outline: Preface, Groups, Rings, Answers, Index), `scan`, `large` (67 MB), `dense` (9,000 pieces of text on a page), and `password`, `protected`, `damaged`, `no-text` and `other`, which the app refuses. |
 | `choose <file>` | Picks a file, as the window behind `Choose a PDF` does. Any PDF on this computer works. |
 | `drop <file>...` | Drops files on the place for a PDF. |
 | `press <keys>` | `press Enter`, `press Shift+Enter` |
@@ -66,6 +66,8 @@ The second argument of `send` is a JSON list of steps for the scripted model: te
 ```
 $V send "Teach me about groups" '["What do ",3000,"you know?"]' && $V reply "What do" && $V proof growing && $V reply "What do you know?"
 ```
+
+For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list.
 
 The script shows on the page as part of the Learner's message. So `wait` can find a reply's text there before the tutor has written a word: use `reply` for anything that is in the script.
 

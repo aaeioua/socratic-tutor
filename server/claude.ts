@@ -8,6 +8,7 @@ import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/
 
 const JOBS = {
   tutoring: { model: "claude-sonnet-5-6", effort: "low" },
+  concept_map: { model: "claude-sonnet-5-6", effort: "low" },
 } satisfies Record<ModelRequest["job"], Pick<Options, "model" | "effort">>;
 
 // Claude Code reads the folder it runs in, so it gets an empty one.
@@ -109,11 +110,12 @@ async function askClaude(
   abortController: AbortController,
   send: (event: ModelEvent) => void,
 ): Promise<ModelEvent> {
+  const isThread = job === "tutoring";
   const output = query({
-    prompt: once(toClaude(messages)),
+    prompt: once(toClaude(messages, isThread)),
     options: {
       ...JOBS[job],
-      systemPrompt: `${system}\n\n${THREAD_FORMAT}`,
+      systemPrompt: isThread ? `${system}\n\n${THREAD_FORMAT}` : system,
       tools: [],
       settingSources: [],
       strictMcpConfig: true,
@@ -192,13 +194,13 @@ function problemFor(error: string, until: number | undefined): Problem {
 }
 
 /** One block a message, so that Claude can reuse what it has already read. */
-function toClaude(messages: ModelMessage[]): SDKUserMessage {
+function toClaude(messages: ModelMessage[], isThread: boolean): SDKUserMessage {
   const content = messages.flatMap(({ role, text, images = [] }) => [
     ...images.map(({ type, base64 }) => ({
       type: "image" as const,
       source: { type: "base64" as const, media_type: type, data: base64 },
     })),
-    { type: "text" as const, text: `<${role}>\n${text}\n</${role}>` },
+    { type: "text" as const, text: isThread ? `<${role}>\n${text}\n</${role}>` : text },
   ]);
   return { type: "user", message: { role: "user", content }, parent_tool_use_id: null };
 }

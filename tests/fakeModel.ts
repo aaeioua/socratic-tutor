@@ -75,13 +75,24 @@ export function openModelAddress(port: number, secret: string) {
       if (req.headers.authorization !== `Bearer ${secret}`) return res.writeHead(401).end();
       // Always signed in.
       if (req.method !== "POST") return res.end("null");
-      const { messages } = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
+      const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
+      const { text } = request.messages.at(-1)!;
       // The browser test writes the script it wants into the Learner's message.
-      const [, script] = /```script\n(.*)\n```/s.exec(messages.at(-1)!.text) ?? [];
-      const reply = play(script ? (JSON.parse(script) as Step[]) : ["Go on."]);
+      const [, script] = /```script\n(.*)\n```/s.exec(text) ?? [];
+      const usual = request.job === "concept_map" ? sortedByTitle(text) : ["Go on."];
+      const reply = play(script ? (JSON.parse(script) as Step[]) : usual);
       for await (const line of reply.body!) res.write(line);
       return res.end();
     })();
   });
   server.listen(port);
+}
+
+/** Sorts the top level of an outline by its titles, after a wait in which the page can be seen. */
+function sortedByTitle(request: string): Step[] {
+  const entries = [...request.matchAll(/^(\d+): (\S.*) \(page \d+\)$/gm)].map(([, n, title]) => {
+    const kinds = { Contents: "index", Index: "index", Answers: "answers", Preface: "other" };
+    return { n: Number(n), kind: kinds[title as keyof typeof kinds] ?? "chapter" };
+  });
+  return [1000, JSON.stringify({ entries })];
 }

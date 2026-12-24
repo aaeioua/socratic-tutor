@@ -9,7 +9,10 @@
  */
 
 import type * as access from "../access.js";
+import type * as bookContents from "../bookContents.js";
+import type * as chapters from "../chapters.js";
 import type * as clearText from "../clearText.js";
+import type * as findChapters from "../findChapters.js";
 import type * as jobs from "../jobs.js";
 import type * as messages from "../messages.js";
 import type * as model from "../model.js";
@@ -33,7 +36,10 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  bookContents: typeof bookContents;
+  chapters: typeof chapters;
   clearText: typeof clearText;
+  findChapters: typeof findChapters;
   jobs: typeof jobs;
   messages: typeof messages;
   model: typeof model;
