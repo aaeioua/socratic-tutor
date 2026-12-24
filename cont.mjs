@@ -1,0 +1,7 @@
+// Eight more turns after shortening, then resumed normally. node cont.mjs <tag>
+import fs from 'node:fs'; import {turn} from './engine.mjs'; import {ask} from './model.mjs'; import {shorten} from './short.mjs'
+const tag=process.argv[2]; const d=JSON.parse(fs.readFileSync(`runs/${tag}.json`)); const s=shorten(d.t,'kept'); s.session={}; const out=d.out.slice(-6),added=[]
+for(let i=0;i<8;i++){ const l=await ask({model:'claude-haiku-5-5',system:'You are a chemist teaching yourself abstract algebra. About half your replies are right with a short reason, the rest are partly wrong or "I don\'t know". Write only your next message to the tutor, plain text, at most two sentences.',messages:[{role:'user',content:out.slice(-6).map(o=>`${o.who==='tutor'?'Tutor':'You'}: ${o.text}`).join('\n\n')+'\n\nYour next message:'}]})
+  out.push({who:'learner',text:l.text}); const r=await turn(s,l.text); const c=r.calls[0]; const x={who:'tutor',text:r.reply??r.error,kind:r.judge?.kind,fallback:!!r.judge?.fallback,q:s.state.open?.question,read:c.cacheRead,write:c.cacheWrite,ms:c.ms}; out.push(x); added.push(l.text,x) }
+fs.writeFileSync(`runs/cont-${tag}.json`,JSON.stringify({added,before:d.t.state.log.map(l=>l.question)},null,1))
+console.log(tag); for(const x of added) if(x.who) console.log(x.kind,x.fallback?'FALLBACK':'',x.read,x.write,x.ms,'| Q:',(x.q||'-').slice(0,150),'| In short:',/In short:/.test(x.text))

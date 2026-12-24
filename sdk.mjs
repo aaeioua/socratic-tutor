@@ -1,0 +1,7 @@
+// Replace the last message, and switch model, on the SDK's own copy of a Thread.
+import {query} from '@anthropic-ai/claude-agent-sdk'; import path from 'node:path'; import os from 'node:os'
+const env={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('CLAUDE')&&k!=='ANTHROPIC_API_KEY')),CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO:'1'}
+const go=async(prompt,x={})=>{let r={},u=[];for await(const m of query({prompt,options:{model:'claude-sonnet-5-6',systemPrompt:'Answer in one short line.',tools:[],settingSources:[],strictMcpConfig:true,maxTurns:1,cwd:path.join(import.meta.dirname,'empty'),env,effort:'low',pathToClaudeCodeExecutable:path.join(os.homedir(),'.local/bin/claude'),...x}})){if(m.type==='assistant')u.push(m.uuid);if(m.type==='result')r=m}return {id:r.session_id,text:r.result,err:r.is_error,last:u.at(-1),models:Object.keys(r.modelUsage||{})}}
+const a=await go('Remember the number 41. What is 17*23? Think it through.'); const b=await go('Now remember the word violin.',{resume:a.id})
+const [e,h]=await Promise.all([go('Which number and which word have I asked you to remember so far?',{resume:b.id,resumeSessionAt:a.last,forkSession:true}).catch(x=>String(x)),go('Which number and which word have I asked you to remember so far?',{resume:b.id,forkSession:true,model:'claude-haiku-5-5'}).catch(x=>String(x))])
+console.log('replaced last message:',e,'\nswitched to Haiku:',h); if(h.id){const back=await go('And what was 17*23?',{resume:h.id}); console.log('back on Sonnet:',back)}
