@@ -36,19 +36,33 @@ export class ModelError extends Error {
   }
 }
 
+/** The app or the connection went away in the middle, so another try may work. */
+export class BrokeOff extends Error {}
+
 const LONGEST_REPLY_MS = 5 * 60_000;
+const LONGEST_CHECK_MS = 15_000;
 
 /**
  * Hands over all the text so far each time it changes, then returns the exact
- * model that wrote it. Throws a ModelError if the reply doesn't reach its end.
+ * model that wrote it. If the reply doesn't reach its end, throws a ModelError
+ * when a model said why, and BrokeOff when nothing did.
  */
 export async function ask(
   request: ModelRequest,
   onText: (soFar: string) => void,
+  signal: AbortSignal,
 ): Promise<{ model: string }> {
+  const giveUp = new AbortController();
+  signal.addEventListener("abort", () => giveUp.abort());
+  let tookTooLong = false;
+  const timer = setTimeout(() => {
+    tookTooLong = true;
+    giveUp.abort();
+  }, LONGEST_REPLY_MS);
+
   let text = "";
   try {
-    for await (const event of events(request)) {
+    for await (const event of events(request, giveUp.signal)) {
       if (event.type === "text") onText((text += event.text));
       else if (event.type === "restart") onText((text = ""));
       else if (event.type === "done") return { model: event.model };
@@ -56,20 +70,36 @@ export async function ask(
     }
   } catch (error) {
     if (error instanceof ModelError) throw error;
-    console.error("The model's address failed:", error);
+    if (tookTooLong) throw new ModelError({ message: "The reply took too long." });
+    if (!signal.aborted) console.error("The model's address failed:", error);
+  } finally {
+    clearTimeout(timer);
   }
-  throw new ModelError({ message: "The reply broke off." });
+  throw new BrokeOff();
 }
 
-async function* events(request: ModelRequest): AsyncGenerator<ModelEvent> {
+/** Why no model can answer until the Learner does something, or null if none is known. */
+export async function accessProblem(): Promise<Problem | null> {
+  try {
+    const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) });
+    return (await response.json()) as Problem | null;
+  } catch (error) {
+    console.error("The model's address failed:", error);
+    return null;
+  }
+}
+
+async function call(init: RequestInit) {
   const response = await fetch(process.env.MODEL_URL!, {
-    method: "POST",
+    ...init,
     headers: { Authorization: `Bearer ${process.env.MODEL_SECRET}` },
-    body: JSON.stringify(request),
-    signal: AbortSignal.timeout(LONGEST_REPLY_MS),
   });
   if (!response.ok || !response.body) throw new Error(`It answered ${response.status}.`);
+  return response as Response & { body: ReadableStream<Uint8Array> };
+}
 
+async function* events(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  const response = await call({ method: "POST", body: JSON.stringify(request), signal });
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let rest = "";

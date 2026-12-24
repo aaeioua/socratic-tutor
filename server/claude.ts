@@ -1,7 +1,9 @@
 import { type Options, query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { execFile } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import { fileURLToPath } from "node:url";
 import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/model.ts";
 
 const JOBS = {
@@ -28,6 +30,14 @@ const ENVIRONMENT = {
   CLAUDE_CODE_MAX_RETRIES: "2",
 };
 
+// Podman puts this file in every container, and Docker doesn't.
+const ENGINE = fs.existsSync("/run/.containerenv") ? "podman" : "docker";
+
+const SIGNED_OUT: Problem = {
+  message: "The app isn't signed in to Claude. In the app's folder, run:",
+  command: `${ENGINE} compose exec app claude-login`,
+};
+
 const THREAD_FORMAT = `The Thread so far comes in one message: what the Learner wrote is in <learner> tags and your own replies are in <tutor> tags. Reply to the last <learner> message, without any tags.`;
 
 /**
@@ -41,7 +51,7 @@ export function openModelAddress(port: number, secret: string) {
       res.writeHead(401).end();
       return;
     }
-    answer(req, res).catch((error: unknown) => {
+    (req.method === "POST" ? answer(req, res) : checkSignIn(res)).catch((error: unknown) => {
       console.error("[claude] failed:", error);
       res.destroy();
     });
@@ -65,6 +75,33 @@ async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
     send({ type: "problem", problem: { message: "Claude Code stopped unexpectedly." } });
   }
   res.end();
+}
+
+async function checkSignIn(res: http.ServerResponse) {
+  const problem = (await isSignedIn()) ? null : SIGNED_OUT;
+  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(problem));
+}
+
+/** Asks Claude Code, which answers from what it has saved, without using the network. */
+async function isSignedIn() {
+  const claude = import.meta.resolve(
+    `@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`,
+  );
+  const env = { ...ENVIRONMENT, NODE_ENV: "production" as const };
+  const options = { cwd: EMPTY_FOLDER, env, timeout: 10_000 };
+  const answer = await new Promise<string>((resolve, reject) => {
+    execFile(fileURLToPath(claude), ["auth", "status"], options, (error, stdout) => {
+      // Signed out, it answers and exits with 1.
+      if (stdout) resolve(stdout);
+      else reject(error ?? new Error("Claude Code didn't say who is signed in."));
+    });
+  });
+  const { loggedIn, loginExpiresAt } = JSON.parse(answer) as {
+    loggedIn: boolean;
+    // It still says `loggedIn` after this.
+    loginExpiresAt?: string | null;
+  };
+  return loggedIn && !(loginExpiresAt && Date.parse(loginExpiresAt) < Date.now());
 }
 
 async function askClaude(
@@ -95,7 +132,7 @@ async function askClaude(
   // The finished message, which is what counts.
   const final = { id: "", text: "" };
   let allowanceReturns: number | undefined;
-  let problem: Problem | undefined;
+  let failure: string | undefined;
   for await (const message of output) {
     if (message.type === "stream_event") {
       const { event } = message;
@@ -113,7 +150,7 @@ async function askClaude(
       const { status, resetsAt } = message.rate_limit_info;
       if (status === "rejected" && resetsAt) allowanceReturns = resetsAt * 1000;
     } else if (message.type === "assistant" && message.error) {
-      problem = problemFor(message.error, allowanceReturns);
+      failure = message.error;
     } else if (message.type === "assistant") {
       // It comes in one piece a block, all with the same ID.
       const { id, content } = message.message;
@@ -123,7 +160,11 @@ async function askClaude(
     } else if (message.type === "result") {
       if (message.is_error || !model) {
         console.error("[claude] no reply:", "errors" in message ? message.errors : message.result);
-        return { type: "problem", problem: problem ?? { message: "Claude couldn't answer." } };
+        // Only now, because the time the allowance returns may come after the failure.
+        const problem = failure
+          ? problemFor(failure, allowanceReturns)
+          : { message: "Claude couldn't answer." };
+        return { type: "problem", problem };
       }
       // After some failures Claude Code asks again without streaming the answer.
       if (final.text !== streamed) {
@@ -139,10 +180,7 @@ async function askClaude(
 function problemFor(error: string, until: number | undefined): Problem {
   switch (error) {
     case "authentication_failed":
-      return {
-        message:
-          "The app isn't signed in to Claude. In the app's folder, run: podman compose exec app claude-login",
-      };
+      return SIGNED_OUT;
     case "rate_limit":
       return { message: "Your Claude allowance is used up.", until };
     case "overloaded":

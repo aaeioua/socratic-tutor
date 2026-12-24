@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { AccessNotice } from "@/components/access-notice";
 import { Connection } from "@/components/connection";
 import { LeftColumn } from "@/components/left-column";
 import "./globals.css";
@@ -15,11 +16,14 @@ export default function Layout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         <Connection>
-          <div className="flex h-dvh">
-            <aside className="hidden w-64 shrink-0 overflow-y-auto border-r bg-muted wide:block">
-              <LeftColumn />
-            </aside>
-            {children}
+          <div className="flex h-dvh flex-col">
+            <AccessNotice />
+            <div className="flex min-h-0 flex-1">
+              <aside className="hidden w-64 shrink-0 overflow-y-auto border-r bg-muted wide:block">
+                <LeftColumn />
+              </aside>
+              {children}
+            </div>
           </div>
         </Connection>
       </body>

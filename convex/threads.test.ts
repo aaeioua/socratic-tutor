@@ -1,16 +1,28 @@
 import { convexTest } from "convex-test";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FAKE_MODEL, fakeFetch, type Step } from "../tests/fakeModel";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ModelRequest } from "./model";
 import schema from "./schema";
 
-afterEach(() => vi.unstubAllGlobals());
+// A crash is noticed and made good over many seconds, which the tests skip.
+beforeEach(() => {
+  vi.useFakeTimers();
+  // Why a reply broke off goes to the log.
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
 
 /** A signed-in Learner with a Project, and what the page lets them do in it. */
 async function learnerWithProject(script: Step[] | ((request: ModelRequest) => Step[])) {
-  vi.stubGlobal("fetch", fakeFetch(typeof script === "function" ? script : () => script));
+  vi.stubGlobal("fetch", vi.fn(fakeFetch(typeof script === "function" ? script : () => script)));
   const t = convexTest(schema);
   const learner = t.withIdentity({ subject: "learner" });
   // Without the Source that a Project starts from, which would be read meanwhile.
@@ -25,6 +37,21 @@ async function learnerWithProject(script: Step[] | ((request: ModelRequest) => S
     start: (text: string) => learner.mutation(api.threads.start, { project, text }),
     send: (thread: Id<"threads">, text: string) =>
       learner.mutation(api.messages.send, { thread, text }),
+    stop: (thread: Id<"threads">) => learner.mutation(api.messages.stop, { thread }),
+    /** Presses the button on the latest message of a side. */
+    async sendAgain(thread: Id<"threads">, text: string) {
+      const message = await this.latest(thread, "learner");
+      await learner.mutation(api.messages.sendAgain, { message, text });
+    },
+    async writeAgain(thread: Id<"threads">) {
+      const reply = await this.latest(thread, "tutor");
+      await learner.mutation(api.messages.writeAgain, { reply });
+    },
+    async latest(thread: Id<"threads">, role: "learner" | "tutor") {
+      const paginationOpts = { numItems: 100, cursor: null };
+      const { page } = await learner.query(api.messages.list, { thread, paginationOpts });
+      return page.find((message) => message.role === role)!._id;
+    },
     threads: () => learner.query(api.threads.list, { project }),
     /** The Thread as the page shows it, oldest message first. */
     async read(thread: Id<"threads">) {
@@ -33,12 +60,13 @@ async function learnerWithProject(script: Step[] | ((request: ModelRequest) => S
       return page.toReversed().map(({ _id, ...message }) => message);
     },
     async replyEnds() {
-      await vi.waitFor(async () => {
-        await t.finishInProgressScheduledFunctions();
-        for (const { _id } of await this.threads()) {
-          expect((await this.read(_id)).at(-1)?.status).not.toBe("writing");
-        }
-      }, 2000);
+      for (let waited = 0; waited < 60; waited += 0.2) {
+        await seconds(0.2);
+        const threads = await Promise.all((await this.threads()).map(({ _id }) => this.read(_id)));
+        const last = threads.map((messages) => messages.at(-1));
+        if (last.every((message) => message?.status !== "writing" && !message?.startsAgain)) return;
+      }
+      throw new Error("The reply didn't end within a minute.");
     },
   };
 }
@@ -88,12 +116,17 @@ test("the tutor is given the Thread so far, and no other Thread", async () => {
   );
 });
 
-test("a message that can't be answered waits, with the reason and when that changes", async () => {
-  const problem = { message: "Claude's allowance is used up.", until: 1_800_000_000_000 };
+test.each([
+  ["signed out", { message: "The app isn't signed in. Run:", command: "podman compose exec" }],
+  ["out of allowance", { message: "The allowance is used up.", until: 1_800_000_000_000 }],
+])("a message waits when %s, with the reason, and isn't sent by itself", async (_name, problem) => {
   const app = await learnerWithProject([problem]);
 
   const thread = await app.start("Teach me about groups");
-  await app.replyEnds();
+  await seconds(0.5);
+  await seconds(60);
+
+  expect(fetch).toHaveBeenCalledTimes(1);
 
   expect(await app.read(thread)).toEqual([
     { role: "learner", shown: "Teach me about groups", status: "waiting", problem },
@@ -115,19 +148,313 @@ test("a waiting message isn't sent along with the next one", async () => {
   expect((await app.read(thread)).at(-1)?.shown).toBe("Second");
 });
 
-test.each([
-  ["breaks off", { breakOff: true as const }, "The reply broke off."],
-  ["meets a problem", { message: "Claude is busy." }, "Claude is busy."],
-])("a reply that %s keeps its text", async (_name, ending, message) => {
-  const app = await learnerWithProject(["What do ", ending]);
+test("a reply that meets a problem keeps its text, and is written again when asked", async () => {
+  const problem = { message: "Claude's allowance is used up.", until: 1_800_000_000_000 };
+  const scripts: Step[][] = [["What do ", problem], ["Where do we start?"]];
+  const app = await learnerWithProject(() => scripts.shift()!);
 
   const thread = await app.start("Teach me about groups");
   await app.replyEnds();
+  await seconds(60);
+
+  const message = { role: "learner", shown: "Teach me about groups", status: "complete" };
+  expect(await app.read(thread)).toEqual([
+    message,
+    { role: "tutor", shown: "What do ", status: "cut_off", problem },
+  ]);
+
+  await app.writeAgain(thread);
+  await app.replyEnds();
 
   expect(await app.read(thread)).toEqual([
-    { role: "learner", shown: "Teach me about groups", status: "complete" },
-    { role: "tutor", shown: "What do ", status: "cut_off", problem: { message } },
+    message,
+    { role: "tutor", shown: "Where do we start?", status: "complete", model: FAKE_MODEL },
   ]);
+});
+
+test("only the last reply can be written again, and only if it was cut off", async () => {
+  const scripts: Step[][] = [["Half ", { message: "Busy." }], ["Whole."]];
+  const app = await learnerWithProject(() => scripts.shift()!);
+  const thread = await app.start("First");
+  await app.replyEnds();
+  const cutOff = await app.latest(thread, "tutor");
+  await app.send(thread, "Second");
+  await app.replyEnds();
+
+  const refused = { data: { code: "NOT_CUT_OFF" } };
+  await expect(app.writeAgain(thread)).rejects.toMatchObject(refused);
+  await expect(
+    app.learner.mutation(api.messages.writeAgain, { reply: cutOff }),
+  ).rejects.toMatchObject(refused);
+});
+
+test("a stopped reply keeps its text, and the Thread goes on", async () => {
+  const app = await learnerWithProject(({ messages }) =>
+    messages.length === 1
+      ? ["What do ", 1000, "you know already?"]
+      : [messages.map(({ text }) => text).join(" | ")],
+  );
+  const thread = await app.start("Groups");
+  await seconds(0.5);
+
+  await app.stop(thread);
+
+  const stopped = [
+    { role: "learner", shown: "Groups", status: "complete" },
+    { role: "tutor", shown: "What do ", status: "stopped" },
+  ];
+  expect(await app.read(thread)).toEqual(stopped);
+  await seconds(30);
+  expect(await app.read(thread)).toEqual(stopped);
+
+  await app.send(thread, "Go on");
+  await app.replyEnds();
+  expect((await app.read(thread)).at(-1)?.shown).toBe("Groups | What do  | Go on");
+});
+
+test("stopping a reply also stops the model", async () => {
+  const app = await learnerWithProject(["What do ", 20_000, "you know already?"]);
+  const thread = await app.start("Groups");
+  await seconds(0.5);
+  const { signal } = vi.mocked(fetch).mock.calls[0]![1]!;
+  expect(signal!.aborted).toBe(false);
+
+  await app.stop(thread);
+  await seconds(1);
+
+  expect(signal!.aborted).toBe(true);
+});
+
+test("a message whose reply was stopped before its first word waits", async () => {
+  const app = await learnerWithProject([1000, "What do you know already?"]);
+  const thread = await app.start("Groups");
+  await seconds(0.5);
+
+  await app.stop(thread);
+  await seconds(30);
+
+  expect(await app.read(thread)).toEqual([
+    { role: "learner", shown: "Groups", status: "waiting" },
+  ]);
+});
+
+test("stopping changes nothing once the reply is finished", async () => {
+  const app = await learnerWithProject(["What do you know already?"]);
+  const thread = await app.start("Groups");
+  await app.replyEnds();
+  const before = await app.read(thread);
+
+  await app.stop(thread);
+
+  expect(await app.read(thread)).toEqual(before);
+});
+
+/** Stops the action that is writing a reply, as when Convex goes down. */
+async function cutShort({ t }: Awaited<ReturnType<typeof learnerWithProject>>) {
+  await t.run(async (ctx) => {
+    for (const { _id, name, state } of await ctx.db.system.query("_scheduled_functions").collect()) {
+      if (name.startsWith("reply") && name.endsWith("write") && state.kind === "pending") {
+        await ctx.scheduler.cancel(_id);
+      }
+    }
+  });
+}
+
+test("a reply cut off by a crash of the app shows as such, and a new one replaces it", async () => {
+  const scripts: Step[][] = [["What do ", { breakOff: true }], [100, "Where do ", 500, "we start?"]];
+  const app = await learnerWithProject(() => scripts.shift()!);
+  const thread = await app.start("Groups");
+  await seconds(0.5);
+
+  const last = async () => (await app.read(thread)).at(-1);
+  const cutOff = { role: "tutor", shown: "What do ", status: "cut_off", startsAgain: true };
+  expect(await last()).toEqual(cutOff);
+  await expect(app.send(thread, "Hello?")).rejects.toMatchObject({
+    data: { code: "STILL_WRITING" },
+  });
+  await seconds(7);
+  expect(await last()).toEqual(cutOff);
+
+  await seconds(1);
+  expect(await last()).toEqual({ role: "tutor", shown: "Where do ", status: "writing" });
+  await app.replyEnds();
+  expect(await app.read(thread)).toEqual([
+    { role: "learner", shown: "Groups", status: "complete" },
+    { role: "tutor", shown: "Where do we start?", status: "complete", model: FAKE_MODEL },
+  ]);
+});
+
+test("a reply that a crash of Convex cut short is written again", async () => {
+  const app = await learnerWithProject(["What do you know already?"]);
+  const thread = await app.start("Groups");
+  await cutShort(app);
+
+  await seconds(3);
+  expect((await app.read(thread)).at(-1)).toMatchObject({ status: "cut_off", startsAgain: true });
+
+  await app.replyEnds();
+  expect((await app.read(thread)).at(-1)).toMatchObject({
+    shown: "What do you know already?",
+    status: "complete",
+  });
+});
+
+test("a slow reply isn't mistaken for one that was cut short", async () => {
+  const app = await learnerWithProject([60_000, "What do ", 60_000, "you know already?"]);
+  const thread = await app.start("Groups");
+  await seconds(125);
+
+  expect((await app.read(thread)).at(-1)?.shown).toBe("What do you know already?");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("a reply that is cut off every time is given up after three tries", async () => {
+  const app = await learnerWithProject(["What do ", { breakOff: true }]);
+
+  const thread = await app.start("Groups");
+  await app.replyEnds();
+  await seconds(60);
+
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect((await app.read(thread)).at(-1)).toEqual({
+    role: "tutor",
+    shown: "What do ",
+    status: "cut_off",
+    problem: { message: "The reply broke off 3 times." },
+  });
+});
+
+test("the partial text stays until a new reply has text of its own", async () => {
+  const scripts: Step[][] = [["What do ", { breakOff: true }], [5000, "Where do we start?"]];
+  const app = await learnerWithProject(() => scripts.shift()!);
+  const thread = await app.start("Groups");
+  await seconds(10);
+  expect(fetch).toHaveBeenCalledTimes(2);
+
+  expect((await app.read(thread)).at(-1)).toEqual({
+    role: "tutor",
+    shown: "What do ",
+    status: "cut_off",
+    startsAgain: true,
+  });
+  await app.replyEnds();
+  expect((await app.read(thread)).at(-1)?.shown).toBe("Where do we start?");
+});
+
+test("the partial text stays when the app doesn't come back in time", async () => {
+  const scripts: Step[][] = [["What do ", { breakOff: true }], [{ refuse: true }], [{ refuse: true }]];
+  const app = await learnerWithProject(() => scripts.shift()!);
+  const thread = await app.start("Groups");
+  await app.replyEnds();
+
+  expect((await app.read(thread)).at(-1)).toMatchObject({
+    shown: "What do ",
+    status: "cut_off",
+    problem: { message: "The reply broke off 3 times." },
+  });
+});
+
+test("the partial text stays when it is stopped before the new reply's first word", async () => {
+  const scripts: Step[][] = [["What do ", { breakOff: true }], [5000, "Where do we start?"]];
+  const app = await learnerWithProject(() => scripts.shift()!);
+  const thread = await app.start("Groups");
+  await seconds(10);
+
+  await app.stop(thread);
+  await seconds(30);
+
+  expect((await app.read(thread)).at(-1)).toMatchObject({ shown: "What do ", status: "stopped" });
+});
+
+test("the partial text stays when writing it again meets the same problem", async () => {
+  const problem = { message: "The allowance is used up." };
+  const scripts: Step[][] = [["What do ", problem], [problem]];
+  const app = await learnerWithProject(() => scripts.shift()!);
+  const thread = await app.start("Groups");
+  await app.replyEnds();
+
+  await app.writeAgain(thread);
+  await app.replyEnds();
+
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect((await app.read(thread)).at(-1)).toMatchObject({
+    shown: "What do ",
+    status: "cut_off",
+    problem,
+  });
+});
+
+test("a cut-off reply that is stopped isn't written again", async () => {
+  const app = await learnerWithProject(["What do ", { breakOff: true }]);
+  const thread = await app.start("Groups");
+  await seconds(1);
+
+  await app.stop(thread);
+  await seconds(60);
+
+  expect((await app.read(thread)).at(-1)).toEqual({
+    role: "tutor",
+    shown: "What do ",
+    status: "stopped",
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("a reply that never ends is given up, and isn't tried again", async () => {
+  const app = await learnerWithProject(["What do ", 10 * 60_000, "you know already?"]);
+  const thread = await app.start("Groups");
+
+  await seconds(6 * 60);
+
+  expect((await app.read(thread)).at(-1)).toMatchObject({
+    status: "cut_off",
+    problem: { message: "The reply took too long." },
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("a waiting message can be edited, and is answered at the end of the Thread", async () => {
+  const app = await learnerWithProject(({ messages }) =>
+    messages.at(-1)!.text === "Frist"
+      ? [{ message: "Busy." }]
+      : [messages.map(({ text }) => text).join(" | ")],
+  );
+  const thread = await app.start("Frist");
+  await app.replyEnds();
+  const message = await app.latest(thread, "learner");
+  await app.send(thread, "Second");
+  await app.replyEnds();
+
+  await app.learner.mutation(api.messages.sendAgain, { message, text: " First " });
+  await app.replyEnds();
+
+  expect((await app.read(thread)).map(({ shown, status }) => [shown, status])).toEqual([
+    ["Second", "complete"],
+    ["Second", "complete"],
+    ["First", "complete"],
+    ["Second | Second | First", "complete"],
+  ]);
+});
+
+test("a message is sent again only while it waits, and not during another reply", async () => {
+  const app = await learnerWithProject(({ messages }) =>
+    messages.at(-1)!.text === "First" ? [{ message: "Busy." }] : ["Go ", 1000, "on."],
+  );
+  const thread = await app.start("First");
+  await app.replyEnds();
+  const waiting = await app.latest(thread, "learner");
+  await expect(app.sendAgain(thread, " ")).rejects.toMatchObject({
+    data: { code: "MESSAGE_EMPTY" },
+  });
+  await app.send(thread, "Second");
+
+  await expect(
+    app.learner.mutation(api.messages.sendAgain, { message: waiting, text: "First" }),
+  ).rejects.toMatchObject({ data: { code: "STILL_WRITING" } });
+  await app.replyEnds();
+  await expect(app.sendAgain(thread, "Second")).rejects.toMatchObject({
+    data: { code: "NOT_WAITING" },
+  });
 });
 
 test("a reply that the model starts over keeps only the new text", async () => {
@@ -149,7 +476,7 @@ test("a message waits when the model can't be reached", async () => {
   await app.replyEnds();
 
   expect(await app.read(thread)).toMatchObject([
-    { status: "waiting", problem: { message: "The reply broke off." } },
+    { status: "waiting", problem: { message: "The reply broke off 3 times." } },
   ]);
 });
 
@@ -236,4 +563,28 @@ test("another owner can neither read nor write in a Project or Thread", async ()
   await expect(other.mutation(api.messages.send, { thread, text: "Hi" })).rejects.toMatchObject(
     noThread,
   );
+  await expect(other.mutation(api.messages.stop, { thread })).rejects.toMatchObject(noThread);
+  const [message, reply] = [await app.latest(thread, "learner"), await app.latest(thread, "tutor")];
+  const noMessage = { data: { code: "NO_MESSAGE" } };
+  await expect(
+    other.mutation(api.messages.sendAgain, { message, text: "Hi" }),
+  ).rejects.toMatchObject(noMessage);
+  await expect(other.mutation(api.messages.writeAgain, { reply })).rejects.toMatchObject(noMessage);
+});
+
+test.each([
+  ["signed out", { message: "The app isn't signed in. Run:", command: "podman compose exec" }],
+  ["signed in", null],
+])("the page can ask whether the app is signed in: %s", async (_name, problem) => {
+  const app = await learnerWithProject([]);
+  vi.stubGlobal("fetch", fakeFetch(() => [], problem));
+
+  expect(await app.learner.action(api.access.check, {})).toEqual(problem);
+});
+
+test("an address that can't be reached isn't taken for being signed out", async () => {
+  const app = await learnerWithProject([]);
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("refused")));
+
+  expect(await app.learner.action(api.access.check, {})).toBeNull();
 });

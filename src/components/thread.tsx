@@ -2,12 +2,14 @@
 
 import { useMutation, usePaginatedQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { memo } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Markdown } from "@/components/markdown";
 import { MessageBox } from "@/components/message-box";
+import { ProblemText } from "@/components/problem";
 import { Button } from "@/components/ui/button";
+import { messageOf } from "@/lib/message-of";
 import { cn } from "@/lib/utils";
 
 // Few, because all of these are sent again each time a reply grows.
@@ -17,12 +19,14 @@ type Message = FunctionReturnType<typeof api.messages.list>["page"][number];
 
 export function Thread({ id }: { id: Id<"threads"> }) {
   const send = useMutation(api.messages.send);
+  const stop = useMutation(api.messages.stop);
   const { results, status, loadMore } = usePaginatedQuery(
     api.messages.list,
     { thread: id },
     { initialNumItems: SHOWN_AT_FIRST },
   );
-  const writing = results[0]?.status === "writing";
+  const latest = results[0];
+  const unfinished = latest?.status === "writing" || latest?.startsAgain === true;
 
   return (
     <>
@@ -36,15 +40,24 @@ export function Thread({ id }: { id: Id<"threads"> }) {
           )}
           <ol aria-label="Messages" className="space-y-6">
             {results.toReversed().map((message) => (
-              <MessageItem key={message._id} {...message} />
+              <MessageItem
+                key={message._id}
+                message={message}
+                isLatest={message === latest}
+                busy={unfinished}
+              />
             ))}
           </ol>
           <p role="status" className="mt-2 h-5 text-sm text-muted-foreground">
-            {writing && "The tutor is writing…"}
+            {latest?.status === "writing" && "The tutor is writing…"}
+            {latest?.startsAgain && "The reply was cut off. A new one starts in a few seconds…"}
           </p>
         </div>
       </div>
-      <MessageBox busy={writing} onSend={(text) => send({ thread: id, text })} />
+      <MessageBox
+        onSend={(text) => send({ thread: id, text })}
+        onStop={unfinished ? () => stop({ thread: id }) : undefined}
+      />
     </>
   );
 }
@@ -52,20 +65,122 @@ export function Thread({ id }: { id: Id<"threads"> }) {
 // Memoised by its text, so that a growing reply doesn't typeset the others again.
 const MessageText = memo(Markdown);
 
-function MessageItem({ role, shown, problem }: Message) {
+function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean }) {
+  const { _id, role, shown, status, problem, startsAgain } = props.message;
+  const writeAgain = useMutation(api.messages.writeAgain);
+
   return (
     <li
       aria-label={role === "learner" ? "You" : "Tutor"}
       className={cn(role === "learner" && "ml-auto w-fit max-w-[85%] rounded-lg bg-accent px-4 py-2")}
     >
-      <MessageText text={shown} />
-      {problem && (
+      {status === "waiting" ? (
+        <WaitingMessage {...props.message} busy={props.busy} />
+      ) : (
+        <div className={cn(status === "cut_off" && "opacity-50")}>
+          <MessageText text={shown} />
+        </div>
+      )}
+      {status === "stopped" && <p className="mt-2 text-sm text-muted-foreground">Stopped.</p>}
+      {status === "cut_off" && problem && (
         <p className="mt-2 text-sm text-destructive">
-          {role === "learner" && "Not answered. "}
-          {problem.message}
-          {problem.until && ` It returns ${new Date(problem.until).toLocaleString()}.`}
+          <ProblemText {...problem} />
         </p>
       )}
+      {status === "cut_off" && !startsAgain && props.isLatest && (
+        <ActionButton
+          className="mt-2"
+          act={() => writeAgain({ reply: _id })}
+          otherwise="The reply couldn't be started. Try again."
+        >
+          Write it again
+        </ActionButton>
+      )}
     </li>
+  );
+}
+
+/** A message that got no reply. Nothing sends it again but the Learner. */
+function WaitingMessage({ _id, shown, problem, busy }: Message & { busy: boolean }) {
+  const sendAgain = useMutation(api.messages.sendAgain);
+  // What it is being changed to, while the Learner edits it.
+  const [draft, setDraft] = useState<string>();
+
+  return (
+    <>
+      {draft === undefined ? (
+        <MessageText text={shown} />
+      ) : (
+        <textarea
+          autoFocus
+          aria-label="Edit your message"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          className="field-sizing-content max-h-60 min-h-16 w-lg max-w-full resize-none rounded-md border border-input bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        />
+      )}
+      <p className="mt-2 text-sm text-destructive">
+        Not answered. {problem && <ProblemText {...problem} />}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <ActionButton
+          act={() => sendAgain({ message: _id, text: draft ?? shown })}
+          otherwise="Your message couldn't be sent. Try again."
+          disabled={busy || draft?.trim() === ""}
+        >
+          Send again
+        </ActionButton>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setDraft(draft === undefined ? shown : undefined)}
+        >
+          {draft === undefined ? "Edit" : "Cancel"}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** Does one thing, once a press, and says so if it is refused. */
+function ActionButton(props: {
+  act: () => Promise<unknown>;
+  otherwise: string;
+  disabled?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const [acting, setActing] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  async function press() {
+    setActing(true);
+    setProblem(undefined);
+    try {
+      await props.act();
+    } catch (error) {
+      setProblem(messageOf(error, props.otherwise));
+    } finally {
+      setActing(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className={props.className}
+        disabled={props.disabled || acting}
+        onClick={() => void press()}
+      >
+        {props.children}
+      </Button>
+      {problem && (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      )}
+    </>
   );
 }

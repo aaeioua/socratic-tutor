@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as access from "../access.js";
 import type * as clearText from "../clearText.js";
 import type * as jobs from "../jobs.js";
 import type * as messages from "../messages.js";
@@ -31,6 +32,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  access: typeof access;
   clearText: typeof clearText;
   jobs: typeof jobs;
   messages: typeof messages;

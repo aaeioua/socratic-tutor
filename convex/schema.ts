@@ -8,7 +8,12 @@ function ownedTable<Fields extends PropertyValidators>(fields: Fields) {
 }
 
 /** Why there is no answer, in words for the Learner, and when that will change. */
-export const problem = v.object({ message: v.string(), until: v.optional(v.number()) });
+export const problem = v.object({
+  message: v.string(),
+  // What to run in the app's folder to put it right.
+  command: v.optional(v.string()),
+  until: v.optional(v.number()),
+});
 
 const role = v.union(v.literal("learner"), v.literal("tutor"));
 
@@ -81,6 +86,15 @@ export default defineSchema({
     ),
     // Why it got no reply, or why the reply was cut off.
     problem: v.optional(problem),
+    // There until the reply has ended for good, also while a reply that was cut
+    // off waits to be written again.
+    writing: v.optional(
+      v.object({
+        attempt: v.number(),
+        // The action writing it. Its state shows whether a restart cut it short.
+        run: v.id("_scheduled_functions"),
+      }),
+    ),
     citations: v.optional(
       v.array(
         v.object({

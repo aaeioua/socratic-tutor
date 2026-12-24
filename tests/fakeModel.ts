@@ -20,16 +20,22 @@ export type Step =
 export const FAKE_MODEL = "fake-1";
 
 /** Plays the steps. A script that doesn't say how it ends is a complete reply. */
-export function play(script: Step[]): Response {
+export function play(script: Step[], signal?: AbortSignal | null): Response {
   if (script.some((step) => typeof step === "object" && "refuse" in step)) {
     return new Response(null, { status: 503 });
   }
   const lines = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
+      let aborted = false;
+      signal?.addEventListener("abort", () => {
+        aborted = true;
+        controller.error(signal.reason);
+      });
       const send = (event: ModelEvent) =>
         controller.enqueue(lines.encode(`${JSON.stringify(event)}\n`));
       for (const step of script) {
+        if (aborted) return;
         if (typeof step === "object" && "breakOff" in step) return controller.close();
         if (typeof step === "string") send({ type: "text", text: step });
         else if (typeof step === "number") await new Promise((go) => setTimeout(go, step));
@@ -40,6 +46,7 @@ export function play(script: Step[]): Response {
           return controller.close();
         }
       }
+      if (aborted) return;
       send({ type: "done", model: FAKE_MODEL });
       controller.close();
     },
@@ -47,9 +54,18 @@ export function play(script: Step[]): Response {
   return new Response(body);
 }
 
-/** A stand-in for `fetch` that answers each request with the script made for it. */
-export function fakeFetch(scriptFor: (request: ModelRequest) => Step[]): typeof fetch {
-  return async (_url, init) => play(scriptFor(JSON.parse(init!.body as string) as ModelRequest));
+/**
+ * A stand-in for `fetch` that answers each request with the script made for it,
+ * and says whether the app is signed in.
+ */
+export function fakeFetch(
+  scriptFor: (request: ModelRequest) => Step[],
+  signIn: Problem | null = null,
+): typeof fetch {
+  return async (_url, init) => {
+    if (init?.method !== "POST") return Response.json(signIn);
+    return play(scriptFor(JSON.parse(init.body as string) as ModelRequest), init.signal);
+  };
 }
 
 /** Same as in server/claude.ts, which tests/browser/compose.yaml puts this file in place of. */
@@ -57,6 +73,8 @@ export function openModelAddress(port: number, secret: string) {
   const server = http.createServer((req, res) => {
     void (async () => {
       if (req.headers.authorization !== `Bearer ${secret}`) return res.writeHead(401).end();
+      // Always signed in.
+      if (req.method !== "POST") return res.end("null");
       const { messages } = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
       // The browser test writes the script it wants into the Learner's message.
       const [, script] = /```script\n(.*)\n```/s.exec(messages.at(-1)!.text) ?? [];

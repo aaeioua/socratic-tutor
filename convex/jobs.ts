@@ -62,6 +62,12 @@ function isRunning(job: Doc<"jobs">, attempt: number) {
   return job.status === "running" && job.attempts === attempt;
 }
 
+/** Whether an action is still to run or running. After a restart it is neither. */
+export async function isAlive(ctx: QueryCtx, id: Id<"_scheduled_functions">) {
+  const run = await ctx.db.system.get(id);
+  return run?.state.kind === "pending" || run?.state.kind === "inProgress";
+}
+
 /**
  * Looks in on a running job until it ends, and starts it again if its action is
  * gone. Convex keeps this appointment through a restart.
@@ -73,8 +79,7 @@ export const check = internalMutation({
     const job = await ctx.db.get(args.job);
     if (!job || !isRunning(job, args.attempt)) return null;
 
-    const run = job.run && (await ctx.db.system.get(job.run));
-    if (run?.state.kind === "pending" || run?.state.kind === "inProgress") {
+    if (job.run && (await isAlive(ctx, job.run))) {
       await ctx.scheduler.runAfter(CHECK_EVERY_MS, internal.jobs.check, args);
     } else if (job.attempts < MAX_ATTEMPTS) {
       await ctx.db.patch(job._id, { status: "waiting" });
