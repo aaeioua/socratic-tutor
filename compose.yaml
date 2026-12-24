@@ -1,0 +1,50 @@
+name: socratic-tutor
+
+services:
+  app:
+    image: localhost/socratic-tutor:0.1.0
+    restart: always
+    depends_on: [convex]
+    # The only open port, and only on this computer.
+    ports: ["127.0.0.1:${PORT:-3000}:3000"]
+    # Only for server/enter.sh, which gives them all up before the app starts.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETPCAP, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - keys:/keys:ro
+      - state:/state
+      - ./backups:/backups:z
+
+  convex:
+    # Convex names its versions by commit. This one is from 2026-12-21.
+    image: ghcr.io/convex/convex-backend:26984c6a3edad03fda0d181642f0eb25b1107ed2
+    restart: always
+    stop_signal: SIGINT
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Writes the admin key where the app can read it, then starts as usual.
+    entrypoint: ["bash", "-ec"]
+    command:
+      - |
+        cd /convex
+        source ./read_credentials.sh
+        ./generate_key "$$INSTANCE_NAME" "$$INSTANCE_SECRET" > /keys/new
+        chmod 444 /keys/new
+        mv -f /keys/new /keys/admin_key
+        exec ./run_backend.sh
+    environment:
+      # Turns off its usage reports.
+      DISABLE_BEACON: "true"
+      # Its own address, which only it uses.
+      CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
+      CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
+      RUST_LOG: warn,common::errors=info
+    volumes:
+      - data:/convex/data
+      - keys:/keys
+
+volumes:
+  data:
+  keys:
+  state:

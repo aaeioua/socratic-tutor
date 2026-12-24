@@ -1,0 +1,287 @@
+// The tables of the first slice. A later step adds the fields it needs.
+import { defineSchema, defineTable } from "convex/server";
+import { type PropertyValidators, v } from "convex/values";
+
+/** Every record has an owner, so every table is made with this. */
+function ownedTable<Fields extends PropertyValidators>(fields: Fields) {
+  return defineTable({ ...fields, owner: v.string() });
+}
+
+const role = v.union(v.literal("learner"), v.literal("tutor"));
+
+// The log refers to a Part by its ID, so the ID is made once with
+// crypto.randomUUID() and never changed or used again. A Concept's is its _id.
+const partId = v.string();
+
+const turn = v.object({
+  role,
+  shown: v.string(),
+  sent: v.string(),
+});
+
+export default defineSchema({
+  settings: ownedTable({
+    timeZone: v.optional(v.string()),
+  }).index("by_owner", ["owner"]),
+
+  projects: ownedTable({
+    name: v.string(),
+  }).index("by_owner", ["owner"]),
+
+  threads: ownedTable({
+    project: v.id("projects"),
+    title: v.string(),
+    lead: role,
+    // The Chapter it was started from.
+    chapter: v.optional(v.id("chapters")),
+    // The Concept being taught now.
+    concept: v.optional(v.id("concepts")),
+    openQuestion: v.optional(
+      v.object({
+        part: partId,
+        // The question first asked, which a hint's smaller question must not replace.
+        root: v.string(),
+        question: v.string(),
+        // What a good answer must contain.
+        expects: v.string(),
+        // Failed replies so far.
+        tries: v.number(),
+        helped: v.boolean(),
+        // The reason has been asked for once.
+        askedWhy: v.boolean(),
+        // Asked straight after an explanation of this Part.
+        justTaught: v.boolean(),
+      }),
+    ),
+    // The `n` of the message where the model's own copy of the Thread starts.
+    modelStartsAt: v.optional(v.number()),
+  }).index("by_project", ["project"]),
+
+  messages: ownedTable({
+    thread: v.id("threads"),
+    // Its place in the Thread.
+    n: v.number(),
+    role,
+    // The text as the Learner sees it.
+    shown: v.string(),
+    // The text as the model gets it or gave it.
+    sent: v.string(),
+    model: v.optional(v.string()),
+    status: v.union(
+      v.literal("waiting"),
+      v.literal("writing"),
+      v.literal("complete"),
+      v.literal("stopped"),
+      v.literal("cut_off"),
+    ),
+    // Why it got no reply, in words for the Learner, and when that will change.
+    problem: v.optional(v.object({ message: v.string(), until: v.optional(v.number()) })),
+    citations: v.optional(
+      v.array(
+        v.object({
+          source: v.id("sources"),
+          page: v.number(),
+          words: v.string(),
+          // The sentence in the reply that it supports.
+          sentence: v.string(),
+        }),
+      ),
+    ),
+  }).index("by_thread", ["thread", "n"]),
+
+  // The log is the record of learning. The status and estimate on a Concept are
+  // a copy that can be rebuilt from it.
+  log: ownedTable({
+    project: v.id("projects"),
+    concept: v.id("concepts"),
+    at: v.number(),
+    entry: v.union(
+      v.object({
+        type: v.literal("result"),
+        part: partId,
+        question: v.string(),
+        answer: v.string(),
+        // How the answer was judged.
+        kind: v.union(
+          v.literal("right"),
+          v.literal("right_no_reason"),
+          v.literal("right_bad_reason"),
+          v.literal("partial"),
+          v.literal("wrong"),
+          v.literal("dont_know"),
+          v.literal("asks_fact"),
+          v.literal("asks_why"),
+          v.literal("wants_answer"),
+          v.literal("pushback"),
+          v.literal("other"),
+        ),
+        outcome: v.union(v.literal("pass"), v.literal("miss"), v.literal("not_counted")),
+        // The exact model that judged it.
+        model: v.string(),
+        // The reply that judged it.
+        message: v.optional(v.id("messages")),
+      }),
+      v.object({
+        type: v.literal("withdrawal"),
+        result: v.id("log"),
+      }),
+      v.object({
+        type: v.literal("correction"),
+        says: v.union(v.literal("i_know_this"), v.literal("i_dont_know_this")),
+        // The Parts the Concept had then.
+        parts: v.array(partId),
+      }),
+    ),
+  })
+    .index("by_project", ["project", "at"])
+    .index("by_concept", ["concept", "at"]),
+
+  concepts: ownedTable({
+    project: v.id("projects"),
+    name: v.string(),
+    // The "Can ..." sentence, which says what a good answer shows.
+    can: v.string(),
+    parts: v.array(v.object({ id: partId, text: v.string() })),
+    quotes: v.array(
+      v.object({
+        source: v.id("sources"),
+        chapter: v.id("chapters"),
+        // Where the words were found.
+        page: v.number(),
+        words: v.string(),
+        // What the tutor is given.
+        pages: v.array(v.number()),
+      }),
+    ),
+    taughtFrom: v.id("sources"),
+    status: v.union(v.literal("not_started"), v.literal("learning"), v.literal("mastered")),
+    estimate: v.number(),
+  }).index("by_project", ["project"]),
+
+  links: ownedTable({
+    project: v.id("projects"),
+    // The Concept that needs the Prerequisite.
+    concept: v.id("concepts"),
+    prerequisite: v.union(
+      v.object({ concept: v.id("concepts") }),
+      // A section of a Chapter that isn't started yet.
+      v.object({ chapter: v.id("chapters"), section: v.string() }),
+    ),
+    reason: v.string(),
+    quote: v.string(),
+    addedBy: v.union(v.literal("app"), v.literal("learner")),
+  }).index("by_project", ["project"]),
+
+  sources: ownedTable({
+    project: v.id("projects"),
+    name: v.string(),
+    kind: v.literal("pdf"),
+    file: v.id("_storage"),
+    status: v.union(
+      v.literal("waiting"),
+      v.literal("reading"),
+      v.literal("ready"),
+      v.literal("failed"),
+    ),
+    // Why it can't be read, in words for the Learner.
+    problem: v.optional(v.string()),
+    pageCount: v.optional(v.number()),
+  }).index("by_project", ["project"]),
+
+  chapters: ownedTable({
+    source: v.id("sources"),
+    n: v.number(),
+    title: v.string(),
+    kind: v.union(
+      v.literal("chapter"),
+      v.literal("answers"),
+      v.literal("index"),
+      v.literal("other"),
+    ),
+    firstPage: v.number(),
+    lastPage: v.number(),
+    conceptsFound: v.boolean(),
+  }).index("by_source", ["source", "n"]),
+
+  pages: ownedTable({
+    source: v.id("sources"),
+    // The PDF's own count. Every other table gives a page by this number.
+    n: v.number(),
+    // The number printed on the page.
+    printed: v.string(),
+    // LiteParse's text.
+    text: v.string(),
+    // The vision model's text.
+    vision: v.optional(v.object({ text: v.string(), model: v.string() })),
+    status: v.union(v.literal("waiting"), v.literal("read"), v.literal("may_have_errors")),
+  }).index("by_source", ["source", "n"]),
+
+  // Kept apart from pages so that reading a page's text doesn't load them.
+  positions: ownedTable({
+    source: v.id("sources"),
+    page: v.number(),
+    items: v.array(
+      v.object({
+        text: v.string(),
+        x: v.number(),
+        y: v.number(),
+        width: v.number(),
+        height: v.number(),
+      }),
+    ),
+  }).index("by_source", ["source", "page"]),
+
+  passages: ownedTable({
+    project: v.id("projects"),
+    source: v.id("sources"),
+    page: v.number(),
+    // Its place on the page.
+    n: v.number(),
+    text: v.string(),
+  })
+    .index("by_source", ["source", "page", "n"])
+    .searchIndex("search", { searchField: "text", filterFields: ["project"] }),
+
+  jobs: ownedTable({
+    project: v.id("projects"),
+    source: v.id("sources"),
+    task: v.union(
+      v.object({ kind: v.literal("read_text") }),
+      v.object({ kind: v.literal("find_chapters") }),
+      v.object({ kind: v.literal("find_concepts"), chapter: v.id("chapters") }),
+      v.object({ kind: v.literal("read_page"), page: v.number() }),
+    ),
+    status: v.union(
+      v.literal("waiting"),
+      v.literal("running"),
+      v.literal("done"),
+      v.literal("failed"),
+    ),
+    attempts: v.number(),
+    // Why it failed, in words for the Learner.
+    problem: v.optional(v.string()),
+  })
+    .index("by_status", ["status"])
+    .index("by_source", ["source"]),
+
+  flaggedReplies: ownedTable({
+    project: v.id("projects"),
+    message: v.id("messages"),
+    reason: v.union(
+      v.literal("judged_wrongly"),
+      v.literal("wrong_or_badly_cited"),
+      v.literal("not_helpful"),
+    ),
+    model: v.string(),
+    reply: turn,
+    turnsBefore: v.array(turn),
+  }).index("by_project", ["project"]),
+
+  version: ownedTable({
+    data: v.number(),
+    // How far a conversion has got.
+    conversion: v.optional(
+      v.object({ to: v.number(), table: v.string(), cursor: v.union(v.string(), v.null()) }),
+    ),
+  }),
+});

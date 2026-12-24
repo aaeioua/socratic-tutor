@@ -8,7 +8,8 @@
  * @module
  */
 
-import type * as health from "../health.js";
+import type * as owner from "../owner.js";
+import type * as projects from "../projects.js";
 
 import type {
   ApiFromModules,
@@ -17,7 +18,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
-  health: typeof health;
+  owner: typeof owner;
+  projects: typeof projects;
 }>;
 
 /**

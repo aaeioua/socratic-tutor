@@ -14,7 +14,8 @@ next-env.d.ts
 !.env.example
 
 # The Learner's data
-/backups/
+/backups/*
+!/backups/.gitkeep
 
 # Books are copyrighted. An openly licensed one for tests needs `git add -f`.
 *.[pP][dD][fF]

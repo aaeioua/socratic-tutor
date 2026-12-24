@@ -1,0 +1,19 @@
+#!/bin/sh
+# Gives up root and every special right, then starts the app as the owner of the
+# backups folder, so that the person who installed it can open and delete what
+# is in there.
+set -e
+uid=$(stat -c %u /backups)
+gid=$(stat -c %g /backups)
+
+# Under rootless Podman, root in here is the person outside, which is right. If
+# it is also root outside, Docker has just created the folder: hand it over.
+read -r _ outside _ < /proc/self/uid_map
+if [ "$uid" = 0 ] && [ "$outside" = 0 ]; then
+  uid=1000 gid=1000
+  chown "$uid:$gid" /backups
+fi
+
+chown -R "$uid:$gid" /state
+exec setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+  --inh-caps=-all --bounding-set=-all node server/start.ts

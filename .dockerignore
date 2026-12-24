@@ -1,0 +1,11 @@
+# Only what the image needs, so that no key, book or Backup can end up in it.
+*
+!convex
+!server
+!src
+!convex.json
+!next.config.ts
+!package.json
+!package-lock.json
+!postcss.config.mjs
+!tsconfig.json

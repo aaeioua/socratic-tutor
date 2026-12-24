@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* There is no dark theme yet, so the components' dark styles stay off. */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #fff;
+  --foreground: #17212b;
+  --muted: #f3f6f8;
+  --muted-foreground: #586673;
+  --accent: #e5ebfa;
+  --accent-foreground: #17212b;
+  --primary: #2549b8;
+  --primary-foreground: #fff;
+  --secondary: #e8ecef;
+  --secondary-foreground: #17212b;
+  --destructive: #c9421a;
+  --border: #d2d9df;
+  --input: #b9c4cd;
+  --ring: #2549b8;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* From this width the window has room for all three columns. */
+  --breakpoint-wide: 1180px;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  button {
+    @apply cursor-pointer;
+  }
+}

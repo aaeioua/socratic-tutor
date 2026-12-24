@@ -1,0 +1,5 @@
+# A private build: makes the app from this folder. Compose reads this file by
+# itself.
+services:
+  app:
+    build: .
