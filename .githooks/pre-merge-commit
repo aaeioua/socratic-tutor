@@ -1,0 +1,3 @@
+#!/bin/sh
+# Git skips pre-commit when a merge has no conflicts.
+exec .githooks/pre-commit

@@ -1,1 +1,21 @@
 .scratch/
+
+# Dependencies
+node_modules/
+
+# Build output
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# The Learner's data
+/backups/
+
+# Books are copyrighted. An openly licensed one for tests needs `git add -f`.
+*.[pP][dD][fF]
+*.[eE][pP][uU][bB]

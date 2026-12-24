@@ -1,0 +1,3 @@
+#!/bin/sh
+# Only runs the check. Signing is left to git, which signs after this passes.
+exec npm run check
