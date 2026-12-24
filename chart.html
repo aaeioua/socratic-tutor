@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Search trial</title><style>
+body{font-size:14px;line-height:1.4}
+.sub{color:var(--muted-foreground);margin:0 0 14px}
+h3{font-size:12px;font-weight:600;color:var(--muted-foreground);margin:16px 0 6px}
+.r{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr) 44px;gap:12px;align-items:center;padding:4px 0;border-radius:6px}
+.r:hover{background:var(--muted)}
+.t{height:16px;border-left:1px solid var(--border)}
+.b{height:16px;border-radius:0 4px 4px 0;background:var(--muted-foreground);opacity:.45}
+.pick .b{background:var(--chart-1);opacity:1}.pick .l,.pick .v{font-weight:600}
+.v{text-align:right;font-variant-numeric:tabular-nums}
+.n{color:var(--muted-foreground);font-size:12px;margin:14px 0 0}
+@media(max-width:520px){.r{grid-template-columns:minmax(0,1fr) 44px}.l{grid-column:1/-1}}
+</style></head><body><p class="sub">Questions where the search found a page that answers them, out of 80 (40 questions in each of two algebra books)</p><div id="c"></div>
+<p class="n">The first two groups count the top 5 pages. The last counts the pages the model settled on, at most a few per question.</p>
+<script>
+const G=[['Search runs before the model is asked: no extra request',[['Keywords, as typed',41],['Keywords, tuned, with the current Concept added',70],['Small embedding model, Concept added',75],['Largest embedding model tried, Concept added',80]]],
+['Sonnet writes the searches: one extra request',[['Keywords',93],['Keywords and embeddings together (best of three)',90]]],
+['The model writes the searches and may search once more',[['Keywords, Sonnet (recommended)',99,1],['Keywords, Haiku',89]]]]
+document.getElementById('c').innerHTML=G.map(([h,r])=>`<h3>${h}</h3>`+r.map(([l,v,p])=>`<div class="r${p?' pick':''}" title="${l}: ${v}% of 80"><div class="l">${l}</div><div class="t"><div class="b" style="width:${v}%"></div></div><div class="v">${v}%</div></div>`).join('')).join('')
+</script></body></html>

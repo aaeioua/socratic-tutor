@@ -1,0 +1,1 @@
+{"name":"search-trial","private":true,"type":"module","dependencies":{"convex":"1.52.0","@anthropic-ai/claude-agent-sdk":"0.3.358","@huggingface/transformers":"4.3.2","snowball-stemmers":"0.6.0"}}

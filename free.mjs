@@ -1,0 +1,5 @@
+// Free models: all 40 questions in one request, Judson only (openly licensed).
+import fs from 'node:fs'; import {ask} from './model.mjs'; import {system,user,json} from './ask.mjs'; import {questions} from './questions.mjs'
+const model=process.argv[2], s=system('j').replace(/Reply with JSON only:[\s\S]*$/,'')+'\nBelow are 40 separate questions. Reply with JSON only: {"q01": {"queries": [1 to 3 different searches of 2 to 6 words, best first], "sections": [1 to 3 starting page numbers from the contents, best first]}, ... "q40": {...}}'
+for(let i=0;i<4;i++){ const r=await ask({model,system:s,messages:[{role:'user',content:questions.map(x=>`## ${x.id}\n${user(x)}`).join('\n\n')}]}); const d=json(r.text); console.log(new Date().toISOString(),model,r.error||'ok',JSON.stringify(r.meta),d&&Object.keys(d).length)
+  if(d&&Object.keys(d).length>=38){ fs.writeFileSync(`runs/free-${model.split('/')[1].split(':')[0]}.json`,JSON.stringify({meta:r.meta,d})); break } await new Promise(r=>setTimeout(r,45000)) }

@@ -1,0 +1,13 @@
+// Scores each method: share of questions with an answering page in the top 1, 3 and 5.
+import fs from 'node:fs'; import {questions} from './questions.mjs'; import {outline,bookOf} from './lib.mjs'
+const J=f=>fs.existsSync(f)?JSON.parse(fs.readFileSync(f)):{}; const R=J('runs/ranks.json'), H=J('runs/grade-claude-haiku-5-5.json'), S=J('runs/grade-claude-sonnet-5-6.json')
+const mode=process.argv[2]||'both' // haiku | sonnet | both (Sonnet where it graded, else Haiku's zero)
+const gold=(b,q)=>{ const k=`${b}/${q}`; return new Set(Object.keys(H[k]||{}).filter(p=>mode==='haiku'?H[k][p]===2:mode==='strict'?H[k][p]===2&&S[k]?.[p]===2:S[k]?.[p]===2).map(Number)) }
+const kinds=['term','plain','vague','form'], pct=(a,n)=>n?String(Math.round(100*a/n)).padStart(3):'  -'
+const none=[]; for(const b of ['hl','j']) for(const x of questions) if(!gold(b,x.id).size) none.push(b+'/'+x.id); console.log('mode',mode,'| no answering page found:',none.join(' ')||'none')
+const M=['raw_page','raw_chunk','stem_page','stemt_page','stemt_chunk','stemt_page_on','leaf','granite','gemma','leaf_on','granite_on','gemma_on','hyb_leaf','hyb_granite','hyb_gemma','free-particle-1','haiku','notoc','sonnet_first','sonnet','sonnet_plus_raw','hybre_leaf','hybre_granite','hybre_gemma','loop','look1_sonnet-5-6','look12_sonnet-5-6','final_sonnet-5-6','look1_haiku-5-5','look12_haiku-5-5','final_haiku-5-5','v_raw_page','v_raw_chunk','v_stemt_chunk']
+for(const cs of [['hl','j'],['hl'],['j']]){ console.log('\n'+cs.join('+')+'  method'.padEnd(20)+' n  @1  @3  @5 | @5 by kind '+kinds.join(' '))
+  for(const m of M){ let n=0,h=[0,0,0],k={}; for(const c of cs) for(const x of questions){ const g=gold(c,x.id), l=R[`${c}/${x.id}`][m]?.slice(0,m.startsWith('look')?10:20); if(!g.size||!l) continue; n++; const r=l.findIndex(p=>g.has(+p)); [1,3,5].forEach((t,i)=>{ if(r>=0&&r<t) h[i]++ }); k[x.kind]??=[0,0]; k[x.kind][1]++; if(r>=0&&(r<5||m.startsWith('look'))) k[x.kind][0]++; if(r>=0) h[3]=(h[3]||0)+1 }
+    if(n) console.log(m.padEnd(24),String(n).padStart(2),...h.map(a=>pct(a,n)),'|',...kinds.map(t=>pct(...(k[t]||[0,0])))) } }
+const sec=(c,p)=>{ const o=outline(bookOf(c)), i=o.findIndex(x=>x.page===p); if(i<0) return []; const e=(o.slice(i+1).find(x=>x.page>p)||{page:p+20}).page; return Array.from({length:Math.max(1,e-p+1)},(_,k)=>p+k) }
+for(const m of ['sonnet','haiku']){ let n=0,a=0,b=0,len=0; for(const c of ['hl','j']) for(const x of questions){ const g=gold(c,x.id), s=R[`${c}/${x.id}`].sec?.[m]; if(!g.size||!s) continue; n++; const f=sec(c,s[0]); len+=f.length; if(f.some(p=>g.has(p))) a++; if(s.flatMap(p=>sec(c,p)).some(p=>g.has(p))) b++ } console.log(`section named by ${m}: first ${pct(a,n)}%, any of 3 ${pct(b,n)}%, first section averages ${(len/n).toFixed(1)} pages`) }

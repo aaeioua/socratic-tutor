@@ -1,0 +1,9 @@
+// Agreement between graders, requests in the loop, and the scan's two texts on chapter 8 questions.
+import fs from 'node:fs'; import {questions} from './questions.mjs'
+const J=f=>JSON.parse(fs.readFileSync('runs/'+f)), H=J('grade-claude-haiku-5-5.json'), S=J('grade-claude-sonnet-5-6.json'), R=J('ranks.json')
+const m=[[0,0,0],[0,0,0],[0,0,0]]; for(const k in S) for(const p in S[k]) H[k]?.[p]!==undefined&&m[H[k][p]][S[k][p]]++; console.log('rows Haiku 0,1,2 / columns Sonnet 0,1,2',JSON.stringify(m))
+const g=k=>new Set(Object.keys(S[k]||{}).filter(p=>S[k][p]===2).map(Number)); const sizes=['hl','j'].flatMap(b=>questions.map(x=>g(`${b}/${x.id}`).size)).sort((a,b)=>a-b); console.log('answering pages a question: median',sizes[40],'min',sizes[0],'max',sizes[79])
+for(const b of ['hl','j']){ const L=J(`loop-claude-sonnet-5-6-${b}.json`), d={}; for(const k in L) d[L[k].requests]=(d[L[k].requests]||0)+1; console.log(b,'loop requests',JSON.stringify(d),'cost each',(Object.values(L).reduce((s,o)=>s+o.cost,0)/40).toFixed(4)); for(const x of questions){ const k=`${b}/${x.id}`; if(!L[k].pages.some(p=>g(k).has(+p))) console.log('  loop miss',k,x.q,L[k].pages,[...g(k)]) } }
+const c8=questions.filter(x=>[...g('hl/'+x.id)].some(p=>p>=259&&p<=299)); console.log('questions answered in chapter 8:',c8.length)
+for(const t of ['raw_page','stem_page','stemt_page','stemt_page_on','leaf_on','granite_on','haiku','sonnet','hybre_granite']){ const o=['hl','hv'].map(c=>[1,3,5].map(n=>c8.filter(x=>(R[`${c}/${x.id}`][t]||[]).slice(0,n).some(p=>g('hl/'+x.id).has(+p))).length).join('/')); console.log(t.padEnd(16),'LiteParse',o[0].padEnd(10),'vision',o[1]) }
+for(const t of ['sonnet','haiku']) for(const b of ['hl','j']) console.log(t,b,'missed in top 5:',questions.filter(x=>g(`${b}/${x.id}`).size&&!R[`${b}/${x.id}`][t].slice(0,5).some(p=>g(`${b}/${x.id}`).has(+p))).map(x=>x.id+' '+x.q).join(' | '))
