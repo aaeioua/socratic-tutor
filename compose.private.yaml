@@ -1,0 +1,6 @@
+# PROTOTYPE. Added for a private build: builds here, with Claude Code inside.
+services:
+  app:
+    build: { context: ./app, args: { WITH_CLAUDE: "1", APP_VERSION: "${APP_VERSION:-1}" } }
+    volumes: ["claude-login:/claude"]
+volumes: { claude-login: {} }

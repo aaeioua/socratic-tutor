@@ -1,0 +1,25 @@
+Let's look at what the kernel is telling you before we reach for a theorem.
+
+Take the map from the integers to the integers modulo twelve that sends each number to its remainder. Two numbers land in the same place exactly when their difference is a multiple of twelve, so the elements sent to zero are the multiples of twelve. That collection is the kernel, and it is closed under addition and under taking negatives.
+
+Now try the same idea on a different map. Send each integer to its remainder modulo four, and ask which integers become zero there. Before I say more, write down three of them, and tell me whether the sum of any two of your three is also sent to zero.
+
+Here is the reason I am asking. If you can explain why the sum always works, using only the fact that the map respects addition, then you have already proved half of the statement in the book, and the other half is the same kind of argument with conjugates in place of sums.
+
+Let's look at what the kernel is telling you before we reach for a theorem.
+
+Take the map from the integers to the integers modulo twelve that sends each number to its remainder. Two numbers land in the same place exactly when their difference is a multiple of twelve, so the elements sent to zero are the multiples of twelve. That collection is the kernel, and it is closed under addition and under taking negatives.
+
+Now try the same idea on a different map. Send each integer to its remainder modulo four, and ask which integers become zero there. Before I say more, write down three of them, and tell me whether the sum of any two of your three is also sent to zero.
+
+Here is the reason I am asking. If you can explain why the sum always works, using only the fact that the map respects addition, then you have already proved half of the statement in the book, and the other half is the same kind of argument with conjugates in place of sums.
+
+Let's look at what the kernel is telling you before we reach for a theorem.
+
+Take the map from the integers to the integers modulo twelve that sends each number to its remainder. Two numbers land in the same place exactly when their difference is a multiple of twelve, so the elements sent to zero are the multiples of twelve. That collection is the kernel, and it is closed under addition and under taking negatives.
+
+Now try the same idea on a different map. Send each integer to its remainder modulo four, and ask which integers become zero there. Before I say more, write down three of them, and tell me whether the sum of any two of your three is also sent to zero.
+
+Here is the reason I am asking. If you can explain why the sum always works, using only the fact that the map respects addition, then you have already proved half of the statement in the book, and the other half is the same kind of argument with conjugates in place of sums.
+
+END

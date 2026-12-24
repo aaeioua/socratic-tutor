@@ -1,0 +1,3 @@
+const call = async (path, url) => { const r = await fetch('http://convex:3210/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, args: { url }, format: 'json' }), signal: AbortSignal.timeout(25000) }); const j = await r.json(); return String(j.value ?? j.errorMessage).replace(/\s+/g, ' ').slice(0, 80) }
+const to = 'http://127.0.0.1:3210/version'
+for (const base of ['https://nghttp2.org/httpbin/redirect-to?url=', 'https://httpbin.org/redirect-to?url=']) console.log(new URL(base).host, '| plain:', await call('web:plain', base + encodeURIComponent(to)).catch(e => e.message), '| safe:', await call('web:safe', base + encodeURIComponent(to)).catch(e => e.message))

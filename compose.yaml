@@ -1,0 +1,55 @@
+# PROTOTYPE, throwaway. The published shape: two pinned images, one port, one folder.
+name: deploy-trial
+services:
+  convex:
+    image: ghcr.io/convex/convex-backend:${CONVEX_TAG:-26984c6a3edad03fda0d181642f0eb25b1107ed2}
+    entrypoint: ["bash", "-ec"]
+    command:
+      - |
+        cd /convex
+        last=$$(cat data/format 2>/dev/null || echo "$$DATA_FORMAT")
+        if [ "$$last" -gt "$$DATA_FORMAT" ]; then
+          aside="data/aside-$$(date +%Y%m%d-%H%M%S)"
+          echo "data was last opened by a newer Convex, setting it aside in $$aside"
+          mkdir -p "$$aside"
+          mv data/db.sqlite3* data/storage "$$aside/"
+        fi
+        echo "$$DATA_FORMAT" > data/format
+        source ./read_credentials.sh
+        ./generate_key "$$INSTANCE_NAME" "$$INSTANCE_SECRET" > /keys/new
+        chmod 444 /keys/new
+        mv -f /keys/new /keys/admin_key
+        exec ./run_backend.sh
+    stop_signal: SIGINT
+    restart: always
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DISABLE_BEACON: "true"
+      DATA_FORMAT: ${DATA_FORMAT:-2}
+      CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
+      CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
+      RUST_LOG: ${RUST_LOG:-warn,common::errors=info}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["data:/convex/data", "keys:/keys"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3210/version"]
+      interval: 2s
+      start_period: 30s
+  app:
+    image: deploy-trial-app:${APP_VERSION:-1}
+    restart: always
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, SETPCAP, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: { convex: { condition: service_started } }
+    ports: ["${LISTEN:-127.0.0.1}:${PORT:-3000}:3000"]
+    environment:
+      PASSWORD: ${PASSWORD:-}
+      LISTEN: ${LISTEN:-127.0.0.1}
+    volumes: ["keys:/keys:ro", "state:/state", "./backups:/backups:z"]
+  ollama:
+    image: docker.io/ollama/ollama:latest
+    profiles: [ollama]
+    volumes: ["ollama:/root/.ollama"]
+volumes: { data: {}, keys: {}, state: {}, ollama: {} }
