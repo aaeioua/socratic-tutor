@@ -8,10 +8,14 @@ import { Book } from "@/components/book";
 import { Concepts } from "@/components/concepts";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { usePlace } from "@/lib/reader";
+import type { ChapterShown, usePlace } from "@/lib/reader";
 
-/** Which tab is open, and the Concept chosen in the second. */
-export type Shown = { tab: "book" | "concepts"; concept?: Id<"concepts"> };
+/** Which tab is open, and in the second the Chapter it is about, if only one, and the chosen Concept. */
+export type Shown = {
+  tab: "book" | "concepts";
+  chapter?: ChapterShown;
+  concept?: Id<"concepts">;
+};
 
 /** The book and the Concepts, beside the Thread. */
 export function RightPanel(props: {
@@ -68,8 +72,10 @@ export function RightPanel(props: {
             <Concepts
               project={props.project}
               sources={readable}
+              chapter={shown.chapter}
               chosen={shown.concept}
-              onChoose={(concept) => onShow({ tab: "concepts", concept })}
+              onChoose={(concept) => onShow({ ...shown, concept })}
+              onShowAll={() => onShow({ tab: "concepts" })}
             />
           )}
         </TabsContent>

@@ -191,7 +191,10 @@ export default defineSchema({
     reason: v.string(),
     quote: v.string(),
     addedBy: v.union(v.literal("app"), v.literal("learner")),
-  }).index("by_project", ["project"]),
+  })
+    .index("by_project", ["project"])
+    // Finds the links that wait for a Chapter's Concepts.
+    .index("by_chapter", ["prerequisite.chapter"]),
 
   sources: ownedTable({
     project: v.id("projects"),
@@ -299,6 +302,8 @@ export default defineSchema({
     problem: v.optional(v.string()),
     // The reply to the first of its two requests, so that it isn't paid for twice.
     firstReply: v.optional(v.string()),
+    // In a Chapter too long for one request, the first page still to do.
+    fromPage: v.optional(v.number()),
   })
     .index("by_status", ["status", "task.kind"])
     .index("by_chapter", ["task.chapter"])

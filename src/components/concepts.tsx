@@ -7,25 +7,40 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
+import type { ChapterShown } from "@/lib/reader";
 
 type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 type Source = FunctionReturnType<typeof api.sources.list>[number];
 
 const STATUS = { not_started: "Not started", learning: "Learning", mastered: "Mastered" };
 
-/** The Project's Concepts under their Chapters, or the details of the chosen one. */
+/** The Project's Concepts under their Chapters, those of one Chapter, or the details of the chosen one. */
 export function Concepts(props: {
   project: Id<"projects">;
   sources: Source[];
+  chapter?: ChapterShown;
   chosen?: Id<"concepts">;
   onChoose: (concept?: Id<"concepts">) => void;
+  onShowAll: () => void;
 }) {
-  const { sources, chosen, onChoose } = props;
+  const { sources, chapter, chosen, onChoose, onShowAll } = props;
   const concepts = useQuery(api.concepts.list, { project: props.project });
   if (!concepts) return null;
 
   const concept = concepts.find(({ _id }) => _id === chosen);
-  if (concept) return <Details {...concept} concepts={concepts} onChoose={onChoose} />;
+  if (concept) {
+    return (
+      <Details
+        {...concept}
+        concepts={concepts}
+        backTo={chapter?.title ?? "All Concepts"}
+        onChoose={onChoose}
+      />
+    );
+  }
+  if (chapter) {
+    return <OneChapter {...chapter} concepts={concepts} onChoose={onChoose} onShowAll={onShowAll} />;
+  }
   if (sources.length === 0) {
     return <p className="text-muted-foreground">Concepts come from a book, and this Project has none yet.</p>;
   }
@@ -38,6 +53,47 @@ export function Concepts(props: {
       onChoose={onChoose}
     />
   ));
+}
+
+/** What a Chapter brought: the Concepts it shares with the map as it was, and the new ones. */
+function OneChapter(
+  props: ChapterShown & {
+    concepts: Concept[];
+    onChoose: (concept: Id<"concepts">) => void;
+    onShowAll: () => void;
+  },
+) {
+  const { id, title, concepts, onChoose, onShowAll } = props;
+  const matched = concepts.filter(({ alsoIn }) => alsoIn.includes(id));
+  const added = concepts.filter(({ chapter }) => chapter === id);
+
+  return (
+    <section>
+      <BackButton to="All Concepts" onClick={onShowAll} />
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {matched.length > 0 && (
+        <>
+          <h3 className="mt-6 font-semibold">Already on your map</h3>
+          <ConceptList concepts={matched} onChoose={onChoose} />
+        </>
+      )}
+      {added.length > 0 && (
+        <>
+          <h3 className="mt-6 font-semibold">New</h3>
+          <ConceptList concepts={added} onChoose={onChoose} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function BackButton({ to, onClick }: { to: string; onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="sm" className="mb-4 -ml-2 max-w-full" onClick={onClick}>
+      <ArrowLeft />
+      <span className="truncate">{to}</span>
+    </Button>
+  );
 }
 
 function ChapterList(props: {
@@ -101,17 +157,18 @@ function ConceptList({ concepts, onChoose }: Pick<Parameters<typeof ChapterList>
 }
 
 function Details(
-  props: Concept & { concepts: Concept[]; onChoose: (concept?: Id<"concepts">) => void },
+  props: Concept & {
+    concepts: Concept[];
+    backTo: string;
+    onChoose: (concept?: Id<"concepts">) => void;
+  },
 ) {
-  const { name, can, status, parts, needs, needsAhead, leadsTo, concepts, onChoose } = props;
+  const { name, can, status, parts, needs, needsAhead, leadsTo, concepts, backTo, onChoose } = props;
   const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
 
   return (
     <article>
-      <Button variant="ghost" size="sm" className="mb-4 -ml-2" onClick={() => onChoose()}>
-        <ArrowLeft />
-        All Concepts
-      </Button>
+      <BackButton to={backTo} onClick={() => onChoose()} />
       <h2 className="text-lg font-semibold">{name}</h2>
       <p className="text-sm text-muted-foreground">{STATUS[status]}</p>
       <p className="mt-3">{can}</p>

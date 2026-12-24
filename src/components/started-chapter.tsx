@@ -15,18 +15,22 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
   const { openBook, openConcepts } = usePanel();
   if (!progress) return null;
 
-  const { state, problem, chapter, source, firstPage, added } = progress;
+  const { state, problem, chapter, title, source, firstPage, added, matched } = progress;
   return (
     <div role="status" className="mb-6 rounded-lg border p-4">
       {state === "queued" && <p>Waiting for another Chapter&apos;s Concepts to be found first.</p>}
       {state === "finding" && <p>Finding this Chapter&apos;s Concepts… This takes about a minute.</p>}
       {state === "found" && (
-        <p>{added === 1 ? "1 new Concept is on your map." : `${added} new Concepts are on your map.`}</p>
+        <p>{summary(added, matched)}</p>
       )}
       {(state === "waiting" || state === "not_found") && (
         <>
           <p>
-            This Chapter&apos;s Concepts haven&apos;t been found. {problem && <ProblemText {...problem} />}
+            {/* A long Chapter is read in several requests, and some may have worked. */}
+            {added + matched > 0
+              ? `${summary(added, matched)} The rest of this Chapter's Concepts haven't been found.`
+              : "This Chapter's Concepts haven't been found."}{" "}
+            {problem && <ProblemText {...problem} />}
           </p>
           {state === "waiting" && (
             <p className="mt-2 text-sm text-muted-foreground">The app tries again by itself.</p>
@@ -40,7 +44,7 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
           </ActionButton>
         )}
         {state === "found" ? (
-          <Button variant="outline" size="sm" onClick={openConcepts}>
+          <Button variant="outline" size="sm" onClick={() => openConcepts({ id: chapter, title })}>
             See them
           </Button>
         ) : (
@@ -51,4 +55,9 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
       </div>
     </div>
   );
+}
+
+function summary(added: number, matched: number) {
+  if (matched > 0) return `${matched} already on your map, ${added} new.`;
+  return added === 1 ? "1 new Concept is on your map." : `${added} new Concepts are on your map.`;
 }

@@ -8,7 +8,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Page } from "@/components/page";
 import { RightPanel, type Shown } from "@/components/right-panel";
 import { Button } from "@/components/ui/button";
-import { PanelProvider, usePlace } from "@/lib/reader";
+import { type ChapterShown, PanelProvider, usePlace } from "@/lib/reader";
 import { useOpenProject } from "@/lib/use-open-project";
 
 /**
@@ -49,7 +49,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       else place.turnTo(source, page);
       show({ ...shown, tab: "book" });
     },
-    openConcepts: () => show({ tab: "concepts" }),
+    openConcepts: (chapter: ChapterShown) => show({ tab: "concepts", chapter }),
   };
   if (!besideThread) return <PanelProvider value={panel}>{children}</PanelProvider>;
   const openPanel = (

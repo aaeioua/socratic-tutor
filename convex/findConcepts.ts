@@ -3,20 +3,25 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import { conceptsRequest, partsRequest, sectionsUpTo, SYSTEM } from "./chapterConcepts";
+import { conceptsRequest, nextStretch, partsRequest, sectionsUpTo } from "./chapterConcepts";
+import { SYSTEM } from "./conceptPrompt";
 import { outlineOf, pagesOf } from "./findChapters";
 import { attempt } from "./jobs";
 import { askForConceptMap, type NoReply } from "./model";
 
-/** Finds the Concepts of a job's Chapter with one request, and their Parts with another. */
+/**
+ * Finds the Concepts of a job's Chapter with one request, and the Parts of the
+ * new ones with another. If the Chapter is too long for that, it does a stretch
+ * of it, and the job's next try does the next.
+ */
 export const run = internalAction({
   args: attempt,
   returns: v.null(),
   handler: async (ctx, attempt): Promise<null> => {
     const work = await ctx.runQuery(internal.concepts.work, attempt);
-    const { book, file, pageCount } = work;
+    const { book, file, pageCount, map, waiting } = work;
     const chapter = book.find(({ _id }) => _id === work.chapter)!;
-    const pages = await pagesOf(ctx, attempt, chapter.firstPage, chapter.lastPage);
+    const whole = await pagesOf(ctx, attempt, chapter.firstPage, chapter.lastPage);
     const bytes = Buffer.from(await (await ctx.storage.get(file))!.arrayBuffer());
     const outline = await outlineOf(bytes, pageCount);
 
@@ -29,23 +34,34 @@ export const run = internalAction({
       return await putOff({ problem: { message: `The model's ${what} made no sense.` }, broken: true });
     };
 
-    const request = conceptsRequest(chapter, sectionsUpTo(chapter, book, outline, pages), pages);
-    const first = work.firstReply
-      ? { reply: work.firstReply }
+    const sections = sectionsUpTo(chapter, book, outline, whole);
+    const left = whole.filter(({ n }) => n >= (work.fromPage ?? 0));
+    const { pages, next } = nextStretch(left, sections);
+    const isStretch = pages.length < whole.length;
+    const request = conceptsRequest({ chapter, sections, pages, isStretch, map, waiting });
+    // One from before an update of the app may no longer make sense.
+    const isKept = work.firstReply && request.read(work.firstReply);
+    const first = isKept
+      ? { reply: work.firstReply! }
       : await askForConceptMap({ system: SYSTEM, text: request.text });
     if ("problem" in first) return await putOff(first);
     const found = request.read(first.reply);
     if (!found) return await makesNoSense("list of Concepts", first.reply);
-    await ctx.runMutation(internal.concepts.keepFirstReply, { ...attempt, firstReply: first.reply });
 
-    const split = partsRequest(found.concepts);
-    const second = await askForConceptMap({ system: SYSTEM, text: split.text });
-    if ("problem" in second) return await putOff(second);
-    const parts = split.read(second.reply);
-    if (!parts) return await makesNoSense("list of Parts", second.reply);
+    let parts: string[][] = [];
+    if (found.concepts.length > 0) {
+      await ctx.runMutation(internal.concepts.keepFirstReply, { ...attempt, firstReply: first.reply });
+      const split = partsRequest(found.concepts);
+      const second = await askForConceptMap({ system: SYSTEM, text: split.text });
+      if ("problem" in second) return await putOff(second);
+      const lists = split.read(second.reply);
+      if (!lists) return await makesNoSense("list of Parts", second.reply);
+      parts = lists;
+    }
 
     await ctx.runMutation(internal.concepts.finish, {
       ...attempt,
+      matched: found.matched,
       concepts: found.concepts.map((concept, i) => ({ ...concept, parts: parts[i]! })),
       links: found.links,
       earlier: found.earlier.map(({ section, ...link }) => ({
@@ -53,6 +69,8 @@ export const run = internalAction({
         chapter: section.chapter._id,
         section: section.title,
       })),
+      reliedOn: found.reliedOn,
+      next,
     });
     return null;
   },

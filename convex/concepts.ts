@@ -1,12 +1,15 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { linkCheck } from "./chapterConcepts";
 import { chaptersOf } from "./chapters";
 import {
   attempt,
   type Attempt,
   conceptsJob,
   endJob,
+  forgetFirstReplies,
+  goOnFrom,
   problemOf,
   putOff as putJobOff,
   repeatJob,
@@ -35,6 +38,8 @@ export const list = query({
       _id: v.id("concepts"),
       // The one it was found in first.
       chapter: v.optional(v.id("chapters")),
+      // Those that teach it too, in the order they were started.
+      alsoIn: v.array(v.id("chapters")),
       name,
       can,
       status,
@@ -47,15 +52,14 @@ export const list = query({
   handler: async (ctx, { project }) => {
     const owner = await requireOwner(ctx);
     await requireProject(ctx, owner, project);
-    const links = await ctx.db
-      .query("links")
-      .withIndex("by_project", (q) => q.eq("project", project))
-      .take(MAX_LINKS);
+    const links = await linksOf(ctx, project);
     return (await inBookOrder(ctx, project)).map(({ _id, name, can, status, parts, quotes }) => {
       const needed = links.filter(({ concept }) => concept === _id).map((link) => link.prerequisite);
+      const [chapter, ...alsoIn] = new Set(quotes.map((quote) => quote.chapter));
       return {
         _id,
-        chapter: quotes[0]?.chapter,
+        chapter,
+        alsoIn,
         name,
         can,
         status,
@@ -94,10 +98,37 @@ function conceptsOf(ctx: QueryCtx, project: Id<"projects">) {
     .take(MAX_CONCEPTS);
 }
 
+function linksOf(ctx: QueryCtx, project: Id<"projects">) {
+  return ctx.db
+    .query("links")
+    .withIndex("by_project", (q) => q.eq("project", project))
+    .take(MAX_LINKS);
+}
+
+/** The links that need an idea from a Chapter, until its Concepts are found. */
+function waitingFor(ctx: QueryCtx, chapter: Id<"chapters">) {
+  return ctx.db
+    .query("links")
+    .withIndex("by_chapter", (q) => q.eq("prerequisite.chapter", chapter))
+    .take(MAX_LINKS);
+}
+
+/** The ideas that links wait for, each once. */
+function ideasIn(links: Doc<"links">[]) {
+  const ideas = links.flatMap(({ _id, prerequisite }) => ("idea" in prerequisite ? [{ _id, ...prerequisite }] : []));
+  const same = Map.groupBy(ideas, ({ section, idea }) => JSON.stringify([section, idea]));
+  return [...same.values()].map((some) => ({
+    idea: some[0]!.idea,
+    section: some[0]!.section,
+    links: some.map(({ _id }) => _id),
+  }));
+}
+
 /**
  * How far finding the Concepts has got for a Thread that was started from a
- * Chapter, and how many are new on the map. Null for any other Thread. While it
- * waits, for the reason given, it is tried again by itself. After "not_found" it isn't.
+ * Chapter, how many of them are new on the map, and how many matched one that was
+ * there. Null for any other Thread. While it waits, for the reason given, it is
+ * tried again by itself. After "not_found" it isn't.
  */
 export const progress = query({
   args: { thread: v.id("threads") },
@@ -114,8 +145,10 @@ export const progress = query({
       problem: v.optional(problem),
       chapter: v.id("chapters"),
       source: v.id("sources"),
+      title,
       firstPage,
       added: v.number(),
+      matched: v.number(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -132,13 +165,17 @@ export const progress = query({
       failed: "not_found",
     } as const;
     const concepts = await conceptsOf(ctx, thread.project);
+    const taught = concepts.filter(({ quotes }) => quotes.some((quote) => quote.chapter === chapter._id));
+    const added = taught.filter(({ quotes }) => quotes[0]?.chapter === chapter._id).length;
     return {
       state: states[job.status],
       problem: problemOf(job),
       chapter: chapter._id,
       source: chapter.source,
+      title: chapter.title,
       firstPage: chapter.firstPage,
-      added: concepts.filter(({ quotes }) => quotes[0]?.chapter === chapter._id).length,
+      added,
+      matched: taught.length - added,
     };
   },
 });
@@ -161,7 +198,10 @@ export const find = mutation({
 
 const chapterFields = { _id: v.id("chapters"), title, kind, firstPage, lastPage };
 
-/** What a job needs to know: the Chapter, and the book it is in. */
+/**
+ * What a job needs to know: the Chapter and its book, the Concepts on the map,
+ * the ideas that wait for this Chapter, and what earlier tries have got done.
+ */
 export const work = internalQuery({
   args: attempt,
   returns: v.object({
@@ -169,12 +209,16 @@ export const work = internalQuery({
     book: v.array(v.object(chapterFields)),
     file: v.id("_storage"),
     pageCount: v.number(),
+    map: v.array(v.object({ _id: v.id("concepts"), name, can, parts: v.array(v.string()) })),
+    waiting: v.array(v.object({ ...ahead.fields, links: v.array(v.id("links")) })),
     firstReply: v.optional(v.string()),
+    fromPage: v.optional(v.number()),
   }),
   handler: async (ctx, args) => {
-    const { source: id, firstReply, chapter } = await requireWork(ctx, args);
+    const { project, source: id, chapter, firstReply, fromPage } = await requireWork(ctx, args);
     const { file, pageCount } = (await ctx.db.get(id))!;
     const book = await chaptersOf(ctx, id);
+    const map = await conceptsOf(ctx, project);
     return {
       chapter,
       book: book.map(({ _id, title, kind, firstPage, lastPage }) => ({
@@ -186,7 +230,10 @@ export const work = internalQuery({
       })),
       file,
       pageCount: pageCount!,
+      map: map.map(({ _id, name, can, parts }) => ({ _id, name, can, parts: parts.map(({ text }) => text) })),
+      waiting: ideasIn(await waitingFor(ctx, chapter)),
       firstReply,
+      fromPage,
     };
   },
 });
@@ -211,40 +258,53 @@ export const putOff = internalMutation({
   },
 });
 
-// Concepts are given by their place in the list, because they have no ID yet.
-const link = { concept: v.number(), reason: v.string(), quote: v.string() };
+const because = { reason: v.string(), quote: v.string() };
+// A new Concept is given by its place in the list, because it has no ID yet.
+const end = v.union(v.number(), v.id("concepts"));
 
-/** Puts a Chapter's Concepts on the map, all at once. */
+// Where the Chapter teaches a Concept.
+const taught = { words: v.string(), page: v.optional(v.number()), pages: v.array(v.number()) };
+
+/**
+ * Puts a Chapter's new Concepts on the map and attaches its pages to the matched
+ * ones, all at once. After a stretch of a long Chapter, the job goes on from the
+ * page given as `next`.
+ */
 export const finish = internalMutation({
   args: {
     ...attempt.fields,
-    concepts: v.array(
-      v.object({
-        name,
-        can,
-        parts: v.array(v.string()),
-        words: v.string(),
-        page: v.optional(v.number()),
-        pages: v.array(v.number()),
-      }),
-    ),
-    links: v.array(v.object({ ...link, prerequisite: v.number() })),
-    earlier: v.array(v.object({ ...link, chapter: v.id("chapters"), ...ahead.fields })),
+    matched: v.array(v.object({ concept: v.id("concepts"), ...taught })),
+    concepts: v.array(v.object({ name, can, parts: v.array(v.string()), ...taught })),
+    links: v.array(v.object({ concept: end, prerequisite: end, ...because })),
+    earlier: v.array(v.object({ concept: v.number(), ...because, chapter: v.id("chapters"), ...ahead.fields })),
+    reliedOn: v.array(v.object({ links: v.array(v.id("links")), concept: end })),
+    next: v.optional(v.number()),
   },
   returns: v.null(),
-  handler: async (ctx, { concepts, links, earlier, ...args }) => {
+  handler: async (ctx, { matched, concepts, links, earlier, reliedOn, next, ...args }) => {
     const job = await requireWork(ctx, args);
     const { owner, project, source, chapter } = job;
 
+    for (const { concept, ...taught } of matched) {
+      const { quotes, taughtFrom } = (await ctx.db.get(concept))!;
+      const others = await Promise.all(quotes.map((quote) => conceptsJob(ctx, quote.chapter)));
+      // A Chapter that was put off can be done after one that was started later.
+      const isLatest = others.every((other) => !other || other._creationTime <= job._creationTime);
+      await ctx.db.patch(concept, {
+        // The first quote says which Chapter it was found in, so this one goes last.
+        quotes: [...quotes, { source, chapter, ...taught }],
+        taughtFrom: isLatest ? source : taughtFrom,
+      });
+    }
     const ids: Id<"concepts">[] = [];
-    for (const { name, can, parts, words, page, pages } of concepts) {
+    for (const { name, can, parts, ...taught } of concepts) {
       const id = await ctx.db.insert("concepts", {
         owner,
         project,
         name,
         can,
         parts: parts.map((text) => ({ id: crypto.randomUUID(), text })),
-        quotes: [{ source, chapter, page, words, pages }],
+        quotes: [{ source, chapter, ...taught }],
         taughtFrom: source,
         status: "not_started",
         estimate: FIRST_ESTIMATE,
@@ -252,22 +312,37 @@ export const finish = internalMutation({
       ids.push(id);
     }
 
-    const add = async (
-      { concept, reason, quote }: { concept: number; reason: string; quote: string },
-      prerequisite: Doc<"links">["prerequisite"],
-    ) => {
-      const ends = { concept: ids[concept]!, prerequisite };
-      await ctx.db.insert("links", { owner, project, ...ends, reason, quote, addedBy: "app" });
-    };
-    for (const link of links) await add(link, { concept: ids[link.prerequisite]! });
-    for (const { chapter, section, idea, ...link } of earlier) {
+    const mayJoin = linkCheck(
+      (await linksOf(ctx, project)).flatMap(({ concept, prerequisite }) =>
+        "concept" in prerequisite ? [{ concept, prerequisite: prerequisite.concept }] : [],
+      ),
+    );
+    const idOf = (one: Infer<typeof end>) => (typeof one === "number" ? ids[one]! : one);
+    const add = (link: Pick<Doc<"links">, "concept" | "prerequisite" | "reason" | "quote">) =>
+      ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
+    const foundFor = new Map(reliedOn.flatMap(({ links, concept }) => links.map((id) => [id, idOf(concept)])));
+    for (const { _id, concept } of await waitingFor(ctx, chapter)) {
+      const found = foundFor.get(_id);
+      if (found && mayJoin(concept, found)) await ctx.db.patch(_id, { prerequisite: { concept: found } });
+      // One that no Concept was found for may belong to the rest of the Chapter.
+      else if (found || next === undefined) await ctx.db.delete(_id);
+    }
+    for (const link of links) {
+      const [concept, needed] = [idOf(link.concept), idOf(link.prerequisite)];
+      if (mayJoin(concept, needed)) await add({ ...link, concept, prerequisite: { concept: needed } });
+    }
+    for (const { concept, chapter, section, idea, ...because } of earlier) {
       // Which of a started Chapter's Concepts it is can't be told here.
-      if (!(await ctx.db.get(chapter))!.conceptsFound) await add(link, { chapter, section, idea });
+      if ((await ctx.db.get(chapter))!.conceptsFound) continue;
+      await add({ concept: ids[concept]!, prerequisite: { chapter, section, idea }, ...because });
     }
 
-    await ctx.db.patch(chapter, { conceptsFound: true });
-    await ctx.db.patch(job._id, { firstReply: undefined });
-    await endJob(ctx, job);
+    await forgetFirstReplies(ctx, project);
+    if (next !== undefined) await goOnFrom(ctx, job, next);
+    else {
+      await ctx.db.patch(chapter, { conceptsFound: true });
+      await endJob(ctx, job);
+    }
     return null;
   },
 });

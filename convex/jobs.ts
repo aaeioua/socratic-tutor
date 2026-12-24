@@ -17,6 +17,8 @@ const MAX_BROKEN = 3;
 const FIRST_PAUSE_MS = 15_000;
 const LONGEST_PAUSE_MS = 6 * 60 * 60_000;
 const RESUMED_AT_ONCE = 100;
+// Of one kind and status.
+const MAX_UNFINISHED = 1000;
 
 /** One try at a job. A try that was given up can't save anything any more. */
 export const attempt = v.object({ job: v.id("jobs"), attempt: v.number() });
@@ -65,6 +67,28 @@ export async function requireAttempt(ctx: QueryCtx, { job: id, attempt }: Attemp
 export async function endJob(ctx: MutationCtx, job: Doc<"jobs">, problem?: string) {
   await ctx.db.patch(job._id, { status: problem ? "failed" : "done", problem });
   await startNext(ctx, job.task.kind);
+}
+
+/** Has the next try go on from a page of a long Chapter. What came before it is done for good. */
+export async function goOnFrom(ctx: MutationCtx, job: Doc<"jobs">, fromPage: number) {
+  await ctx.db.patch(job._id, { status: "waiting", fromPage, broken: undefined });
+  await startNext(ctx, job.task.kind);
+}
+
+/**
+ * Forgets the first replies kept for a Project's Chapters. Once a Chapter has
+ * changed the map, they fit neither its Concepts nor its links any more.
+ */
+export async function forgetFirstReplies(ctx: MutationCtx, project: Id<"projects">) {
+  for (const status of ["waiting", "running", "paused", "failed"] as const) {
+    const jobs = await ctx.db
+      .query("jobs")
+      .withIndex("by_status", (q) => q.eq("status", status).eq("task.kind", "find_concepts"))
+      .take(MAX_UNFINISHED);
+    for (const job of jobs) {
+      if (job.project === project && job.firstReply) await ctx.db.patch(job._id, { firstReply: undefined });
+    }
+  }
 }
 
 /** Ends a reading, with the reason if the Source can't be read. */

@@ -27,11 +27,14 @@ export function usePlace() {
   };
 }
 
+/** A Chapter whose own Concepts are shown. */
+export type ChapterShown = { id: Id<"chapters">; title: string };
+
 type Panel = {
   /** Shows a Source at one of its pages, or where the Learner left it. */
   openBook: (source: Id<"sources">, page?: number) => void;
-  /** Shows the list of Concepts. */
-  openConcepts: () => void;
+  /** Shows the Concepts of one Chapter. */
+  openConcepts: (chapter: ChapterShown) => void;
 };
 
 const PanelContext = createContext<Panel>({

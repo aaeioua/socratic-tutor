@@ -91,27 +91,40 @@ export function openModelAddress(port: number, secret: string) {
 /** Answers any request for the Concept Map: for the Chapters, a Chapter's Concepts, or their Parts. */
 function mapped(request: string): Step[] {
   if (request.includes('<page n="')) return onePerPage(request);
-  const concepts = [...request.matchAll(/^(c\d+): /gm)].map(([, id]) => ({
+  const concepts = idsOf("c", request).map((id) => ({
     id,
     parts: ["what it says", "why it holds"],
   }));
   return concepts.length > 0 ? [1000, JSON.stringify({ concepts })] : sortedByTitle(request);
 }
 
-/** Makes a Concept of each page, which needs the one before it. The first needs the book's beginning. */
+/**
+ * Makes a Concept of each page, which needs the one before it. The first needs
+ * the book's beginning. If the map has Concepts, the first page is about the
+ * first of them. What later Chapters wait for is the first new Concept.
+ */
 function onePerPage(request: string): Step[] {
   const pages = [...request.matchAll(/<page n="(\d+)">\n(.*?)\n<\/page>/gs)];
-  const concepts = pages.map(([, n, text], i) => ({
-    id: `c${i + 1}`,
+  const [onMap] = idsOf("m", request);
+  const all = pages.map(([, n, text], i) => ({
+    id: i === 0 && onMap ? onMap : `c${i + 1}`,
     name: `Idea on page ${n}`,
     shows: `Can explain the idea on page ${n}.`,
     pages: [Number(n)],
     quote: text!.split(/\s+/).slice(0, 6).join(" "),
   }));
   const why = { why: "It is built on it.", quote: "words from the book", strength: "must" };
-  const links = concepts.slice(1).map(({ id }, i) => ({ from: `c${i + 1}`, to: id, ...why }));
+  const links = all.slice(1).map(({ id }, i) => ({ from: all[i]!.id, to: id, ...why }));
   const earlier = [{ name: "The first idea", section: "s1", needed_by: ["c1"], ...why }];
-  return [3000, JSON.stringify({ concepts, links, earlier })];
+  const matched = all.filter(({ id }) => id === onMap);
+  const concepts = all.filter(({ id }) => id !== onMap);
+  const relied_on = idsOf("p", request).map((pid) => ({ pid, concept: concepts[0]?.id ?? null }));
+  return [3000, JSON.stringify({ matched, concepts, links, earlier, relied_on })];
+}
+
+/** The names, such as m1, that a request gives to the entries of a list. */
+function idsOf(letter: string, request: string) {
+  return [...request.matchAll(new RegExp(`^(${letter}\\d+): `, "gm"))].map(([, id]) => id!);
 }
 
 /** Sorts the top level of an outline by its titles, after a wait in which the page can be seen. */
