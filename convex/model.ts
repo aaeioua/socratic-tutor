@@ -1,4 +1,5 @@
 import type { Infer } from "convex/values";
+import { sure } from "./checks";
 import type { problem } from "./schema";
 
 /**
@@ -139,7 +140,7 @@ export async function accessProblem(): Promise<Problem | null> {
 }
 
 async function call(init: RequestInit) {
-  const response = await fetch(process.env.MODEL_URL!, {
+  const response = await fetch(sure(process.env.MODEL_URL), {
     ...init,
     headers: { Authorization: `Bearer ${process.env.MODEL_SECRET}` },
   });
@@ -157,7 +158,7 @@ async function* events(request: ModelRequest, signal: AbortSignal): AsyncGenerat
     const { done, value } = await reader.read();
     if (done) return;
     const lines = (rest + decoder.decode(value, { stream: true })).split("\n");
-    rest = lines.pop()!;
+    rest = sure(lines.pop());
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
     for (const line of lines) yield JSON.parse(line) as ModelEvent;
   }

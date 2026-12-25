@@ -18,6 +18,7 @@ import {
   requireAttempt,
   whyPagesWait,
 } from "./jobs";
+import { sure } from "./checks";
 import type { Attempt } from "./jobs";
 import { requireOwner, requireSource } from "./owner";
 import { problem } from "./schema";
@@ -150,8 +151,8 @@ export const toChooseFrom = internalQuery({
   handler: async (ctx, args) => {
     const { source, task } = await requireAttempt(ctx, args);
     if (task.kind !== "choose_pages") throw new Error("This job doesn't choose pages.");
-    const { firstPage, lastPage } = (await ctx.db.get(task.chapter))!;
-    return { file: (await ctx.db.get(source))!.file, firstPage, lastPage };
+    const { firstPage, lastPage } = sure(await ctx.db.get(task.chapter));
+    return { file: sure(await ctx.db.get(source)).file, firstPage, lastPage };
   },
 });
 
@@ -191,7 +192,7 @@ export const toRead = internalQuery({
       )
       .take(2 * PAGES_AROUND + 1);
     return {
-      file: (await ctx.db.get(source))!.file,
+      file: sure(await ctx.db.get(source)).file,
       page,
       lines: positions.flatMap(({ items }) => items.map(({ text }) => text)),
       around: around.map(({ text }) => text),
@@ -209,7 +210,7 @@ export const save = internalMutation({
   handler: async (ctx, { text, model, nearLimit, ...args }) => {
     const job = await requirePage(ctx, args);
     const { owner, project, source, page } = job;
-    const { _id } = (await pageOf(ctx, source, page))!;
+    const { _id } = sure(await pageOf(ctx, source, page));
     await ctx.db.patch(_id, { vision: { text, model }, status: "read" });
     const old = await ctx.db
       .query("passages")

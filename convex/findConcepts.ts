@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { conceptsRequest, nextStretch, partsRequest, sectionsUpTo } from "./chapterConcepts";
 import { SYSTEM } from "./conceptPrompt";
+import { sure } from "./checks";
 import { outlineOf, pagesOf } from "./findChapters";
 import { attempt } from "./jobs";
 import { askForWhole } from "./model";
@@ -21,9 +22,9 @@ export const run = internalAction({
   handler: async (ctx, attempt): Promise<null> => {
     const work = await ctx.runQuery(internal.concepts.work, attempt);
     const { book, file, pageCount, map, waiting } = work;
-    const chapter = book.find(({ _id }) => _id === work.chapter)!;
+    const chapter = sure(book.find(({ _id }) => _id === work.chapter));
     const whole = await pagesOf(ctx, attempt, chapter.firstPage, chapter.lastPage);
-    const bytes = Buffer.from(await (await ctx.storage.get(file))!.arrayBuffer());
+    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
     const outline = await outlineOf(bytes, pageCount);
 
     const putOff = async ({ problem, broken }: NoReply) => {
@@ -43,7 +44,7 @@ export const run = internalAction({
     // One from before an update of the app may no longer make sense.
     const isKept = work.firstReply && request.read(work.firstReply);
     const first = isKept
-      ? { reply: work.firstReply! }
+      ? { reply: sure(work.firstReply) }
       : await askForWhole("concept_map", { system: SYSTEM, text: request.text });
     if ("problem" in first) return await putOff(first);
     const found = request.read(first.reply);
@@ -63,7 +64,7 @@ export const run = internalAction({
     await ctx.runMutation(internal.concepts.finish, {
       ...attempt,
       matched: found.matched,
-      concepts: found.concepts.map((concept, i) => ({ ...concept, parts: parts[i]! })),
+      concepts: found.concepts.map((concept, i) => ({ ...concept, parts: sure(parts[i]) })),
       links: found.links,
       earlier: found.earlier.map(({ section, ...link }) => ({
         ...link,

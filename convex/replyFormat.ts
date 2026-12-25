@@ -14,6 +14,7 @@
  * It is read loosely, because a model doesn't always write whole tags or JSON.
  */
 import { fieldsIn } from "./bookContents";
+import { sure } from "./checks";
 import { KINDS } from "./policy";
 import type { Asked, Kind } from "./policy";
 
@@ -122,11 +123,11 @@ export function askedIn(text: string): Asked | undefined {
   const [, question, expects] =
     /"question"\s*:\s*"([^]*?)"\s*,\s*"expects"\s*:\s*"([^]*)"\s*\}?\s*$/.exec(line ?? "") ?? [];
   if (!question?.trim()) return undefined;
-  const [, part] = /part\s*=\s*"?(\d+)/.exec(tag!) ?? [];
+  const [, part] = /part\s*=\s*"?(\d+)/.exec(sure(tag)) ?? [];
   return {
     part: part === undefined ? undefined : Number(part) - 1,
     question: unescaped(question),
-    expects: unescaped(expects!),
+    expects: unescaped(sure(expects)),
   };
 }
 

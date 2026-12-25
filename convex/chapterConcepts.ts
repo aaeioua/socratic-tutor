@@ -9,7 +9,7 @@ import type { BookPage, Entry, OutlineEntry } from "./bookContents";
 import { conceptsPrompt } from "./conceptPrompt";
 import type { Asked, Section } from "./conceptPrompt";
 import { withoutMarkers } from "./markers";
-import { isRecord } from "./checks";
+import { isRecord, sure } from "./checks";
 
 /** Where a Chapter teaches a Concept. */
 type Taught = {
@@ -91,22 +91,22 @@ export function sectionsUpTo<Chapter extends Entry>(
 export function nextStretch(pages: BookPage[], sections: Section[]): { pages: BookPage[]; next?: number } {
   // How much text comes before each page, and then how much there is in all.
   const before = [0];
-  for (const page of pages) before.push(before.at(-1)! + asParsed(page).text.length);
-  const total = before.at(-1)!;
+  for (const page of pages) before.push(sure(before.at(-1)) + asParsed(page).text.length);
+  const total = sure(before.at(-1));
   if (total <= LONGEST_STRETCH || pages.length === 1) return { pages };
 
-  const fits = (i: number) => before[i + 1]! <= LONGEST_STRETCH;
+  const fits = (i: number) => sure(before[i + 1]) <= LONGEST_STRETCH;
   const even = total / Math.ceil(total / LONGEST_STRETCH);
   const [best] = pages
     .map((_, i) => i)
     // Not too soon, because each stretch costs a request and is asked for several Concepts.
-    .filter((i) => before[i]! >= even / 2 && fits(i))
-    .filter((i) => sections.some(({ firstPage }) => firstPage === pages[i]!.n))
-    .sort((a, b) => Math.abs(before[a]! - even) - Math.abs(before[b]! - even));
-  if (best !== undefined) return { pages: pages.slice(0, best + 1), next: pages[best]!.n };
+    .filter((i) => sure(before[i]) >= even / 2 && fits(i))
+    .filter((i) => sections.some(({ firstPage }) => firstPage === sure(pages[i]).n))
+    .sort((a, b) => Math.abs(sure(before[a]) - even) - Math.abs(sure(before[b]) - even));
+  if (best !== undefined) return { pages: pages.slice(0, best + 1), next: sure(pages[best]).n };
   // A page that is too long by itself still has to be read.
   const end = Math.max(1, pages.findIndex((_, i) => !fits(i)));
-  return { pages: pages.slice(0, end), next: pages[end]!.n };
+  return { pages: pages.slice(0, end), next: sure(pages[end]).n };
 }
 
 /**
@@ -144,7 +144,7 @@ function foundIn<Chapter extends Entry>(reply: string, asked: Asked<Chapter>): F
     return match ? [{ concept: _id, ...taughtIn(match, asked).taught }] : [];
   });
   // A later stretch may hold only exercises, but a Chapter teaches something from its start.
-  const isStart = pages[0]!.n === chapter.firstPage;
+  const isStart = sure(pages[0]).n === chapter.firstPage;
   if (concepts.length + matches.length === 0 && isStart) return null;
 
   const inBookOrder = concepts
@@ -213,7 +213,7 @@ function taughtIn<Chapter extends Entry>(
     if (given.length === 0) given = pages;
   }
   return {
-    place: { page: place?.page.n ?? given[0]!.n, at: place?.at ?? 0 },
+    place: { page: place?.page.n ?? sure(given[0]).n, at: place?.at ?? 0 },
     taught: { words, page: place?.page.n, pages: given.map(({ n }) => n) },
   };
 }
@@ -245,8 +245,8 @@ function placesIn(words: string, pages: BookPage[]) {
   if (wanted.length < FEWEST_LETTERS) return [];
   const letters = pages.map(({ text }) => plainLetters(text));
   return pages.flatMap((page, i) => {
-    const at = (letters[i]! + (letters[i + 1] ?? "").slice(0, wanted.length)).indexOf(wanted);
-    return at < 0 || at >= letters[i]!.length ? [] : [{ page, at }];
+    const at = (sure(letters[i]) + (letters[i + 1] ?? "").slice(0, wanted.length)).indexOf(wanted);
+    return at < 0 || at >= sure(letters[i]).length ? [] : [{ page, at }];
   });
 }
 

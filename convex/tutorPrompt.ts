@@ -5,6 +5,7 @@
  * message can be judged. Most of the wording was tried in prototype/tutor-turn
  * and prototype/lookup, so try a change to it with `npm run cases`.
  */
+import { sure } from "./checks";
 import { withoutMarkers } from "./markers";
 import { KINDS, moveFor } from "./policy";
 import type { Kind, Lead, Move, Next, PartState, State } from "./policy";
@@ -221,7 +222,7 @@ function stateText(concept: Taught, state: State) {
     leadText(state.lead),
     `Concept: ${withoutMarkers(concept.name)}. ${withoutMarkers(concept.can)}`,
     "Its parts:",
-    ...concept.parts.map((text, i) => `${i + 1}. ${withoutMarkers(text)} (${STATES[state.parts[i]!.state]})`),
+    ...concept.parts.map((text, i) => `${i + 1}. ${withoutMarkers(text)} (${STATES[sure(state.parts[i]).state]})`),
     ...openText(state),
   ];
   return `<thread_state>\n${lines.join("\n")}\n</thread_state>`;

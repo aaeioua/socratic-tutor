@@ -14,6 +14,7 @@ import { StartedChapter } from "@/components/started-chapter";
 import { Button } from "@/components/ui/button";
 import { LeadChange, WhoLeads } from "@/components/who-leads";
 import { cn } from "@/lib/utils";
+import { sure } from "../../convex/checks";
 
 // Few, because all of these are sent again each time a reply grows.
 const SHOWN_AT_FIRST = 20;
@@ -49,7 +50,7 @@ export function Thread({ id }: { id: Id<"threads"> }) {
               <Fragment key={message._id}>
                 {changesLead(message, results) && (
                   <li>
-                    <LeadChange lead={message.lead!} />
+                    <LeadChange lead={sure(message.lead)} />
                   </li>
                 )}
                 <MessageItem message={message} isLatest={message === latest} busy={unfinished} />

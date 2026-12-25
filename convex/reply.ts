@@ -6,6 +6,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { citationReader } from "./citations";
 import type { Citation } from "./citations";
+import { sure } from "./checks";
 import { goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError } from "./model";
 import type { ModelMessage, Problem } from "./model";
@@ -156,7 +157,7 @@ export const lookUp = internalMutation({
     if (!reply) return false;
     const { status, lookups = [], given = [] } = reply;
     const before = lookedUpFor(reply);
-    const lookup = lookupIn(text, before)!;
+    const lookup = sure(lookupIn(text, before));
     const thread = await threadFor(ctx, reply);
     const found = await find(ctx, thread, await messageFor(ctx, reply), lookup);
     const isLast = lookups.length + 1 === MAX_LOOKUPS;
@@ -261,7 +262,7 @@ export const save = internalMutation({
     if (reply && text !== "" && (text !== reply.sent || reply.status !== "writing")) {
       await ctx.db.patch(reply._id, {
         sent: text,
-        writing: { ...reply.writing!, model },
+        writing: { ...sure(reply.writing), model },
         // Until there is something to see, a cut-off reply stays as it is.
         ...(shown.trim() !== "" && { shown, citations, status: "writing" }),
       });
@@ -318,7 +319,7 @@ export const check = internalMutation({
   handler: async (ctx, attempt) => {
     const reply = await beingWritten(ctx, attempt);
     if (!reply) return null;
-    if (await isAlive(ctx, reply.writing!.run)) {
+    if (await isAlive(ctx, sure(reply.writing).run)) {
       await ctx.scheduler.runAfter(CHECK_EVERY_MS, internal.reply.check, attempt);
     } else {
       await cutOff(ctx, reply, reply);
@@ -350,7 +351,7 @@ async function messageFor(ctx: QueryCtx, reply: Doc<"messages">) {
     .withIndex("by_thread", (q) => q.eq("thread", reply.thread).lt("n", reply.n))
     .order("desc")
     .first();
-  return message!;
+  return sure(message);
 }
 
 /** What the Learner sees of a reply. */
@@ -358,7 +359,7 @@ type Seen = Pick<Doc<"messages">, "shown" | "citations">;
 
 /** Keeps what the Learner saw of a reply that a crash ended until a new one takes its place. */
 async function cutOff(ctx: MutationCtx, reply: Doc<"messages">, seen: Seen) {
-  const attempt = reply.writing!.attempt + 1;
+  const attempt = sure(reply.writing).attempt + 1;
   if (attempt > MAX_ATTEMPTS) {
     await giveUp(ctx, reply, seen, { message: `The reply broke off ${MAX_ATTEMPTS} times.` });
     return;

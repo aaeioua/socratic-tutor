@@ -15,6 +15,7 @@ import {
   withSections,
 } from "./bookContents";
 import type { BookPage, OutlineEntry } from "./bookContents";
+import { sure } from "./checks";
 import { attempt } from "./jobs";
 import type { Attempt } from "./jobs";
 import { askForWhole } from "./model";
@@ -30,7 +31,7 @@ export const run = internalAction({
   handler: async (ctx, attempt) => {
     const { file, name } = await ctx.runQuery(internal.chapters.book, attempt);
     const pages = await pagesOf(ctx, attempt, 1);
-    const bytes = Buffer.from(await (await ctx.storage.get(file))!.arrayBuffer());
+    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
     const outline = await outlineOf(bytes, pages.length);
 
     const makeDo = async ({ problem, broken }: NoReply) => {
@@ -98,7 +99,7 @@ export async function outlineOf(bytes: Buffer, pageCount: number): Promise<Outli
 function inFull(chapters: ReturnType<typeof chaptersFrom>, outline: OutlineEntry[], pages: BookPage[]) {
   return withSections(chapters, outline, pages).map((chapter) => ({
     ...chapter,
-    first: pages[chapter.firstPage - 1]!.printed,
-    last: pages[chapter.lastPage - 1]!.printed,
+    first: sure(pages[chapter.firstPage - 1]).printed,
+    last: sure(pages[chapter.lastPage - 1]).printed,
   }));
 }

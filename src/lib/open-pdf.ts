@@ -1,3 +1,4 @@
+import { sure } from "../../convex/checks";
 // The Dockerfile puts these files there.
 const FILES = "/pdfjs/";
 // What pdf.js asks for at a time, unless it needs several parts in a row.
@@ -57,7 +58,7 @@ async function fetchPart(url: string, begin: number, end: number, signal: AbortS
       const answer = await fetch(url, { headers: { Range: `bytes=${begin}-${end - 1}` }, signal });
       status = answer.status;
       if (status === 206) {
-        const fileSize = Number(answer.headers.get("Content-Range")!.split("/")[1]);
+        const fileSize = Number(sure(answer.headers.get("Content-Range")).split("/")[1]);
         return { bytes: await answer.bytes(), fileSize };
       }
     } catch {

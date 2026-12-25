@@ -10,6 +10,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { openPdf } from "@/lib/open-pdf";
 import { cn } from "@/lib/utils";
+import { sure } from "../../convex/checks";
 
 type BookProps = {
   source: Id<"sources">;
@@ -130,8 +131,8 @@ function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (pag
   const [drawn, setDrawn] = useState<number>();
 
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
-    observer.observe(holder.current!);
+    const observer = new ResizeObserver(([entry]) => setWidth(sure(entry).contentRect.width));
+    observer.observe(sure(holder.current));
     return () => observer.disconnect();
   }, []);
 
@@ -153,7 +154,7 @@ function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (pag
         drawing = original.render({ canvas, viewport });
         await drawing.promise;
         if (stale) return;
-        holder.current!.replaceChildren(canvas);
+        sure(holder.current).replaceChildren(canvas);
         setDrawn(page);
       } catch (error) {
         // Turning the page stops the drawing, which also ends up here.
@@ -171,7 +172,7 @@ function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (pag
 
   useEffect(() => {
     // In braces: some browsers return a promise, which React would call as a clean-up.
-    scroller.current!.scrollTo(0, 0);
+    sure(scroller.current).scrollTo(0, 0);
   }, [page]);
 
   return (

@@ -5,6 +5,7 @@
  * where on it to look. They don't show that the page supports the sentence.
  */
 import type { Id } from "./_generated/dataModel";
+import { sure } from "./checks";
 
 /** A page that the tutor was given in the Thread. */
 export type GivenPage = {
@@ -71,8 +72,8 @@ export function citationReader(given: GivenPage[]) {
     let said = "";
     let end = 0;
     for (const { 0: mark, 1: space = "", 2: tag, 3: number, 4: words = "", index } of written.matchAll(CITATION)) {
-      const place = check(tag, number!, words);
-      if (!place && words === "" && !PAGE_NUMBER.test(number!)) continue;
+      const place = check(tag, sure(number), words);
+      if (!place && words === "" && !PAGE_NUMBER.test(sure(number))) continue;
       const before = written.slice(end, index).replaceAll(UNREADABLE, "");
       shown += before;
       said += before;
@@ -123,7 +124,7 @@ export function locate(text: string, words: string): [start: number, end: number
   const wanted = lettersIn(words).letters;
   const { letters, places } = lettersIn(text);
   const at = wanted === "" ? -1 : letters.indexOf(wanted);
-  return at < 0 ? null : [places[at]!, places[at + wanted.length - 1]! + 1];
+  return at < 0 ? null : [sure(places[at]), sure(places[at + wanted.length - 1]) + 1];
 }
 
 /** The letters and digits of a text, and where in it each one stands. */

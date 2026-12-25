@@ -4,6 +4,7 @@ import { LiteParse } from "@llamaindex/liteparse";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import { sure } from "./checks";
 import { attempt } from "./jobs";
 import { askForWhole } from "./model";
 import { needsVision, PROMPT, SYSTEM, transcriptIn } from "./pageReading";
@@ -20,7 +21,7 @@ export const choose = internalAction({
   returns: v.null(),
   handler: async (ctx, attempt) => {
     const { file, firstPage, lastPage } = await ctx.runQuery(internal.pages.toChooseFrom, attempt);
-    const bytes = Buffer.from(await (await ctx.storage.get(file))!.arrayBuffer());
+    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
     const parser = new LiteParse({
       outputFormat: "markdown",
       targetPages: `${firstPage}-${lastPage}`,
@@ -44,7 +45,7 @@ export const read = internalAction({
   returns: v.null(),
   handler: async (ctx, attempt) => {
     const { file, page, lines, around } = await ctx.runQuery(internal.pages.toRead, attempt);
-    const bytes = Buffer.from(await (await ctx.storage.get(file))!.arrayBuffer());
+    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
     const base64 = (await pictureOf(bytes, page)).toString("base64");
 
     const images = [{ type: "image/png" as const, base64 }];
@@ -69,7 +70,7 @@ export const read = internalAction({
 async function pictureOf(bytes: Buffer, page: number) {
   for (let dpi = DOTS_PER_INCH; ; dpi *= 0.7) {
     const [picture] = await new LiteParse({ dpi, quiet: true }).screenshot(bytes, [page]);
-    const { width, height, imageBuffer } = picture!;
+    const { width, height, imageBuffer } = sure(picture);
     if (Math.max(width, height) <= LONGEST_SIDE && imageBuffer.length <= MOST_BYTES) return imageBuffer;
   }
 }

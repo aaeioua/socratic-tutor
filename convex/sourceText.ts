@@ -4,6 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
+import { sure } from "./checks";
 import { attempt, endReading, requireAttempt } from "./jobs";
 import { passagesIn } from "./passages";
 import schema from "./schema";
@@ -15,7 +16,7 @@ export const fileFor = internalQuery({
   returns: v.id("_storage"),
   handler: async (ctx, args) => {
     const { source } = await requireAttempt(ctx, args);
-    return (await ctx.db.get(source))!.file;
+    return sure(await ctx.db.get(source)).file;
   },
 });
 
@@ -50,7 +51,7 @@ export const savePages = internalMutation({
       }
       await savePassages(ctx, { owner, project, source, page }, text);
     }
-    await ctx.db.patch(source, { pageCount: totalPages, pagesRead: pages.at(-1)!.n });
+    await ctx.db.patch(source, { pageCount: totalPages, pagesRead: sure(pages.at(-1)).n });
     return null;
   },
 });
@@ -78,7 +79,7 @@ export const numberPages = internalMutation({
         q.eq("source", source).gte("n", first).lt("n", first + printed.length),
       );
     for await (const { _id, n } of pages) {
-      await ctx.db.patch(_id, { printed: printed[n - first]! });
+      await ctx.db.patch(_id, { printed: sure(printed[n - first]) });
     }
     return null;
   },

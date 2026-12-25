@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { withSections } from "./bookContents";
 import { FIRST_ESTIMATE } from "./concepts";
+import { sure } from "./checks";
 import schema from "./schema";
 import { savePassages } from "./sourceText";
 
@@ -85,14 +86,14 @@ export const load = internalMutation({
         source,
         n,
         ...about,
-        first: pages[firstPage - 1]!.printed,
-        last: pages[lastPage - 1]!.printed,
+        first: sure(pages[firstPage - 1]).printed,
+        last: sure(pages[lastPage - 1]).printed,
         conceptsFound: concepts !== undefined,
       });
       if (!concepts) continue;
 
       for (let page = firstPage; page <= lastPage; page++) {
-        await savePassages(ctx, { owner, project, source, page }, pages[page - 1]!.text);
+        await savePassages(ctx, { owner, project, source, page }, sure(pages[page - 1]).text);
       }
       const ids = [];
       for (const { name, can, parts, ...taught } of concepts) {
@@ -110,8 +111,9 @@ export const load = internalMutation({
         ids.push(id);
       }
       for (const { concept, needs, ...because } of links) {
-        const prerequisite = { concept: ids[needs]! };
-        await ctx.db.insert("links", { owner, project, concept: ids[concept]!, prerequisite, ...because, addedBy: "app" });
+        const prerequisite = { concept: sure(ids[needs]) };
+        const link = { concept: sure(ids[concept]), prerequisite, ...because };
+        await ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
       }
       await ctx.db.insert("jobs", { ...done, task: { kind: "find_concepts", chapter } });
       // The first Chapter's comes first in the list, where the last used does.

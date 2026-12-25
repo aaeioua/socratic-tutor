@@ -1,3 +1,4 @@
+import { sure } from "../../../convex/checks.ts";
 // Reads a file in features/ as steps to run. features/README.md says how one is written.
 
 /** The commands of one "Run" sentence, and what must be true after the last of them. */
@@ -37,7 +38,7 @@ export function readFeature(text: string): Feature {
       if (line && line !== "Preconditions:") faults.push(`Not a bullet: ${line}`);
       return [];
     }
-    const [, name, rest] = /^- (?:\*\*(.+?)\.?\*\* )?(.*)$/.exec(line)!;
+    const [, name, rest] = sure(/^- (?:\*\*(.+?)\.?\*\* )?(.*)$/.exec(line));
     const title = name ?? "Precondition";
     const fault = (what: string) => void faults.push(`${title}: ${what}`);
     if (!name && lines.slice(0, i).some((before) => before.startsWith("- **"))) {
@@ -45,7 +46,7 @@ export function readFeature(text: string): Feature {
     }
 
     const groups: Group[] = [];
-    for (const { prose, spans } of sentences(rest!)) {
+    for (const { prose, spans } of sentences(sure(rest))) {
       const group = groups.at(-1);
       if (/^Run\b/.test(prose)) {
         // Only commands: a word such as "twice" would be left out of the run.

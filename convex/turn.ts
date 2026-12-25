@@ -7,6 +7,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { lettersOf } from "./bookContents";
 import { isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
 import type { GivenPage } from "./citations";
+import { sure } from "./checks";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { after, JUST_TELL_ME, partStates } from "./policy";
@@ -134,7 +135,7 @@ export async function recordTurn(
     project: thread.project,
     concept: concept._id,
     at: Date.now(),
-    entry: { type: "result", ...result, model: judged!.model, message: reply._id },
+    entry: { type: "result", ...result, model: sure(judged).model, message: reply._id },
   });
 }
 
@@ -146,7 +147,7 @@ async function conceptOf(ctx: QueryCtx, thread: Doc<"threads">) {
 
 /** The Thread as a reply goes on from it, which may have moved to another Concept first. */
 export async function threadFor(ctx: QueryCtx, { thread: id, pagesOf }: Doc<"messages">): Promise<Doc<"threads">> {
-  const thread = (await ctx.db.get(id))!;
+  const thread = sure(await ctx.db.get(id));
   return pagesOf ? { ...movedFrom(thread), concept: pagesOf } : thread;
 }
 
@@ -182,7 +183,7 @@ async function stateOf(
   const states = partStates(ids, results, explained);
   const open: OpenQuestion | undefined =
     openQuestion && ids.includes(openQuestion.part) ? openQuestion : undefined;
-  return { ...then, parts: ids.map((id, i) => ({ id, state: states[i]! })), open, askedBack, taught };
+  return { ...then, parts: ids.map((id, i) => ({ id, state: sure(states[i]) })), open, askedBack, taught };
 }
 
 function inWords({ name, can, parts }: Doc<"concepts">) {
@@ -214,7 +215,7 @@ export async function pagesGiven(
   thread: Id<"threads">,
   messages: Doc<"messages">[],
 ): Promise<GivenPage[]> {
-  const { project } = (await ctx.db.get(thread))!;
+  const { project } = sure(await ctx.db.get(thread));
   const tagOf = await tagsOf(ctx, project);
   const given = await Promise.all(
     messages.filter(({ status }) => status !== "waiting").map(async ({ given, pagesOf: concept }) => {
