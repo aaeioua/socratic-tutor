@@ -12,6 +12,7 @@ export function Connection({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Through the app, at whatever address the Learner opened.
     const opened = new ConvexReactClient(`${location.origin}/convex`);
+    // oxlint-disable-next-line react/set-state-in-effect -- It has to be opened and closed by the same effect.
     setClient(opened);
     return () => void opened.close();
   }, []);
