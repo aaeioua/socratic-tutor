@@ -41,7 +41,8 @@ function MenuButton() {
       <SheetContent
         side="left"
         aria-describedby={undefined}
-        className="w-72 overflow-y-auto bg-muted pt-10 wide:hidden"
+        // Without the fade, a change of theme shows at once here too.
+        className="w-72 overflow-y-auto bg-muted pt-10 transition-none wide:hidden"
       >
         <SheetTitle className="sr-only">Menu</SheetTitle>
         <LeftColumn />

@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { Choice } from "@/components/choice";
 import { messageOf } from "@/lib/message-of";
 
 type Lead = FunctionReturnType<typeof api.threads.get>["lead"];
@@ -33,23 +34,7 @@ export function WhoLeads({ thread, lead }: { thread: Id<"threads">; lead: Lead }
 
   return (
     <>
-      <div role="radiogroup" aria-label="Who leads" className="flex rounded-md border p-0.5 text-sm">
-        {LEADS.map(([value, name]) => (
-          <label
-            key={value}
-            className="cursor-pointer rounded-sm px-2.5 py-1 text-muted-foreground has-checked:bg-accent has-checked:text-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
-          >
-            <input
-              type="radio"
-              name="lead"
-              className="sr-only"
-              checked={lead === value}
-              onChange={() => void change(value)}
-            />
-            {name}
-          </label>
-        ))}
-      </div>
+      <Choice name="Who leads" options={LEADS} chosen={lead} onChoose={(lead) => void change(lead)} />
       {problem && (
         <p role="alert" className="text-sm text-destructive">
           {problem}

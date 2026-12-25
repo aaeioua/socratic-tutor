@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { AccessNotice } from "@/components/access-notice";
 import { Connection } from "@/components/connection";
@@ -11,9 +12,31 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Socratic Tutor" };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
-export default function Layout({ children }: { children: ReactNode }) {
+// Puts the chosen theme on the page before it is drawn, and again when it changes
+// here or in another tab. Without `data-theme`, the page follows the system.
+const SET_THEME = `{
+  const set = () => {
+    let theme;
+    try {
+      theme = localStorage.getItem("theme");
+    } catch {}
+    const { dataset } = document.documentElement;
+    if (theme === "light" || theme === "dark") dataset.theme = theme;
+    else delete dataset.theme;
+  };
+  set();
+  addEventListener("storage", set);
+}`;
+
+export default async function Layout({ children }: { children: ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
-    <html lang="en">
+    // The script changes it before React compares it with what the server sent.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: SET_THEME }} />
+      </head>
       <body>
         <Connection>
           <div className="flex h-dvh flex-col">
