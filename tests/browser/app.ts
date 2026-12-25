@@ -10,10 +10,13 @@ export const APP_URL = "http://localhost:3999";
 
 const MESSAGE_BOX = "::-p-aria([role='textbox'][name='Your message'])";
 
-export function openBrowser() {
+/** On a system that is set to light or dark. */
+export function openBrowser(system: "light" | "dark" = "light") {
   return puppeteer.launch({
     browser: "firefox",
     executablePath: "/usr/bin/firefox",
+    // Puppeteer can't change it later in Firefox.
+    extraPrefsFirefox: { "layout.css.prefers-color-scheme.content-override": system === "dark" ? 0 : 1 },
     // Wide enough for all three columns.
     defaultViewport: { width: 1400, height: 900 },
   });

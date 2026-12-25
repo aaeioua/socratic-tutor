@@ -24,9 +24,10 @@ export function statusPage(status: Status) {
 ${starting ? '<meta http-equiv="refresh" content="2">' : ""}
 <title>Socratic Tutor</title>
 <style>
-body { font: 16px/1.5 system-ui, sans-serif; color: #17212b; background: #fff; max-width: 40rem; margin: 15vh auto 0; padding: 0 1.5rem }
+:root { color-scheme: light dark }
+body { font: 16px/1.5 system-ui, sans-serif; color: light-dark(#17212b, #e5eaef); background: light-dark(#fff, #12181f); max-width: 40rem; margin: 15vh auto 0; padding: 0 1.5rem }
 h1 { font-size: 1.5rem; margin: 0 0 .5rem }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f3f6f8; border-radius: 8px; padding: 1rem; font-size: .85rem }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: light-dark(#f3f6f8, #1a222b); border-radius: 8px; padding: 1rem; font-size: .85rem }
 </style>
 ${content}
 </html>

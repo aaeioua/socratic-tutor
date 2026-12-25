@@ -7,31 +7,45 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { Choice } from "@/components/choice";
+import { type Theme, useTheme } from "@/lib/theme";
 import { useOpenProject } from "@/lib/use-open-project";
 import { cn } from "@/lib/utils";
 
 const row = "flex items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-secondary aria-[current]:bg-accent";
 const heading = "px-2.5 text-xs font-semibold text-muted-foreground";
 
+const THEMES: [Theme, string][] = [
+  ["auto", "Auto"],
+  ["light", "Light"],
+  ["dark", "Dark"],
+];
+
 export function LeftColumn() {
   const project = useOpenProject();
+  const [theme, chooseTheme] = useTheme();
 
   return (
-    <nav aria-label="Project" className="p-2 text-sm">
-      {/* Remade for each Project, so that choosing one folds the list again. */}
-      <ProjectSwitcher
-        key={project?._id}
-        current={project?._id}
-        title={project?.name ?? "Projects"}
-        startsOpen={!project}
-      />
-      {project && (
-        <>
-          <Threads project={project._id} />
-          <Sources project={project._id} />
-        </>
-      )}
-    </nav>
+    <div className="flex min-h-full flex-col">
+      <nav aria-label="Project" className="p-2 text-sm">
+        {/* Remade for each Project, so that choosing one folds the list again. */}
+        <ProjectSwitcher
+          key={project?._id}
+          current={project?._id}
+          title={project?.name ?? "Projects"}
+          startsOpen={!project}
+        />
+        {project && (
+          <>
+            <Threads project={project._id} />
+            <Sources project={project._id} />
+          </>
+        )}
+      </nav>
+      <div className="mt-auto p-4">
+        <Choice name="Theme" options={THEMES} chosen={theme} onChoose={chooseTheme} />
+      </div>
+    </div>
   );
 }
 

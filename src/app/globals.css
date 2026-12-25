@@ -1,23 +1,41 @@
 @import "tailwindcss";
 
-/* There is no dark theme yet, so the components' dark styles stay off. */
-@custom-variant dark (&:is(.dark *));
+/* Dark is chosen, or the system is dark and Light isn't. With `:where`, focus and error styles still win. */
+@custom-variant dark {
+  &:where([data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not([data-theme="light"] *)) {
+      @slot;
+    }
+  }
+}
 
 :root {
-  --background: #fff;
-  --foreground: #17212b;
-  --muted: #f3f6f8;
-  --muted-foreground: #586673;
-  --accent: #e5ebfa;
-  --accent-foreground: #17212b;
-  --primary: #2549b8;
-  --primary-foreground: #fff;
-  --secondary: #e8ecef;
-  --secondary-foreground: #17212b;
-  --destructive: #c9421a;
-  --border: #d2d9df;
-  --input: #b9c4cd;
-  --ring: #2549b8;
+  color-scheme: light dark;
+  --background: light-dark(#fff, #12181f);
+  --foreground: light-dark(#17212b, #e5eaef);
+  --muted: light-dark(#f3f6f8, #1a222b);
+  --muted-foreground: light-dark(#586673, #9ba8b4);
+  --accent: light-dark(#e5ebfa, #26345c);
+  --accent-foreground: light-dark(#17212b, #e5eaef);
+  --primary: light-dark(#2549b8, #8fa8f5);
+  --primary-foreground: light-dark(#fff, #12181f);
+  --secondary: light-dark(#e8ecef, #27313b);
+  --secondary-foreground: light-dark(#17212b, #e5eaef);
+  --destructive: light-dark(#c9421a, #f0805c);
+  --border: light-dark(#d2d9df, #303b46);
+  --input: light-dark(#b9c4cd, #45525f);
+  --ring: light-dark(#2549b8, #8fa8f5);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
