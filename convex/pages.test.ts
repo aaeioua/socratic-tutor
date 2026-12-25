@@ -2,8 +2,10 @@
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { FAKE_MODEL, fakeFetch, sizeOf, type Step } from "../tests/fakeModel";
-import { makePdf, type PdfPage } from "../tests/pdf";
+import { FAKE_MODEL, fakeFetch, sizeOf } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
+import { makePdf } from "../tests/pdf";
+import type { PdfPage } from "../tests/pdf";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ModelRequest } from "./model";
@@ -116,7 +118,7 @@ function learnerApp() {
       const gate: typeof fetch = async (url, init) => {
         const request = JSON.parse((init?.body as string | undefined) ?? "{}") as ModelRequest;
         if (isHolding && request.job === "reading") {
-          await new Promise<void>((resolve) => held.set(pageIn(request), resolve));
+          await new Promise<void>((resolve) => void held.set(pageIn(request), resolve));
         }
         return await answer(url, init);
       };
@@ -127,7 +129,7 @@ function learnerApp() {
         const value = await what();
         if (isSo(value)) return value;
         await vi.advanceTimersByTimeAsync(100);
-        await new Promise((resolve) => realTimeout(resolve, 1));
+        await new Promise((resolve) => void realTimeout(resolve, 1));
       }
       throw new Error(`It is still ${JSON.stringify(await what())}.`);
     },
@@ -135,7 +137,7 @@ function learnerApp() {
     async wait(seconds: number) {
       for (let i = 0; i < 20; i++) {
         await vi.advanceTimersByTimeAsync((seconds * 1000) / 20);
-        await new Promise((resolve) => realTimeout(resolve, 10));
+        await new Promise((resolve) => void realTimeout(resolve, 10));
       }
     },
     /** Adds the book, and waits for its Chapters. */
@@ -197,7 +199,7 @@ test("starting a Chapter has its scans and its pages with maths or tables read, 
   const page = await app.saved(source, 8);
   expect(page.vision).toEqual({ text: readWell(8), model: FAKE_MODEL });
   expect(page.text).toContain("$x^2$ and $y^2$ make $z^2$");
-  expect(page.passages).toEqual([readWell(8).replace(/\s+/g, " ")]);
+  expect(page.passages).toEqual([readWell(8).replaceAll(/\s+/g, " ")]);
   // One that nobody had to read stays as it was.
   expect(await app.saved(source, 4)).toMatchObject({ status: "waiting", passages: [expect.stringContaining("cosets")] });
 });

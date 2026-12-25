@@ -3,12 +3,15 @@
 import { PanelRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Page } from "@/components/page";
-import { RightPanel, type Shown } from "@/components/right-panel";
+import { RightPanel } from "@/components/right-panel";
+import type { Shown } from "@/components/right-panel";
 import { Button } from "@/components/ui/button";
-import { type ChapterShown, PanelProvider, usePlace } from "@/lib/reader";
+import { PanelProvider, usePlace } from "@/lib/reader";
+import type { ChapterShown } from "@/lib/reader";
 import { useOpenProject } from "@/lib/use-open-project";
 
 /**

@@ -1,6 +1,7 @@
 // The tables of the first slice. A later step adds the fields it needs.
 import { defineSchema, defineTable } from "convex/server";
-import { type PropertyValidators, v } from "convex/values";
+import { v } from "convex/values";
+import type { PropertyValidators } from "convex/values";
 
 /** Every record has an owner, so every table is made with this. */
 function ownedTable<Fields extends PropertyValidators>(fields: Fields) {

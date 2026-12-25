@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { FAKE_MODEL, fakeFetch, type Step } from "../tests/fakeModel";
+import { FAKE_MODEL, fakeFetch } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ModelMessage, ModelRequest } from "./model";

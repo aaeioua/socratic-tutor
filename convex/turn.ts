@@ -7,11 +7,15 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { lettersOf } from "./bookContents";
 import { isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
 import type { GivenPage } from "./citations";
+import { sure } from "./checks";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
-import { after, type Asked, JUST_TELL_ME, type OpenQuestion, partStates, type State } from "./policy";
-import { type Judgement, judgementIn } from "./replyFormat";
-import { freeTurnText, judgeText, movedText, noConceptText, SAME_CONCEPT, type TaughtPage, turnText } from "./tutorPrompt";
+import { after, JUST_TELL_ME, partStates } from "./policy";
+import type { Asked, OpenQuestion, State } from "./policy";
+import { judgementIn } from "./replyFormat";
+import type { Judgement } from "./replyFormat";
+import { freeTurnText, judgeText, movedText, noConceptText, SAME_CONCEPT, turnText } from "./tutorPrompt";
+import type { TaughtPage } from "./tutorPrompt";
 
 // A Learner gives a few for each Part of a Concept, so this is only a limit on the work.
 const MAX_RESULTS = 1000;
@@ -72,7 +76,7 @@ function movedFrom(thread: Doc<"threads">): Doc<"threads"> {
 
 /** A Concept's name as a model may write it from memory. */
 function plain(name: string) {
-  return lettersOf(name.normalize("NFKD").replace(/\\[a-zA-Z]+/g, ""));
+  return lettersOf(name.normalize("NFKD").replaceAll(/\\[a-zA-Z]+/g, ""));
 }
 
 /** What to ask about a message whose reply doesn't say how it was judged, or null if it doesn't matter. */
@@ -131,7 +135,7 @@ export async function recordTurn(
     project: thread.project,
     concept: concept._id,
     at: Date.now(),
-    entry: { type: "result", ...result, model: judged!.model, message: reply._id },
+    entry: { type: "result", ...result, model: sure(judged).model, message: reply._id },
   });
 }
 
@@ -143,7 +147,7 @@ async function conceptOf(ctx: QueryCtx, thread: Doc<"threads">) {
 
 /** The Thread as a reply goes on from it, which may have moved to another Concept first. */
 export async function threadFor(ctx: QueryCtx, { thread: id, pagesOf }: Doc<"messages">): Promise<Doc<"threads">> {
-  const thread = (await ctx.db.get(id))!;
+  const thread = sure(await ctx.db.get(id));
   return pagesOf ? { ...movedFrom(thread), concept: pagesOf } : thread;
 }
 
@@ -179,7 +183,7 @@ async function stateOf(
   const states = partStates(ids, results, explained);
   const open: OpenQuestion | undefined =
     openQuestion && ids.includes(openQuestion.part) ? openQuestion : undefined;
-  return { ...then, parts: ids.map((id, i) => ({ id, state: states[i]! })), open, askedBack, taught };
+  return { ...then, parts: ids.map((id, i) => ({ id, state: sure(states[i]) })), open, askedBack, taught };
 }
 
 function inWords({ name, can, parts }: Doc<"concepts">) {
@@ -211,7 +215,7 @@ export async function pagesGiven(
   thread: Id<"threads">,
   messages: Doc<"messages">[],
 ): Promise<GivenPage[]> {
-  const { project } = (await ctx.db.get(thread))!;
+  const { project } = sure(await ctx.db.get(thread));
   const tagOf = await tagsOf(ctx, project);
   const given = await Promise.all(
     messages.filter(({ status }) => status !== "waiting").map(async ({ given, pagesOf: concept }) => {

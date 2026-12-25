@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { sure } from "./checks";
 import { checkedText, sendMessage } from "./messages";
 import { requireOwner, requireProject, requireThread } from "./owner";
 import schema from "./schema";
@@ -24,7 +25,7 @@ export const start = mutation({
       lead: "learner",
       usedAt: Date.now(),
     });
-    await sendMessage(ctx, (await ctx.db.get(thread))!, text);
+    await sendMessage(ctx, sure(await ctx.db.get(thread)), text);
     return thread;
   },
 });
@@ -70,7 +71,7 @@ export const setLead = mutation({
 
 /** The first line of the message, cut at a word if it is long. */
 function titleFrom(text: string) {
-  const line = text.split("\n", 1)[0]!;
+  const line = sure(text.split("\n", 1)[0]);
   if (line.length <= MAX_TITLE_LENGTH) return line;
   return `${line.slice(0, MAX_TITLE_LENGTH).replace(/\s+\S*$/, "")}…`;
 }

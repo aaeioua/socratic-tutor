@@ -9,5 +9,6 @@ export async function sendFile(file: File, uploadUrl: string) {
     body: file,
   });
   if (!response.ok) throw new Error(`The upload was answered with ${response.status}.`);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Convex checks it when it is handed in.
   return ((await response.json()) as { storageId: Id<"_storage"> }).storageId;
 }

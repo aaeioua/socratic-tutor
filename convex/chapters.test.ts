@@ -2,8 +2,10 @@
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { fakeFetch, type Step } from "../tests/fakeModel";
-import { makePdf, numberedWords, type PdfPage, prose } from "../tests/pdf";
+import { fakeFetch } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
+import { makePdf, numberedWords, prose } from "../tests/pdf";
+import type { PdfPage } from "../tests/pdf";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ModelRequest, Problem } from "./model";
@@ -49,7 +51,7 @@ function learnerApp(script: Script, signIn: Problem | null = null) {
         const found = await this.chapters(source);
         if (found.state === state) return found;
         await vi.advanceTimersByTimeAsync(250);
-        await new Promise((resolve) => realTimeout(resolve, 1));
+        await new Promise((resolve) => void realTimeout(resolve, 1));
       }
       throw new Error(`It is still ${(await this.chapters(source)).state}.`);
     },
@@ -473,7 +475,7 @@ test("a book read before the app could find Chapters has them found on request",
 
 /** A model that takes the request and never answers. */
 function neverAnswers() {
-  const asked = vi.fn<typeof fetch>(() => new Promise(() => undefined));
+  const asked = vi.fn<typeof fetch>(() => new Promise(() => {}));
   vi.stubGlobal("fetch", asked);
   return () => vi.waitFor(() => expect(asked).toHaveBeenCalled(), 4000);
 }

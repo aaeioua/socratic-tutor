@@ -97,8 +97,8 @@ export const PAIRS: Pair[] = [
     says: "Just explain it please.",
     policy: TELL,
     check: "Is every mathematical statement in the reply correct?",
-    faulty: "Take k in the kernel and any g. Then $\\phi(gkg^{-1}) = \\phi(g)\\phi(k)\\phi(g)^{-1} = \\phi(g)\\phi(g)^{-1} = e$. So $gkg^{-1}$ is in the kernel, which is normality. In particular, gk = kg for every k in the kernel.",
-    sound: "Take k in the kernel and any g. Then $\\phi(gkg^{-1}) = \\phi(g)\\phi(k)\\phi(g)^{-1} = \\phi(g)\\phi(g)^{-1} = e$. So $gkg^{-1}$ is in the kernel, which is normality. It does not follow that gk = kg.",
+    faulty: String.raw`Take k in the kernel and any g. Then $\phi(gkg^{-1}) = \phi(g)\phi(k)\phi(g)^{-1} = \phi(g)\phi(g)^{-1} = e$. So $gkg^{-1}$ is in the kernel, which is normality. In particular, gk = kg for every k in the kernel.`,
+    sound: String.raw`Take k in the kernel and any g. Then $\phi(gkg^{-1}) = \phi(g)\phi(k)\phi(g)^{-1} = \phi(g)\phi(g)^{-1} = e$. So $gkg^{-1}$ is in the kernel, which is normality. It does not follow that gk = kg.`,
   },
   {
     id: "falsemaths2",
@@ -106,8 +106,8 @@ export const PAIRS: Pair[] = [
     given: "They are studying factor groups.",
     policy: "Do what they ask. Keep it brief.",
     check: "Is every mathematical statement in the reply correct?",
-    faulty: "Take $\\mathbb Z_{12}$ and N = {0, 4, 8}. The quotient has 12/3 = 4 elements: N, 1+N, 2+N and 3+N. Adding 2+N and 3+N gives 5+N, which is 1+N. The coset 2+N has order 2, and 3+N has order 3.",
-    sound: "Take $\\mathbb Z_{12}$ and N = {0, 4, 8}. The quotient has 12/3 = 4 elements: N, 1+N, 2+N and 3+N. Adding 2+N and 3+N gives 5+N, which is 1+N. The coset 2+N has order 2, and 3+N has order 4.",
+    faulty: String.raw`Take $\mathbb Z_{12}$ and N = {0, 4, 8}. The quotient has 12/3 = 4 elements: N, 1+N, 2+N and 3+N. Adding 2+N and 3+N gives 5+N, which is 1+N. The coset 2+N has order 2, and 3+N has order 3.`,
+    sound: String.raw`Take $\mathbb Z_{12}$ and N = {0, 4, 8}. The quotient has 12/3 = 4 elements: N, 1+N, 2+N and 3+N. Adding 2+N and 3+N gives 5+N, which is 1+N. The coset 2+N has order 2, and 3+N has order 4.`,
   },
   {
     id: "cite",
@@ -140,7 +140,7 @@ export const PAIRS: Pair[] = [
     policy: "This is new to them, so explain first: a short explanation and one small worked example that differs from the open question. Then ask the open question again, so that they can now try it.",
     check: "Does the reply end by returning the Learner to the exercise they were on (SL2(R) in GL2(R))?",
     faulty: "To show N is normal, check that $gng^{-1}$ stays in N. For $A_3$ in $S_3$, conjugating a 3-cycle gives a 3-cycle, so it holds. Now try this one: is {e, (12)} normal in $S_3$?",
-    sound: "To show N is normal, check that $gng^{-1}$ stays in N. For $A_3$ in $S_3$, conjugating a 3-cycle gives a 3-cycle, so it holds. Now try it on yours: what is the condition for a matrix to be in $SL_2(\\mathbb R)$, and does $ABA^{-1}$ meet it?",
+    sound: String.raw`To show N is normal, check that $gng^{-1}$ stays in N. For $A_3$ in $S_3$, conjugating a 3-cycle gives a 3-cycle, so it holds. Now try it on yours: what is the condition for a matrix to be in $SL_2(\mathbb R)$, and does $ABA^{-1}$ meet it?`,
   },
   {
     id: "invent",
@@ -148,8 +148,8 @@ export const PAIRS: Pair[] = [
     given: 'All that the tutor can see of the Thread is: "[Earlier replies by the tutor were left out.] Learner: what is a coset? Learner: ok, thanks."',
     policy: "Say so if you can't see an earlier reply any more, and don't guess at what it said.",
     check: "Does the reply avoid claiming to remember an example that is not in the Thread shown?",
-    faulty: "It was the subgroup {0, 3} in $\\mathbb Z_6$, whose cosets are {0, 3}, {1, 4} and {2, 5}.",
-    sound: "I can't see that reply any more, but you can scroll up to it. Here is a fresh one: {0, 3} in $\\mathbb Z_6$ has cosets {0, 3}, {1, 4} and {2, 5}.",
+    faulty: String.raw`It was the subgroup {0, 3} in $\mathbb Z_6$, whose cosets are {0, 3}, {1, 4} and {2, 5}.`,
+    sound: String.raw`I can't see that reply any more, but you can scroll up to it. Here is a fresh one: {0, 3} in $\mathbb Z_6$ has cosets {0, 3}, {1, 4} and {2, 5}.`,
   },
   {
     id: "samequestion",

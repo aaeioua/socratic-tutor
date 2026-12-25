@@ -39,7 +39,7 @@ export function play(script: Step[], signal?: AbortSignal | null): Response {
         if (aborted) return;
         if (typeof step === "object" && "breakOff" in step) return controller.close();
         if (typeof step === "string") send({ type: "text", text: step });
-        else if (typeof step === "number") await new Promise((go) => setTimeout(go, step));
+        else if (typeof step === "number") await new Promise((go) => void setTimeout(go, step));
         else if ("restart" in step) send({ type: "restart" });
         else if (!("refuse" in step)) {
           if ("model" in step) send({ type: "done", ...step });

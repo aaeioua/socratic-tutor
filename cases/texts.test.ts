@@ -39,5 +39,5 @@ test("what is quoted from the book is on the page it is said to be on", () => {
 
 /** Without the marks that the page's text has for bold words and formulas. */
 function bare(text: string) {
-  return text.replace(/[$*\s]/g, "");
+  return text.replaceAll(/[$*\s]/g, "");
 }

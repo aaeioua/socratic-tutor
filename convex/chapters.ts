@@ -1,13 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import {
-  internalMutation,
-  internalQuery,
-  mutation,
-  type MutationCtx,
-  query,
-  type QueryCtx,
-} from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import {
   addJob,
   attempt,
@@ -19,6 +13,7 @@ import {
   repeatJob,
   requireAttempt,
 } from "./jobs";
+import { sure } from "./checks";
 import { requireChapter, requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
 import schema, { problem } from "./schema";
@@ -167,7 +162,7 @@ export const book = internalQuery({
   returns: v.object({ file: v.id("_storage"), name: v.string() }),
   handler: async (ctx, args) => {
     const { source } = await requireAttempt(ctx, args);
-    const { file, name } = (await ctx.db.get(source))!;
+    const { file, name } = sure(await ctx.db.get(source));
     return { file, name };
   },
 });

@@ -5,7 +5,8 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { test } from "vitest";
 import { openModelAddress } from "../server/claude";
-import { CASES, type Results } from "./cases";
+import { CASES } from "./cases";
+import type { Results } from "./cases";
 import { claude, GRADER } from "./grader";
 import { isDone, report } from "./report";
 import { runCases } from "./runner";
@@ -28,7 +29,7 @@ test("the tutor", async () => {
   // The same address as in the app, on a port of its own.
   const secret = randomBytes(32).toString("hex");
   const server = openModelAddress(0, secret);
-  await new Promise((resolve) => server.once("listening", resolve));
+  await new Promise((resolve) => void server.once("listening", resolve));
   process.env.MODEL_URL = `http://localhost:${(server.address() as AddressInfo).port}`;
   process.env.MODEL_SECRET = secret;
 

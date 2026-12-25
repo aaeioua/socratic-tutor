@@ -1,3 +1,4 @@
+import { sure } from "../../../convex/checks.ts";
 // Reads a file in features/ as steps to run. features/README.md says how one is written.
 
 /** The commands of one "Run" sentence, and what must be true after the last of them. */
@@ -37,7 +38,7 @@ export function readFeature(text: string): Feature {
       if (line && line !== "Preconditions:") faults.push(`Not a bullet: ${line}`);
       return [];
     }
-    const [, name, rest] = /^- (?:\*\*(.+?)\.?\*\* )?(.*)$/.exec(line)!;
+    const [, name, rest] = sure(/^- (?:\*\*(.+?)\.?\*\* )?(.*)$/.exec(line));
     const title = name ?? "Precondition";
     const fault = (what: string) => void faults.push(`${title}: ${what}`);
     if (!name && lines.slice(0, i).some((before) => before.startsWith("- **"))) {
@@ -45,7 +46,7 @@ export function readFeature(text: string): Feature {
     }
 
     const groups: Group[] = [];
-    for (const { prose, spans } of sentences(rest!)) {
+    for (const { prose, spans } of sentences(sure(rest))) {
       const group = groups.at(-1);
       if (/^Run\b/.test(prose)) {
         // Only commands: a word such as "twice" would be left out of the run.
@@ -96,8 +97,8 @@ function readResult(prose: string, spans: string[], group: Group, fault: (what: 
 }
 
 function checkCommand(command: string, fault: (what: string) => void) {
-  const outsideQuotes = command.replace(/'[^']*'/g, "''");
-  if (/<[a-z][^<>]*>/i.test(outsideQuotes) || /…|\.\.\./.test(outsideQuotes.replace(/"[^"]*"/g, '""'))) {
+  const outsideQuotes = command.replaceAll(/'[^']*'/g, "''");
+  if (/<[a-z][^<>]*>/i.test(outsideQuotes) || /…|\.\.\./.test(outsideQuotes.replaceAll(/"[^"]*"/g, '""'))) {
     fault(`a placeholder in \`${command}\``);
   }
   if (/\bbreak\b/.test(outsideQuotes)) {
@@ -108,7 +109,7 @@ function checkCommand(command: string, fault: (what: string) => void) {
 /** Splits at full stops. Each piece of code becomes an @, so that the ones in it don't count. */
 function sentences(text: string) {
   const all: string[] = [];
-  const prose = text.replace(/`([^`]+)`/g, (_, code: string) => {
+  const prose = text.replaceAll(/`([^`]+)`/g, (_, code: string) => {
     all.push(code);
     return "@";
   });
@@ -139,8 +140,8 @@ export function misprint(output: string, { prints, lacks }: Group): string | und
 
 /** Where a value is as a whole word, so that 20 isn't found in 120. */
 function find(output: string, value: string, from: number) {
-  const word = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const whole = new RegExp(`${/^\w/.test(value) ? "(?<!\\w)" : ""}${word}${/\w$/.test(value) ? "(?!\\w)" : ""}`, "g");
+  const word = value.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const whole = new RegExp(`${/^\w/.test(value) ? String.raw`(?<!\w)` : ""}${word}${/\w$/.test(value) ? String.raw`(?!\w)` : ""}`, "g");
   whole.lastIndex = from;
   return whole.exec(output)?.index ?? -1;
 }

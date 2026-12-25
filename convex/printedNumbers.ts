@@ -1,3 +1,4 @@
+import { sure } from "./checks";
 /**
  * Works out the number printed on each page. The PDF's own labels can be missing
  * or wrong: Judson's algebra says 5 where the page and the book's contents say 1.
@@ -26,7 +27,7 @@ export function numbersOn({ height, textItems }: PageText): Seen[] {
     .filter((item) => item.y + item.height < height * EDGE || item.y > height * (1 - EDGE))
     .flatMap(({ text }) => {
       // Some journals print "4 3 6" for 436.
-      const line = text.trim().replace(/(?<=\b\d) (?=\d\b)/g, "");
+      const line = text.trim().replaceAll(/(?<=\b\d) (?=\d\b)/g, "");
       return [NUMBER_AT_START.exec(line)?.[1], NUMBER_AT_END.exec(line)?.[1]];
     })
     .filter((found) => found !== undefined)
@@ -74,8 +75,8 @@ function countsShown(pages: Seen[][]): (Count | undefined)[] {
     // Where two counts meet, each has only a part of the pages around. A number
     // that fits a few others by chance has far fewer.
     const enough = Math.max(FEWEST_TOGETHER, Math.max(...pagesWith.values()) / 2);
-    const [best] = [...counts].sort(([a], [b]) => pagesWith.get(b)! - pagesWith.get(a)!);
-    return best && pagesWith.get(best[0])! >= enough ? best[1] : undefined;
+    const [best] = [...counts].sort(([a], [b]) => sure(pagesWith.get(b)) - sure(pagesWith.get(a)));
+    return best && sure(pagesWith.get(best[0])) >= enough ? best[1] : undefined;
   });
 }
 

@@ -13,8 +13,10 @@
  *
  * It is read loosely, because a model doesn't always write whole tags or JSON.
  */
-import { jsonIn } from "./bookContents";
-import { type Asked, type Kind, KINDS } from "./policy";
+import { fieldsIn } from "./bookContents";
+import { sure } from "./checks";
+import { KINDS } from "./policy";
+import type { Asked, Kind } from "./policy";
 
 /** How a message was judged, and whether the tutor now finds that it judged an earlier answer wrongly. */
 export type Judgement = { kind: Kind; misjudged: boolean };
@@ -54,12 +56,12 @@ const FIRST_OF_JUDGE = '{"check"';
 
 /** What the Learner sees of a reply, or of as much of it as there is so far. */
 export function visibleIn(text: string): string {
-  if (FIRST_OF_JUDGE.startsWith(text.replace(/\s/g, ""))) return "";
+  if (FIRST_OF_JUDGE.startsWith(text.replaceAll(/\s/g, ""))) return "";
   const visible = text
-    .replace(HIDDEN, GAP)
-    .replace(STRAY, GAP)
-    .replace(new RegExp(`^${GAPS}|${GAPS}$`, "g"), "")
-    .replace(new RegExp(GAPS, "g"), "\n\n");
+    .replaceAll(HIDDEN, GAP)
+    .replaceAll(STRAY, GAP)
+    .replaceAll(new RegExp(`^${GAPS}|${GAPS}$`, "g"), "")
+    .replaceAll(new RegExp(GAPS, "g"), "\n\n");
   const [start] = LAST_TAG.exec(visible) ?? [];
   // It may become a hidden line with the next piece of text.
   const isTag = start !== undefined && TAGS.some((tag) => tag.startsWith(start.trim().toLowerCase()));
@@ -91,7 +93,7 @@ export function lookupIn(text: string, before: Lookup["by"][]): Lookup | undefin
   if (before.length >= MAX_LOOKUPS) return undefined;
   const [, line] = /<find\b[^>]*>([^]*?)(?:<\/find>|$)/i.exec(text) ?? [];
   if (line !== undefined) {
-    const { search, pages, concept } = (jsonIn(line) ?? {}) as Record<string, unknown>;
+    const { search, pages, concept } = fieldsIn(line);
     if (typeof concept === "string") return { by: "concept", name: concept };
     const numbers = textsIn(pages);
     return numbers.length > 0 ? { by: "pages", numbers } : { by: "search", words: textsIn(search) };
@@ -121,11 +123,11 @@ export function askedIn(text: string): Asked | undefined {
   const [, question, expects] =
     /"question"\s*:\s*"([^]*?)"\s*,\s*"expects"\s*:\s*"([^]*)"\s*\}?\s*$/.exec(line ?? "") ?? [];
   if (!question?.trim()) return undefined;
-  const [, part] = /part\s*=\s*"?(\d+)/.exec(tag!) ?? [];
+  const [, part] = /part\s*=\s*"?(\d+)/.exec(sure(tag)) ?? [];
   return {
     part: part === undefined ? undefined : Number(part) - 1,
     question: unescaped(question),
-    expects: unescaped(expects!),
+    expects: unescaped(sure(expects)),
   };
 }
 
@@ -134,7 +136,7 @@ export function askedIn(text: string): Asked | undefined {
  * such as \frac with one backslash, which JSON takes for a control character.
  */
 function unescaped(text: string) {
-  return text.replace(/\\(?:u([0-9a-fA-F]{4})|n(?![a-z])|([\\"/]))/g, (_all, code?: string, sign?: string) =>
-    code ? String.fromCharCode(parseInt(code, 16)) : (sign ?? "\n"),
+  return text.replaceAll(/\\(?:u([0-9a-fA-F]{4})|n(?![a-z])|([\\"/]))/g, (_all, code?: string, sign?: string) =>
+    code ? String.fromCharCode(Number.parseInt(code, 16)) : (sign ?? "\n"),
   );
 }

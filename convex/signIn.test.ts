@@ -1,6 +1,8 @@
 import { convexTest } from "convex-test";
-import { type FunctionReference, makeFunctionReference } from "convex/server";
-import { ConvexError, jsonToConvex, type Value, type ValidatorJSON } from "convex/values";
+import { makeFunctionReference } from "convex/server";
+import type { FunctionReference } from "convex/server";
+import { ConvexError, jsonToConvex } from "convex/values";
+import type { Value, ValidatorJSON } from "convex/values";
 import { expect, test } from "vitest";
 import schema from "./schema";
 

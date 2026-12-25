@@ -1,8 +1,11 @@
-import { type Infer, v } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { sure } from "./checks";
 import type { NoReply, Problem } from "./model";
-import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
 
 /**
@@ -110,7 +113,7 @@ export async function endMisread(ctx: MutationCtx, job: Doc<"jobs">) {
 /** Moves a page to the front, if it still waits to be read. */
 export async function readFirst(ctx: MutationCtx, source: Id<"sources">, page: number) {
   const job = await pageJob(ctx, source, page);
-  if (isWaiting(job)) await ctx.db.patch(job!._id, { openedAt: Date.now() });
+  if (isWaiting(job)) await ctx.db.patch(sure(job)._id, { openedAt: Date.now() });
 }
 
 /** Whether a job is still to begin, or to begin again. */
@@ -124,7 +127,7 @@ async function markPage(ctx: MutationCtx, source: Id<"sources">, n: number) {
     .query("pages")
     .withIndex("by_source", (q) => q.eq("source", source).eq("n", n))
     .unique();
-  await ctx.db.patch(page!._id, { status: "may_have_errors" });
+  await ctx.db.patch(sure(page)._id, { status: "may_have_errors" });
 }
 
 /**
@@ -198,7 +201,7 @@ async function unexplained(ctx: QueryCtx) {
     .query("jobs")
     .withIndex("by_status", (q) => q.eq("status", "paused").eq("task.kind", "read_page"))
     .take(PAGES_AT_ONCE);
-  return paused.filter(({ waitsFor }) => !isExplained(waitsFor!));
+  return paused.filter(({ waitsFor }) => !isExplained(sure(waitsFor)));
 }
 
 /** Whether a problem is known to be the same for every request: the allowance, or signing in. */

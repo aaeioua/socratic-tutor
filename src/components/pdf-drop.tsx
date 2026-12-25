@@ -2,7 +2,8 @@
 
 import { useMutation } from "convex/react";
 import type { FunctionArgs } from "convex/server";
-import { type DragEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import type { DragEvent } from "react";
 import { api } from "../../convex/_generated/api";
 import { isPdf, NOT_A_PDF } from "../../convex/pdf";
 import { Button } from "@/components/ui/button";

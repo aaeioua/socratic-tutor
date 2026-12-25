@@ -1,11 +1,12 @@
-import { ConvexError, type Infer, v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
 import { linkCheck } from "./chapterConcepts";
 import { chaptersOf } from "./chapters";
 import {
   attempt,
-  type Attempt,
   conceptsJob,
   endJob,
   forgetFirstReplies,
@@ -15,6 +16,8 @@ import {
   repeatJob,
   requireAttempt,
 } from "./jobs";
+import { sure } from "./checks";
+import type { Attempt } from "./jobs";
 import { requireChapter, requireOwner, requireProject, requireThread } from "./owner";
 import schema, { problem } from "./schema";
 
@@ -82,8 +85,8 @@ export async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
   const ids = [...new Set(concepts.flatMap(({ quotes }) => quotes[0]?.chapter ?? []))];
   const chapters = await Promise.all(
     ids.map(async (id) => {
-      const { source, n } = (await ctx.db.get(id))!;
-      return { id, n, added: (await ctx.db.get(source))!._creationTime };
+      const { source, n } = sure(await ctx.db.get(id));
+      return { id, n, added: sure(await ctx.db.get(source))._creationTime };
     }),
   );
   const order = chapters.sort((a, b) => a.added - b.added || a.n - b.n).map(({ id }) => id);
@@ -118,8 +121,8 @@ function ideasIn(links: Doc<"links">[]) {
   const ideas = links.flatMap(({ _id, prerequisite }) => ("idea" in prerequisite ? [{ _id, ...prerequisite }] : []));
   const same = Map.groupBy(ideas, ({ section, idea }) => JSON.stringify([section, idea]));
   return [...same.values()].map((some) => ({
-    idea: some[0]!.idea,
-    section: some[0]!.section,
+    idea: sure(some[0]).idea,
+    section: sure(some[0]).section,
     links: some.map(({ _id }) => _id),
   }));
 }
@@ -216,7 +219,7 @@ export const work = internalQuery({
   }),
   handler: async (ctx, args) => {
     const { project, source: id, chapter, firstReply, fromPage } = await requireWork(ctx, args);
-    const { file, pageCount } = (await ctx.db.get(id))!;
+    const { file, pageCount } = sure(await ctx.db.get(id));
     const book = await chaptersOf(ctx, id);
     const map = await conceptsOf(ctx, project);
     return {
@@ -229,7 +232,7 @@ export const work = internalQuery({
         lastPage,
       })),
       file,
-      pageCount: pageCount!,
+      pageCount: sure(pageCount),
       map: map.map(({ _id, name, can, parts }) => ({ _id, name, can, parts: parts.map(({ text }) => text) })),
       waiting: ideasIn(await waitingFor(ctx, chapter)),
       firstReply,
@@ -286,7 +289,7 @@ export const finish = internalMutation({
     const { owner, project, source, chapter } = job;
 
     for (const { concept, ...taught } of matched) {
-      const { quotes, taughtFrom } = (await ctx.db.get(concept))!;
+      const { quotes, taughtFrom } = sure(await ctx.db.get(concept));
       const others = await Promise.all(quotes.map((quote) => conceptsJob(ctx, quote.chapter)));
       // A Chapter that was put off can be done after one that was started later.
       const isLatest = others.every((other) => !other || other._creationTime <= job._creationTime);
@@ -317,7 +320,7 @@ export const finish = internalMutation({
         "concept" in prerequisite ? [{ concept, prerequisite: prerequisite.concept }] : [],
       ),
     );
-    const idOf = (one: Infer<typeof end>) => (typeof one === "number" ? ids[one]! : one);
+    const idOf = (one: Infer<typeof end>) => (typeof one === "number" ? sure(ids[one]) : one);
     const add = (link: Pick<Doc<"links">, "concept" | "prerequisite" | "reason" | "quote">) =>
       ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
     const foundFor = new Map(reliedOn.flatMap(({ links, concept }) => links.map((id) => [id, idOf(concept)])));
@@ -333,8 +336,8 @@ export const finish = internalMutation({
     }
     for (const { concept, chapter, section, idea, ...because } of earlier) {
       // Which of a started Chapter's Concepts it is can't be told here.
-      if ((await ctx.db.get(chapter))!.conceptsFound) continue;
-      await add({ concept: ids[concept]!, prerequisite: { chapter, section, idea }, ...because });
+      if (sure(await ctx.db.get(chapter)).conceptsFound) continue;
+      await add({ concept: sure(ids[concept]), prerequisite: { chapter, section, idea }, ...because });
     }
 
     await forgetFirstReplies(ctx, project);

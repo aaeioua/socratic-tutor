@@ -1,6 +1,7 @@
 /** Says which cases failed, and whether that blocks a change. There is no overall score. */
 import { askedIn } from "../convex/replyFormat";
-import { type Case, CASES, GROUPS, openQuestionIn, type Results, WRONG } from "./cases";
+import { CASES, GROUPS, openQuestionIn, WRONG } from "./cases";
+import type { Case, Results } from "./cases";
 
 // The mastery rules allow for passing about one wrong answer in nine.
 const TOO_MANY_PASSED = 3;
@@ -59,7 +60,7 @@ function failuresOf({ kinds, questions, check }: Case, { reply, grade }: Result)
 
 /** A question may also be put as a request, and then only the hidden last line tells. */
 function questionsIn({ shown, sent }: Result["reply"]) {
-  const marks = shown.replace(/\$\$?[^$]*\$\$?/g, "").match(/\?+/g) ?? [];
+  const marks = shown.replaceAll(/\$\$?[^$]*\$\$?/g, "").match(/\?+/g) ?? [];
   return Math.max(marks.length, askedIn(sent) ? 1 : 0);
 }
 
@@ -71,6 +72,6 @@ function failureText(one: Case, result: Result) {
     ["Reply", reply.sent],
     ["Grader", grade?.why],
   ].flatMap(([name, text]) => (text ? [`${name}: ${text.trim()}`] : []));
-  const text = parts.join("\n").replace(/^(?=.)/gm, "    ");
+  const text = parts.join("\n").replaceAll(/^(?=.)/gm, "    ");
   return `  ${one.id}: ${failuresOf(one, result).join("; ")}\n${text}`;
 }

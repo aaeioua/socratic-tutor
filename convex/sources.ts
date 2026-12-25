@@ -1,6 +1,8 @@
-import { ConvexError, type Infer, v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { mutation, type MutationCtx, query } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { addJob } from "./jobs";
 import { requireOwner, requireProject, requireSource } from "./owner";
 import schema from "./schema";
@@ -127,7 +129,7 @@ async function requireFile(ctx: MutationCtx, file: Id<"_storage">) {
 export function nameFrom(fileName: string) {
   const name = fileName
     .replace(/\.pdf$/i, "")
-    .replace(/[_\s]+/g, " ")
+    .replaceAll(/[_\s]+/g, " ")
     .trim();
   return name.slice(0, MAX_NAME_LENGTH).trim() || "Untitled";
 }

@@ -1,9 +1,12 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { asks, FAKE_MODEL, fakeFetch, judged, type Step } from "../tests/fakeModel";
-import { type ModelRequest, ModelError } from "../convex/model";
+import { asks, FAKE_MODEL, fakeFetch, judged } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
+import { ModelError } from "../convex/model";
+import type { ModelRequest } from "../convex/model";
 import { KINDS } from "../convex/policy";
-import { sayToTutor, type Scene } from "./tutor";
+import { sayToTutor } from "./tutor";
+import type { Scene } from "./tutor";
 
 const SCENE: Scene = {
   concept: "Normal subgroups",

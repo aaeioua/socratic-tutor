@@ -6,6 +6,8 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "tests/browser/**"],
     // Runs tests in a runtime close to the one Convex runs functions in.
     environment: "edge-runtime",
+    // As the start-up script sets it. The tests answer in its place.
+    env: { MODEL_URL: "http://model.invalid" },
     // convex-test imports the function files itself, so Vitest has to process it.
     server: { deps: { inline: ["convex-test"] } },
   },

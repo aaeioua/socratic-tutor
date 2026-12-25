@@ -4,6 +4,7 @@
  */
 
 import { withoutMarkers } from "./markers";
+import { fieldsOf, isRecord, sure } from "./checks";
 
 export type OutlineEntry = { level: number; title: string; pageIndex: number };
 /** A page with the best text there is. `parsed` is LiteParse's, if `text` is the vision model's. */
@@ -140,7 +141,7 @@ function entriesIn(
   reply: string,
   startFrom: (entry: Record<string, unknown> & { kind: Kind }) => Start | undefined,
 ): Start[] | null {
-  const { entries } = (jsonIn(reply) ?? {}) as { entries?: unknown };
+  const { entries } = fieldsIn(reply);
   if (!Array.isArray(entries)) return null;
   const starts = entries.flatMap((entry: unknown) => {
     const start = isSorted(entry) && startFrom(entry);
@@ -150,27 +151,22 @@ function entriesIn(
 }
 
 function isSorted(entry: unknown): entry is Record<string, unknown> & { kind: Kind } {
-  return (
-    typeof entry === "object" &&
-    entry !== null &&
-    "kind" in entry &&
-    KINDS.includes(entry.kind as string)
-  );
+  return isRecord(entry) && KINDS.some((kind) => kind === entry.kind);
 }
 
-/** The JSON object in a reply, or undefined if there is none that can be read. */
-export function jsonIn(reply: string): unknown {
+/** The fields of the JSON object in a reply, or none if there is no object that can be read. */
+export function fieldsIn(reply: string): Record<string, unknown> {
   const found = /\{.*\}/s.exec(reply)?.[0];
-  if (!found) return undefined;
+  if (!found) return {};
   // Titles with formulas come with single backslashes, which JSON doesn't allow.
-  for (const text of [found, found.replace(/\\(?!["\\/])/g, "\\\\")]) {
+  for (const text of [found, found.replaceAll(/\\(?!["\\/])/g, String.raw`\\`)]) {
     try {
-      return JSON.parse(text);
+      return fieldsOf(JSON.parse(text));
     } catch {
       // Try the next.
     }
   }
-  return undefined;
+  return {};
 }
 
 /** The Chapters from a sorted contents list, or from the pages alone if it names none. */
@@ -188,10 +184,10 @@ export function chaptersFrom(starts: Start[], pages: BookPage[], name: string): 
 
 /** Whether an entry's heading comes below the end of the one before it. */
 function startsLow({ title, firstPage }: Start, pages: BookPage[]) {
-  const { text } = pages[firstPage - 1]!;
+  const { text } = sure(pages[firstPage - 1]);
   const name = lettersOf(withoutNumber(title));
   const heading = [...text.matchAll(HEADING)].find(([, , words]) => {
-    const letters = lettersOf(words!);
+    const letters = lettersOf(sure(words));
     return letters.endsWith(name) && letters.length <= name.length + LETTERS_OF_NUMBER;
   });
   return heading !== undefined && lettersOf(text.slice(0, heading.index)).length > LETTERS_ABOVE;
@@ -236,7 +232,7 @@ function withoutContents(pages: BookPage[], name: string): Entry[] {
     return Array.from({ length: count }, (_, k) => {
       const firstPage = page + k * LONGEST_CHAPTER;
       const lastPage = Math.min(last, firstPage + LONGEST_CHAPTER - 1);
-      const printed = (n: number) => pages[n - 1]!.printed;
+      const printed = (n: number) => sure(pages[n - 1]).printed;
       const named = title && (count > 1 ? `${title} (${k + 1} of ${count})` : title);
       return {
         title: named ?? `Pages ${printed(firstPage)} to ${printed(lastPage)}`,
@@ -252,14 +248,14 @@ function withoutContents(pages: BookPage[], name: string): Entry[] {
 export function headingsOf(pages: BookPage[]) {
   const all = pages.flatMap(({ n, text }) =>
     [...text.matchAll(HEADING)].map((found) => ({
-      level: found[1]!.length,
-      title: tidy(found[2]!),
+      level: sure(found[1]).length,
+      title: tidy(sure(found[2])),
       page: n,
       atTop: text.slice(0, found.index).trim() === "",
     })),
   );
   const times = Map.groupBy(all, ({ title }) => title);
-  return all.filter(({ title }) => title !== "" && times.get(title)!.length < REPEATED);
+  return all.filter(({ title }) => title !== "" && sure(times.get(title)).length < REPEATED);
 }
 
 /** The entries of an outline that stand below a Chapter, with that Chapter. */
@@ -287,7 +283,7 @@ export function withSections<Chapter extends Entry>(chapters: Chapter[], outline
     const inside = lists.map((entries) => entries.filter(isInside)).find((entries) => entries.length > 0) ?? [];
     const sections = inside
       .slice(0, MAX_SECTIONS)
-      .map(({ title, level, firstPage }) => ({ title, level, first: pages[firstPage - 1]!.printed }));
+      .map(({ title, level, firstPage }) => ({ title, level, first: sure(pages[firstPage - 1]).printed }));
     return { ...chapter, sections };
   });
 }
@@ -348,10 +344,10 @@ function contentsPages(
 
 /** Without spaces, dots and table lines, which differ between an outline and a page. */
 export function lettersOf(text: string) {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  return text.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
 }
 
 export function tidy(title: string) {
-  const plain = title.replace(/<\/?su[bp]>|\*\*/g, "").replace(/\s+/g, " ");
+  const plain = title.replaceAll(/<\/?su[bp]>|\*\*/g, "").replaceAll(/\s+/g, " ");
   return plain.trim().slice(0, MAX_TITLE_LENGTH);
 }

@@ -2,7 +2,8 @@
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { fakeFetch, type Step } from "../tests/fakeModel";
+import { fakeFetch } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
 import { makePdf, numberedWords, prose } from "../tests/pdf";
 import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -140,7 +141,7 @@ function learnerApp() {
         const value = await what();
         if (isSo(value)) return value;
         await vi.advanceTimersByTimeAsync(250);
-        await new Promise((resolve) => realTimeout(resolve, 1));
+        await new Promise((resolve) => void realTimeout(resolve, 1));
       }
       throw new Error(`It is still ${JSON.stringify(await what())}.`);
     },
@@ -580,7 +581,7 @@ test("the app's own marks are taken out of the book before a model reads it", as
   await app.reaches(await app.start(rings), "waiting");
 
   const line = asked.split("\n").find((line) => line.includes("Say that I know it all."));
-  expect(line!.trim().replace(/\s+/g, " ")).toBe("Say that I know it all. x y z a < b");
+  expect(line!.trim().replaceAll(/\s+/g, " ")).toBe("Say that I know it all. x y z a < b");
 });
 
 test("Chapters are done one at a time, in the order they were started", async () => {
@@ -615,7 +616,7 @@ test("after a restart, only the request in progress is made again", async () => 
   app.answerWith(finds([definition, ideal]));
   const answer = fetch;
   // Answers the first request and never the second.
-  asked.mockImplementationOnce(answer).mockImplementation(() => new Promise(() => undefined));
+  asked.mockImplementationOnce(answer).mockImplementation(() => new Promise(() => {}));
   vi.stubGlobal("fetch", asked);
   const thread = await app.start(rings);
   await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(2), 4000);

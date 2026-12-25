@@ -8,7 +8,8 @@ import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { Choice } from "@/components/choice";
-import { type Theme, useTheme } from "@/lib/theme";
+import { useTheme } from "@/lib/theme";
+import type { Theme } from "@/lib/theme";
 import { useOpenProject } from "@/lib/use-open-project";
 import { cn } from "@/lib/utils";
 

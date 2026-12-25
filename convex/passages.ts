@@ -7,7 +7,7 @@ const FEWEST_WORDS = 15;
 /** Cuts a page's text into the pieces that search finds. Each shares words with the next. */
 export function passagesIn(page: string): string[] {
   const words = page
-    .replace(/<\/?su[bp]>/g, "")
+    .replaceAll(/<\/?su[bp]>/g, "")
     .split(/\s+/)
     .filter(Boolean);
   if (words.length < FEWEST_WORDS) return [];

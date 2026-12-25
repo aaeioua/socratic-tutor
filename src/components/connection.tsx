@@ -1,7 +1,9 @@
 "use client";
 
 import { ConvexProviderWithAuth, ConvexReactClient, useConvexAuth } from "convex/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { fieldsOf } from "../../convex/checks";
 import { Button } from "@/components/ui/button";
 
 /** Holds the live connection, and shows its children once it is signed in. */
@@ -11,6 +13,7 @@ export function Connection({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Through the app, at whatever address the Learner opened.
     const opened = new ConvexReactClient(`${location.origin}/convex`);
+    // oxlint-disable-next-line react/set-state-in-effect -- It has to be opened and closed by the same effect.
     setClient(opened);
     return () => void opened.close();
   }, []);
@@ -54,10 +57,11 @@ async function fetchAccessToken() {
   for (;;) {
     try {
       const response = await fetch("/auth/token");
-      if (response.ok) return ((await response.json()) as { token: string }).token;
+      const { token } = response.ok ? fieldsOf(await response.json()) : {};
+      if (typeof token === "string") return token;
     } catch {
       // The app is restarting. Giving up would sign the Learner out.
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => void setTimeout(resolve, 1000));
   }
 }

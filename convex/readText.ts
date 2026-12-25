@@ -1,10 +1,12 @@
 "use node";
 
-import { LiteParse, type ParsedPage } from "@llamaindex/liteparse";
+import { LiteParse } from "@llamaindex/liteparse";
+import type { ParsedPage } from "@llamaindex/liteparse";
 import type { FunctionArgs } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import { sure } from "./checks";
 import { attempt } from "./jobs";
 import { isPdf, NOT_A_PDF } from "./pdf";
 import { numbersOn, printedNumbers } from "./printedNumbers";
@@ -39,7 +41,7 @@ export const run = internalAction({
     await clear();
 
     try {
-      const bytes = Buffer.from(await (await ctx.storage.get(file))!.arrayBuffer());
+      const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
       if (!isPdf(bytes)) throw new Unreadable(NOT_A_PDF);
 
       const numbers: Parameters<typeof printedNumbers>[0] = [];

@@ -64,7 +64,7 @@ describe("the judgement", () => {
 
 describe("the question asked", () => {
   test("is read whole, with its Part counted from nought", () => {
-    expect(askedIn(`Right.\n${asked}`)).toEqual({ part: 1, question: "Is $aN \\neq Na$?", expects: "No." });
+    expect(askedIn(`Right.\n${asked}`)).toEqual({ part: 1, question: String.raw`Is $aN \neq Na$?`, expects: "No." });
     expect(askedIn("Right.")).toBeUndefined();
   });
 

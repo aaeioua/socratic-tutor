@@ -1,6 +1,7 @@
 import type { Browser, HTTPResponse, Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
-import { makePdf, type PdfPage } from "../pdf";
+import { makePdf } from "../pdf";
+import type { PdfPage } from "../pdf";
 import { APP_URL, chooseFile, firstLineDrawn, openBrowser, waitForText } from "./app";
 import { compose } from "./compose";
 

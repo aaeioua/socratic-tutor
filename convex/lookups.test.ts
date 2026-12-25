@@ -309,7 +309,7 @@ describe("moving to another Concept", () => {
 
   test("goes by the name, however it is written", async () => {
     const app = await learnerWithQuestion();
-    await app.addConcept("The group $\\mathbb{Z}_n$, **cyclic**", [CYCLIC]);
+    await app.addConcept(String.raw`The group $\mathbb{Z}_n$, **cyclic**`, [CYCLIC]);
     await app.says("Zn!", [finds({ concept: "the group Z_n, cyclic" })], [judged("other"), "So."]);
     expect(lastSent(app.requests.at(-1))).toContain(CYCLIC.text);
   });

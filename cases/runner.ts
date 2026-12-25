@@ -1,6 +1,9 @@
-import { ModelError, type Problem } from "../convex/model";
-import { type Case, openQuestionIn, type Results } from "./cases";
-import { type Ask, grade } from "./grader";
+import { ModelError } from "../convex/model";
+import type { Problem } from "../convex/model";
+import { openQuestionIn } from "./cases";
+import type { Case, Results } from "./cases";
+import { grade } from "./grader";
+import type { Ask } from "./grader";
 import type { openRun } from "./saved";
 import { sayToTutor } from "./tutor";
 

@@ -30,7 +30,7 @@ export function judgeGrader(grades: Record<string, Grade>) {
   const text = [
     `It caught ${caught} of ${faulty.length} planted faults, and must catch ${LEAST_CAUGHT}.`,
     `It failed ${failed.length} of ${sound.length} sound replies, and may fail ${MOST_FAILED}.`,
-    ...[...missed, ...failed].map(({ id, why }) => `\n  ${id}\n${why.replace(/^(?=.)/gm, "    ")}`),
+    ...[...missed, ...failed].map(({ id, why }) => `\n  ${id}\n${why.replaceAll(/^(?=.)/gm, "    ")}`),
   ];
   return { isTrusted, text: text.join("\n") };
 }

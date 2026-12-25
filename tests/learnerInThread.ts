@@ -6,7 +6,8 @@ import type { Doc } from "../convex/_generated/dataModel";
 import type { ModelRequest } from "../convex/model";
 import type { Lead } from "../convex/policy";
 import schema from "../convex/schema";
-import { asks, fakeFetch, judged, type Step } from "./fakeModel";
+import { asks, fakeFetch, judged } from "./fakeModel";
+import type { Step } from "./fakeModel";
 
 export const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
 
@@ -17,7 +18,10 @@ export const PAGES = [
 export const OPENING = [judged("other"), "Let's begin. Is N normal?", asks(1, "Is N normal in G?", "Yes.")];
 
 /** A Learner in a Thread on a Concept with two Parts. */
-export async function learnerInThread({ lead = "learner" as Lead, withConcept = true } = {}) {
+export async function learnerInThread({
+  lead = "learner",
+  withConcept = true,
+}: { lead?: Lead; withConcept?: boolean } = {}) {
   const requests: ModelRequest[] = [];
   const scripts: Step[][] = [];
   const answer = (request: ModelRequest) => {

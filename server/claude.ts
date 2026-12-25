@@ -1,9 +1,11 @@
-import { type Options, query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { execFile } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
+import { fieldsOf } from "../convex/checks.ts";
 import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/model.ts";
 
 const JOBS = {
@@ -68,6 +70,7 @@ export function openModelAddress(port: number, secret: string) {
 }
 
 async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
   const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
   // Stops Claude Code when Convex goes away.
   const gone = new AbortController();
@@ -106,12 +109,10 @@ async function isSignedIn() {
       else reject(error ?? new Error("Claude Code didn't say who is signed in."));
     });
   });
-  const { loggedIn, loginExpiresAt } = JSON.parse(answer) as {
-    loggedIn: boolean;
-    // It still says `loggedIn` after this.
-    loginExpiresAt?: string | null;
-  };
-  return loggedIn && !(loginExpiresAt && Date.parse(loginExpiresAt) < Date.now());
+  const { loggedIn, loginExpiresAt } = fieldsOf(JSON.parse(answer));
+  // It still says `loggedIn` after this.
+  const hasExpired = typeof loginExpiresAt === "string" && Date.parse(loginExpiresAt) < Date.now();
+  return loggedIn === true && !hasExpired;
 }
 
 type ClaudeRequest = Pick<ModelRequest, "system" | "messages"> & {
@@ -190,7 +191,7 @@ export async function askClaude(
         const problem = failure
           ? problemFor(failure, allowanceReturns)
           : { message: "Claude couldn't answer." };
-        const onlyThis = failure && ONLY_THIS.includes(failure) ? (true as const) : undefined;
+        const onlyThis = failure && ONLY_THIS.has(failure) ? (true as const) : undefined;
         return { type: "problem", problem, onlyThis };
       }
       // After some failures Claude Code asks again without streaming the answer.
@@ -205,7 +206,7 @@ export async function askClaude(
 }
 
 // What fails because of the request, and would again.
-const ONLY_THIS = ["refusal", "invalid_request", "max_output_tokens"];
+const ONLY_THIS = new Set(["refusal", "invalid_request", "max_output_tokens"]);
 
 function problemFor(error: string, until: number | undefined): Problem {
   switch (error) {

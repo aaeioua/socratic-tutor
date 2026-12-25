@@ -1,3 +1,4 @@
+import { sure } from "./checks";
 /**
  * The tutoring policy: what the tutor does with a message, once it has been
  * judged, and what the message leaves behind. Nothing here knows the database, a
@@ -247,7 +248,7 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "ask_afresh":
       return { askedBack: false, open: askAnew(), result };
     case "ask_reason":
-      return { askedBack: false, open: { ...open!, askedWhy: true, answered: answer } };
+      return { askedBack: false, open: { ...sure(open), askedWhy: true, answered: answer } };
     case "give_reason": {
       const next = askAnew(partAfter(move.next));
       return { askedBack: false, open: next && withTaught(next, open?.part), explained: open?.part, result };
@@ -273,7 +274,7 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "tell":
       return { askedBack: false, explained: open?.part, result };
     case "answer_aside":
-      return { askedBack, open: { ...open!, ...inWords(newAsked), justTaught: true } };
+      return { askedBack, open: { ...sure(open), ...inWords(newAsked), justTaught: true } };
     case "follow": {
       const next = askAnew();
       // On the same Part it may be the open question put again, for example in another
@@ -293,7 +294,7 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
   /** The Part that the tutor was to go on to, unless the reply names another. */
   function partAfter(next: Next): Partial<OpenQuestion> {
     if (!("part" in next) || (asked?.part !== undefined && state.parts[asked.part])) return {};
-    return { part: state.parts[next.part]!.id };
+    return { part: sure(state.parts[next.part]).id };
   }
 }
 
@@ -329,7 +330,7 @@ function isPass(kind: Kind, { helped, justTaught }: OpenQuestion) {
 /** The start of a question that the reply asks, on the Part it names, else the one that was meant. */
 function started({ parts, open, taught }: State, { part, ...asked }: Asked, meant?: number): OpenQuestion {
   const named = part === undefined ? undefined : parts[part]?.id;
-  const id = named ?? parts[meant ?? -1]?.id ?? open?.part ?? parts[nextPart(parts) ?? 0]!.id;
+  const id = named ?? parts[meant ?? -1]?.id ?? open?.part ?? sure(parts[nextPart(parts) ?? 0]).id;
   return withTaught(newQuestion({ part: id, root: asked.question, ...asked }), taught);
 }
 

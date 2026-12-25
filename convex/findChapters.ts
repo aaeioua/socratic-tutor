@@ -3,20 +3,23 @@
 import { LiteParse } from "@llamaindex/liteparse";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { type ActionCtx, internalAction } from "./_generated/server";
+import { internalAction } from "./_generated/server";
+import type { ActionCtx } from "./_generated/server";
 import {
-  type BookPage,
   chaptersFrom,
   contentsRequest,
   isUseful,
-  type OutlineEntry,
   SYSTEM,
   unsearchedPages,
   unsorted,
   withSections,
 } from "./bookContents";
-import { type Attempt, attempt } from "./jobs";
-import { askForWhole, type NoReply } from "./model";
+import type { BookPage, OutlineEntry } from "./bookContents";
+import { sure } from "./checks";
+import { attempt } from "./jobs";
+import type { Attempt } from "./jobs";
+import { askForWhole } from "./model";
+import type { NoReply } from "./model";
 
 // A page has a few passages, or some dozens at most.
 const CLEARED_AT_ONCE = 50;
@@ -28,7 +31,7 @@ export const run = internalAction({
   handler: async (ctx, attempt) => {
     const { file, name } = await ctx.runQuery(internal.chapters.book, attempt);
     const pages = await pagesOf(ctx, attempt, 1);
-    const bytes = Buffer.from(await (await ctx.storage.get(file))!.arrayBuffer());
+    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
     const outline = await outlineOf(bytes, pages.length);
 
     const makeDo = async ({ problem, broken }: NoReply) => {
@@ -84,7 +87,7 @@ export async function outlineOf(bytes: Buffer, pageCount: number): Promise<Outli
   const entries = outline
     .map(({ level, title, pageIndex }) => ({
       level,
-      title: title.replace(/\s+/g, " ").trim(),
+      title: title.replaceAll(/\s+/g, " ").trim(),
       pageIndex,
     }))
     // Some entries point nowhere.
@@ -96,7 +99,7 @@ export async function outlineOf(bytes: Buffer, pageCount: number): Promise<Outli
 function inFull(chapters: ReturnType<typeof chaptersFrom>, outline: OutlineEntry[], pages: BookPage[]) {
   return withSections(chapters, outline, pages).map((chapter) => ({
     ...chapter,
-    first: pages[chapter.firstPage - 1]!.printed,
-    last: pages[chapter.lastPage - 1]!.printed,
+    first: sure(pages[chapter.firstPage - 1]).printed,
+    last: sure(pages[chapter.lastPage - 1]).printed,
   }));
 }

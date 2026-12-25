@@ -14,6 +14,7 @@ export function usePlace() {
   const { id } = useParams<{ id: string }>();
   const key = `place:${id}`;
   const [place, setPlace] = useState(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only this hook writes it.
     () => JSON.parse(localStorage.getItem(key) ?? '{"pages":{}}') as Place,
   );
 

@@ -5,6 +5,7 @@
  * where on it to look. They don't show that the page supports the sentence.
  */
 import type { Id } from "./_generated/dataModel";
+import { sure } from "./checks";
 
 /** A page that the tutor was given in the Thread. */
 export type GivenPage = {
@@ -64,16 +65,16 @@ export function citationReader(given: GivenPage[]) {
   };
 
   return (reply: string): { shown: string; citations: Citation[] } => {
-    const written = reply.replace(TWO, "$1] [");
+    const written = reply.replaceAll(TWO, "$1] [");
     const citations: Citation[] = [];
     let shown = "";
     // Without the page numbers.
     let said = "";
     let end = 0;
     for (const { 0: mark, 1: space = "", 2: tag, 3: number, 4: words = "", index } of written.matchAll(CITATION)) {
-      const place = check(tag, number!, words);
-      if (!place && words === "" && !PAGE_NUMBER.test(number!)) continue;
-      const before = written.slice(end, index).replace(UNREADABLE, "");
+      const place = check(tag, sure(number), words);
+      if (!place && words === "" && !PAGE_NUMBER.test(sure(number))) continue;
+      const before = written.slice(end, index).replaceAll(UNREADABLE, "");
       shown += before;
       said += before;
       end = index + mark.length;
@@ -84,7 +85,7 @@ export function citationReader(given: GivenPage[]) {
       shown += `(p. ${page.printed})`;
       citations.push({ source: page.source, page: page.n, words, found, sentence: lastSentence(said) });
     }
-    return { shown: shown + written.slice(end).replace(UNREADABLE, "").replace(STARTED, ""), citations };
+    return { shown: shown + written.slice(end).replaceAll(UNREADABLE, "").replace(STARTED, ""), citations };
   };
 }
 
@@ -109,7 +110,7 @@ function placeOf({ tag, number, words }: { tag?: string; number: string; words: 
 /** The sentence that a text ends with, together with the formulas on lines of their own after it. */
 function lastSentence(text: string) {
   // The full stops and line breaks in a formula end nothing.
-  const plain = text.replace(FORMULA, (formula) => "$".repeat(formula.length));
+  const plain = text.replaceAll(FORMULA, (formula) => "$".repeat(formula.length));
   const starts = [...plain.matchAll(NEXT_SENTENCE)].map((gap) => gap.index + gap[0].length);
   return text.slice(starts.findLast((at) => /[^\s$.,;:]/.test(plain.slice(at)))).trim();
 }
@@ -123,19 +124,19 @@ export function locate(text: string, words: string): [start: number, end: number
   const wanted = lettersIn(words).letters;
   const { letters, places } = lettersIn(text);
   const at = wanted === "" ? -1 : letters.indexOf(wanted);
-  return at < 0 ? null : [places[at]!, places[at + wanted.length - 1]! + 1];
+  return at < 0 ? null : [sure(places[at]), sure(places[at + wanted.length - 1]) + 1];
 }
 
 /** The letters and digits of a text, and where in it each one stands. */
 function lettersIn(text: string) {
   // LaTeX's commands and the tags of raised and lowered letters aren't words.
-  const bare = text.replace(/\\[a-zA-Z]+|<\/?su[bp]>/g, (found) => " ".repeat(found.length));
+  const bare = text.replaceAll(/\\[a-zA-Z]+|<\/?su[bp]>/g, (found) => " ".repeat(found.length));
   let letters = "";
   const places: number[] = [];
   let at = 0;
   for (const sign of bare) {
     // Takes joined letters and accents apart.
-    const plain = sign.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const plain = sign.normalize("NFKD").toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
     letters += plain;
     for (let i = 0; i < plain.length; i++) places.push(at);
     at += sign.length;
