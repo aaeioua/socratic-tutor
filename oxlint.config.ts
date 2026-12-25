@@ -17,7 +17,6 @@ export default defineConfig({
     "no-promise-executor-return": ["error", { allowVoid: true }],
     // Off until each is looked at in a commit of its own.
     "@nkzw/no-instanceof": "off",
-    "import/no-namespace": "off",
     "jsx-a11y/no-autofocus": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
     "quality/no-array-filter-map": "off",
@@ -27,4 +26,8 @@ export default defineConfig({
     "typescript/no-unsafe-type-assertion": "off",
     "unicorn/consistent-function-scoping": "off",
   },
+  overrides: [
+    // From shadcn, whose command writes them again.
+    { files: ["src/components/ui/**"], rules: { "import/no-namespace": "off" } },
+  ],
 });
