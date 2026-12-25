@@ -26,9 +26,11 @@ export default defineConfig({
     // `unknown` says that a value still has to be checked, or that nobody uses it.
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
+    // Mostly JSON from the app's other half, the model server or its own files. TypeScript has
+    // no way to know its type, and a check at run time would guard against the app itself.
+    "typescript/no-unsafe-type-assertion": "off",
     // Off until each is looked at in a commit of its own.
     "typescript/no-non-null-assertion": "off",
-    "typescript/no-unsafe-type-assertion": "off",
   },
   overrides: [
     // The Learner opens a Thread to write in it, and presses Edit to edit.
