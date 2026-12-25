@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { chaptersOf } from "./chapters";
 import { inBookOrder } from "./concepts";
+import type { History } from "./history";
 import { contentsText } from "./tutorPrompt";
 import type { ListedBook } from "./tutorPrompt";
 
@@ -37,19 +38,17 @@ export function isTaught({ parts }: Doc<"concepts">) {
 }
 
 /** The lists for the Thread's next message, unless the model has them as they are now. */
-export async function newContents(ctx: QueryCtx, thread: Doc<"threads">): Promise<string | undefined> {
+export async function newContents(
+  ctx: QueryCtx,
+  thread: Doc<"threads">,
+  { restart, messages }: History,
+): Promise<string | undefined> {
   const contents = await contentsOf(ctx, thread.project);
-  const sentLast = await ctx.db
-    .query("messages")
-    .withIndex("by_thread", (q) => q.eq("thread", thread._id))
-    .order("desc")
-    // One that waits isn't part of what the model gets.
-    .filter((q) => q.and(q.eq(q.field("hasContents"), true), q.neq(q.field("status"), "waiting")))
-    .first();
-  return sentLast?.sent.includes(contents) ? undefined : contents;
+  const sentLast = messages.findLast(({ hasContents }) => hasContents)?.sent ?? restart?.text;
+  return sentLast?.includes(contents) ? undefined : contents;
 }
 
-async function contentsOf(ctx: QueryCtx, project: Id<"projects">) {
+export async function contentsOf(ctx: QueryCtx, project: Id<"projects">) {
   const ready = (await booksOf(ctx, project)).filter(({ source }) => source.status === "ready");
   const books: ListedBook[] = await Promise.all(
     ready.map(async ({ source, tag }) => ({

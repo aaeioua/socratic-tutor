@@ -8,13 +8,15 @@ import { lettersOf } from "./bookContents";
 import { isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
 import type { GivenPage } from "./citations";
 import { sure } from "./checks";
+import { historyOf } from "./history";
+import type { History } from "./history";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { after, JUST_TELL_ME, partStates } from "./policy";
 import type { Asked, OpenQuestion, State } from "./policy";
 import { judgementIn } from "./replyFormat";
 import type { Judgement } from "./replyFormat";
-import { freeTurnText, judgeText, movedText, noConceptText, SAME_CONCEPT, turnText } from "./tutorPrompt";
+import { freeTurnText, holdsConceptPages, judgeText, movedText, noConceptText, SAME_CONCEPT, turnText } from "./tutorPrompt";
 import type { TaughtPage } from "./tutorPrompt";
 
 // A Learner gives a few for each Part of a Concept, so this is only a limit on the work.
@@ -25,9 +27,9 @@ const MAX_PAGES = 40;
 const WANTS_ANSWER = new RegExp(`^${JUST_TELL_ME}[.!]*$`, "i");
 
 /** What to save with the Learner's message when it is sent. */
-export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, message: string) {
+export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, message: string, history: History) {
   const { lead } = thread;
-  const contents = await newContents(ctx, thread);
+  const contents = await newContents(ctx, thread, history);
   const hasContents = contents !== undefined;
   const concept = await conceptOf(ctx, thread);
   if (!concept) {
@@ -35,16 +37,15 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, message: st
     return { lead, sent, hasContents, pagesOf: undefined, given: undefined };
   }
 
-  const opening = !(await hasPages(ctx, thread._id, concept._id));
+  const opening = !hasPages(history, concept._id);
   const state = await stateOf(ctx, thread, concept, { lead, opening });
-  const pages = opening ? await pagesOf(ctx, concept) : undefined;
-  const taught = pages && (await asTaught(ctx, thread.project, pages));
+  const pages = opening ? await conceptPages(ctx, concept) : undefined;
   return {
     lead,
-    sent: turnText({ contents, concept: inWords(concept), state, pages: taught }, message),
+    sent: turnText({ contents, concept: inWords(concept), state, pages: pages?.taught }, message),
     hasContents,
     pagesOf: opening ? concept._id : undefined,
-    given: pages?.map(asGiven),
+    given: pages?.given,
   };
 }
 
@@ -60,11 +61,10 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
 
   const lead = message.lead ?? thread.lead;
   const state = await stateOf(ctx, movedFrom(thread), concept, { lead, opening: true });
-  const pages = (await hasPages(ctx, thread._id, concept._id)) ? undefined : await pagesOf(ctx, concept);
-  const taught = pages && (await asTaught(ctx, thread.project, pages));
+  const pages = hasPages(await historyOf(ctx, thread._id), concept._id) ? undefined : await conceptPages(ctx, concept);
   return {
-    answer: movedText({ concept: inWords(concept), state, pages: taught }),
-    given: pages?.map(asGiven) ?? [],
+    answer: movedText({ concept: inWords(concept), state, pages: pages?.taught }),
+    given: pages?.given ?? [],
     pagesOf: concept._id,
   };
 }
@@ -191,14 +191,29 @@ function inWords({ name, can, parts }: Doc<"concepts">) {
 }
 
 /** Whether the model has been given the Concept's pages in this Thread. */
-async function hasPages(ctx: QueryCtx, thread: Id<"threads">, concept: Id<"concepts">) {
-  const sentWith = await ctx.db
-    .query("messages")
-    .withIndex("by_pages", (q) => q.eq("thread", thread).eq("pagesOf", concept))
-    // One that waits isn't part of what the model gets.
-    .filter((q) => q.neq(q.field("status"), "waiting"))
-    .first();
-  return sentWith !== null;
+function hasPages({ restart, messages }: History, concept: Id<"concepts">) {
+  return restart?.pagesOf === concept || messages.some((message) => isWithPages(message, concept));
+}
+
+/** Whether the Concept's pages went to the model with a message, or with what was looked up for it. */
+function isWithPages({ role, pagesOf, lookups = [] }: Doc<"messages">, concept: Id<"concepts">) {
+  if (pagesOf !== concept) return false;
+  // A Thread that comes back to a Concept doesn't get them again.
+  return role === "learner" || lookups.some(({ by, answer }) => by === "concept" && holdsConceptPages(answer));
+}
+
+/** The pages of the Concept being taught, if the model has been given them in this Thread. */
+export async function pagesHad(ctx: QueryCtx, thread: Doc<"threads">, history: History) {
+  const concept = await conceptOf(ctx, thread);
+  if (!concept || !hasPages(history, concept._id)) return undefined;
+  const isWith = (message: Doc<"messages">) => isWithPages(message, concept._id);
+  return { concept, isWith, ...(await conceptPages(ctx, concept)) };
+}
+
+/** A Concept's pages as the tutor gets them, and which those are. */
+async function conceptPages(ctx: QueryCtx, concept: Doc<"concepts">) {
+  const pages = await pagesOf(ctx, concept);
+  return { taught: await asTaught(ctx, concept.project, pages), given: pages.map(asGiven) };
 }
 
 /** The pages that a Concept is taught from. */
@@ -209,16 +224,16 @@ async function pagesOf(ctx: QueryCtx, { quotes, taughtFrom }: Doc<"concepts">) {
   return pages.flatMap((page) => (page ? [page] : []));
 }
 
-/** The pages that went to the model in a Thread with these messages, to check Citations against. */
+/** The pages that went to the model in a Thread with these, to check Citations against. */
 export async function pagesGiven(
   ctx: QueryCtx,
   thread: Id<"threads">,
-  messages: Doc<"messages">[],
+  sentWith: Pick<Doc<"messages">, "given" | "pagesOf">[],
 ): Promise<GivenPage[]> {
   const { project } = sure(await ctx.db.get(thread));
   const tagOf = await tagsOf(ctx, project);
   const given = await Promise.all(
-    messages.filter(({ status }) => status !== "waiting").map(async ({ given, pagesOf: concept }) => {
+    sentWith.map(async ({ given, pagesOf: concept }) => {
       if (given || !concept) return given ?? [];
       // It was sent before the app kept a list.
       const taught = await ctx.db.get(concept);

@@ -19,6 +19,10 @@ export const problem = v.object({
 /** What the tutor can look up before it replies. */
 export const lookupKind = v.union(v.literal("search"), v.literal("pages"), v.literal("concept"));
 
+const outcome = v.union(v.literal("pass"), v.literal("miss"), v.literal("not_counted"));
+
+const givenPage = v.object({ source: v.id("sources"), page: v.number() });
+
 const role = v.union(v.literal("learner"), v.literal("tutor"));
 
 // The log refers to a Part by its ID, so the ID is made once with
@@ -90,8 +94,6 @@ export default defineSchema({
     taught: v.optional(partId),
     // The Parts that the tutor has explained here.
     explained: v.optional(v.array(partId)),
-    // The `n` of the message where the model's own copy of the Thread starts.
-    modelStartsAt: v.optional(v.number()),
     // When the Learner last wrote in it.
     usedAt: v.number(),
   })
@@ -115,7 +117,7 @@ export default defineSchema({
     // The contents lists and the names of the Concepts went to the model with it.
     hasContents: v.optional(v.boolean()),
     // The pages that the model was given with it, or before it wrote it if it is a reply.
-    given: v.optional(v.array(v.object({ source: v.id("sources"), page: v.number() }))),
+    given: v.optional(v.array(givenPage)),
     // What the tutor looked up before it wrote this, oldest first.
     lookups: v.optional(
       v.array(
@@ -175,9 +177,24 @@ export default defineSchema({
     ),
   })
     .index("by_thread", ["thread", "n"])
-    .index("by_pages", ["thread", "pagesOf"])
     // Finds a reply that hasn't ended.
     .index("by_writing", ["writing.attempt"]),
+
+  // One each time a Thread got too long for the model. The last one counts.
+  restarts: ownedTable({
+    thread: v.id("threads"),
+    // The `n` of the first message that the model still gets as it was.
+    from: v.number(),
+    // What it gets in place of those before. It is kept, because it must stay the same until the next restart.
+    text: v.string(),
+    // What the Learner wrote in those, and the questions with how they went, for the next restart.
+    wrote: v.array(v.string()),
+    // Without how it went if nothing had come of a question by then.
+    questions: v.array(v.object({ question: v.string(), went: v.optional(v.object({ kind, outcome })) })),
+    // The Concept whose pages are in the text, and which those are.
+    pagesOf: v.optional(v.id("concepts")),
+    given: v.optional(v.array(givenPage)),
+  }).index("by_thread", ["thread"]),
 
   // The log is the record of learning. The status and estimate on a Concept are
   // a copy that can be rebuilt from it.
@@ -195,7 +212,7 @@ export default defineSchema({
         answer: v.string(),
         // How the answer was judged.
         kind,
-        outcome: v.union(v.literal("pass"), v.literal("miss"), v.literal("not_counted")),
+        outcome,
         // The exact model that judged it.
         model: v.string(),
         // The reply that judged it.
@@ -214,7 +231,9 @@ export default defineSchema({
     ),
   })
     .index("by_project", ["project", "at"])
-    .index("by_concept", ["concept", "at"]),
+    .index("by_concept", ["concept", "at"])
+    // Finds the result that a reply gave.
+    .index("by_message", ["entry.message"]),
 
   concepts: ownedTable({
     project: v.id("projects"),

@@ -2,13 +2,14 @@
  * What the tutor is told. The system prompt is the same for every message of
  * every Thread. What changes comes with the message: the contents of the books,
  * the Concept's pages, the state of the Thread, and what to do for each way the
- * message can be judged. Most of the wording was tried in prototype/tutor-turn
+ * message can be judged. In a long Thread, a text takes the place of its older
+ * messages. Most of the wording was tried in prototype/tutor-turn
  * and prototype/lookup, so try a change to it with `npm run cases`.
  */
 import { sure } from "./checks";
 import { withoutMarkers } from "./markers";
 import { KINDS, moveFor } from "./policy";
-import type { Kind, Lead, Move, Next, PartState, State } from "./policy";
+import type { Kind, Lead, Move, Next, PartState, Result, State } from "./policy";
 
 /** The Concept being taught, with its Parts in the order of the state's. */
 export type Taught = { name: string; can: string; parts: string[] };
@@ -91,6 +92,45 @@ export const JUDGE_SYSTEM = `You judge what a Learner wrote to their one-to-one 
 ${JUDGING}
 "misjudged" is always false here.`;
 
+/** A question from an older message, with how it went if anything came of it. */
+export type AskedBefore = { question: string; went?: Pick<Result, "kind" | "outcome"> };
+
+/**
+ * What takes the place of a long Thread's older messages. Tried in
+ * prototype/thread-history. The contents and pages are there if they went with those.
+ */
+export function restartText({ contents, pages, wrote, questions }: {
+  contents?: string;
+  pages?: { concept: string; pages: TaughtPage[] };
+  wrote: string[];
+  questions: AskedBefore[];
+}) {
+  const earlier = [
+    "This Thread is longer than what you see here. Your own older replies have been left out. If the Learner refers to something in one of them, say that you can no longer see it, and don't guess what it said.",
+    listed("What the Learner wrote before the messages below, oldest first. Requests about how you write still hold:", wrote),
+    listed("Questions you have already asked in that time, and how they went:", questions.map(askedText)),
+  ];
+  return joined([
+    contents,
+    pages && conceptPagesText(pages.concept, pages.pages),
+    `<earlier_messages>\n${joined(earlier)}\n</earlier_messages>`,
+  ]);
+}
+
+function askedText({ question, went }: AskedBefore) {
+  return `${question.replaceAll(/\s*\n\s*/g, " ")} (${went ? wentText(went) : "nothing came of it by then"})`;
+}
+
+function wentText({ kind, outcome }: Pick<Result, "kind" | "outcome">) {
+  if (outcome === "pass") return "answered rightly";
+  if (outcome === "miss") return "answered wrongly, or not known";
+  return kind === "right" ? "answered rightly after help" : "not answered in full by themselves";
+}
+
+function listed(title: string, lines: string[]) {
+  return lines.length > 0 ? `${title}\n${lines.map((line) => `- ${line}`).join("\n")}` : undefined;
+}
+
 type OnConcept = { concept: Taught; state: State; pages?: TaughtPage[] };
 
 /** The Learner's message as the tutor gets it. */
@@ -119,7 +159,7 @@ export function noConceptText(name: string, concepts: string[]) {
 export const SAME_CONCEPT = "This is the Concept being taught already. Go on by the state and <what_to_do> that you have.";
 
 function conceptTexts({ concept, state, pages }: OnConcept) {
-  return [pages && conceptPagesText(concept, pages), stateText(concept, state), whatToDo(table(state))];
+  return [pages && conceptPagesText(concept.name, pages), stateText(concept, state), whatToDo(table(state))];
 }
 
 /** A book as its contents list shows it. */
@@ -170,7 +210,12 @@ export function judgeText(
 
 const NO_CONCEPT = `For every kind: help the Learner with what they want to understand. Ask before you tell, with one question at a time, unless they ask for a fact or to be told the answer. If the tutor leads, also say what comes next. Leave out the last line.`;
 
-function conceptPagesText({ name }: Taught, pages: TaughtPage[]) {
+/** Whether a text that the tutor got has a Concept's pages in it. */
+export function holdsConceptPages(text: string) {
+  return text.includes("<concept_pages>");
+}
+
+function conceptPagesText(name: string, pages: TaughtPage[]) {
   return `<concept_pages>\nThe book's pages on "${withoutMarkers(name)}":\n${pagesText(pages)}\n</concept_pages>`;
 }
 

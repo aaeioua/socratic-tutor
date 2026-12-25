@@ -1,0 +1,139 @@
+/**
+ * Starts the model again when a Thread gets too long for it, from a text that holds
+ * what matters of the older messages. The Learner still sees them all. The words of
+ * that text are in tutorPrompt.ts.
+ */
+import type { Doc } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { contentsOf } from "./bookList";
+import { asSent, historyOf, sizeOf } from "./history";
+import type { History } from "./history";
+import { MOST_TOKENS } from "./model";
+import { askedIn } from "./replyFormat";
+import { pagesHad, turnFor } from "./turn";
+import { restartText } from "./tutorPrompt";
+import type { AskedBefore } from "./tutorPrompt";
+
+// In tokens. A longer Thread costs more and is slower, long before it no longer fits.
+const LONG = 60_000;
+// What there is at least for the lists of what was written and asked, and for the Thread to
+// grow, however long the Concept's pages and the last exchanges are.
+const ROOM = 30_000;
+// How much of that a restart leaves free, so that the next one isn't due at once.
+const GROWTH = 10_000;
+// How many of the last exchanges stay as they were, and how many if that is still too long.
+const KEPT = 6;
+const KEPT_AT_LEAST = 3;
+// Of each of the Learner's older messages, in characters.
+const MAX_LENGTH = 600;
+
+/** What to save with the Learner's message when it is sent. Starts the model again first if it has to. */
+export async function turnWithRoom(ctx: MutationCtx, thread: Doc<"threads">, message: string) {
+  const history = await historyOf(ctx, thread._id);
+  const turn = await turnFor(ctx, thread, message, history);
+  const sizeWith = (start: Parameters<typeof asSent>[0]) =>
+    sizeOf([...asSent(start), { role: "learner", text: turn.sent }]);
+  const size = sizeWith(history);
+  if (size <= LONG) return turn;
+
+  const shorterWith = await shortener(ctx, thread, history);
+  const least = sizeWith(shorterWith(KEPT_AT_LEAST, { wrote: [], questions: [] }));
+  const limit = Math.min(MOST_TOKENS, Math.max(LONG, least + ROOM));
+  if (size <= limit) return turn;
+
+  const fits = (start: Parameters<typeof sizeWith>[0]) => sizeWith(start) <= limit - GROWTH;
+  let shorter = shorterWith(KEPT);
+  if (!fits(shorter)) {
+    const { wrote, questions } = shorterWith(KEPT_AT_LEAST).restart;
+    // The Learner's oldest messages go first, and the questions only once all of those have.
+    const without = (gone: number) =>
+      shorterWith(KEPT_AT_LEAST, {
+        wrote: wrote.slice(gone),
+        questions: questions.slice(Math.max(0, gone - wrote.length)),
+      });
+    shorter = without(fewest(wrote.length + questions.length, (gone) => fits(without(gone))));
+  }
+  // The last exchanges may be all there is.
+  if (sizeWith(shorter) >= size) return turn;
+  await ctx.db.insert("restarts", { owner: thread.owner, thread: thread._id, ...shorter.restart });
+  return await turnFor(ctx, thread, message, await historyOf(ctx, thread._id));
+}
+
+/** The lowest number that is enough, given that all above it are too, or `most` if none is. */
+function fewest(most: number, isEnough: (n: number) => boolean) {
+  let [low, high] = [0, most];
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (isEnough(middle)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+type Lists = { wrote: string[]; questions: AskedBefore[] };
+
+/** Makes what the model would start again from with so many exchanges kept, and with all of the lists or these. */
+async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History) {
+  const contents = await contentsOf(ctx, thread.project);
+  const had = await pagesHad(ctx, thread, history);
+  const results = await resultsOf(ctx, history.messages);
+  const starts = history.messages.filter(({ role }) => role === "learner").map(({ n }) => n);
+
+  return (count: number, lists?: Lists) => {
+    const from = starts.at(-count) ?? starts[0] ?? 0;
+    const older = history.messages.filter(({ n }) => n < from);
+    const messages = history.messages.filter(({ n }) => n >= from);
+    const { wrote, questions } = lists ?? {
+      wrote: [...(history.restart?.wrote ?? []), ...older.flatMap(wordsOf)],
+      questions: askedBefore(history.restart?.questions ?? [], older, results),
+    };
+    // What the messages that stay have with them isn't given twice.
+    const pages = had && !messages.some(had.isWith) ? had : undefined;
+    const text = restartText({
+      contents: messages.some(({ hasContents }) => hasContents) ? undefined : contents,
+      pages: pages && { concept: pages.concept.name, pages: pages.taught },
+      wrote,
+      questions,
+    });
+    return {
+      restart: { from, text, wrote, questions, pagesOf: pages?.concept._id, given: pages?.given },
+      messages,
+    };
+  };
+}
+
+/** What the Learner wrote, on one line. */
+function wordsOf({ role, shown }: Doc<"messages">) {
+  if (role !== "learner") return [];
+  // Half of a sign, such as an emoji, can't be saved.
+  const cut = shown.slice(0, MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
+  return [(shown.length > MAX_LENGTH ? `${cut} [cut]` : shown).replaceAll(/\s*\n\s*/g, " ")];
+}
+
+type Result = Extract<Doc<"log">["entry"], { type: "result" }>;
+
+/** The results that these messages gave, oldest first. */
+async function resultsOf(ctx: QueryCtx, messages: Doc<"messages">[]) {
+  const all = await Promise.all(
+    messages.map(({ _id }) =>
+      ctx.db
+        .query("log")
+        .withIndex("by_message", (q) => q.eq("entry.message", _id))
+        .first(),
+    ),
+  );
+  return all.flatMap((one) => (one?.entry.type === "result" ? [one.entry] : []));
+}
+
+/** Each question once, those from before the last restart first, with how it went if that is known by now. */
+function askedBefore(before: AskedBefore[], replies: Doc<"messages">[], results: Result[]): AskedBefore[] {
+  const asked = new Map(before.map(({ question, went }) => [question, went]));
+  for (const { role, sent } of replies) {
+    const question = role === "tutor" ? askedIn(sent)?.question : undefined;
+    if (question !== undefined && !asked.has(question)) asked.set(question, undefined);
+  }
+  for (const { root, question, kind, outcome } of results) {
+    for (const one of [root, question]) if (one !== undefined && asked.has(one)) asked.set(one, { kind, outcome });
+  }
+  return [...asked].map(([question, went]) => ({ question, went }));
+}

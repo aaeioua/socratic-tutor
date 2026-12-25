@@ -5,8 +5,8 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
+import { turnWithRoom } from "./restart";
 import schema from "./schema";
-import { turnFor } from "./turn";
 
 const MAX_LENGTH = 20_000;
 
@@ -56,7 +56,7 @@ export const sendAgain = mutation({
     const thread = await requireThread(ctx, owner, message.thread);
     const n = await nextPlace(ctx, thread._id);
     // What it is sent with is made anew, because the Thread may have gone on since.
-    const turn = await turnFor(ctx, thread, text);
+    const turn = await turnWithRoom(ctx, thread, text);
     await ctx.db.patch(_id, { n, shown: text, ...turn, status: "complete", problem: undefined });
     await addReply(ctx, thread, n + 1);
     await ctx.db.patch(thread._id, { usedAt: Date.now() });
@@ -148,7 +148,7 @@ export async function sendMessage(ctx: MutationCtx, thread: Doc<"threads">, text
     n,
     role: "learner",
     shown: text,
-    ...(await turnFor(ctx, thread, text)),
+    ...(await turnWithRoom(ctx, thread, text)),
     status: "complete",
   });
   await addReply(ctx, thread, n + 1);

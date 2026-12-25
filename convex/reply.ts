@@ -7,9 +7,10 @@ import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { citationReader } from "./citations";
 import type { Citation } from "./citations";
 import { sure } from "./checks";
+import { asSent, historyOf, lookupsOf, sizeOf } from "./history";
 import { goOnWithPages, isAlive } from "./jobs";
-import { ask, askForWhole, BrokeOff, ModelError } from "./model";
-import type { ModelMessage, Problem } from "./model";
+import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
+import type { Problem } from "./model";
 import { lookUp as find } from "./lookups";
 import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, untilFind, visibleIn } from "./replyFormat";
 import schema, { lookupKind, problem } from "./schema";
@@ -25,7 +26,6 @@ const CHECK_EVERY_MS = 2000;
 // Gives an app that crashed the time to come back.
 const START_AGAIN_AFTER_MS = 8000;
 const MAX_ATTEMPTS = 3;
-const MAX_MESSAGES = 1000;
 
 /** One try at a reply. A try that is over can't save anything any more. */
 const attempt = v.object({ reply: v.id("messages"), attempt: v.number() });
@@ -126,6 +126,8 @@ async function askTutor(
     const thread: Infer<typeof soFar> | null = await ctx.runQuery(internal.reply.threadSoFar, attempt);
     if (!thread) return null;
     const { messages, lookedUp, given } = thread;
+    const size = sizeOf(messages);
+    if (size > MOST_TOKENS) throw new ModelError(tooLong(size), true);
     const read = citationReader(given);
 
     let text = "";
@@ -146,6 +148,11 @@ async function askTutor(
       return { model, judged: await judgeApart(ctx, attempt, signal) };
     }
   }
+}
+
+function tooLong(size: number): Problem {
+  const [needed, most] = [Math.ceil(size / 1000) * 1000, MOST_TOKENS].map((n) => n.toLocaleString("en"));
+  return { message: `This needs about ${needed} tokens, with the book's pages. The model takes ${most}.` };
 }
 
 /** Gives the tutor what it asked for in place of replying. Returns whether to go on. */
@@ -210,32 +217,19 @@ const soFar = v.object({
   ),
 });
 
-/** What the model is given: all that got an answer before the reply, and what was looked up for it. */
+/** What the model is given: what it has of the Thread before the reply, and what was looked up for it. */
 export const threadSoFar = internalQuery({
   args: attempt,
   returns: v.union(v.null(), soFar),
   handler: async (ctx, args) => {
     const reply = await beingWritten(ctx, args);
     if (!reply) return null;
-    const messages = await ctx.db
-      .query("messages")
-      .withIndex("by_thread", (q) => q.eq("thread", reply.thread).lt("n", reply.n))
-      .order("desc")
-      .take(MAX_MESSAGES);
-    const before = messages
-      .filter(({ status }) => status !== "waiting")
-      .toReversed()
-      .flatMap((message) => {
-        const { role, sent, judged } = message;
-        const isWhole = role === "learner" || judgementIn(sent);
-        // One reply without the line teaches the model to leave it out from then on.
-        const line = judgeLine({ kind: judged?.kind ?? "other", misjudged: false });
-        return [...lookupsOf(message), { role, text: isWhole ? sent : `${line}\n${sent}` }];
-      });
+    const history = await historyOf(ctx, reply.thread, reply.n);
+    const { restart, messages } = history;
     return {
-      messages: [...before, ...lookupsOf(reply)],
+      messages: [...asSent(history), ...lookupsOf(reply)],
       lookedUp: lookedUpFor(reply),
-      given: await pagesGiven(ctx, reply.thread, [...messages, reply]),
+      given: await pagesGiven(ctx, reply.thread, [...(restart ? [restart] : []), ...messages, reply]),
     };
   },
 });
@@ -243,14 +237,6 @@ export const threadSoFar = internalQuery({
 /** The kinds of lookup that a reply has had already. */
 function lookedUpFor({ lookups = [] }: Doc<"messages">) {
   return lookups.map(({ by }) => by);
-}
-
-/** What was looked up before a reply, as the model said and was told it. */
-function lookupsOf({ lookups = [] }: Doc<"messages">): ModelMessage[] {
-  return lookups.flatMap(({ asked, answer }) => [
-    { role: "tutor", text: asked },
-    { role: "learner", text: answer },
-  ]);
 }
 
 /** Returns whether to go on writing. */

@@ -53,6 +53,21 @@ export class ModelError extends Error {
 /** The app or the connection went away in the middle, so another try may work. */
 export class BrokeOff extends Error {}
 
+/**
+ * The most that a request for tutoring may hold, in tokens. Claude Code shortens
+ * a Thread by itself from 367,000 on, so this leaves room for the reply and for
+ * a count that is only about right.
+ */
+export const MOST_TOKENS = 300_000;
+
+// Measured on Sonnet 5.6: 2.5 to 2.6 for whole Threads on maths, and 2.1 for the book's pages alone.
+const CHARACTERS_A_TOKEN = 2.5;
+
+/** About how many tokens a model makes of these texts. Asking it would take a request. */
+export function tokensIn(texts: string[]) {
+  return Math.ceil(texts.reduce((sum, { length }) => sum + length, 0) / CHARACTERS_A_TOKEN);
+}
+
 const LONGEST_REPLY_MS = 5 * 60_000;
 const LONGEST_CHECK_MS = 15_000;
 
