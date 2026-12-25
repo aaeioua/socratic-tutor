@@ -86,7 +86,7 @@ export async function outlineOf(bytes: Buffer, pageCount: number): Promise<Outli
   const entries = outline
     .map(({ level, title, pageIndex }) => ({
       level,
-      title: title.replace(/\s+/g, " ").trim(),
+      title: title.replaceAll(/\s+/g, " ").trim(),
       pageIndex,
     }))
     // Some entries point nowhere.

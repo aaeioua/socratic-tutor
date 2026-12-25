@@ -75,7 +75,7 @@ function movedFrom(thread: Doc<"threads">): Doc<"threads"> {
 
 /** A Concept's name as a model may write it from memory. */
 function plain(name: string) {
-  return lettersOf(name.normalize("NFKD").replace(/\\[a-zA-Z]+/g, ""));
+  return lettersOf(name.normalize("NFKD").replaceAll(/\\[a-zA-Z]+/g, ""));
 }
 
 /** What to ask about a message whose reply doesn't say how it was judged, or null if it doesn't matter. */

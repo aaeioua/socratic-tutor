@@ -202,7 +202,7 @@ function sourceText(tag?: string) {
 
 /** Without the signs that would end the attribute that holds it. */
 function inTag(text: string) {
-  return text.replace(/["<>]/g, "");
+  return text.replaceAll(/["<>]/g, "");
 }
 
 const STATES: Record<PartState, string> = {

@@ -55,12 +55,12 @@ const FIRST_OF_JUDGE = '{"check"';
 
 /** What the Learner sees of a reply, or of as much of it as there is so far. */
 export function visibleIn(text: string): string {
-  if (FIRST_OF_JUDGE.startsWith(text.replace(/\s/g, ""))) return "";
+  if (FIRST_OF_JUDGE.startsWith(text.replaceAll(/\s/g, ""))) return "";
   const visible = text
-    .replace(HIDDEN, GAP)
-    .replace(STRAY, GAP)
-    .replace(new RegExp(`^${GAPS}|${GAPS}$`, "g"), "")
-    .replace(new RegExp(GAPS, "g"), "\n\n");
+    .replaceAll(HIDDEN, GAP)
+    .replaceAll(STRAY, GAP)
+    .replaceAll(new RegExp(`^${GAPS}|${GAPS}$`, "g"), "")
+    .replaceAll(new RegExp(GAPS, "g"), "\n\n");
   const [start] = LAST_TAG.exec(visible) ?? [];
   // It may become a hidden line with the next piece of text.
   const isTag = start !== undefined && TAGS.some((tag) => tag.startsWith(start.trim().toLowerCase()));
@@ -135,7 +135,7 @@ export function askedIn(text: string): Asked | undefined {
  * such as \frac with one backslash, which JSON takes for a control character.
  */
 function unescaped(text: string) {
-  return text.replace(/\\(?:u([0-9a-fA-F]{4})|n(?![a-z])|([\\"/]))/g, (_all, code?: string, sign?: string) =>
+  return text.replaceAll(/\\(?:u([0-9a-fA-F]{4})|n(?![a-z])|([\\"/]))/g, (_all, code?: string, sign?: string) =>
     code ? String.fromCharCode(parseInt(code, 16)) : (sign ?? "\n"),
   );
 }

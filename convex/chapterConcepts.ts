@@ -251,7 +251,7 @@ function placesIn(words: string, pages: BookPage[]) {
 
 /** Also without raised and lowered text's tags and LaTeX's commands, and with joined letters such as "ﬁ" apart. */
 function plainLetters(text: string) {
-  return lettersOf(text.replace(/<\/?su[bp]>|\\[a-z]+/gi, "").normalize("NFKD"));
+  return lettersOf(text.replaceAll(/<\/?su[bp]>|\\[a-z]+/gi, "").normalize("NFKD"));
 }
 
 /**

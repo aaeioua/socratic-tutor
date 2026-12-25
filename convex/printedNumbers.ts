@@ -26,7 +26,7 @@ export function numbersOn({ height, textItems }: PageText): Seen[] {
     .filter((item) => item.y + item.height < height * EDGE || item.y > height * (1 - EDGE))
     .flatMap(({ text }) => {
       // Some journals print "4 3 6" for 436.
-      const line = text.trim().replace(/(?<=\b\d) (?=\d\b)/g, "");
+      const line = text.trim().replaceAll(/(?<=\b\d) (?=\d\b)/g, "");
       return [NUMBER_AT_START.exec(line)?.[1], NUMBER_AT_END.exec(line)?.[1]];
     })
     .filter((found) => found !== undefined)

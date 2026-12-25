@@ -129,7 +129,7 @@ async function requireFile(ctx: MutationCtx, file: Id<"_storage">) {
 export function nameFrom(fileName: string) {
   const name = fileName
     .replace(/\.pdf$/i, "")
-    .replace(/[_\s]+/g, " ")
+    .replaceAll(/[_\s]+/g, " ")
     .trim();
   return name.slice(0, MAX_NAME_LENGTH).trim() || "Untitled";
 }

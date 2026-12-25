@@ -96,8 +96,8 @@ function readResult(prose: string, spans: string[], group: Group, fault: (what: 
 }
 
 function checkCommand(command: string, fault: (what: string) => void) {
-  const outsideQuotes = command.replace(/'[^']*'/g, "''");
-  if (/<[a-z][^<>]*>/i.test(outsideQuotes) || /…|\.\.\./.test(outsideQuotes.replace(/"[^"]*"/g, '""'))) {
+  const outsideQuotes = command.replaceAll(/'[^']*'/g, "''");
+  if (/<[a-z][^<>]*>/i.test(outsideQuotes) || /…|\.\.\./.test(outsideQuotes.replaceAll(/"[^"]*"/g, '""'))) {
     fault(`a placeholder in \`${command}\``);
   }
   if (/\bbreak\b/.test(outsideQuotes)) {
@@ -108,7 +108,7 @@ function checkCommand(command: string, fault: (what: string) => void) {
 /** Splits at full stops. Each piece of code becomes an @, so that the ones in it don't count. */
 function sentences(text: string) {
   const all: string[] = [];
-  const prose = text.replace(/`([^`]+)`/g, (_, code: string) => {
+  const prose = text.replaceAll(/`([^`]+)`/g, (_, code: string) => {
     all.push(code);
     return "@";
   });
@@ -139,7 +139,7 @@ export function misprint(output: string, { prints, lacks }: Group): string | und
 
 /** Where a value is as a whole word, so that 20 isn't found in 120. */
 function find(output: string, value: string, from: number) {
-  const word = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const word = value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const whole = new RegExp(`${/^\w/.test(value) ? "(?<!\\w)" : ""}${word}${/\w$/.test(value) ? "(?!\\w)" : ""}`, "g");
   whole.lastIndex = from;
   return whole.exec(output)?.index ?? -1;

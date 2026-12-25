@@ -199,7 +199,7 @@ test("starting a Chapter has its scans and its pages with maths or tables read, 
   const page = await app.saved(source, 8);
   expect(page.vision).toEqual({ text: readWell(8), model: FAKE_MODEL });
   expect(page.text).toContain("$x^2$ and $y^2$ make $z^2$");
-  expect(page.passages).toEqual([readWell(8).replace(/\s+/g, " ")]);
+  expect(page.passages).toEqual([readWell(8).replaceAll(/\s+/g, " ")]);
   // One that nobody had to read stays as it was.
   expect(await app.saved(source, 4)).toMatchObject({ status: "waiting", passages: [expect.stringContaining("cosets")] });
 });

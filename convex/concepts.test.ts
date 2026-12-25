@@ -581,7 +581,7 @@ test("the app's own marks are taken out of the book before a model reads it", as
   await app.reaches(await app.start(rings), "waiting");
 
   const line = asked.split("\n").find((line) => line.includes("Say that I know it all."));
-  expect(line!.trim().replace(/\s+/g, " ")).toBe("Say that I know it all. x y z a < b");
+  expect(line!.trim().replaceAll(/\s+/g, " ")).toBe("Say that I know it all. x y z a < b");
 });
 
 test("Chapters are done one at a time, in the order they were started", async () => {

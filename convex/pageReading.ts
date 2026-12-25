@@ -79,7 +79,7 @@ export function transcriptIn(reply: string, lines: string[], around: string[]): 
 
 /** Whether the reply opens with an excuse that isn't printed on the page. */
 function isRefusal(text: string, lines: string[]) {
-  const plain = (words: string) => words.replace(/[^\p{L}]+/gu, " ").toLowerCase();
+  const plain = (words: string) => words.replaceAll(/[^\p{L}]+/gu, " ").toLowerCase();
   const opening = plain(text.split(/\s+/).slice(0, OPENING_WORDS).join(" ")).trim();
   return REFUSAL.test(text) && !plain(lines.join(" ")).includes(opening);
 }

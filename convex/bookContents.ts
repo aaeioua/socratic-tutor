@@ -163,7 +163,7 @@ export function jsonIn(reply: string): unknown {
   const found = /\{.*\}/s.exec(reply)?.[0];
   if (!found) return undefined;
   // Titles with formulas come with single backslashes, which JSON doesn't allow.
-  for (const text of [found, found.replace(/\\(?!["\\/])/g, "\\\\")]) {
+  for (const text of [found, found.replaceAll(/\\(?!["\\/])/g, "\\\\")]) {
     try {
       return JSON.parse(text);
     } catch {
@@ -348,10 +348,10 @@ function contentsPages(
 
 /** Without spaces, dots and table lines, which differ between an outline and a page. */
 export function lettersOf(text: string) {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  return text.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, "");
 }
 
 export function tidy(title: string) {
-  const plain = title.replace(/<\/?su[bp]>|\*\*/g, "").replace(/\s+/g, " ");
+  const plain = title.replaceAll(/<\/?su[bp]>|\*\*/g, "").replaceAll(/\s+/g, " ");
   return plain.trim().slice(0, MAX_TITLE_LENGTH);
 }

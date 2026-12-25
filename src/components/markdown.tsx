@@ -65,11 +65,11 @@ function withDollarSigns(text: string) {
     .map((part, i) => {
       if (i % 2 === 1) return part;
       return part
-        .replace(/^([ \t]*)(?<!\\)\\\[([\s\S]+?)\\\][ \t]*$/gm, ownLines)
-        .replace(/^([ \t]*)\$\$([^$]+)\$\$[ \t]*$/gm, ownLines)
-        .replace(/(?<!\\)\\\[([\s\S]+?)\\\]/g, (_, maths: string) => `$$${maths}$$`)
-        .replace(FORMULA_OR_PRICE, (found) => (found === "$" ? "\\$" : found))
-        .replace(/(?<!\\)\\\((.+?)\\\)/g, (_, maths: string) => `$${maths}$`);
+        .replaceAll(/^([ \t]*)(?<!\\)\\\[([\s\S]+?)\\\][ \t]*$/gm, ownLines)
+        .replaceAll(/^([ \t]*)\$\$([^$]+)\$\$[ \t]*$/gm, ownLines)
+        .replaceAll(/(?<!\\)\\\[([\s\S]+?)\\\]/g, (_, maths: string) => `$$${maths}$$`)
+        .replaceAll(FORMULA_OR_PRICE, (found) => (found === "$" ? "\\$" : found))
+        .replaceAll(/(?<!\\)\\\((.+?)\\\)/g, (_, maths: string) => `$${maths}$`);
     })
     .join("");
 }
