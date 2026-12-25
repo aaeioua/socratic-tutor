@@ -29,7 +29,8 @@ export default defineConfig({
     // Mostly JSON from the app's other half, the model server or its own files. TypeScript has
     // no way to know its type, and a check at run time would guard against the app itself.
     "typescript/no-unsafe-type-assertion": "off",
-    // Off until each is looked at in a commit of its own.
+    // noUncheckedIndexedAccess makes every lookup possibly undefined. `!` says that the code
+    // around it rules that out.
     "typescript/no-non-null-assertion": "off",
   },
   overrides: [
