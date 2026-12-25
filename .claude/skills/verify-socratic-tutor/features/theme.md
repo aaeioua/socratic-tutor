@@ -21,17 +21,17 @@ Preconditions:
 
 - No theme has been chosen since `up`, and a new Project is open. Run `$V project "Theme"`.
 
-- **Auto.** Run `$V look`, `$V eval 'matchMedia("(prefers-color-scheme: dark)").matches'` and `$V proof theme-auto`. Prints `radio "Auto" checked`, then `true` if this computer is set to dark. The picture is dark only if it is.
-- **Dark.** Run `$V click radio "Dark"`, `sleep 1` and `$V proof theme-dark`. All of the page is dark but the book's paper.
-- **Kept.** Run `$V open /`, `$V wait "New Project"`, `$V look` and `$V proof theme-kept`. Prints `radio "Dark" checked`, and the page is dark.
-- **Wrong address.** Run `$V open /nowhere`, `$V wait "There is no page at this address."`, `$V proof theme-not-found` and `$V click link "See your Projects"`. This page is dark too.
-- **Light.** Run `$V click radio "Light"` and `$V proof theme-light`. The page is light.
-- **Menu.** Run `$V resize 390 844`, `$V click button "Open the menu"`, `$V click radio "Dark"` and `$V proof theme-menu`. The menu stays open and is dark, with Dark chosen.
-- **Back to Auto.** Run `$V click radio "Auto"`, `$V resize 1400 900` and `$V proof theme-auto-again`. The page looks as it did in `theme-auto`.
-- **Starting page.** Follow "Starting page" in [Open the app](open-the-app.md). The page has the system's theme, whatever was chosen.
+- **Auto.** Run `$V proof theme-auto` and `$V look`. Prints `radio "Auto" checked`. The picture shows a dark page only if this computer is set to dark.
+- **Dark.** Run `$V click radio "Dark"`, `sleep 1` and `$V proof theme-dark`. The picture shows all of the page dark but the book's paper.
+- **Kept.** Run `$V open /`, `$V wait "New Project"`, `$V proof theme-kept` and `$V look`. Prints `radio "Dark" checked`. The picture shows a dark page.
+- **Wrong address.** Run `$V open /nowhere`, `$V wait "There is no page at this address."`, `$V proof theme-not-found`, `$V click link "See your Projects"` and `$V wait "New Project"`. The link leads back. The picture shows a dark page.
+- **Light.** Run `$V click radio "Light"`, `sleep 1` and `$V proof theme-light`. The picture shows a light page.
+- **Menu.** Run `$V resize 390 844`, `$V click button "Open the menu"`, `$V click radio "Dark"`, `sleep 1`, `$V proof theme-menu` and `$V look`. Prints `radio "Dark" checked`. The picture shows the menu, still open and dark.
+- **Back to Auto.** Run `$V click radio "Auto"`, `$V resize 1400 900`, `$V proof theme-auto-again` and `$V look`. Prints `radio "Auto" checked`. The picture shows the page as it was in `theme-auto`.
 
 ## Gotchas
 
+- The page shown while the app starts has the system's theme, whatever was chosen. [Open the app](open-the-app.md) has the steps to see it.
 - `verify.mjs` can't change the system's theme or open a second tab. `tests/browser/theme.test.ts` does both.
 - In a narrow window, `click text "Dark"` finds the hidden left column first and fails. `click radio` finds the one in the menu.
 - The choice stays in the browser until `down`, so end on Auto.

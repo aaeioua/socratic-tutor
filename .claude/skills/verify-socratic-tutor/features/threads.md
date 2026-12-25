@@ -24,17 +24,17 @@ Preconditions:
 
 - A new Project is open. Run `$V project "Analysis"`.
 
-- **First Thread, with Enter.** Run `$V fill "Your message" "Limits"`, `$V press Enter` and `$V reply "Go on."`. The left column lists `Limits`.
+- **First Thread, with Enter.** Run `$V fill "Your message" "Limits"`, `$V press Enter`, `$V reply "Go on."` and `$V look`. Prints `link "Limits"`, in the left column.
 - **Second Thread, with the button.** Run `$V click link "New Thread"`, `$V wait "Write a message to start a Thread."`, `$V send "Series" '["About series."]'` and `$V reply "About series."`. The new Thread is open.
 - **Reopen by title.** Run `$V click link "Limits"` and `$V reply "Go on."`. The first Thread shows.
 - **Order.** Write in the older Thread. Run `$V send "More" '["More limits."]'`, `$V reply "More limits."` and `$V eval '[...document.querySelectorAll("nav section:first-of-type a")].map((link) => link.innerText)'`. Prints `Limits`, `Series`, `New Thread`.
 - **Reopen by Project.** Run `$V open /`, `$V click link "Analysis"`, `$V reply "More limits."` and `$V proof thread-reopened`. The Thread last written in shows.
 - **New line.** Run `$V fill "Your message" "One line"`, `$V press Shift+Enter` and `$V eval 'document.querySelector("textarea").value'`. Prints `"One line\n"`, and nothing was sent.
-- **Too long.** Run `$V fill "Your message" "$(printf 'a%.0s' {1..20001})"`, `$V click button "Send"` and `$V wait "Use 20,000 characters or fewer."`. The box keeps the message.
-- **Long Thread.** Fill a Thread with 22 messages. Run `for i in $(seq 1 9); do $V send "Message $i" "[\"Answer $i.\"]" && $V finished || break; done`, `$V open /`, `$V click link "Analysis"`, `$V reply "Answer 9."` and `$V eval 'document.querySelectorAll("main ol li").length'`. Prints `20`.
+- **Too long.** Run `$V fill "Your message" "$(printf 'a%.0s' {1..20001})"`, `$V click button "Send"`, `$V wait "Use 20,000 characters or fewer."` and `$V eval 'document.querySelector("textarea").value.length'`. Prints `20001`: the box keeps the message.
+- **Long Thread.** Fill a Thread with 22 messages. Run `for i in $(seq 1 9); do $V send "Message $i" "[\"Answer $i.\"]" && $V finished || exit 1; done`, `$V open /`, `$V click link "Analysis"`, `$V reply "Answer 9."` and `$V eval 'document.querySelectorAll("main ol li").length'`. Prints `20`.
 - **Earlier messages.** Run `$V click button "Show earlier messages"`, `$V gone "Show earlier messages"` and `$V eval 'document.querySelector("main ol li").innerText'`. Prints `"Limits"`, the first message.
-- **Missing Thread.** Run `$V eval 'location.assign(location.pathname.replace(/[^/]+$/, "nope"))'` and `$V wait "There is no Thread at this address."`. The left column still lists the Threads.
-- **Proof of what is saved.** Run `$V rows threads`. Prints a row for `Limits` and one for `Series`, with the same `project`.
+- **Missing Thread.** Run `$V eval 'location.assign(location.pathname.replace(/[^/]+$/, "nope"))'`, `$V wait "There is no Thread at this address."` and `$V look`. Prints `link "Limits"`, still in the left column.
+- **Proof of what is saved.** Run `$V rows threads`. Prints `"title": "Series"` and `"title": "Limits"`.
 
 ## Gotchas
 

@@ -9,6 +9,7 @@ Replies come from the Learner's own Claude subscription. Until they sign in, a l
 - `sign-in-status` says in the terminal who is signed in.
 - `sign-in-start` prints an address to open and asks for the code.
 - `sign-in-reply` answers with Claude once signed in.
+- `sign-in-chapters` makes a first guess at a book's Chapters, and says how to sign in.
 
 ## How to get to it (user POV)
 
@@ -20,17 +21,19 @@ Replies come from the Learner's own Claude subscription. Until they sign in, a l
 
 Preconditions:
 
-- The instance was started with `$V up --model claude`. If another one is up, run `$V down` first.
+- The instance was started with `$V up --model claude`.
 - A new Project is open. Run `$V project "Signed out"`.
 
-- **On opening.** Run `$V open /`, `$V proof signed-out-on-opening` and `$V wait "podman compose exec app claude-login"`. The line at the top has the command to run, with `docker` in it under Docker.
-- **Not signed in.** Run `$V send "Hello"`, `$V wait "Not answered. The app isn't signed in to Claude."` and `$V proof signed-out`. The message has the command to run, `Send again` and `Edit`.
-- **Status.** Run `$V compose exec -T app claude-login status`. Prints `"loggedIn": false` and exits 1, which is right when signed out.
-- **Start signing in.** Run `$V compose exec -T app timeout 6 claude-login`. Prints an address at `claude.ai` and `Paste code here`, then exits 1 when the time is up.
-- **A real reply.** Only the developer can do this, with their own account. Report `sign-in-reply`, and the line at the top going away, as not driven unless they sign this instance in. Then `$V send "Hello"` and `$V finished` show a reply, and `$V rows messages` gives its `model`.
+- **On opening.** Run `$V open /`, `$V wait "podman compose exec app claude-login"` and `$V proof signed-out-on-opening`. The line at the top has the command to run.
+- **Not signed in.** Run `$V click link "Signed out"`, `$V send "Hello"`, `$V wait "Not answered. The app isn't signed in to Claude."`, `$V proof signed-out` and `$V look`. Prints `button "Send again"` and `button "Edit"`.
+- **Status.** It exits 1, which is right when signed out. Run `! $V compose exec -T app claude-login status`. Prints `"loggedIn": false`.
+- **Start signing in.** It exits 1 when the time is up. Run `! $V compose exec -T app timeout 6 claude-login`. Prints `claude.ai`, in an address, and `Paste code here`.
+- **Chapters without a model.** Run `$V open /new`, `$V choose "$($V pdf Algebra book 10)"`, `$V wait "these Chapters are a first guess"`, `$V proof chapters-signed-out` and `$V look`. Prints `Preface`, `Groups`, `Rings`, `Answers` and `Index`: every entry of the outline is a Chapter. Run `$V click button "Try again now"` and `$V wait "these Chapters are a first guess"`. It gives the same again.
 
 ## Gotchas
 
+- `sign-in-reply`, and the line at the top going away, need the developer's own account, so no step drives them. Report them as not driven unless the developer signs this instance in. Then `$V send "Hello"` and `$V finished` show a reply, and `$V rows messages` gives its `model`.
+- Under Docker, the command on the page has `docker` in place of `podman`.
 - Signing in needs a terminal that can be typed in, so an agent can't finish it. The developer runs `$V compose exec app claude-login` in one.
 - `down` removes the instance's sign-in with its volumes. The developer's own sign-in is in the volume `socratic-tutor_claude`, which stays out of this.
 - A script after a message does nothing here. Claude would read it as text.

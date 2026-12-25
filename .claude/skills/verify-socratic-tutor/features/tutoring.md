@@ -21,20 +21,14 @@ So far only the sample Project has Threads on a Concept.
 
 Preconditions:
 
-- The sample is loaded and open, and this shell function is defined. It writes the script of a reply: how the message is judged, what the Learner sees, and the question it asks, if any.
+- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new Concepts are on your map."`.
 
-```
-turn() { node -e 'const [kind, says, question] = process.argv.slice(1); const line = (tag, data) => `<${tag}>${JSON.stringify(data)}</${tag.split(" ")[0]}>`; console.log(JSON.stringify([line("judge", { check: "SECRET", misjudged: false, kind }), 1500, "\n" + says, 1500, ...(question ? ["\n" + line("asked part=\"1\"", { question, expects: "SECRET" })] : [])]))' "$@"; }
-$V compose exec -T app load-sample
-$V open / && $V click link "Abstract Algebra (sample)" && $V wait "9 new Concepts are on your map."
-```
-
-- **Question.** Run `$V look`, `$V send "Hi" "$(turn other 'What is a coset?' 'What is a left coset of H in G?')"`, `$V reply "What is a coset?"`, `$V finished` `$V proof tutoring-asking` and `$V look`. The first `look` prints no `button "Just tell me"`, and the last one does.
-- **Hidden.** Run `$V eval '[...document.querySelectorAll("li[aria-label=Tutor]")].some((item) => item.innerText.includes("SECRET"))'`. Prints `false`.
-- **Wrong answer.** Run `$V send "Two." "$(turn wrong 'Not so. How many are there?' 'How many left cosets has H in G?')"`, `$V finished` and `$V rows log`. Prints one row, a `miss` with the question `What is a left coset of H in G?`. "Just tell me" is still there.
-- **Tutor leads.** Run `$V click text "Tutor leads"`, `$V wait "The tutor leads from here"` and `$V proof tutoring-lead`. The line is under the last reply.
-- **Just tell me.** Run `$V click button "Just tell me"`, `$V reply "Go on."`, `$V finished` and `$V proof tutoring-told`. The line is above "Just tell me" in the Thread, and the button is gone. `$V rows log` still prints one row, because a question gives one result.
-- **Stopped.** Run `$V send "Next" "$(turn other 'Another one?' 'What is the index of H in G?')"`, `$V reply "Another one?"`, `$V click button "Stop"`, `$V wait "Stopped."` and `$V look`. Prints no `button "Just tell me"`. `$V rows messages` has the reply first, `stopped` and with `judged`.
+- **Question.** Run `$V look`. Prints no `button "Just tell me"`. Run `$V send "Hi" "$($V turn other 'What is a coset?' 'What is a left coset of H in G?')"`, `$V reply "What is a coset?"`, `$V finished`, `$V proof tutoring-asking` and `$V look`. Prints `button "Just tell me"`.
+- **Hidden.** The script judged the message "As expected." and expects "The right answer.". Run `$V eval '[...document.querySelectorAll("li[aria-label=Tutor]")].some((item) => /As expected|The right answer/.test(item.innerText))'`. Prints `false`.
+- **Wrong answer.** Run `$V send "Two." "$($V turn wrong 'Not so. How many are there?' 'How many left cosets has H in G?')"`, `$V finished` and `$V rows log`. Prints `"outcome": "miss"` and `"question": "What is a left coset of H in G?"`. Run `$V look`. Prints `button "Just tell me"`.
+- **Tutor leads.** Run `$V click text "Tutor leads"`, `$V wait "The tutor leads from here"` and `$V proof tutoring-lead`. The picture shows the line under the last reply.
+- **Just tell me.** Run `$V click button "Just tell me"`, `$V reply "Go on."`, `$V finished`, `$V proof tutoring-told` and `$V look`. Prints `The tutor leads from here`, `Just tell me` and `Go on.`. Prints no `button "Just tell me"`. Run `$V rows log | wc -l`. Prints `1`, because a question gives one result.
+- **Stopped.** Run `$V send "Next" "$($V turn other 'Another one?' 'What is the index of H in G?')"`, `$V reply "Another one?"`, `$V click button "Stop"`, `$V wait "Stopped."` and `$V look`. Prints no `button "Just tell me"`. Run `$V rows messages`. Prints `"judged":` and `"status": "stopped"`.
 
 ## Gotchas
 

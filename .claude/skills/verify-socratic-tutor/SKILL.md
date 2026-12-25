@@ -11,14 +11,13 @@ description: Verify Socratic Tutor in the real app - start a throwaway copy with
 V=.claude/skills/verify-socratic-tutor/verify.mjs
 $V up
 $V doctor
-# drive one feature, following its file in features/
-$V proof <name>
+$V run <feature>    # the steps in features/<feature>.md
 $V down
 ```
 
 Each checkout has one instance, with its own Compose project (`socratic-tutor-verify-<hash of the checkout's path>`), port, image, volumes and browser. Worktrees can each run one at the same time. If `up` says there is one already, another agent may be using it: read the last lines of `transcript.log` in the folder `doctor` prints, and take it down only if it is yours or abandoned.
 
-The Compose project `socratic-tutor`, on port 3000, is the developer's own install, with their data and Claude sign-in. Drive only what `up` started. `npm run test:browser` is separate too: it uses port 3999, once at a time for the whole computer.
+The Compose project `socratic-tutor`, on port 3000, is the developer's own install, with their data and Claude sign-in. Drive only what `up` started. `npm run test:browser` is separate too: it uses port 3999, once at a time for the whole computer. It also runs in Chrome, which `verify.mjs` doesn't, and the developer uses Chromium. So run it for any change to `src/`.
 
 ## Launch
 
@@ -37,7 +36,15 @@ A change to the code needs `$V down` and `$V up` again. If `up` fails, read what
 
 `$V doctor` changes nothing and exits 1 if any check fails. Run it before the first drive and whenever something looks off. `FAIL the build matches the files on disk` means a file changed after `up`, so a proof would be of the old code.
 
-## Drive
+## Run a feature's steps
+
+`$V run replies` runs every step in [features/replies.md](features/replies.md) as written, and stops with the output at the first command or result that isn't as the file says. The page stays as it was then, so `look` shows what went wrong. At the end it lists the pictures to open, with what each must show: that part is yours to check. Several names run one after the other, and no name runs every feature that this instance can. That takes about ten minutes, so run it in the background.
+
+When a change adds or alters what the Learner sees, change its file too. Then `run` it. [features/README.md](features/README.md) has the rules for writing one.
+
+## Drive by hand
+
+For what no file covers yet.
 
 Names are accessible names, matched whole. Every command waits up to 10 or 15 seconds for what it needs, and exits 1 if that doesn't come, so chain them with `&&`.
 
@@ -48,14 +55,15 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `click <role> <name>` | `click button "Try again"`, `click link "New Thread"`, `click tab Concepts`. For a name that `look` prints with `\n`, give one of its lines: `click text "30 pp."` |
 | `fill <name> <text>` | Replaces what is in a text box, as a paste does. |
 | `project <name>` | Starts a Project from a small PDF with this name, waits until its Chapter is found, and opens it ready for a message. |
-| `pdf <name> [kind] [pages]` | Makes a PDF and prints where it is. Kinds: `text`, `book` (with an outline: Preface, Groups, Rings, Answers, Index), `scan`, `formulas` (on every page), `large` (67 MB), `dense` (9,000 pieces of text on a page), and `password`, `protected`, `damaged`, `no-text` and `other`, which the app refuses. |
+| `pdf <name> [kind] [pages]` | Makes a PDF and prints where it is. Kinds: `text`, `book` (with an outline: Preface, Groups, Rings, Answers, Index), `scan`, `formulas` (on every page), `large` (67 MB), `dense` (9,000 pieces of text on a page), `heavy` (pages that are fetched one by one), and `password`, `protected`, `damaged`, `no-text` and `other`, which the app refuses. |
 | `choose <file>` | Picks a file, as the window behind `Choose a PDF` does. Any PDF on this computer works. |
 | `drop <file>...` | Drops files on the place for a PDF. |
 | `press <keys>` | `press Enter`, `press Shift+Enter` |
 | `send <text> [script]` | Fills in the message, presses Send and waits until it is saved. |
+| `turn <kind> <text> [question]` | Prints the script of a reply on a Concept: how the message is judged, what the Learner sees, and the question it asks. |
 | `reply <text>` | Waits until the tutor's last reply is exactly this text. |
 | `finished` | Waits until no reply is being written, however the last one ended. |
-| `wait <text>`, `gone <text>` | Waits until the text is somewhere on the page, or nowhere on it. |
+| `wait <text> [seconds]`, `gone <text> [seconds]` | Waits until the text is somewhere on the page, or nowhere on it. Give 60 seconds after stopping Convex, or for a long book. |
 | `resize <width> <height>` | 1400 by 900 at first. |
 | `eval <expression>` | Prints a value from the page. For reading only. |
 | `rows <table>` | Prints the last 100 rows of a table in `convex/schema.ts`, read by Convex's own tool. |
@@ -69,7 +77,7 @@ The second argument of `send` is a JSON list of steps for the scripted model: te
 $V send "Teach me about groups" '["What do ",3000,"you know?"]' && $V reply "What do" && $V proof growing && $V reply "What do you know?"
 ```
 
-A reply on a Concept begins with a hidden line that says how the message was judged, and may end with one that holds the question it asks. [tutoring](features/tutoring.md) has a shell function that writes such a script. A script without them is a reply that forgot to judge: in a Thread on a Concept, the scripted model is then asked once more, and answers `other`.
+A reply on a Concept begins with a hidden line that says how the message was judged, and may end with one that holds the question it asks. `turn` writes such a script: `$V send "Two." "$($V turn wrong 'Not so.' 'How many are there?')"`. A script without them is a reply that forgot to judge: in a Thread on a Concept, the scripted model is then asked once more, and answers `other`.
 
 For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list. For a started Chapter, it makes one Concept of each page after three seconds, each needing the one before it, and gives them two Parts a second later. If the map has Concepts already, the Chapter's first page matches the first of them, and what later Chapters were waiting for becomes its first new Concept.
 
@@ -90,7 +98,7 @@ A proof holds when:
 - It shows the action and the state after it, not just the last screen.
 - `rows` agrees with the page about anything saved.
 - The scripted model stands in for `server/claude.ts` alone. A change to that file isn't proved by it.
-- Every way in that the feature's file lists was driven. Report one you couldn't drive with the command and what stopped it.
+- `run` passed for the feature, and you opened the pictures it listed. Report a step you couldn't drive with the command and what stopped it.
 
 ## Cleanup
 
@@ -98,4 +106,4 @@ A proof holds when:
 
 ## Features
 
-[features/README.md](features/README.md) lists what the Learner can do, with one file for each feature. Read the one for what you changed before driving it.
+[features/README.md](features/README.md) lists what the Learner can do, with one file for each feature.
