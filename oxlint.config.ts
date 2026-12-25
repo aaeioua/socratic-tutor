@@ -26,14 +26,16 @@ export default defineConfig({
     // `unknown` says that a value still has to be checked, or that nobody uses it.
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
-    // Mostly JSON from the app's other half, the model server or its own files. TypeScript has
-    // no way to know its type, and a check at run time would guard against the app itself.
-    "typescript/no-unsafe-type-assertion": "off",
     // noUncheckedIndexedAccess makes every lookup possibly undefined. `!` says that the code
     // around it rules that out.
     "typescript/no-non-null-assertion": "off",
   },
   overrides: [
+    // As the preset has it for the other rules about types in *.test.ts. A wrong one fails the test.
+    {
+      files: ["**/*.test.ts", "tests/**", "cases/**"],
+      rules: { "typescript/no-unsafe-type-assertion": "off" },
+    },
     // The Learner opens a Thread to write in it, and presses Edit to edit.
     { files: ["src/components/{message-box,thread}.tsx"], rules: { "jsx-a11y/no-autofocus": "off" } },
     // From shadcn, whose command writes them again.

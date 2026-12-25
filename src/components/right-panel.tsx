@@ -37,7 +37,7 @@ export function RightPanel(props: {
     >
       <Tabs
         value={shown.tab}
-        onValueChange={(tab) => onShow({ ...shown, tab: tab as Shown["tab"] })}
+        onValueChange={(tab) => onShow({ ...shown, tab: tab === "concepts" ? "concepts" : "book" })}
         className="h-full gap-0"
       >
         <div className="flex min-h-14 items-center justify-between border-b bg-background px-3">

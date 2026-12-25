@@ -3,6 +3,7 @@
 import { ConvexProviderWithAuth, ConvexReactClient, useConvexAuth } from "convex/react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { fieldsOf } from "../../convex/checks";
 import { Button } from "@/components/ui/button";
 
 /** Holds the live connection, and shows its children once it is signed in. */
@@ -56,7 +57,8 @@ async function fetchAccessToken() {
   for (;;) {
     try {
       const response = await fetch("/auth/token");
-      if (response.ok) return ((await response.json()) as { token: string }).token;
+      const { token } = response.ok ? fieldsOf(await response.json()) : {};
+      if (typeof token === "string") return token;
     } catch {
       // The app is restarting. Giving up would sign the Learner out.
     }

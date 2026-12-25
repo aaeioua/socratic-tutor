@@ -5,6 +5,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
+import { fieldsOf } from "../convex/checks.ts";
 import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/model.ts";
 
 const JOBS = {
@@ -69,6 +70,7 @@ export function openModelAddress(port: number, secret: string) {
 }
 
 async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
   const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
   // Stops Claude Code when Convex goes away.
   const gone = new AbortController();
@@ -107,12 +109,10 @@ async function isSignedIn() {
       else reject(error ?? new Error("Claude Code didn't say who is signed in."));
     });
   });
-  const { loggedIn, loginExpiresAt } = JSON.parse(answer) as {
-    loggedIn: boolean;
-    // It still says `loggedIn` after this.
-    loginExpiresAt?: string | null;
-  };
-  return loggedIn && !(loginExpiresAt && Date.parse(loginExpiresAt) < Date.now());
+  const { loggedIn, loginExpiresAt } = fieldsOf(JSON.parse(answer));
+  // It still says `loggedIn` after this.
+  const hasExpired = typeof loginExpiresAt === "string" && Date.parse(loginExpiresAt) < Date.now();
+  return loggedIn === true && !hasExpired;
 }
 
 type ClaudeRequest = Pick<ModelRequest, "system" | "messages"> & {

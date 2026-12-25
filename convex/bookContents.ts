@@ -4,6 +4,7 @@
  */
 
 import { withoutMarkers } from "./markers";
+import { fieldsOf, isRecord } from "./checks";
 
 export type OutlineEntry = { level: number; title: string; pageIndex: number };
 /** A page with the best text there is. `parsed` is LiteParse's, if `text` is the vision model's. */
@@ -140,7 +141,7 @@ function entriesIn(
   reply: string,
   startFrom: (entry: Record<string, unknown> & { kind: Kind }) => Start | undefined,
 ): Start[] | null {
-  const { entries } = (jsonIn(reply) ?? {}) as { entries?: unknown };
+  const { entries } = fieldsIn(reply);
   if (!Array.isArray(entries)) return null;
   const starts = entries.flatMap((entry: unknown) => {
     const start = isSorted(entry) && startFrom(entry);
@@ -150,27 +151,22 @@ function entriesIn(
 }
 
 function isSorted(entry: unknown): entry is Record<string, unknown> & { kind: Kind } {
-  return (
-    typeof entry === "object" &&
-    entry !== null &&
-    "kind" in entry &&
-    KINDS.includes(entry.kind as string)
-  );
+  return isRecord(entry) && KINDS.some((kind) => kind === entry.kind);
 }
 
-/** The JSON object in a reply, or undefined if there is none that can be read. */
-export function jsonIn(reply: string): unknown {
+/** The fields of the JSON object in a reply, or none if there is no object that can be read. */
+export function fieldsIn(reply: string): Record<string, unknown> {
   const found = /\{.*\}/s.exec(reply)?.[0];
-  if (!found) return undefined;
+  if (!found) return {};
   // Titles with formulas come with single backslashes, which JSON doesn't allow.
   for (const text of [found, found.replaceAll(/\\(?!["\\/])/g, String.raw`\\`)]) {
     try {
-      return JSON.parse(text);
+      return fieldsOf(JSON.parse(text));
     } catch {
       // Try the next.
     }
   }
-  return undefined;
+  return {};
 }
 
 /** The Chapters from a sorted contents list, or from the pages alone if it names none. */

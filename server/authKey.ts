@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { fieldsOf } from "../convex/checks.ts";
 
 /** The key the app signs its tokens with. It is made on the first start and kept. */
 export function loadAuthKey(file: string) {
@@ -11,7 +12,7 @@ export function loadAuthKey(file: string) {
     fs.renameSync(`${file}.new`, file);
   }
   const privateKey = fs.readFileSync(file, "utf8");
-  const { d: _secret, ...publicKey } = JSON.parse(privateKey) as JsonWebKey;
+  const { d: _secret, ...publicKey } = fieldsOf(JSON.parse(privateKey));
   const keySet = Buffer.from(JSON.stringify({ keys: [publicKey] })).toString("base64");
   return {
     privateKey,

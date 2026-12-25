@@ -13,7 +13,7 @@
  *
  * It is read loosely, because a model doesn't always write whole tags or JSON.
  */
-import { jsonIn } from "./bookContents";
+import { fieldsIn } from "./bookContents";
 import { KINDS } from "./policy";
 import type { Asked, Kind } from "./policy";
 
@@ -92,7 +92,7 @@ export function lookupIn(text: string, before: Lookup["by"][]): Lookup | undefin
   if (before.length >= MAX_LOOKUPS) return undefined;
   const [, line] = /<find\b[^>]*>([^]*?)(?:<\/find>|$)/i.exec(text) ?? [];
   if (line !== undefined) {
-    const { search, pages, concept } = (jsonIn(line) ?? {}) as Record<string, unknown>;
+    const { search, pages, concept } = fieldsIn(line);
     if (typeof concept === "string") return { by: "concept", name: concept };
     const numbers = textsIn(pages);
     return numbers.length > 0 ? { by: "pages", numbers } : { by: "search", words: textsIn(search) };

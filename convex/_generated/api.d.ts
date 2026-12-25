@@ -13,6 +13,7 @@ import type * as bookContents from "../bookContents.js";
 import type * as bookList from "../bookList.js";
 import type * as chapterConcepts from "../chapterConcepts.js";
 import type * as chapters from "../chapters.js";
+import type * as checks from "../checks.js";
 import type * as citations from "../citations.js";
 import type * as clearText from "../clearText.js";
 import type * as conceptPrompt from "../conceptPrompt.js";
@@ -55,6 +56,7 @@ declare const fullApi: ApiFromModules<{
   bookList: typeof bookList;
   chapterConcepts: typeof chapterConcepts;
   chapters: typeof chapters;
+  checks: typeof checks;
   citations: typeof citations;
   clearText: typeof clearText;
   conceptPrompt: typeof conceptPrompt;

@@ -4,11 +4,12 @@
  * Concept and which links fit together is worked out here.
  */
 import type { Id } from "./_generated/dataModel";
-import { headingsOf, jsonIn, lettersOf, shortened, withChapters } from "./bookContents";
+import { fieldsIn, headingsOf, lettersOf, shortened, withChapters } from "./bookContents";
 import type { BookPage, Entry, OutlineEntry } from "./bookContents";
 import { conceptsPrompt } from "./conceptPrompt";
 import type { Asked, Section } from "./conceptPrompt";
 import { withoutMarkers } from "./markers";
+import { isRecord } from "./checks";
 
 /** Where a Chapter teaches a Concept. */
 type Taught = {
@@ -132,7 +133,7 @@ export function conceptsRequest<Chapter extends Entry>(asRead: Asked<Chapter>): 
 
 function foundIn<Chapter extends Entry>(reply: string, asked: Asked<Chapter>): Found<Chapter> | null {
   const { chapter, sections, pages, map, waiting } = asked;
-  const answer = (jsonIn(reply) ?? {}) as Record<string, unknown>;
+  const answer = fieldsIn(reply);
   const { matched, concepts, links, earlier, relied_on } = answer;
   if (!Array.isArray(concepts) || !Array.isArray(links) || !concepts.every(isWhole)) return null;
   // Taken for empty, they would put a Concept on the map twice, or drop links for good.
@@ -287,7 +288,7 @@ Return {"concepts": [{"id": "c1", "parts": ["...", "..."]}, ...]}, with every Co
   return {
     text,
     read(reply) {
-      const { concepts: split } = (jsonIn(reply) ?? {}) as Record<string, unknown>;
+      const { concepts: split } = fieldsIn(reply);
       if (!Array.isArray(split)) return null;
       const lists = concepts.map((_, i) => {
         const found: unknown = split.find((one) => isRecord(one) && one.id === `c${i + 1}`);
@@ -307,10 +308,6 @@ function isNeeded(link: unknown): link is Record<string, unknown> & { why: strin
 /** What a list in a reply holds, or nothing if it is no list. */
 function listOf(value: unknown) {
   return Array.isArray(value) ? value.filter(isRecord) : [];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isText(value: unknown): value is string {

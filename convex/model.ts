@@ -130,6 +130,7 @@ export async function askForWhole(
 export async function accessProblem(): Promise<Problem | null> {
   try {
     const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) });
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
     return (await response.json()) as Problem | null;
   } catch (error) {
     console.error("The model's address failed:", error);
@@ -142,13 +143,14 @@ async function call(init: RequestInit) {
     ...init,
     headers: { Authorization: `Bearer ${process.env.MODEL_SECRET}` },
   });
-  if (!response.ok || !response.body) throw new Error(`It answered ${response.status}.`);
-  return response as Response & { body: ReadableStream<Uint8Array> };
+  if (!response.ok) throw new Error(`It answered ${response.status}.`);
+  return response;
 }
 
 async function* events(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
-  const response = await call({ method: "POST", body: JSON.stringify(request), signal });
-  const reader = response.body.getReader();
+  const { body } = await call({ method: "POST", body: JSON.stringify(request), signal });
+  if (!body) throw new Error("It answered with nothing.");
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let rest = "";
   for (;;) {
@@ -156,6 +158,7 @@ async function* events(request: ModelRequest, signal: AbortSignal): AsyncGenerat
     if (done) return;
     const lines = (rest + decoder.decode(value, { stream: true })).split("\n");
     rest = lines.pop()!;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
     for (const line of lines) yield JSON.parse(line) as ModelEvent;
   }
 }
