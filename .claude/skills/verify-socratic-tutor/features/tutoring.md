@@ -2,7 +2,7 @@
 
 In a Thread on a Concept, the tutor asks a question, judges the answer, and goes on from there. While a question is open, the Learner can press "Just tell me". A switch above the message box says who leads, and a line in the Thread marks each change. How the tutor judged and what it expects never show.
 
-So far only the Threads of the sample Project start on a Concept. Any other Thread gets to one by asking.
+The Threads of the sample Project start on a Concept. How any other Thread gets to one is in [Through a Chapter](through-a-chapter.md).
 
 ## Sub-features
 

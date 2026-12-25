@@ -8,17 +8,19 @@ import { lettersOf } from "./bookContents";
 import { isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
 import type { GivenPage } from "./citations";
 import { sure } from "./checks";
+import { aheadIn, aheadOf, masteredIn } from "./comesNext";
+import type { Ahead } from "./comesNext";
 import { historyOf } from "./history";
 import type { History } from "./history";
-import { logResult, resultsOn, standingOn } from "./learnerModel";
+import { askedOn, logResult, resultsOn, standingOn } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
-import { after, JUST_TELL_ME } from "./policy";
+import { after, JUST_TELL_ME, mayMoveOn } from "./policy";
 import type { Asked, OpenQuestion, State } from "./policy";
 import { judgementIn } from "./replyFormat";
 import type { Judgement } from "./replyFormat";
 import { freeTurnText, holdsConceptPages, judgeText, movedText, noConceptText, SAME_CONCEPT, turnText } from "./tutorPrompt";
-import type { TaughtPage } from "./tutorPrompt";
+import type { AheadInNames, LearnerRecord, NextUp, TaughtPage } from "./tutorPrompt";
 
 // A Concept has a few. More would leave no room for the Thread.
 const MAX_PAGES = 40;
@@ -32,20 +34,79 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, message: st
   const hasContents = contents !== undefined;
   const concept = await conceptOf(ctx, thread);
   if (!concept) {
-    const sent = freeTurnText({ lead, contents }, message);
-    return { lead, sent, hasContents, pagesOf: undefined, given: undefined };
+    const ahead = await aheadIn(ctx, thread);
+    const mastered = namesOf(await masteredIn(ctx, thread.project));
+    const sent = freeTurnText({ lead, contents, ahead: inNames(ahead), mastered }, message);
+    return { lead, sent, hasContents, pagesOf: undefined, given: undefined, next: undefined };
   }
 
-  const opening = !hasPages(history, concept._id);
-  const state = await stateOf(ctx, thread, concept, { lead, opening });
-  const pages = opening ? await conceptPages(ctx, concept) : undefined;
+  const isNew = !hasPages(history, concept._id);
+  const opening = isNew || thread.opening === true;
+  const ahead = await aheadOf(ctx, concept);
+  const state = await stateOf(ctx, thread, concept, { lead, opening, next: ahead.next });
+  const pages = isNew ? await conceptPages(ctx, concept) : undefined;
+  const nextUp = ahead.next && mayMoveOn(state) ? await nextUpFor(ctx, ahead.next, history) : undefined;
+  const text = turnText(
+    {
+      contents,
+      concept: inWords(concept),
+      state,
+      ahead: inNames(ahead),
+      pages: pages?.taught,
+      record: opening ? await recordOn(ctx, concept) : undefined,
+      nextUp,
+    },
+    message,
+  );
+  const given = [...(pages?.given ?? []), ...(nextUp?.given ?? [])];
   return {
     lead,
-    sent: turnText({ contents, concept: inWords(concept), state, pages: pages?.taught }, message),
+    sent: text,
     hasContents,
-    pagesOf: opening ? concept._id : undefined,
-    given: pages?.given,
+    pagesOf: isNew ? concept._id : undefined,
+    given: pages || nextUp ? given : undefined,
+    next: ahead.next && nextUp && { concept: ahead.next._id, withPages: nextUp.pages !== undefined },
   };
+}
+
+/** The Concept that the reply may go on to, as the tutor gets it. */
+async function nextUpFor(
+  ctx: QueryCtx,
+  concept: Doc<"concepts">,
+  history: History,
+): Promise<NextUp & { given: ReturnType<typeof asGiven>[] }> {
+  const pages = hasPages(history, concept._id) ? undefined : await conceptPages(ctx, concept);
+  return {
+    concept: inWords(concept),
+    standing: standingOn(concept, await resultsOn(ctx, concept)),
+    pages: pages?.taught,
+    record: await recordOn(ctx, concept),
+    given: pages?.given ?? [],
+  };
+}
+
+/** What a Thread knows of the others: what is mastered, and the questions asked on this Concept. */
+async function recordOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<LearnerRecord> {
+  const others = (await masteredIn(ctx, concept.project)).filter(({ _id }) => _id !== concept._id);
+  return { mastered: namesOf(others), asked: await askedOn(ctx, concept) };
+}
+
+function inNames({ next, chapter, missing }: Ahead): AheadInNames {
+  return { next: next?.name, chapter, missing: namesOf(missing) };
+}
+
+function namesOf(concepts: Doc<"concepts">[]) {
+  return concepts.map(({ name }) => name);
+}
+
+/** Makes the Concept that the Learner chose the one being taught, now that they send a message. */
+export async function beginChosen(ctx: MutationCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
+  const { chosen, concept } = thread;
+  if (!chosen) return thread;
+  // The reply to their last message may have gone there by itself.
+  const begun = chosen === concept ? {} : { ...NOT_KEPT, concept: chosen, opening: true as const };
+  await ctx.db.patch(thread._id, { ...begun, chosen: undefined });
+  return { ...thread, ...begun, chosen: undefined };
 }
 
 /**
@@ -59,19 +120,24 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
   if (concept._id === thread.concept) return { answer: SAME_CONCEPT, given: [] };
 
   const lead = message.lead ?? thread.lead;
-  const state = await stateOf(ctx, movedFrom(thread), concept, { lead, opening: true });
+  const ahead = await aheadOf(ctx, concept);
+  const state = await stateOf(ctx, { ...thread, ...NOT_KEPT }, concept, { lead, opening: true });
   const pages = hasPages(await historyOf(ctx, thread._id), concept._id) ? undefined : await conceptPages(ctx, concept);
   return {
-    answer: movedText({ concept: inWords(concept), state, pages: pages?.taught }),
+    answer: movedText({
+      concept: inWords(concept),
+      state,
+      ahead: inNames(ahead),
+      pages: pages?.taught,
+      record: await recordOn(ctx, concept),
+    }),
     given: pages?.given ?? [],
     pagesOf: concept._id,
   };
 }
 
-/** What a Thread keeps when it goes on to another Concept. The open question isn't part of that. */
-function movedFrom(thread: Doc<"threads">): Doc<"threads"> {
-  return { ...thread, openQuestion: undefined, askedBack: undefined, taught: undefined };
-}
+/** What a Thread doesn't keep when it goes on to another Concept. */
+const NOT_KEPT = { openQuestion: undefined, askedBack: undefined, taught: undefined, opening: undefined, stays: undefined };
 
 /** A Concept's name as a model may write it from memory. */
 function plain(name: string) {
@@ -114,20 +180,27 @@ export async function recordTurn(
   const thread = await threadFor(ctx, reply);
   const concept = await conceptOf(ctx, thread);
   if (!concept) return;
-  const state = await stateOf(ctx, thread, concept, stateThen(thread, message, reply));
-  const { open, askedBack, taught, explained, result } = after(state, {
+  const next = message.next && !reply.pagesOf ? await ctx.db.get(message.next.concept) : null;
+  const then = { ...stateThen(thread, message, reply), next: next ?? undefined };
+  const state = await stateOf(ctx, thread, concept, then);
+  const { open, askedBack, taught, explained, result, movesOn } = after(state, {
     ...turn,
     kind: judged?.kind,
     answer: message.shown,
   });
+  const on = movesOn ? sure(next)._id : concept._id;
   await ctx.db.patch(thread._id, {
-    // Only if it moved there, because the Learner may have chosen another meanwhile.
-    ...(reply.pagesOf && { concept: reply.pagesOf }),
+    concept: on,
+    opening: undefined,
+    stays: !movesOn && state.status === "mastered" && (state.opening || state.stays) ? true : undefined,
     openQuestion: open,
     askedBack,
     taught,
     ...(explained && { explained: [...new Set([...(thread.explained ?? []), explained])] }),
   });
+  if (turn.asked && !turn.stopped) {
+    await ctx.db.patch(reply._id, { asked: { concept: on, question: turn.asked.question } });
+  }
   if (!result) return;
   await logResult(ctx, concept, { ...result, model: sure(judged).model, message: reply._id });
 }
@@ -141,36 +214,37 @@ async function conceptOf(ctx: QueryCtx, thread: Doc<"threads">) {
 /** The Thread as a reply goes on from it, which may have moved to another Concept first. */
 export async function threadFor(ctx: QueryCtx, { thread: id, pagesOf }: Doc<"messages">): Promise<Doc<"threads">> {
   const thread = sure(await ctx.db.get(id));
-  return pagesOf ? { ...movedFrom(thread), concept: pagesOf } : thread;
+  return pagesOf ? { ...thread, ...NOT_KEPT, concept: pagesOf } : thread;
 }
 
 /**
  * What held when a message was sent, which is what the reply went by. The Learner
  * may have changed who leads since, or answered in another Thread on the Concept.
  */
-function stateThen({ lead, concept }: Doc<"threads">, message: Doc<"messages">, reply: Doc<"messages">) {
+function stateThen({ lead, concept, opening }: Doc<"threads">, message: Doc<"messages">, reply: Doc<"messages">) {
   return {
     // The empty reply was made in the same moment.
     until: reply._creationTime,
     lead: message.lead ?? lead,
-    opening: concept !== undefined && [message.pagesOf, reply.pagesOf].includes(concept),
+    opening: opening === true || (concept !== undefined && [message.pagesOf, reply.pagesOf].includes(concept)),
   };
 }
 
 async function stateOf(
   ctx: QueryCtx,
-  { openQuestion, askedBack = false, taught, explained = [] }: Doc<"threads">,
+  { openQuestion, askedBack = false, taught, explained = [], stays }: Doc<"threads">,
   concept: Doc<"concepts">,
-  { until = Infinity, ...then }: Pick<State, "lead" | "opening"> & { until?: number },
+  { until = Infinity, next, ...then }: Pick<State, "lead" | "opening"> & { until?: number; next?: Doc<"concepts"> },
 ): Promise<State> {
-  const results = (await resultsOn(ctx, concept)).filter(({ _creationTime }) => _creationTime < until);
-  const standing = standingOn(concept, results);
+  const standingThen = async (one: Doc<"concepts">) =>
+    standingOn(one, (await resultsOn(ctx, one)).filter(({ _creationTime }) => _creationTime < until));
+  const standing = await standingThen(concept);
   const parts = standing.parts.map((part) =>
     part.state !== "passed" && explained.includes(part.id) ? { ...part, state: "shown" as const } : part,
   );
   const open: OpenQuestion | undefined =
     openQuestion && parts.some(({ id }) => id === openQuestion.part) ? openQuestion : undefined;
-  return { ...then, ...standing, parts, open, askedBack, taught };
+  return { ...then, ...standing, parts, open, askedBack, taught, stays: stays && standing.status === "mastered", next: next && (await standingThen(next)) };
 }
 
 function inWords({ name, can, parts }: Doc<"concepts">) {
@@ -183,7 +257,8 @@ function hasPages({ restart, messages }: History, concept: Id<"concepts">) {
 }
 
 /** Whether the Concept's pages went to the model with a message, or with what was looked up for it. */
-function isWithPages({ role, pagesOf, lookups = [] }: Doc<"messages">, concept: Id<"concepts">) {
+function isWithPages({ role, pagesOf, next, lookups = [] }: Doc<"messages">, concept: Id<"concepts">) {
+  if (next?.withPages && next.concept === concept) return true;
   if (pagesOf !== concept) return false;
   // A Thread that comes back to a Concept doesn't get them again.
   return role === "learner" || lookups.some(({ by, answer }) => by === "concept" && holdsConceptPages(answer));
@@ -194,7 +269,8 @@ export async function pagesHad(ctx: QueryCtx, thread: Doc<"threads">, history: H
   const concept = await conceptOf(ctx, thread);
   if (!concept || !hasPages(history, concept._id)) return undefined;
   const isWith = (message: Doc<"messages">) => isWithPages(message, concept._id);
-  return { concept, isWith, ...(await conceptPages(ctx, concept)) };
+  const record = await recordOn(ctx, concept);
+  return { concept, isWith, record, ...(await conceptPages(ctx, concept)) };
 }
 
 /** A Concept's pages as the tutor gets them, and which those are. */

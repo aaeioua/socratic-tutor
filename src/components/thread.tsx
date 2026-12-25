@@ -10,6 +10,7 @@ import { ActionButton } from "@/components/action-button";
 import { Markdown } from "@/components/markdown";
 import { MessageBox } from "@/components/message-box";
 import { CurrentConcept, ResultLine } from "@/components/mastery";
+import { NextStep } from "@/components/next-step";
 import { ProblemText } from "@/components/problem";
 import { StartedChapter } from "@/components/started-chapter";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,9 @@ export function Thread({ id }: { id: Id<"threads"> }) {
   return (
     <>
       {thread?.concept && <CurrentConcept {...thread.concept} />}
+      {thread?.chapter && (
+        <p className="shrink-0 truncate border-b px-4 py-2 text-sm font-medium">{thread.chapter}</p>
+      )}
       {/* Reversed, so that it opens at the end and stays there as a reply grows. */}
       <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
         <div className="mx-auto mb-auto w-full max-w-2xl px-4 py-6">
@@ -71,6 +75,7 @@ export function Thread({ id }: { id: Id<"threads"> }) {
               <LeadChange lead={thread.lead} />
             </div>
           )}
+          {thread && !unfinished && <NextStep thread={id} chosen={thread.chosen} offer={thread.offer} />}
           <p role="status" className="mt-2 h-5 text-sm text-muted-foreground">
             {latest?.status === "writing" &&
               (latest.isLookingUp ? "Looking in your book…" : "The tutor is writing…")}

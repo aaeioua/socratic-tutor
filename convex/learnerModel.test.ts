@@ -28,6 +28,7 @@ async function learnerWhoMastered() {
 test("answers take a Concept from not started to mastered, and no other with it", async () => {
   const app = await learnerInThread({ lead: "tutor" });
   await app.addConcept("Kernels", [{ n: 150, printed: "138", text: "What goes to the identity." }]);
+  const { _id: concept } = await app.concept();
   const statuses: unknown[] = [];
   const note = async () => statuses.push((await app.statuses()).map(([, status]) => status));
 
@@ -48,7 +49,7 @@ test("answers take a Concept from not started to mastered, and no other with it"
     ["learning", "not_started"],
     ["mastered", "not_started"],
   ]);
-  const { status, estimate, counted } = await app.details();
+  const { status, estimate, counted } = await app.learner.query(api.learnerModel.get, { concept });
   expect(status).toBe("mastered");
   expect(estimate).toBeCloseTo(0.97, 2);
   expect(counted).toBe(3);
@@ -78,7 +79,7 @@ test("the tutor is told to ask again about the Part from longest ago, until the 
   const rows = app.requests.slice(1).map(({ messages }) => /^right: .*$/m.exec(messages.at(-1)!.text)?.[0]);
   expect(rows[0]).toMatch(/ask one question on part 2\.$/);
   expect(rows[1]).toMatch(/ask one question on part 1\. They have passed it before/);
-  expect(rows[2]).toMatch(/passed every part/);
+  expect(rows[2]).toMatch(/mastered this Concept/);
 });
 
 test("a Part explained in this Thread is told to the tutor as explained, until it is passed", async () => {

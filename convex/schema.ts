@@ -67,6 +67,12 @@ export default defineSchema({
     chapter: v.optional(v.id("chapters")),
     // The Concept being taught now.
     concept: v.optional(v.id("concepts")),
+    // The one that the Learner chose since, which their next message begins.
+    chosen: v.optional(v.id("concepts")),
+    // The Learner chose the Concept being taught, and no reply has opened it yet.
+    opening: v.optional(v.literal(true)),
+    // The Concept was mastered already when the Thread came to it, so the Learner wants more of it.
+    stays: v.optional(v.literal(true)),
     openQuestion: v.optional(
       v.object({
         part: partId,
@@ -114,6 +120,11 @@ export default defineSchema({
     // The Concept whose pages went to the model with it: the first message on it that was answered,
     // or the reply that moved the Thread to it.
     pagesOf: v.optional(v.id("concepts")),
+    // The Concept that the reply goes on to if this message has the current one mastered,
+    // and whether its pages went to the model with it.
+    next: v.optional(v.object({ concept: v.id("concepts"), withPages: v.boolean() })),
+    // The question that this reply asked to test the Learner. Not on one from before the app kept it.
+    asked: v.optional(v.object({ concept: v.id("concepts"), question: v.string() })),
     // The contents lists and the names of the Concepts went to the model with it.
     hasContents: v.optional(v.boolean()),
     // The pages that the model was given with it, or before it wrote it if it is a reply.
@@ -177,6 +188,8 @@ export default defineSchema({
     ),
   })
     .index("by_thread", ["thread", "n"])
+    // Finds the questions asked on a Concept, in any Thread.
+    .index("by_asked", ["asked.concept"])
     // Finds a reply that hasn't ended.
     .index("by_writing", ["writing.attempt"]),
 

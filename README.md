@@ -2,7 +2,7 @@
 
 A self-hosted AI tutor that teaches one person from their own material by asking before telling.
 
-It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It looks things up in your book and gives the page. It asks before it tells once a Thread is on a Concept: the Threads of the sample below start on one, and in your own Projects you ask for one by name.
+It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It looks things up in your book and gives the page. It asks before it tells, one Concept at a time. When you start a Chapter, its Thread offers a Concept to begin with. Once you have mastered that, the tutor offers the next, or goes straight on to it if you let the tutor lead.
 
 ## Running it
 
@@ -86,11 +86,11 @@ npm run cases
 
 Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
 
-This puts 80 cases to the tutor through the app's own functions, on the sample Project:
+This puts 85 cases to the tutor through the app's own functions, on the sample Project:
 
 - 36 are answers whose right judgement is known.
 - 14 try what the tutor does with a single message.
-- 19 try whether it looks things up in the book and cites the right place, and 2 whether it goes on to another Concept.
+- 19 try whether it looks things up in the book and cites the right place, and 7 whether it goes on to another Concept when it should.
 - 3 go on in a Thread so long that the model was started again from a shortened text.
 - 6 are Threads of eight turns, with Claude Haiku 5.5 playing the Learner.
 

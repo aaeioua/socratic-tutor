@@ -16,6 +16,7 @@ import type * as chapters from "../chapters.js";
 import type * as checks from "../checks.js";
 import type * as citations from "../citations.js";
 import type * as clearText from "../clearText.js";
+import type * as comesNext from "../comesNext.js";
 import type * as conceptPrompt from "../conceptPrompt.js";
 import type * as concepts from "../concepts.js";
 import type * as findChapters from "../findChapters.js";
@@ -63,6 +64,7 @@ declare const fullApi: ApiFromModules<{
   checks: typeof checks;
   citations: typeof citations;
   clearText: typeof clearText;
+  comesNext: typeof comesNext;
   conceptPrompt: typeof conceptPrompt;
   concepts: typeof concepts;
   findChapters: typeof findChapters;

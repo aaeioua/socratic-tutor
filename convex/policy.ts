@@ -66,6 +66,10 @@ export type State = Standing & {
   taught?: PartId;
   // The Concept has only just become the one being taught.
   opening: boolean;
+  // It was mastered already when it did, and still is. The Learner wants more of it.
+  stays?: boolean;
+  // Where the Concept stands that comes after this one, if there is one.
+  next?: Standing;
 };
 
 /** A question that the reply asks, with its Part by its place in the Concept. */
@@ -73,9 +77,13 @@ export type Asked = { part?: number; question: string; expects: string };
 
 /**
  * How the tutor goes on when nothing is left to say about a question. Parts are
- * given by their place. `again` is there if the Part has been passed already.
+ * given by their place. `again` is there if the Part has been passed already. The
+ * next Concept is opened with a question on this Part of it.
  */
-export type Next = { to: "ask" | "offer"; part: number; again?: true } | { to: "mastered" };
+export type Next =
+  | { to: "ask" | "offer"; part: number; again?: true }
+  | { to: "next_concept"; part: number }
+  | { to: "mastered" };
 
 /** What the tutor does. A `part` is missing only when the Concept is mastered. */
 export type Move =
@@ -173,13 +181,26 @@ function settled(kind: Kind, open?: OpenQuestion): Kind {
 
 /** What comes next once the open question, if there is one, is closed by a message of this kind. */
 function onward(state: State, kind: Kind): Next {
-  const { lead, open } = state;
+  const { lead, open, opening, stays, next } = state;
   const outcome = open && isPass(kind, open) ? "pass" : "not_counted";
   const then = open ? withResult(state, { part: open.part, kind, outcome }) : state;
   const part = nextPart(then);
-  if (part === undefined) return { to: "mastered" };
+  if (part === undefined) {
+    // One that has only just been chosen isn't left at once.
+    const first = lead === "tutor" && !opening && !stays && next ? nextPart(next) : undefined;
+    return first === undefined ? { to: "mastered" } : { to: "next_concept", part: first };
+  }
   const again = sure(then.parts[part]).state === "passed";
   return { to: lead === "tutor" ? "ask" : "offer", part, ...(again && { again }) };
+}
+
+/** Whether some answer to the next message would have the tutor open the next Concept. */
+export function mayMoveOn(state: State) {
+  return KINDS.some((kind) => movesOn(moveFor(state, kind)));
+}
+
+function movesOn(move: Move) {
+  return "next" in move && move.next.to === "next_concept";
 }
 
 /**
@@ -211,7 +232,12 @@ type Turn = {
   stopped?: boolean;
 };
 
-type Left = Pick<State, "open" | "askedBack"> & { explained?: PartId; result?: Result };
+type Left = Pick<State, "open" | "askedBack"> & {
+  explained?: PartId;
+  result?: Result;
+  // The Thread is on the next Concept now, and so is the open question.
+  movesOn?: true;
+};
 
 /** What a message and the reply to it leave behind. */
 export function after(state: State, turn: Turn): Left & Pick<State, "taught"> {
@@ -232,19 +258,22 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
   const kind = settled(judged, open);
   const move = moveFor(state, judged);
   const result = open && resultOf(open, kind, answer, move);
+  const onNext = !stopped && movesOn(move) ? { movesOn: true as const } : {};
+  // Where a new question belongs.
+  const on = onNext.movesOn ? { ...state, ...sure(state.next), open: undefined } : state;
   const askAnew = (more: Partial<OpenQuestion> = {}) =>
-    newAsked ? { ...started(state, newAsked, "part" in move ? move.part : undefined), ...more } : undefined;
+    newAsked ? { ...started(on, newAsked, "part" in move ? move.part : undefined), ...more } : undefined;
 
   switch (move.does) {
     case "confirm":
-      return { askedBack: false, open: askAnew(partAfter(move.next)), result };
+      return { askedBack: false, open: askAnew(partAfter(move.next)), result, ...onNext };
     case "ask_afresh":
       return { askedBack: false, open: askAnew(), result };
     case "ask_reason":
       return { askedBack: false, open: { ...sure(open), askedWhy: true, answered: answer } };
     case "give_reason": {
       const next = askAnew(partAfter(move.next));
-      return { askedBack: false, open: next && withTaught(next, open?.part), explained: open?.part, result };
+      return { askedBack: false, open: next && withTaught(next, open?.part), explained: open?.part, result, ...onNext };
     }
     case "expose_flaw":
     case "hint": {
@@ -281,13 +310,13 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "return":
     case "go_on":
       if (open) return { askedBack, open: { ...open, ...inWords(newAsked) } };
-      return { askedBack, open: askAnew("next" in move ? partAfter(move.next) : {}) };
+      return { askedBack, open: askAnew("next" in move ? partAfter(move.next) : {}), ...onNext };
   }
 
   /** The Part that the tutor was to go on to, unless the reply names another. */
   function partAfter(next: Next): Partial<OpenQuestion> {
-    if (!("part" in next) || (asked?.part !== undefined && state.parts[asked.part])) return {};
-    return { part: sure(state.parts[next.part]).id };
+    if (!("part" in next) || (asked?.part !== undefined && on.parts[asked.part])) return {};
+    return { part: sure(on.parts[next.part]).id };
   }
 }
 

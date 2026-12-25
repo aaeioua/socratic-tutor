@@ -421,6 +421,54 @@ describe("once every Part is passed", () => {
   });
 });
 
+describe("once a Concept is mastered", () => {
+  // Its Parts have IDs of their own.
+  const nextOne: State["next"] = {
+    status: "learning",
+    estimate: 0.2,
+    parts: [{ id: "x", state: "passed" }, { id: "y", state: "untouched" }],
+    asked: ["x"],
+  };
+  // Two passes give 0.87, so one more is enough.
+  const nearly = (lead: Lead): State => ({
+    ...withOpen({ ...concept(lead, "untouched", "passed"), estimate: 0.87 }),
+    next: nextOne,
+  });
+
+  test("a tutor who leads opens the next one in the same reply", () => {
+    expect(moveFor(nearly("tutor"), "right")).toEqual({ does: "confirm", next: { to: "next_concept", part: 1 } });
+    const left = after(nearly("tutor"), { kind: "right", answer: "Yes.", asked: { ...another, part: 1 } });
+    expect(left).toMatchObject({ movesOn: true, result: { part: "a", outcome: "pass" } });
+    expect(left.open).toEqual({ ...first, part: "y", root: another.question, question: another.question, expects: another.expects });
+  });
+
+  test("a question there without the number of its Part is on the one that was meant", () => {
+    const { open } = after(nearly("tutor"), { kind: "right", answer: "Yes.", asked: { ...another, part: undefined } });
+    expect(open?.part).toBe("y");
+  });
+
+  test("the tutor stays when the answer isn't enough, or the reply is stopped", () => {
+    const wrong = after(nearly("tutor"), { kind: "wrong", answer: "No.", asked: smaller });
+    expect(wrong.movesOn).toBeUndefined();
+    expect(wrong.open?.part).toBe("a");
+    const stopped = after(nearly("tutor"), { kind: "right", answer: "Yes.", stopped: true });
+    expect(stopped).toMatchObject({ open: undefined, result: { outcome: "pass" } });
+    expect(stopped.movesOn).toBeUndefined();
+  });
+
+  test("a tutor who doesn't lead stops there", () => {
+    expect(moveFor(nearly("learner"), "right")).toEqual({ does: "confirm", next: { to: "mastered" } });
+    expect(after(nearly("learner"), { kind: "right", answer: "Yes." }).movesOn).toBeUndefined();
+  });
+
+  test("a tutor who begins to lead goes on, but not from a Concept that has only just been chosen", () => {
+    const mastered: State = { ...concept("tutor", "passed", "passed"), status: "mastered", next: nextOne };
+    expect(moveFor(mastered, "other")).toEqual({ does: "go_on", next: { to: "next_concept", part: 1 } });
+    expect(moveFor({ ...mastered, opening: true }, "other")).toEqual({ does: "open", part: undefined });
+    expect(moveFor({ ...mastered, opening: true }, "right")).toEqual({ does: "confirm", next: { to: "mastered" } });
+  });
+});
+
 test("there is something to do for every kind of message, whatever the state", () => {
   for (const lead of leads) {
     for (const state of [concept(lead, "passed"), concept(lead), withOpen(concept(lead, "passed"))]) {

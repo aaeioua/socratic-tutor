@@ -1,9 +1,11 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { isTaught } from "./bookList";
 import { sure } from "./checks";
+import { aheadIn } from "./comesNext";
 import { partShown, partsShown, resultsOn, standingOn } from "./learnerModel";
 import { checkedText, sendMessage } from "./messages";
-import { requireOwner, requireProject, requireThread } from "./owner";
+import { requireConcept, requireOwner, requireProject, requireThread } from "./owner";
 import schema from "./schema";
 
 const MAX_TITLE_LENGTH = 60;
@@ -11,6 +13,8 @@ const MAX_LISTED = 1000;
 
 const { lead } = schema.tables.threads.validator.fields;
 const { name } = schema.tables.concepts.validator.fields;
+const { title } = schema.tables.chapters.validator.fields;
+const named = v.object({ _id: v.id("concepts"), name });
 
 /** Begins a Thread with the Learner's first message and returns its ID. */
 export const start = mutation({
@@ -48,21 +52,65 @@ export const list = query({
   },
 });
 
-/** Who leads in a Thread, whether a question of the tutor's is open, and the Concept being taught. */
+/**
+ * Has a Concept taught, from the Learner's next message on in this Thread, or in a
+ * new one if none is given. Returns the Thread. Choosing the one that is being
+ * taught takes back an earlier choice.
+ */
+export const workOn = mutation({
+  args: { concept: v.id("concepts"), thread: v.optional(v.id("threads")) },
+  returns: v.id("threads"),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    const concept = await requireConcept(ctx, owner, args.concept);
+    const { _id: chosen, project, name } = concept;
+    if (!isTaught(concept)) {
+      throw new ConvexError({ code: "NOT_READY", message: "This Concept can't be taught yet." });
+    }
+    if (!args.thread) {
+      return await ctx.db.insert("threads", { owner, project, title: name, lead: "learner", chosen, usedAt: Date.now() });
+    }
+    const thread = await requireThread(ctx, owner, args.thread);
+    if (thread.project !== project) {
+      throw new ConvexError({ code: "OTHER_PROJECT", message: "This Concept is in another Project." });
+    }
+    // Kept even if it is the one being taught, because a reply being written may go on to another.
+    await ctx.db.patch(thread._id, { chosen });
+    return thread._id;
+  },
+});
+
+/**
+ * Who leads in a Thread, whether a question of the tutor's is open, and the Concept
+ * being taught. Until there is one, the Chapter it was started from, and the
+ * Concept to begin with once that is known.
+ */
 export const get = query({
   args: { thread: v.id("threads") },
   returns: v.object({
     lead,
     isAsking: v.boolean(),
     concept: v.optional(v.object({ _id: v.id("concepts"), name, parts: v.array(partShown) })),
+    // The one that the Learner's next message begins, because they chose it.
+    chosen: v.optional(named),
+    chapter: v.optional(title),
+    offer: v.optional(named),
   }),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
-    const { lead, openQuestion, concept: id } = await requireThread(ctx, owner, args.thread);
-    const concept = id && (await ctx.db.get(id));
+    const thread = await requireThread(ctx, owner, args.thread);
+    const { lead, openQuestion } = thread;
+    const concept = thread.concept && (await ctx.db.get(thread.concept));
+    const chosen = thread.chosen && thread.chosen !== thread.concept ? await ctx.db.get(thread.chosen) : null;
+    const chapter = concept || !thread.chapter ? null : await ctx.db.get(thread.chapter);
+    const offer = chapter && !chosen ? (await aheadIn(ctx, thread)).next : undefined;
     return {
       lead,
-      isAsking: openQuestion !== undefined,
+      // The next message drops it if they chose another Concept.
+      isAsking: openQuestion !== undefined && !chosen,
+      chosen: chosen ? { _id: chosen._id, name: chosen.name } : undefined,
+      chapter: chapter?.title,
+      offer: offer && { _id: offer._id, name: offer.name },
       concept: concept
         ? {
             _id: concept._id,

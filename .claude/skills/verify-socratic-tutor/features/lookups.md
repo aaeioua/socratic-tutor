@@ -2,7 +2,7 @@
 
 When the pages of the current Concept aren't enough, the tutor looks in the Learner's own book before it replies. Meanwhile the Thread says so. What it then says about the book carries the number of a page, checked by the app, and nothing else of how it was found. When the Learner asks for another Concept, the Thread goes on to that one.
 
-So far only the Threads of the sample Project start on a Concept. Any other Thread gets to one by asking.
+The Threads of the sample Project start on a Concept. How any other Thread gets to one is in [Through a Chapter](through-a-chapter.md).
 
 ## Sub-features
 

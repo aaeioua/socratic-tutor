@@ -33,8 +33,9 @@ const NUMBER = `\\[[^\\]\\s]+\\]|[^\\s"“”()[\\],;:]+`;
 const START = `[[(](?:(S\\d+),?\\s+)?pp?\\.\\s*`;
 // What may follow, such as a second page or the name of a theorem. It isn't checked, so it isn't shown.
 const MORE = `(?:[,;&]|and\\b)[^\\])"“”\\n]{0,60}`;
+const AFTER_WORDS = `[^\\])"“”\\n]{0,60}`;
 const CITATION = new RegExp(
-  `(\\s*)${START}(${NUMBER})(?:[\\s,:]*["“]([^]{0,300}?)["”])?\\s*(?:${MORE})?[\\])]`,
+  `(\\s*)${START}(${NUMBER})(?:[\\s,:]*["“]([^]{0,300}?)["”]${AFTER_WORDS}|\\s*(?:${MORE})?)[\\])]`,
   "g",
 );
 // Two in one pair of brackets, each with words of its own.
@@ -42,11 +43,13 @@ const TWO = new RegExp(`(${START}(?:${NUMBER})[\\s,:]*["“][^"“”]{0,300}["�
 // Without words from the page, only this makes it one. "(p.d.f.)" isn't.
 const PAGE_NUMBER = /\d|^[ivxlc]+$/i;
 const OTHER_WAY = `[^\\])"“\\n]{0,40}\\b(?:pp?\\.|pages?)\\s*(?:\\[[^\\]\\s]+\\])?[^\\])"“\\n]{0,20}["“]`;
-// One written in some other way.
-const UNREADABLE = new RegExp(`\\s*\\[${OTHER_WAY}[^]{0,600}?["”]\\s*\\]`, "g");
+// Whatever is wrong with one, it ends with its paragraph, so that the reply goes on after it.
+const IN_PARAGRAPH = `(?:(?!\\n\\s*\\n)[^])`;
+// One written in some other way, or never closed. In round brackets it may be a sentence like any other.
+const UNREADABLE = new RegExp(`\\s*\\[${OTHER_WAY}${IN_PARAGRAPH}{0,600}?(?:["”]${AFTER_WORDS}[\\])]|(?=\\n\\s*\\n))`, "g");
 // The start of one that may become whole with the next piece of text.
 const STARTED = new RegExp(
-  `\\s*[[(](?:(?:S\\d*)?,?\\s*(?:p|pp|pp?\\.\\s*(?:\\[?[^\\s"“”()[\\]]*\\]?)[\\s,:]*(?:${MORE}|an?)?)?|${OTHER_WAY}[^]{0,600})$`,
+  `\\s*[[(](?:(?:S\\d*)?,?\\s*(?:p|pp|pp?\\.\\s*(?:\\[?[^\\s"“”()[\\]]*\\]?)[\\s,:]*(?:${MORE}|an?)?)?|${OTHER_WAY}(?:(?!["”]${AFTER_WORDS}[\\])])${IN_PARAGRAPH}){0,600})$`,
 );
 // What the tutor is asked for at least.
 const MIN_WORDS = 4;

@@ -154,6 +154,22 @@ describe("a Citation", () => {
     for (const shown of seen) expect(all.startsWith(shown.trimEnd())).toBe(true);
   });
 
+  // As the tutor wrote it on a Chapter of Judson's: the Learner never saw the question.
+  test("takes nothing that follows it, whatever is wrong with it", async () => {
+    const question = "\n\nNow take $N$. Is it normal?";
+    for (const [written, seen] of [
+      [`It is normal [p. 126 "normal if its cosets" is omitted].${question}`, `It is normal (p. 126).${question}`],
+      [`It is normal [p. 126 "normal if its cosets agree.${question}`, `It is normal${question}`],
+      [`It is normal [see p. 126, "normal if its cosets agree.${question}`, `It is normal${question}`],
+      // In round brackets it may be a sentence like any other.
+      [`Cyclic (page 59 calls this "monogenic"). Is $N$?`, `Cyclic (page 59 calls this "monogenic"). Is $N$?`],
+      [`Cyclic (page 59 has the "normal" ones too). Is $N$?`, `Cyclic (page 59 has the "normal" ones too). Is $N$?`],
+    ] as const) {
+      const { shown } = await replyOf(written);
+      expect(shown).toBe(seen);
+    }
+  });
+
   test("stays with a reply that is stopped or that meets a problem", async () => {
     const app = await learnerInThread();
     const cites = 'It is normal [p. 126 "its cosets agree"].';

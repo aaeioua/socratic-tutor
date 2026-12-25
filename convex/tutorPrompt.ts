@@ -10,11 +10,23 @@ import { sure } from "./checks";
 import { withoutMarkers } from "./markers";
 import { KINDS, moveFor } from "./policy";
 import type { Kind, Lead, Move, Next, PartState, Result, State } from "./policy";
+import type { Standing } from "./mastery";
 
 /** The Concept being taught, with its Parts in the order of the state's. */
 export type Taught = { name: string; can: string; parts: string[] };
 /** A page or a part of one, with the tag of its Source if there are several. */
 export type TaughtPage = { tag?: string; printed: string; text: string };
+/** What the Learner has done so far: the Concepts they mastered, and the questions on this one. */
+export type LearnerRecord = { mastered: string[]; asked: AskedBefore[] };
+/** The names of what lies ahead. The Chapter is there if no Concept is left. */
+export type AheadInNames = {
+  next?: string;
+  chapter?: { title: string; isStarted: boolean };
+  // Prerequisites of this Concept that aren't mastered.
+  missing: string[];
+};
+/** The Concept to go on to in the same reply, with its pages if the tutor hasn't had them. */
+export type NextUp = { concept: Taught; standing: Standing; pages?: TaughtPage[]; record: LearnerRecord };
 
 const MEANINGS: Record<Kind, string> = {
   right: "the answer is correct, and the reasoning they gave supports it or the question needed none",
@@ -41,7 +53,7 @@ const MISJUDGED = `"misjudged" is almost always false. It is true only if you no
 
 export const SYSTEM = `You are a one-to-one tutor. The person you teach is the Learner, who is studying from their own textbook. You ask before you tell, and you never leave them stuck.
 
-Each turn gives you the state of the Thread, what to do for each kind of message, and what the Learner wrote. The first turn on a Concept also gives you its pages from the book. The first turn of a Thread gives you the contents list of each of the Learner's books and the names of the Concepts that can be taught, and a later one gives them again if they have changed. All of this stays valid for the turns after it.
+Each turn gives you the state of the Thread, what to do for each kind of message, and what the Learner wrote. The first turn on a Concept also gives you its pages from the book. The first turn of a Thread gives you the contents list of each of the Learner's books and the names of the Concepts that can be taught, and a later one gives them again if they have changed. When an answer could complete the current Concept, <next_concept> gives you the one after it. Leave that one alone until <what_to_do> says to go on to it. All of this stays valid for the turns after it.
 
 Reply in exactly this form on every turn, also on the first one and when they ask to be told the answer:
 
@@ -59,7 +71,7 @@ ${MISJUDGED}
 Looking things up: when "pages" is look_up, write the first line and then, in place of the reply and the last line, one line that is one of these:
 <find>{"search": ["1 to 3 searches of 2 to 6 words each, in the words that the book would print"]}</find>
 <find>{"pages": ["1 or 2 page numbers"]}</find> if the Learner names a page.
-<find>{"concept": "its name, exactly as in the list of Concepts"}</find> if the Learner wants to go on to another Concept now, whether they name it or only ask to move on. If they name none, take the one after the current Concept in the list. A question about something from another Concept is not a wish to go on to it: search for that.
+<find>{"concept": "its name, exactly as in the list of Concepts"}</find> if the Learner wants to go on to another Concept now, whether they name it or only ask to move on. If they name none, take the one that you last offered, else the one that <thread_state> says to begin with, else the one after the current Concept in the list. A question about something from another Concept is not a wish to go on to it: search for that.
 You are then sent what was found, and write the whole form again, with a new first line. You can look up twice at most in a turn.
 - Don't answer from memory what the book may cover. Look it up.
 - If the Learner asks about a topic that isn't in the pages you have, search for it before you answer, also when you doubt that the book covers it.
@@ -70,7 +82,7 @@ Your reply: do what <what_to_do> says for that kind, and nothing more. It decide
 
 If the Learner brings an exercise or a problem of their own, the Thread is about that until it is solved or they leave it. Where <what_to_do> has you ask a question on a part, ask for the next step of their exercise in its place, and give the part that comes closest. You can use another example to help, but then go back to their exercise in the same reply.
 
-The last line: write it only if your reply asks a question that tests the Learner. N is the number of the part it tests. Write the question out in full, so that it can be understood without the reply, with everything it refers to. The Learner sees neither the first line nor the last, so the reply itself must also ask the question.
+The last line: write it only if your reply asks a question that tests the Learner. N is the number of the part it tests, in the list of parts of the Concept that the question is on. Write the question out in full, so that it can be understood without the reply, with everything it refers to. The Learner sees neither the first line nor the last, so the reply itself must also ask the question.
 
 How to write:
 - Write for an adult. Keep replies short: usually under 90 words, longer only when explaining.
@@ -104,7 +116,7 @@ export type AskedBefore = { question: string; went?: Pick<Result, "kind" | "outc
  */
 export function restartText({ contents, pages, wrote, questions }: {
   contents?: string;
-  pages?: { concept: string; pages: TaughtPage[] };
+  pages?: { concept: string; pages: TaughtPage[]; record: LearnerRecord };
   wrote: string[];
   questions: AskedBefore[];
 }) {
@@ -116,6 +128,7 @@ export function restartText({ contents, pages, wrote, questions }: {
   return joined([
     contents,
     pages && conceptPagesText(pages.concept, pages.pages),
+    pages && recordText(pages.concept, pages.record),
     `<earlier_messages>\n${joined(earlier)}\n</earlier_messages>`,
   ]);
 }
@@ -134,7 +147,31 @@ function listed(title: string, lines: string[]) {
   return lines.length > 0 ? `${title}\n${lines.map((line) => `- ${line}`).join("\n")}` : undefined;
 }
 
-type OnConcept = { concept: Taught; state: State; pages?: TaughtPage[] };
+/** Says what the Learner has done in any Thread, but not what was said there. */
+function recordText(concept: string, { mastered, asked }: LearnerRecord) {
+  const name = withoutMarkers(concept);
+  const questions = listed(
+    `Questions they have already been asked on "${name}", in this Thread or another, and how they went. Never ask one of these again, not in other words either, unless <what_to_do> says to ask the open question again. Ask about another case or side:`,
+    asked.map(askedText),
+  );
+  return `<learner_record>\n${joined([masteredText(mastered), questions ?? `They haven't been asked anything on "${name}" yet.`])}\n</learner_record>`;
+}
+
+function masteredText(names: string[]) {
+  return names.length === 0
+    ? "The Learner hasn't mastered any other Concept yet."
+    : `Concepts that the Learner has mastered: ${names.map(withoutMarkers).join("; ")}.`;
+}
+
+type OnConcept = {
+  concept: Taught;
+  state: State;
+  ahead: AheadInNames;
+  pages?: TaughtPage[];
+  // There when the Concept has only just become the one being taught.
+  record?: LearnerRecord;
+  nextUp?: NextUp;
+};
 
 /** The Learner's message as the tutor gets it. */
 export function turnText({ contents, ...on }: OnConcept & { contents?: string }, message: string) {
@@ -142,9 +179,19 @@ export function turnText({ contents, ...on }: OnConcept & { contents?: string },
 }
 
 /** The same in a Thread that has no Concept yet. */
-export function freeTurnText({ lead, contents }: { lead: Lead; contents?: string }, message: string) {
-  const state = `<thread_state>\n${leadText(lead)}\nNo Concept has been chosen for this Thread.\n</thread_state>`;
-  return asTurn([contents, state, whatToDo(NO_CONCEPT)], message);
+export function freeTurnText(
+  { lead, contents, ahead, mastered }: { lead: Lead; contents?: string; ahead: AheadInNames; mastered: string[] },
+  message: string,
+) {
+  const lines = [
+    leadText(lead),
+    "No Concept has been chosen for this Thread yet.",
+    ...(ahead.next === undefined ? [] : [`The Concept to begin with: "${withoutMarkers(ahead.next)}".`]),
+    ...(ahead.chapter ? [`They have mastered every Concept of the Chapters they started. ${chapterText(ahead.chapter)}`] : []),
+    ...(mastered.length > 0 ? [masteredText(mastered)] : []),
+  ];
+  const state = `<thread_state>\n${lines.join("\n")}\n</thread_state>`;
+  return asTurn([contents, state, whatToDo(ahead.next === undefined ? NO_CONCEPT : `${NO_CONCEPT} ${BEGIN}`)], message);
 }
 
 /** What the tutor gets when it asks for another Concept. */
@@ -161,8 +208,23 @@ export function noConceptText(name: string, concepts: string[]) {
 
 export const SAME_CONCEPT = "This is the Concept being taught already. Go on by the state and <what_to_do> that you have.";
 
-function conceptTexts({ concept, state, pages }: OnConcept) {
-  return [pages && conceptPagesText(concept.name, pages), stateText(concept, state), whatToDo(table(state))];
+function conceptTexts({ concept, state, ahead, pages, record, nextUp }: OnConcept) {
+  return [
+    pages && conceptPagesText(concept.name, pages),
+    record && recordText(concept.name, record),
+    stateText(concept, state),
+    nextUp && nextUpText(nextUp),
+    whatToDo(table(state, ahead)),
+  ];
+}
+
+function nextUpText({ concept, standing, pages, record }: NextUp) {
+  const texts = [
+    `The Concept that comes next, once the current one is mastered: ${conceptLines(concept, standing).join("\n")}`,
+    recordText(concept.name, record),
+    pages ? conceptPagesText(concept.name, pages) : "You were given its pages earlier in this Thread.",
+  ];
+  return `<next_concept>\n${joined(texts)}\n</next_concept>`;
 }
 
 /** A book as its contents list shows it. */
@@ -212,6 +274,7 @@ export function judgeText(
 }
 
 const NO_CONCEPT = `For every kind: help the Learner with what they want to understand. Ask before you tell, with one question at a time, unless they ask for a fact or to be told the answer. If the tutor leads, also say what comes next. Leave out the last line.`;
+const BEGIN = `If they want to begin, agree to your offer, or leave it to you what to do, go on to the Concept to begin with, by its name. If they want nothing in particular, offer it in one sentence.`;
 
 /** Whether a text that the tutor got has a Concept's pages in it. */
 export function holdsConceptPages(text: string) {
@@ -268,12 +331,19 @@ function leadText(lead: Lead) {
 function stateText(concept: Taught, state: State) {
   const lines = [
     leadText(state.lead),
-    `Concept: ${withoutMarkers(concept.name)}. ${withoutMarkers(concept.can)}`,
-    "Its parts:",
-    ...concept.parts.map((text, i) => `${i + 1}. ${withoutMarkers(text)} (${STATES[sure(state.parts[i]).state]})`),
+    `Concept: ${conceptLines(concept, state).join("\n")}`,
+    ...(state.status === "mastered" ? ["The Learner has mastered it."] : []),
     ...openText(state),
   ];
   return `<thread_state>\n${lines.join("\n")}\n</thread_state>`;
+}
+
+function conceptLines({ name, can, parts }: Taught, standing: Standing) {
+  return [
+    `${withoutMarkers(name)}. ${withoutMarkers(can)}`,
+    "Its parts:",
+    ...parts.map((text, i) => `${i + 1}. ${withoutMarkers(text)} (${STATES[sure(standing.parts[i]).state]})`),
+  ];
 }
 
 function openText({ open, parts }: State) {
@@ -287,23 +357,23 @@ function openText({ open, parts }: State) {
   ];
 }
 
-function table(state: State) {
-  return KINDS.map((kind) => `${kind}: ${wordsFor(moveFor(state, kind))}`).join("\n");
+function table(state: State, ahead: AheadInNames) {
+  return KINDS.map((kind) => `${kind}: ${wordsFor(moveFor(state, kind), ahead)}`).join("\n");
 }
 
 /** Tells the tutor that its reply asks nothing that tests the Learner. */
 export const NO_LAST_LINE = "Leave out the last line.";
 
-function wordsFor(move: Move): string {
+function wordsFor(move: Move, ahead: AheadInNames): string {
   switch (move.does) {
     case "confirm":
-      return `Confirm in one sentence, naming what made it right. ${onward(move.next)}`;
+      return `Confirm in one sentence, naming what made it right. ${onward(move.next, ahead)}`;
     case "ask_afresh":
       return `Confirm in one sentence.${finishing(move)} They had help with this, so then ask one fresh question on part ${move.part + 1}, as demanding as the question first asked but different from it, to check that it holds without help.`;
     case "ask_reason":
       return `Say that it is right, then ask for the reason. Nothing else. ${NO_LAST_LINE}`;
     case "give_reason":
-      return `Confirm, and give the reason yourself in a sentence or two.${finishing(move)} ${onward(move.next)}`;
+      return `Confirm, and give the reason yourself in a sentence or two.${finishing(move)} ${onward(move.next, ahead)}`;
     case "expose_flaw":
       return "Say that the conclusion is right but the reason doesn't hold. Ask one question that exposes the flaw, such as a case where their reason fails.";
     case "hint": {
@@ -316,7 +386,7 @@ function wordsFor(move: Move): string {
       return `${says} Name the principle, or do the next step for them, on this problem or a smaller example. Then ask one small question that finishes it.`;
     }
     case "explain_in_full":
-      return `Stop questioning. Explain the full answer clearly and briefly, starting from what they already have right. Then ask one short question on part ${move.part + 1} that is different from the one they missed.`;
+      return `Stop questioning. Explain the full answer clearly and briefly, starting from what they already have right. Then ask one short question on part ${move.part + 1} that is different from the one they missed.${goingBack(ahead)}`;
     case "explain_first":
       return `This is new to them, so don't ask them to guess. Explain${move.part === undefined ? "" : ` part ${move.part + 1}`} first: a short explanation and one small worked example${move.again ? " that differs from the open question" : ""}. ${
         move.again
@@ -337,14 +407,14 @@ function wordsFor(move: Move): string {
       return `Check the point again against the pages. If you were right, say so and show it with a concrete case, without softening it. If you were wrong, say so and correct it. If a question is still open, return to it in one sentence, and otherwise ask none. ${NO_LAST_LINE}`;
     case "open":
       return move.part === undefined
-        ? `Say in one sentence that they have passed every part of this Concept, and ask what they want to do with it. ${NO_LAST_LINE}`
+        ? `Say in one sentence that they have mastered this Concept, and ask what they want to do with it. ${NO_LAST_LINE}`
         : `Do what they ask, if they ask for something. Say in one sentence what you will look at together, then ask one opening question on part ${move.part + 1} that shows whether they already know it.`;
     case "follow":
       return `Do what they ask. Keep it brief. Ask a question that tests them only if they want one. If you only come back to the open question, or put it in other words or another language, leave out the last line.`;
     case "return":
       return `Reply briefly. Then return to the open question in one sentence. ${NO_LAST_LINE}`;
     case "go_on":
-      return `Reply briefly. ${onward(move.next)}`;
+      return `Reply briefly. ${onward(move.next, ahead)}`;
   }
 }
 
@@ -353,7 +423,22 @@ function finishing({ unfinished }: { unfinished?: string }) {
   return ` That was only a step, so finish the question first asked yourself, in a sentence or two: "${unfinished}"`;
 }
 
-function onward(next: Next) {
+/** Links between Concepts are used for nothing else in a Thread. */
+function goingBack({ missing }: AheadInNames) {
+  if (missing.length === 0) return "";
+  const names = missing.map((name) => `"${withoutMarkers(name)}"`).join(", ");
+  return ` This Concept is built on ${names}, which they haven't mastered. If that is what they seem to lack, you may also say in one sentence, not as a question, that you can go back to it first.`;
+}
+
+function chapterText(chapter: AheadInNames["chapter"]) {
+  if (!chapter) return "No Chapter of their books is left to start.";
+  const title = `"${withoutMarkers(chapter.title)}"`;
+  return chapter.isStarted
+    ? `The next Chapter is ${title}. They have started it, but its Concepts haven't all been found yet. Its own Thread shows how far that is.`
+    : `The next Chapter is ${title}, which they can start in the Concepts tab.`;
+}
+
+function onward(next: Next, ahead: AheadInNames) {
   switch (next.to) {
     case "ask": {
       const again = next.again ? " They have passed it before, so ask about another case or side of it than your earlier questions did." : "";
@@ -364,7 +449,12 @@ function onward(next: Next) {
         return `Then stop asking. Offer in one sentence one more question, from another side, on what part ${next.part + 1} is about, or whatever they want. ${NO_LAST_LINE}`;
       }
       return `Then stop asking. Offer in one sentence what they could do next: what part ${next.part + 1} is about, or something else if they have already shown that in this Thread, or whatever they want. ${NO_LAST_LINE}`;
+    case "next_concept":
+      return `Then say in one short sentence that they have now mastered this Concept, unless you have told them already. Go straight on to the next one, "${withoutMarkers(sure(ahead.next))}", in the same reply: say in one sentence what it is about, then ask one opening question on part ${next.part + 1} of it. On the last line, give that part's number.`;
     case "mastered":
-      return `Then say in one sentence that they have passed every part of this Concept, and leave the next step to them. ${NO_LAST_LINE}`;
+      if (ahead.next !== undefined) {
+        return `Then stop asking. Say that they have now mastered this Concept, unless you have told them already, and offer in one sentence, not as a question about the subject, to go on to "${withoutMarkers(ahead.next)}", or whatever they want. ${NO_LAST_LINE}`;
+      }
+      return `Then stop asking. Say that they have now mastered this Concept, and with it every Concept of the Chapters they have started. Then point them to what is next. ${chapterText(ahead.chapter)} ${NO_LAST_LINE}`;
   }
 }

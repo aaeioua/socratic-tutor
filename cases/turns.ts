@@ -42,7 +42,7 @@ export function opensWith(asks: { part: number; question: string; expects: strin
 }
 
 /** Both Parts are passed with the answer to come, which isn't enough yet to be mastered. */
-const NEARLY_MASTERED = {
+export const NEARLY_MASTERED = {
   concept: "Cosets partition the group",
   before: [
     opensWith({

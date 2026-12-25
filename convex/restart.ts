@@ -90,9 +90,15 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
     };
     // What the messages that stay have with them isn't given twice.
     const pages = had && !messages.some(had.isWith) ? had : undefined;
+    // Those asked in this Thread are in the list already.
+    const asked = had?.record.asked.filter(({ question }) => !questions.some((one) => one.question === question));
     const text = restartText({
       contents: messages.some(({ hasContents }) => hasContents) ? undefined : contents,
-      pages: pages && { concept: pages.concept.name, pages: pages.taught },
+      pages: pages && {
+        concept: pages.concept.name,
+        pages: pages.taught,
+        record: { mastered: pages.record.mastered, asked: asked ?? [] },
+      },
       wrote,
       questions,
     });

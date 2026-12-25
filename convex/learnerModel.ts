@@ -9,11 +9,14 @@ import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
 import { requireConcept, requireOwner } from "./owner";
 import schema from "./schema";
+import type { AskedBefore } from "./tutorPrompt";
 
 // A Learner gives a few for each Part of a Concept, so this is only a limit on the work.
 const MAX_RESULTS = 1000;
 // Few enough that their results fit into one transaction.
 const REBUILT_AT_ONCE = 50;
+// The last questions on a Concept that the tutor is told of.
+const MAX_ASKED = 60;
 
 const { status, estimate } = schema.tables.concepts.validator.fields;
 const [resultEntry] = schema.tables.log.validator.fields.entry.members;
@@ -95,6 +98,27 @@ export async function resultsOn(ctx: QueryCtx, concept: Doc<"concepts">) {
   return log.toReversed().flatMap(({ _id, _creationTime, at, entry }) =>
     entry.type === "result" ? [{ _id, _creationTime, at, ...entry }] : [],
   );
+}
+
+/** The questions asked on a Concept in any Thread, and how each went if anything came of it. */
+export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<AskedBefore[]> {
+  const replies = await ctx.db
+    .query("messages")
+    .withIndex("by_asked", (q) => q.eq("asked.concept", concept._id))
+    .order("desc")
+    .take(MAX_ASKED);
+  const went = new Map<string, AskedBefore["went"]>();
+  for (const { root, question, kind, outcome } of await resultsOn(ctx, concept)) {
+    for (const one of [root, question]) if (one !== undefined) went.set(one, { kind, outcome });
+  }
+  // These are the last ones, so they go to the end, with how they went.
+  for (const { asked } of replies.toReversed()) {
+    if (!asked) continue;
+    const how = went.get(asked.question);
+    went.delete(asked.question);
+    went.set(asked.question, how);
+  }
+  return [...went].slice(-MAX_ASKED).map(([question, went]) => ({ question, went }));
 }
 
 export function standingOn({ parts }: Doc<"concepts">, results: Awaited<ReturnType<typeof resultsOn>>) {

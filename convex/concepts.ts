@@ -100,7 +100,7 @@ function conceptsOf(ctx: QueryCtx, project: Id<"projects">) {
     .take(MAX_CONCEPTS);
 }
 
-function linksOf(ctx: QueryCtx, project: Id<"projects">) {
+export function linksOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("links")
     .withIndex("by_project", (q) => q.eq("project", project))

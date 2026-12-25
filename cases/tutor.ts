@@ -26,6 +26,14 @@ export type Scene = {
   lead?: Lead;
   before: Exchange[];
   says: string;
+  // The Thread was started from the Concept's Chapter, and no Concept has begun.
+  notBegun?: true;
+  // The names of Concepts mastered before.
+  mastered?: string[];
+  // Questions that were asked on the Concept in another Thread, after the Learner had been helped with them.
+  askedBefore?: string[];
+  // The title of a Chapter that hasn't been started.
+  notStarted?: string;
 };
 
 /** What the Learner wrote and what the tutor made of it. */
@@ -76,7 +84,7 @@ export async function sayToTutor(scene: Scene, answer?: Fetch): Promise<Reply> {
 
 /** Goes on after the scene's last message for as long as there is something to say, and returns all that a model answered. */
 export async function talkToTutor(
-  { concept, lead, before, says }: Scene,
+  { before, says, ...on }: Scene,
   nextFrom: (turns: Turn[]) => Promise<string | undefined>,
   answer: Fetch = realFetch,
 ): Promise<Turn[]> {
@@ -86,7 +94,7 @@ export async function talkToTutor(
     return script ? Promise.resolve(play(script, init?.signal)) : answer(url, init);
   };
   return await current.run(scriptedFirst, async () => {
-    const thread = await threadOn(concept, lead);
+    const thread = await threadOn(on);
     for (const { says } of before) await thread.say(says);
     if (scripts.length > 0) throw new Error("The Thread before the message didn't go as it is written.");
     const turns: Turn[] = [];
@@ -104,7 +112,8 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 }
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
-async function threadOn(name: string, lead?: Lead) {
+async function threadOn(scene: Omit<Scene, "before" | "says">) {
+  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted } = scene;
   const t = convexTest(schema);
   rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
@@ -112,12 +121,32 @@ async function threadOn(name: string, lead?: Lead) {
   const data = sample as Omit<FunctionArgs<typeof internal.sample.load>, "file">;
   await t.mutation(internal.sample.load, { file, ...data });
   const thread = await t.run(async (ctx) => {
-    const concept = (await ctx.db.query("concepts").collect()).find((one) => one.name === name);
-    if (!concept) throw new Error(`The sample has no Concept named "${name}".`);
+    const concepts = await ctx.db.query("concepts").collect();
+    const named = (name: string) => {
+      const concept = concepts.find((one) => one.name === name);
+      if (!concept) throw new Error(`The sample has no Concept named "${name}".`);
+      return concept;
+    };
+    const concept = named(name);
+    for (const one of mastered) await ctx.db.patch(named(one)._id, { status: "mastered" });
+    const { _id, owner, project, parts } = concept;
+    for (const question of askedBefore) {
+      const answered = { question, answer: "(in another Thread)", kind: "right", outcome: "not_counted", model: "none" } as const;
+      const entry = { type: "result", part: parts[0]!.id, ...answered } as const;
+      await ctx.db.insert("log", { owner, project, concept: _id, at: 0, entry });
+    }
+    if (notStarted) {
+      const left = (await ctx.db.query("chapters").collect()).find(({ title }) => title === notStarted)!;
+      await ctx.db.patch(left._id, { conceptsFound: false });
+      for (const one of concepts) if (one.quotes[0]!.chapter === left._id) await ctx.db.delete(one._id);
+      for (const { _id, task } of await ctx.db.query("jobs").collect()) {
+        if ("chapter" in task && task.chapter === left._id) await ctx.db.delete(_id);
+      }
+    }
     const { chapter } = concept.quotes[0]!;
     const [thread] = await ctx.db.query("threads").filter((q) => q.eq(q.field("chapter"), chapter)).collect();
     // Without a message that asks for it.
-    await ctx.db.patch(thread!._id, { concept: concept._id, ...(lead && { lead }) });
+    await ctx.db.patch(thread!._id, { concept: notBegun ? undefined : concept._id, ...(lead && { lead }) });
     return thread!._id;
   });
 
@@ -133,7 +162,10 @@ async function threadOn(name: string, lead?: Lead) {
         if (last!.problem) throw new ModelError(last!.problem);
         if (last!.status !== "complete") continue;
         const { judged, model, shown, sent, lookups = [], citations = [] } = last!;
-        const concept = await t.run(async (ctx) => (await ctx.db.get((await ctx.db.get(thread))!.concept!))!.name);
+        const concept = await t.run(async (ctx) => {
+          const { concept } = (await ctx.db.get(thread))!;
+          return concept ? (await ctx.db.get(concept))!.name : "no Concept";
+        });
         return {
           kind: judged?.kind,
           model: model!,
@@ -155,8 +187,11 @@ const TABLE = /<what_to_do>\n([^]*?)\n<\/what_to_do>/;
 /** The table that went to the model with a message. */
 function policyIn(sent: string) {
   const [, table = ""] = TABLE.exec(sent) ?? [];
+  // Without a Concept, there is one text for them all.
+  const [, forAll] = /^For every kind: ([^]*)$/.exec(table) ?? [];
   const rows = table.split("\n").map((row) => /^(\w+): (.*)$/.exec(row));
   const words = KINDS.map((kind) => {
+    if (forAll) return [kind, forAll];
     const row = rows.find((row) => row?.[1] === kind);
     if (!row) throw new Error(`The message to the tutor doesn't say what to do for "${kind}".`);
     return [kind, row[2]!];

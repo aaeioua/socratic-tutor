@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ConceptRecord, StatusText } from "@/components/mastery";
+import { WorkOnThis } from "@/components/next-step";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
 import type { ChapterShown } from "@/lib/reader";
@@ -163,7 +164,7 @@ function Details(
     onChoose: (concept?: Id<"concepts">) => void;
   },
 ) {
-  const { _id, name, can, status, needs, needsAhead, leadsTo, concepts, backTo, onChoose } = props;
+  const { _id, name, can, status, parts, needs, needsAhead, leadsTo, concepts, backTo, onChoose } = props;
   const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
 
   return (
@@ -174,6 +175,7 @@ function Details(
         <StatusText status={status} />
       </p>
       <p className="mt-3">{can}</p>
+      {parts.length > 0 && <WorkOnThis concept={_id} />}
 
       <ConceptRecord concept={_id} />
 
