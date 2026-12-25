@@ -27,7 +27,7 @@ test("a reply appears as it is written, and carries on when the page closes", as
 
   const project = page.url().replace(/\/threads\/.*/, "");
   await page.goto("about:blank");
-  await new Promise((resolve) => setTimeout(resolve, 2500));
+  await new Promise((resolve) => void setTimeout(resolve, 2500));
   await page.goto(project);
   await vi.waitFor(async () => expect(await latestReply(page)).toBe("What do you know already?"), 5000);
 });
@@ -59,7 +59,7 @@ test("a hostile reply gets nothing out, and its link opens only when pressed", a
     got.push(req.url!);
     res.end("outside");
   });
-  await new Promise<void>((resolve) => outside.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => void outside.listen(0, "127.0.0.1", resolve));
   const address = `http://127.0.0.1:${(outside.address() as AddressInfo).port}`;
   let scripted = false;
   await page.exposeFunction("hostileScriptRan", () => (scripted = true));
@@ -76,7 +76,7 @@ test("a hostile reply gets nothing out, and its link opens only when pressed", a
     ]);
     await vi.waitFor(async () => expect(await latestReply(page)).toContain("The end."), 5000);
     // Long enough for anything that loads by itself.
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => void setTimeout(resolve, 1000));
 
     expect(got).toEqual([]);
     expect(scripted).toBe(false);

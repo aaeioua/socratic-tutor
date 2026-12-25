@@ -58,6 +58,6 @@ async function fetchAccessToken() {
     } catch {
       // The app is restarting. Giving up would sign the Learner out.
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => void setTimeout(resolve, 1000));
   }
 }

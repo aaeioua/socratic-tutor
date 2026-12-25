@@ -116,7 +116,7 @@ function learnerApp() {
       const gate: typeof fetch = async (url, init) => {
         const request = JSON.parse((init?.body as string | undefined) ?? "{}") as ModelRequest;
         if (isHolding && request.job === "reading") {
-          await new Promise<void>((resolve) => held.set(pageIn(request), resolve));
+          await new Promise<void>((resolve) => void held.set(pageIn(request), resolve));
         }
         return await answer(url, init);
       };
@@ -127,7 +127,7 @@ function learnerApp() {
         const value = await what();
         if (isSo(value)) return value;
         await vi.advanceTimersByTimeAsync(100);
-        await new Promise((resolve) => realTimeout(resolve, 1));
+        await new Promise((resolve) => void realTimeout(resolve, 1));
       }
       throw new Error(`It is still ${JSON.stringify(await what())}.`);
     },
@@ -135,7 +135,7 @@ function learnerApp() {
     async wait(seconds: number) {
       for (let i = 0; i < 20; i++) {
         await vi.advanceTimersByTimeAsync((seconds * 1000) / 20);
-        await new Promise((resolve) => realTimeout(resolve, 10));
+        await new Promise((resolve) => void realTimeout(resolve, 10));
       }
     },
     /** Adds the book, and waits for its Chapters. */

@@ -28,7 +28,7 @@ test("the tutor", async () => {
   // The same address as in the app, on a port of its own.
   const secret = randomBytes(32).toString("hex");
   const server = openModelAddress(0, secret);
-  await new Promise((resolve) => server.once("listening", resolve));
+  await new Promise((resolve) => void server.once("listening", resolve));
   process.env.MODEL_URL = `http://localhost:${(server.address() as AddressInfo).port}`;
   process.env.MODEL_SECRET = secret;
 

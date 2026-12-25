@@ -66,7 +66,7 @@ async function fetchPart(url: string, begin: number, end: number, signal: AbortS
     if (status && status >= 400 && status < 500) {
       throw new Error(`The file was answered with ${status}.`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => void setTimeout(resolve, 1000));
     signal.throwIfAborted();
   }
 }

@@ -140,7 +140,7 @@ function learnerApp() {
         const value = await what();
         if (isSo(value)) return value;
         await vi.advanceTimersByTimeAsync(250);
-        await new Promise((resolve) => realTimeout(resolve, 1));
+        await new Promise((resolve) => void realTimeout(resolve, 1));
       }
       throw new Error(`It is still ${JSON.stringify(await what())}.`);
     },
@@ -615,7 +615,7 @@ test("after a restart, only the request in progress is made again", async () => 
   app.answerWith(finds([definition, ideal]));
   const answer = fetch;
   // Answers the first request and never the second.
-  asked.mockImplementationOnce(answer).mockImplementation(() => new Promise(() => undefined));
+  asked.mockImplementationOnce(answer).mockImplementation(() => new Promise(() => {}));
   vi.stubGlobal("fetch", asked);
   const thread = await app.start(rings);
   await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(2), 4000);

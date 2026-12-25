@@ -13,13 +13,14 @@ export default defineConfig({
     curly: ["error", "multi-line"],
     // How the code is written: string[], not Array<string>.
     "typescript/array-type": ["error", { default: "array" }],
+    // `void` says that the value is dropped, as in the other arrow functions.
+    "no-promise-executor-return": ["error", { allowVoid: true }],
     // Off until each is looked at in a commit of its own.
     "@nkzw/no-instanceof": "off",
     "import/consistent-type-specifier-style": "off",
     "import/no-namespace": "off",
     "jsx-a11y/no-autofocus": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
-    "no-promise-executor-return": "off",
     "preserve-caught-error": "off",
     "quality/no-array-filter-map": "off",
     "quality/no-unknown-returns": "off",
