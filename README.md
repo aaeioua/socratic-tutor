@@ -2,7 +2,7 @@
 
 A self-hosted AI tutor that teaches one person from their own material by asking before telling.
 
-It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It looks things up in your book and gives the page. It asks before it tells, one Concept at a time. When you start a Chapter, its Thread offers a Concept to begin with. Once you have mastered that, the tutor offers the next, or goes straight on to it if you let the tutor lead.
+It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It looks things up in your book and gives the page. It asks before it tells, one Concept at a time. When you start a Chapter, its Thread offers a Concept to begin with. Once you have mastered that, the tutor offers the next, or goes straight on to it if you let the tutor lead. If it has you wrong, "I know this" and "I don't know this" in a Concept's details put it right.
 
 ## Running it
 

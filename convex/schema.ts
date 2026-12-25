@@ -245,6 +245,8 @@ export default defineSchema({
   })
     .index("by_project", ["project", "at"])
     .index("by_concept", ["concept", "at"])
+    // Finds the corrections in a Project.
+    .index("by_type", ["project", "entry.type", "at"])
     // Finds the result that a reply gave.
     .index("by_message", ["entry.message"]),
 

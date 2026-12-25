@@ -3,7 +3,7 @@ import { mutation, query } from "./_generated/server";
 import { isTaught } from "./bookList";
 import { sure } from "./checks";
 import { aheadIn } from "./comesNext";
-import { partShown, partsShown, resultsOn, standingOn } from "./learnerModel";
+import { logOn, partShown, partsShown, standingOn } from "./learnerModel";
 import { checkedText, sendMessage } from "./messages";
 import { requireConcept, requireOwner, requireProject, requireThread } from "./owner";
 import schema from "./schema";
@@ -115,7 +115,7 @@ export const get = query({
         ? {
             _id: concept._id,
             name: concept.name,
-            parts: partsShown(concept, standingOn(concept, await resultsOn(ctx, concept))),
+            parts: partsShown(concept, standingOn(concept, await logOn(ctx, concept))),
           }
         : undefined,
     };

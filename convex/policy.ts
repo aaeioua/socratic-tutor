@@ -166,7 +166,9 @@ export function moveFor(state: State, judged: Kind): Move {
     case "other":
       if (opening && !open) return { does: "open", part: next };
       if (lead === "learner") return { does: "follow" };
-      return open ? { does: "return" } : { does: "go_on", next: onward(state, kind) };
+      // While their word that they know it holds, they are only tested if they answer.
+      if (open && !(state.status === "mastered" && state.onWord.includes(open.part))) return { does: "return" };
+      return { does: "go_on", next: onward(state, kind) };
   }
 }
 
@@ -309,7 +311,7 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "open":
     case "return":
     case "go_on":
-      if (open) return { askedBack, open: { ...open, ...inWords(newAsked) } };
+      if (open && move.does !== "go_on") return { askedBack, open: { ...open, ...inWords(newAsked) } };
       return { askedBack, open: askAnew("next" in move ? partAfter(move.next) : {}), ...onNext };
   }
 

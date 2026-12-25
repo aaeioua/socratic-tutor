@@ -10,7 +10,7 @@ const failed: Kind[] = ["wrong", "partial", "right_bad_reason", "dont_know"];
 function concept(lead: Lead, ...states: PartState[]): State {
   const parts = states.map((state, i) => ({ id: "abcd"[i]!, state }));
   const asked = parts.flatMap(({ id, state }) => (state === "untouched" ? [] : [id]));
-  return { lead, status: "learning", estimate: 0.2, parts, asked, askedBack: false, opening: false };
+  return { lead, status: "learning", estimate: 0.2, parts, asked, onWord: [], askedBack: false, opening: false };
 }
 
 const first: OpenQuestion = {
@@ -428,6 +428,7 @@ describe("once a Concept is mastered", () => {
     estimate: 0.2,
     parts: [{ id: "x", state: "passed" }, { id: "y", state: "untouched" }],
     asked: ["x"],
+    onWord: [],
   };
   // Two passes give 0.87, so one more is enough.
   const nearly = (lead: Lead): State => ({

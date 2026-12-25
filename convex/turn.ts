@@ -12,7 +12,7 @@ import { aheadIn, aheadOf, masteredIn } from "./comesNext";
 import type { Ahead } from "./comesNext";
 import { historyOf } from "./history";
 import type { History } from "./history";
-import { askedOn, logResult, resultsOn, standingOn } from "./learnerModel";
+import { askedOn, logOn, logResult, partsCorrected, standingOn } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { after, JUST_TELL_ME, mayMoveOn } from "./policy";
@@ -78,7 +78,7 @@ async function nextUpFor(
   const pages = hasPages(history, concept._id) ? undefined : await conceptPages(ctx, concept);
   return {
     concept: inWords(concept),
-    standing: standingOn(concept, await resultsOn(ctx, concept)),
+    standing: standingOn(concept, await logOn(ctx, concept)),
     pages: pages?.taught,
     record: await recordOn(ctx, concept),
     given: pages?.given ?? [],
@@ -99,8 +99,42 @@ function namesOf(concepts: Doc<"concepts">[]) {
   return concepts.map(({ name }) => name);
 }
 
-/** Makes the Concept that the Learner chose the one being taught, now that they send a message. */
-export async function beginChosen(ctx: MutationCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
+/** Has the Thread go by what the Learner corrected or chose since the last reply was begun, now that they send a message. */
+export async function beginTurn(ctx: MutationCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
+  return await beginChosen(ctx, await afterCorrections(ctx, thread));
+}
+
+/**
+ * Forgets what a correction since the last reply overrode: that Parts were explained,
+ * and that the open question gave its result. An answer to it still counts, but the
+ * help that was given with it was given.
+ */
+async function afterCorrections(ctx: MutationCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
+  const { openQuestion, explained = [] } = thread;
+  if (!openQuestion?.missed && explained.length === 0) return thread;
+  const last = await lastReply(ctx, thread._id);
+  const corrected = await partsCorrected(ctx, thread.project, last?._creationTime ?? 0);
+  if (corrected.size === 0) return thread;
+  const left = {
+    openQuestion: openQuestion && corrected.has(openQuestion.part) ? { ...openQuestion, missed: false } : openQuestion,
+    explained: explained.filter((id) => !corrected.has(id)),
+  };
+  await ctx.db.patch(thread._id, left);
+  return { ...thread, ...left };
+}
+
+/** The tutor's last reply in a Thread, or its last one before this place. */
+function lastReply(ctx: QueryCtx, thread: Id<"threads">, before = Infinity) {
+  return ctx.db
+    .query("messages")
+    .withIndex("by_thread", (q) => q.eq("thread", thread).lt("n", before))
+    .order("desc")
+    .filter((q) => q.eq(q.field("role"), "tutor"))
+    .first();
+}
+
+/** Makes the Concept that the Learner chose the one being taught. */
+async function beginChosen(ctx: MutationCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
   const { chosen, concept } = thread;
   if (!chosen) return thread;
   // The reply to their last message may have gone there by itself.
@@ -150,12 +184,7 @@ export async function judgeRequestFor(ctx: QueryCtx, message: Doc<"messages">, r
   const concept = await conceptOf(ctx, thread);
   if (!concept || WANTS_ANSWER.test(message.shown)) return null;
   const state = await stateOf(ctx, thread, concept, stateThen(thread, message, reply));
-  const before = await ctx.db
-    .query("messages")
-    .withIndex("by_thread", (q) => q.eq("thread", thread._id).lt("n", message.n))
-    .order("desc")
-    .filter((q) => q.eq(q.field("role"), "tutor"))
-    .first();
+  const before = await lastReply(ctx, thread._id, message.n);
   return judgeText({ concept: inWords(concept), state }, { before: before?.shown, message: message.shown });
 }
 
@@ -202,7 +231,8 @@ export async function recordTurn(
     await ctx.db.patch(reply._id, { asked: { concept: on, question: turn.asked.question } });
   }
   if (!result) return;
-  await logResult(ctx, concept, { ...result, model: sure(judged).model, message: reply._id });
+  // The answer came before the reply to it was begun, which a correction may have come after.
+  await logResult(ctx, concept, reply._creationTime, { ...result, model: sure(judged).model, message: reply._id });
 }
 
 /** The Concept being taught, if the Thread has one that can be asked about. */
@@ -237,7 +267,7 @@ async function stateOf(
   { until = Infinity, next, ...then }: Pick<State, "lead" | "opening"> & { until?: number; next?: Doc<"concepts"> },
 ): Promise<State> {
   const standingThen = async (one: Doc<"concepts">) =>
-    standingOn(one, (await resultsOn(ctx, one)).filter(({ _creationTime }) => _creationTime < until));
+    standingOn(one, (await logOn(ctx, one)).filter(({ _creationTime }) => _creationTime < until));
   const standing = await standingThen(concept);
   const parts = standing.parts.map((part) =>
     part.state !== "passed" && explained.includes(part.id) ? { ...part, state: "shown" as const } : part,

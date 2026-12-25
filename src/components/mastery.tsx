@@ -1,10 +1,11 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { GUESS, LEARN, MASTERED_FROM, PRIOR, SLIP } from "../../convex/mastery";
+import { ActionButton } from "@/components/action-button";
 import { Markdown } from "@/components/markdown";
 import { counted } from "@/lib/counted";
 import { usePanel } from "@/lib/reader";
@@ -27,6 +28,13 @@ const PART = {
   shaky: { text: "Asked, not passed", colour: "text-unsure", bar: "bg-unsure" },
   passed: { text: "Passed", colour: "text-passed", bar: "bg-passed" },
 };
+const SAYS = { i_know_this: "I know this", i_dont_know_this: "I don't know this" };
+
+/** What a Part's state is called. The Learner's word isn't a pass. */
+function wordsFor({ state, onWord }: Pick<PartDetails, "state" | "onWord">) {
+  return onWord ? "On your word" : PART[state].text;
+}
+
 const OUTCOME = {
   pass: { text: "Passed", colour: "text-passed" },
   miss: { text: "Missed", colour: "text-unsure" },
@@ -41,7 +49,9 @@ export function StatusText({ status }: { status: ConceptDetails["status"] }) {
 /** Above a Thread: the Concept being taught, with a bar for each Part. */
 export function CurrentConcept({ _id, name, parts }: Taught) {
   const { openConcept } = usePanel();
-  const passed = parts.filter(({ state }) => state === "passed").length;
+  const onWord = parts.filter((part) => part.onWord).length;
+  const passed = parts.filter(({ state }) => state === "passed").length - onWord;
+  const label = `${passed} of ${parts.length} Parts passed${onWord > 0 ? `, ${onWord} on your word` : ""}`;
   return (
     <button
       type="button"
@@ -49,9 +59,9 @@ export function CurrentConcept({ _id, name, parts }: Taught) {
       className="flex shrink-0 items-center gap-3 border-b px-4 py-2 text-left text-sm hover:bg-secondary"
     >
       <span className="min-w-0 truncate font-medium">{name}</span>
-      <span role="img" aria-label={`${passed} of ${parts.length} Parts passed`} className="flex shrink-0 gap-1">
-        {parts.map(({ id, text, state }) => (
-          <span key={id} title={`${text}: ${PART[state].text}`} className={cn("h-1.5 w-5 rounded-full", PART[state].bar)} />
+      <span role="img" aria-label={label} className="flex shrink-0 gap-1">
+        {parts.map(({ id, text, state, onWord }) => (
+          <span key={id} title={`${text}: ${wordsFor({ state, onWord })}`} className={cn("h-1.5 w-5 rounded-full", PART[state].bar)} />
         ))}
       </span>
     </button>
@@ -80,6 +90,7 @@ export function ConceptRecord({ concept }: { concept: Id<"concepts"> }) {
 
   return (
     <>
+      {record.parts.length > 0 && <OwnWord concept={concept} {...record} />}
       <h3 className="mt-6 mb-2 font-semibold">Parts</h3>
       <ul className="divide-y">
         {record.parts.map((part) => (
@@ -96,11 +107,44 @@ export function ConceptRecord({ concept }: { concept: Id<"concepts"> }) {
   );
 }
 
-function Part({ text, state, results }: PartDetails) {
+/** Lets the Learner overrule what the answers say, and shows where they have. */
+function OwnWord({ concept, status, ownWord, corrections }: { concept: Id<"concepts"> } & ConceptDetails) {
+  const correct = useMutation(api.learnerModel.correct);
+  const button = (says: keyof typeof SAYS) => (
+    <ActionButton act={() => correct({ concept, says })} otherwise="That couldn't be saved. Try again.">
+      {SAYS[says]}
+    </ActionButton>
+  );
+  return (
+    <>
+      {ownWord && <p className="mt-4 text-sm">Mastered on your own word.</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {status !== "mastered" && button("i_know_this")}
+        {status !== "not_started" && button("i_dont_know_this")}
+      </div>
+      {corrections.length > 0 && (
+        <ul aria-label="What you said" className="mt-2 text-sm text-muted-foreground">
+          {corrections.map(({ _id, at, says }) => (
+            <li key={_id}>
+              You said &ldquo;{SAYS[says]}&rdquo;, {dateOf(at)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function dateOf(at: number) {
+  return new Date(at).toLocaleDateString("en-GB", { dateStyle: "medium" });
+}
+
+function Part({ text, state, onWord, results }: PartDetails) {
+  const startsAgain = state === "untouched" && results.length > 0;
   const heading = (
     <>
       <span className="min-w-0 flex-1">{text}</span>{" "}
-      <span className={cn("shrink-0 text-sm", PART[state].colour)}>{PART[state].text}</span>
+      <span className={cn("shrink-0 text-sm", PART[state].colour)}>{startsAgain ? "Not asked again yet" : wordsFor({ state, onWord })}</span>
     </>
   );
   if (results.length === 0) return <div className="flex items-baseline gap-3">{heading}</div>;
@@ -126,7 +170,7 @@ function Answer({ at, root, question, answer, kind, outcome }: Result) {
   return (
     <>
       <p className="text-sm text-muted-foreground">
-        <span className={colour}>{text}</span>, {new Date(at).toLocaleDateString("en-GB", { dateStyle: "medium" })}
+        <span className={colour}>{text}</span>, {dateOf(at)}
       </p>
       <Markdown text={question} />
       {root && (
@@ -157,15 +201,24 @@ function whyNotCounted(kind: Result["kind"]) {
   }
 }
 
-function HowWorkedOut({ estimate, counted: count }: ConceptDetails) {
+function HowWorkedOut({ estimate, counted: count, corrections }: ConceptDetails) {
+  const last = corrections.at(-1);
   const threshold = Math.round(MASTERED_FROM * 100);
   // Never shown as reached before it is, nor as certain.
   const most = estimate < MASTERED_FROM ? threshold - 1 : 99;
   return (
     <div className="mt-2 space-y-2 text-muted-foreground">
       <p>
-        Estimate: {Math.min(Math.round(estimate * 100), most)}%, from {counted(count, "counted answer")}.
+        Estimate: {Math.min(Math.round(estimate * 100), most)}%, from {counted(count, "counted answer")}
+        {last && ` since you said "${SAYS[last.says]}"`}.
       </p>
+      {last && (
+        <p>
+          {last.says === "i_know_this"
+            ? `Your word set it to ${threshold}%, and every Part counts as passed. Only answers after that count.`
+            : "Your word started it again from nothing. Only answers after that count."}
+        </p>
+      )}
       <p>
         This estimates how likely it is that you understand this Concept. It starts at {PRIOR * 100}%. A pass raises it
         and a miss lowers it. Answers that aren&apos;t counted don&apos;t change it.
@@ -175,8 +228,8 @@ function HowWorkedOut({ estimate, counted: count }: ConceptDetails) {
         learning something from each counted answer ({LEARN * 100}%).
       </p>
       <p>
-        A Concept is mastered at {threshold}% with every Part passed. After that, only a miss takes it back to
-        learning.
+        A Concept is mastered at {threshold}% with every Part passed. After that, only a miss or your own
+        word takes that back.
       </p>
     </div>
   );

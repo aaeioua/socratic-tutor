@@ -1,7 +1,7 @@
 /**
- * The Learner Model's rules: where a Concept stands after its results. They are
- * Bayesian Knowledge Tracing and a pass on every Part, as ADR 0001 says. Nothing
- * here knows the database.
+ * The Learner Model's rules: where a Concept stands after its results and the
+ * Learner's corrections. Results go by Bayesian Knowledge Tracing and a
+ * pass on every Part, as ADR 0001 says. Nothing here knows the database.
  */
 import type { PartId, PartState, Result } from "./policy";
 
@@ -18,28 +18,51 @@ export const MASTERED_FROM = 0.95;
 /** What counts of a result. */
 export type Logged = Pick<Result, "part" | "kind" | "outcome">;
 
+/** The Learner's own word on a Concept, with the Parts it had then. */
+export type Correction = { says: "i_know_this" | "i_dont_know_this"; parts: PartId[] };
+
 export type Standing = {
   status: "not_started" | "learning" | "mastered";
   // The probability that the Concept is known.
   estimate: number;
   // In the Concept's order.
   parts: { id: PartId; state: PartState }[];
-  // The Parts that have a result, the one asked about longest ago first.
+  // The Parts that have a result or the Learner's word, the one asked about longest ago first.
   asked: PartId[];
+  // Those that the Learner said they know, without an answer that counted since.
+  onWord: PartId[];
 };
 
-/** Where a Concept with these Parts stands after its results, oldest first. */
-export function standingFrom(parts: PartId[], results: Logged[]): Standing {
+/** Where a Concept with these Parts stands after its log, oldest entry first. */
+export function standingFrom(parts: PartId[], log: (Logged | Correction)[]): Standing {
   const start: Standing = {
     status: "not_started",
     estimate: PRIOR,
     parts: parts.map((id) => ({ id, state: "untouched" })),
     asked: [],
+    onWord: [],
   };
-  return results.reduce(withResult, start);
+  return log.reduce((before, entry) => {
+    if (!("says" in entry)) return withResult(before, entry);
+    return entry.says === "i_know_this" ? withWord(before, entry.parts) : start;
+  }, start);
 }
 
-/** Where it stands after one more. */
+/** Where it stands once the Learner has said that they know these Parts, whatever came before. */
+function withWord(before: Standing, known: PartId[]): Standing {
+  const onWord = before.parts.map(({ id }) => id).filter((id) => known.includes(id));
+  const parts = before.parts.map((part) => (known.includes(part.id) ? { ...part, state: "passed" as const } : part));
+  return {
+    // A Part that the Concept got later isn't covered.
+    status: parts.every(({ state }) => state === "passed") ? "mastered" : "learning",
+    estimate: MASTERED_FROM,
+    parts,
+    asked: [...onWord.filter((id) => !before.asked.includes(id)), ...before.asked],
+    onWord,
+  };
+}
+
+/** Where it stands after one more result. */
 export function withResult(before: Standing, { part: id, kind, outcome }: Logged): Standing {
   const parts = before.parts.map((part) => (part.id === id ? { id, state: stateAfter(part.state, kind, outcome) } : part));
   const estimate = outcome === "not_counted" ? before.estimate : estimateAfter(before.estimate, outcome === "pass");
@@ -51,6 +74,7 @@ export function withResult(before: Standing, { part: id, kind, outcome }: Logged
     estimate,
     parts,
     asked: [...before.asked.filter((one) => one !== id), id],
+    onWord: outcome === "not_counted" ? before.onWord : before.onWord.filter((one) => one !== id),
   };
 }
 

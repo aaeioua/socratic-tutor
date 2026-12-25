@@ -42,6 +42,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Replies](replies.md): text that appears as it is written, a closed page, stopping, crashes, failures, maths, code and links.
 - [Tutoring](tutoring.md): the sample Project, a question and its answers, "Just tell me", and who leads.
 - [Mastery](mastery.md): the line under each judged answer, the bars above the Thread, each Concept's status, and the answers behind it.
+- [Corrections](corrections.md): "I know this" and "I don't know this", and what a later miss does.
 - [Through a Chapter](through-a-chapter.md): the Concept a Chapter's Thread offers first, going on to the next, and "Work on this".
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.

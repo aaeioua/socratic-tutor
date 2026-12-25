@@ -8,7 +8,7 @@ import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
 import { turnWithRoom } from "./restart";
 import schema from "./schema";
-import { beginChosen } from "./turn";
+import { beginTurn } from "./turn";
 
 const MAX_LENGTH = 20_000;
 
@@ -56,7 +56,7 @@ export const sendAgain = mutation({
       });
     }
     const n = await nextPlace(ctx, message.thread);
-    const thread = await beginChosen(ctx, await requireThread(ctx, owner, message.thread));
+    const thread = await beginTurn(ctx, await requireThread(ctx, owner, message.thread));
     // What it is sent with is made anew, because the Thread may have gone on since.
     const turn = await turnWithRoom(ctx, thread, text);
     await ctx.db.patch(_id, { n, shown: text, ...turn, status: "complete", problem: undefined });
@@ -146,7 +146,7 @@ export function checkedText(text: string) {
 /** Saves the message and has a reply written to it. */
 export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, text: string) {
   const n = await nextPlace(ctx, before._id);
-  const thread = await beginChosen(ctx, before);
+  const thread = await beginTurn(ctx, before);
   await ctx.db.insert("messages", {
     owner: thread.owner,
     thread: thread._id,

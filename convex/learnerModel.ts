@@ -1,32 +1,36 @@
 /** The Learner Model in the database: the log, and where each Concept stands by it. */
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { isTaught } from "./bookList";
 import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
 import { requireConcept, requireOwner } from "./owner";
 import schema from "./schema";
 import type { AskedBefore } from "./tutorPrompt";
 
-// A Learner gives a few for each Part of a Concept, so this is only a limit on the work.
-const MAX_RESULTS = 1000;
+// A Concept gets a few for each of its Parts, and corrections are made by hand, so this is only a limit on the work.
+const MAX_ENTRIES = 1000;
 // Few enough that their results fit into one transaction.
 const REBUILT_AT_ONCE = 50;
 // The last questions on a Concept that the tutor is told of.
 const MAX_ASKED = 60;
 
 const { status, estimate } = schema.tables.concepts.validator.fields;
-const [resultEntry] = schema.tables.log.validator.fields.entry.members;
+const [resultEntry, , correctionEntry] = schema.tables.log.validator.fields.entry.members;
 const { part, root, question, answer, kind, outcome } = resultEntry.fields;
+const { says } = correctionEntry.fields;
 
 /** A Part with where it stands. */
 export const partShown = v.object({
   id: part,
   text: v.string(),
   state: v.union(v.literal("untouched"), v.literal("shown"), v.literal("shaky"), v.literal("passed")),
+  // The Learner said that they know it, and no answer has counted since.
+  onWord: v.boolean(),
 });
 
 /** Where a Concept stands, worked out from the log, with the answers behind each Part. */
@@ -35,8 +39,12 @@ export const get = query({
   returns: v.object({
     status,
     estimate,
-    // How many answers moved the estimate.
+    // How many answers moved the estimate, since the last correction if there is one.
     counted: v.number(),
+    // It is mastered because the Learner said so, and answers haven't shown all of it since.
+    ownWord: v.boolean(),
+    // Oldest first.
+    corrections: v.array(v.object({ _id: v.id("log"), at: v.number(), says })),
     parts: v.array(
       v.object({
         ...partShown.fields,
@@ -48,12 +56,19 @@ export const get = query({
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const concept = await requireConcept(ctx, owner, args.concept);
-    const results = await resultsOn(ctx, concept);
-    const standing = standingOn(concept, results);
+    const log = await logOn(ctx, concept);
+    const standing = standingOn(concept, log);
+    const results = resultsIn(log);
+    const corrections = log.flatMap(({ _id, at, entry }) =>
+      entry.type === "correction" ? [{ _id, at, says: entry.says }] : [],
+    );
+    const resultsSince = resultsIn(log.slice(log.findLastIndex(({ entry }) => entry.type === "correction") + 1));
     return {
       status: standing.status,
       estimate: standing.estimate,
-      counted: results.filter(({ outcome }) => outcome !== "not_counted").length,
+      counted: resultsSince.filter(({ outcome }) => outcome !== "not_counted").length,
+      ownWord: standing.status === "mastered" && standing.onWord.length > 0,
+      corrections,
       parts: partsShown(concept, standing).map((one) => ({
         ...one,
         results: results
@@ -65,6 +80,35 @@ export const get = query({
     };
   },
 });
+
+/**
+ * Puts the Learner's own word on a Concept in the log. It overrides every result
+ * before it. A Thread on the Concept goes by it from the Learner's next message.
+ */
+export const correct = mutation({
+  args: { concept: v.id("concepts"), says },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    const concept = await requireConcept(ctx, owner, args.concept);
+    if (!isTaught(concept)) {
+      throw new ConvexError({ code: "NOT_READY", message: "This Concept can't be corrected yet." });
+    }
+    const parts = concept.parts.map(({ id }) => id);
+    await addToLog(ctx, concept, Date.now(), { type: "correction", says: args.says, parts });
+    return null;
+  },
+});
+
+/** The Parts of every Concept in a Project that the Learner corrected after this time. */
+export async function partsCorrected(ctx: QueryCtx, project: Id<"projects">, after: number) {
+  const log = await ctx.db
+    .query("log")
+    .withIndex("by_type", (q) => q.eq("project", project).eq("entry.type", "correction").gt("at", after))
+    .order("desc")
+    .take(MAX_ENTRIES);
+  return new Set(log.flatMap(({ entry }) => (entry.type === "correction" ? entry.parts : [])));
+}
 
 /** What a line in the Thread says about a result. */
 export const resultShown = v.object({ concept: v.id("concepts"), part: v.string(), outcome });
@@ -88,16 +132,18 @@ export async function resultOf(ctx: QueryCtx, reply: Id<"messages">) {
   return logged?.entry.type === "result" ? { ...logged.entry, concept: logged.concept } : undefined;
 }
 
-/** The results on a Concept, oldest first. */
-export async function resultsOn(ctx: QueryCtx, concept: Doc<"concepts">) {
+/** The log of a Concept, oldest entry first. */
+export async function logOn(ctx: QueryCtx, concept: Doc<"concepts">) {
   const log = await ctx.db
     .query("log")
     .withIndex("by_concept", (q) => q.eq("concept", concept._id))
     .order("desc")
-    .take(MAX_RESULTS);
-  return log.toReversed().flatMap(({ _id, _creationTime, at, entry }) =>
-    entry.type === "result" ? [{ _id, _creationTime, at, ...entry }] : [],
-  );
+    .take(MAX_ENTRIES);
+  return log.toReversed();
+}
+
+function resultsIn(log: Doc<"log">[]) {
+  return log.flatMap(({ _id, at, entry }) => (entry.type === "result" ? [{ _id, at, ...entry }] : []));
 }
 
 /** The questions asked on a Concept in any Thread, and how each went if anything came of it. */
@@ -108,7 +154,7 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
     .order("desc")
     .take(MAX_ASKED);
   const went = new Map<string, AskedBefore["went"]>();
-  for (const { root, question, kind, outcome } of await resultsOn(ctx, concept)) {
+  for (const { root, question, kind, outcome } of resultsIn(await logOn(ctx, concept))) {
     for (const one of [root, question]) if (one !== undefined) went.set(one, { kind, outcome });
   }
   // These are the last ones, so they go to the end, with how they went.
@@ -121,13 +167,20 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
   return [...went].slice(-MAX_ASKED).map(([question, went]) => ({ question, went }));
 }
 
-export function standingOn({ parts }: Doc<"concepts">, results: Awaited<ReturnType<typeof resultsOn>>) {
-  return standingFrom(parts.map(({ id }) => id), results);
+export function standingOn({ parts }: Doc<"concepts">, log: Doc<"log">[]) {
+  // Nothing makes withdrawals yet.
+  const counting = log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [] : [entry]));
+  return standingFrom(parts.map(({ id }) => id), counting);
 }
 
 /** A Concept's Parts in its order, each with its state. */
 export function partsShown({ parts }: Doc<"concepts">, standing: Standing): Infer<typeof partShown>[] {
-  return parts.map(({ id, text }, i) => ({ id, text, state: standing.parts[i]?.state ?? "untouched" }));
+  return parts.map(({ id, text }, i) => ({
+    id,
+    text,
+    state: standing.parts[i]?.state ?? "untouched",
+    onWord: standing.onWord.includes(id),
+  }));
 }
 
 /**
@@ -147,20 +200,25 @@ export const rebuild = internalMutation({
   },
 });
 
-/** Adds a result to the log, and saves where the Concept stands after it. */
+/** Adds the result of an answer to the log, with the time when that was given. */
 export async function logResult(
   ctx: MutationCtx,
   concept: Doc<"concepts">,
+  at: number,
   result: Omit<Infer<typeof resultEntry>, "type">,
 ) {
+  await addToLog(ctx, concept, at, { type: "result", ...result });
+}
+
+/** Adds an entry to the log, and saves where the Concept stands after it. */
+async function addToLog(ctx: MutationCtx, concept: Doc<"concepts">, at: number, entry: Doc<"log">["entry"]) {
   const { _id, owner, project } = concept;
-  const entry = { type: "result" as const, ...result };
-  await ctx.db.insert("log", { owner, project, concept: _id, at: Date.now(), entry });
+  await ctx.db.insert("log", { owner, project, concept: _id, at, entry });
   await saveStanding(ctx, concept);
 }
 
 async function saveStanding(ctx: MutationCtx, concept: Doc<"concepts">) {
-  const { status, estimate } = standingOn(concept, await resultsOn(ctx, concept));
+  const { status, estimate } = standingOn(concept, await logOn(ctx, concept));
   if (status === concept.status && estimate === concept.estimate) return;
   await ctx.db.patch(concept._id, { status, estimate });
 }
