@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+    "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "prepare": "[ ! -e .git ] || git config core.hooksPath .githooks",
@@ -35,6 +35,7 @@
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.4.0",
     "@edge-runtime/vm": "5.0.0",
     "@puppeteer/browsers": "3.3.3",
     "@tailwindcss/postcss": "4.3.5",
@@ -43,9 +44,9 @@
     "@types/react-dom": "19.3.0",
     "convex-test": "0.0.76",
     "oxlint": "1.99.0",
-    "oxlint-tsgolint": "7.1.2000",
     "puppeteer-core": "26.3.0",
     "tailwindcss": "4.3.5",
+    "tsrs": "7.1.0",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
