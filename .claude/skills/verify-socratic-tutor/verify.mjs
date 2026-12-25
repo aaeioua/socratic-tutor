@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import puppeteer from "puppeteer-core";
-import { asks, judged } from "../../../tests/fakeModel.ts";
+import { asks, finds, judged } from "../../../tests/fakeModel.ts";
 import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, prose } from "../../../tests/pdf.ts";
 import { misprint, readFeature } from "./feature.ts";
 
@@ -42,6 +42,7 @@ const commands = {
   press: (keys) => act((page) => press(page, keys.split("+"))),
   send,
   turn: (kind, text, question) => console.log(turn(kind, text, question)),
+  find: (lookup) => console.log(find(lookup)),
   wait: (text, seconds) => act((page) => shows(page, text, true, seconds)),
   reply: (text) => act((page) => latestReplyIs(page, text)),
   finished: () => act(finished),
@@ -425,10 +426,16 @@ function turn(kind, text, question) {
   return JSON.stringify([judged(kind), 1500, text, 1500, ...(question ? [asks(1, question)] : [])]);
 }
 
-/** Sends a message, with a script that tells the fake model how to answer it. */
-async function send(text, script) {
-  if (script) JSON.parse(script);
-  const message = script ? `${text}\n\`\`\`script\n${script}\n\`\`\`` : text;
+/** The script of what comes in place of a reply that looks something up first. */
+function find(lookup) {
+  if (!lookup) throw new Error(`Use: find '{"search": ["..."]}'`);
+  return JSON.stringify([finds(JSON.parse(lookup))]);
+}
+
+/** Sends a message, with a script that tells the fake model how to answer it, after one for each lookup. */
+async function send(text, ...scripts) {
+  for (const script of scripts) JSON.parse(script);
+  const message = [text, ...scripts.map((script) => `\`\`\`script\n${script}\n\`\`\``)].join("\n");
   await act(async (page) => {
     await fill(page, "Your message", message);
     await page.locator(aria("button", "Send")).click();

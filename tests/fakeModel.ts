@@ -80,16 +80,25 @@ export function openModelAddress(port: number, secret: string) {
       // Always signed in.
       if (req.method !== "POST") return res.end("null");
       const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
-      const { text } = request.messages.at(-1)!;
-      // The browser test writes the script it wants into the Learner's message.
-      const [, script] = /```script\n(.*)\n```/s.exec(text) ?? [];
-      const isScripted = script !== undefined && request.job === "tutoring";
-      const reply = play(isScripted ? (JSON.parse(script) as Step[]) : usual(request));
+      const reply = play(scriptIn(request) ?? usual(request));
       for await (const line of reply.body!) res.write(line);
       return res.end();
     })();
   });
   return server.listen(port);
+}
+
+/**
+ * The script that a browser test wrote into the Learner's message. If there are
+ * several, the first is for the reply, and each lookup it asks for uses up one.
+ */
+function scriptIn({ job, messages }: ModelRequest): Step[] | undefined {
+  if (job !== "tutoring") return undefined;
+  const last = messages.findLastIndex(({ role, text }) => role === "learner" && text.includes("<learner>"));
+  const scripts = [...messages[last]!.text.matchAll(/```script\n(.*?)\n```/gs)];
+  const lookups = messages.slice(last + 1).filter(({ role }) => role === "learner").length;
+  const script = scripts[lookups]?.[1];
+  return script === undefined ? undefined : (JSON.parse(script) as Step[]);
 }
 
 /** What it answers when no script says otherwise. */
@@ -101,8 +110,13 @@ function usual({ job, messages }: ModelRequest): Step[] {
 }
 
 /** The hidden line that a reply begins with. */
-export function judged(kind: string, { misjudged = false } = {}) {
-  return `<judge>${JSON.stringify({ check: "As expected.", misjudged, kind })}</judge>\n`;
+export function judged(kind: string, { misjudged = false, pages = "enough" } = {}) {
+  return `<judge>${JSON.stringify({ check: "As expected.", misjudged, pages, kind })}</judge>\n`;
+}
+
+/** What comes in place of a reply that needs more of the book, or another Concept. */
+export function finds(lookup: { search: string[] } | { pages: (string | number)[] } | { concept: string }) {
+  return `${judged("other", { pages: "look_up" })}<find>${JSON.stringify(lookup)}</find>`;
 }
 
 /** The hidden line that a reply ends with if it asks something. */

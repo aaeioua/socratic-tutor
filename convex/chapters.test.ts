@@ -130,6 +130,22 @@ test("the PDF's outline is sorted into Chapters, answers, index and other", asyn
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+test("the tutor is given the Chapters with the sections in the outline", async () => {
+  const app = learnerApp(sorted);
+  const { project, source } = await app.add(makePdf(book, { outline }));
+  await app.until(source, "found");
+  const requests: ModelRequest[] = [];
+  app.answerWith((request) => {
+    requests.push(request);
+    return ["Hi."];
+  });
+
+  await app.learner.mutation(api.threads.start, { project, text: "Hi" });
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(requests[0]!.messages[0]!.text).toContain("Groups (p. 1)\n  Subgroups (p. 2)\nRings (p. 4)\n\n");
+});
+
 test("the contents page printed in the book serves when the PDF has no outline", async () => {
   const app = learnerApp(
     answer([

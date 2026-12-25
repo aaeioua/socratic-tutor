@@ -77,7 +77,7 @@ export const list = query({
 });
 
 /** The Concepts of one Chapter are saved in its order, so only the Chapters need sorting. */
-async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
+export async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
   const concepts = await conceptsOf(ctx, project);
   const ids = [...new Set(concepts.flatMap(({ quotes }) => quotes[0]?.chapter ?? []))];
   const chapters = await Promise.all(

@@ -61,8 +61,9 @@ export async function waitForText(page: Page, text: string, timeout = 10_000) {
 }
 
 /** Sends a message that tells the fake how to answer it. */
-export async function sendMessage(page: Page, text: string, script: Step[]) {
-  const message = `${text}\n\`\`\`script\n${JSON.stringify(script)}\n\`\`\``;
+export async function sendMessage(page: Page, text: string, ...scripts: Step[][]) {
+  const written = scripts.map((script) => `\`\`\`script\n${JSON.stringify(script)}\n\`\`\``);
+  const message = [text, ...written].join("\n");
   const box = await page.locator(MESSAGE_BOX).waitHandle();
   await box.focus();
   // As if pasted. Typed out, the first new line would be Enter, which sends it.

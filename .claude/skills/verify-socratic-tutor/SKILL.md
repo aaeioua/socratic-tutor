@@ -59,8 +59,9 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `choose <file>` | Picks a file, as the window behind `Choose a PDF` does. Any PDF on this computer works. |
 | `drop <file>...` | Drops files on the place for a PDF. |
 | `press <keys>` | `press Enter`, `press Shift+Enter` |
-| `send <text> [script]` | Fills in the message, presses Send and waits until it is saved. |
+| `send <text> [script]...` | Fills in the message, presses Send and waits until it is saved. |
 | `turn <kind> <text> [question]` | Prints the script of a reply on a Concept: how the message is judged, what the Learner sees, and the question it asks. |
+| `find <lookup>` | Prints the script of what comes in place of a reply that first looks something up: `{"search": ["..."]}`, `{"pages": [125]}` or `{"concept": "..."}`. |
 | `reply <text>` | Waits until the tutor's last reply is exactly this text. |
 | `finished` | Waits until no reply is being written, however the last one ended. |
 | `wait <text> [seconds]`, `gone <text> [seconds]` | Waits until the text is somewhere on the page, or nowhere on it. Give 60 seconds after stopping Convex, or for a long book. |
@@ -77,7 +78,7 @@ The second argument of `send` is a JSON list of steps for the scripted model: te
 $V send "Teach me about groups" '["What do ",3000,"you know?"]' && $V reply "What do" && $V proof growing && $V reply "What do you know?"
 ```
 
-A reply on a Concept begins with a hidden line that says how the message was judged, and may end with one that holds the question it asks. `turn` writes such a script: `$V send "Two." "$($V turn wrong 'Not so.' 'How many are there?')"`. A script without them is a reply that forgot to judge: in a Thread on a Concept, the scripted model is then asked once more, and answers `other`.
+A reply on a Concept begins with a hidden line that says how the message was judged, and may end with one that holds the question it asks. `turn` writes such a script: `$V send "Two." "$($V turn wrong 'Not so.' 'How many are there?')"`. If the tutor looks something up first, give `send` one script for each request: `$V send "Cosets?" "$($V find '{"search": ["cosets"]}')" "$($V turn asks_fact 'They are sets.')"`. A script without the hidden lines is a reply that forgot to judge: in a Thread on a Concept, the scripted model is then asked once more, and answers `other`.
 
 For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list. For a started Chapter, it makes one Concept of each page after three seconds, each needing the one before it, and gives them two Parts a second later. If the map has Concepts already, the Chapter's first page matches the first of them, and what later Chapters were waiting for becomes its first new Concept.
 

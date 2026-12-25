@@ -51,18 +51,23 @@ export const find = query({
   handler: async (ctx, { source, printed }) => {
     const owner = await requireOwner(ctx);
     if ((await requireSource(ctx, owner, source)).status !== "ready") return null;
-    const typed = printed.trim();
-    // So that "XII" finds xii, and "a-1" finds A-1.
-    for (const number of [typed, typed.toLowerCase(), typed.toUpperCase()]) {
-      const page = await ctx.db
-        .query("pages")
-        .withIndex("by_printed", (q) => q.eq("source", source).eq("printed", number))
-        .first();
-      if (page) return page.n;
-    }
-    return null;
+    return (await pageNumbered(ctx, source, printed))?.n ?? null;
   },
 });
+
+/** The first page with this printed number. */
+export async function pageNumbered(ctx: QueryCtx, source: Id<"sources">, printed: string) {
+  const typed = printed.trim();
+  // So that "XII" finds xii, and "a-1" finds A-1.
+  for (const number of [typed, typed.toLowerCase(), typed.toUpperCase()]) {
+    const page = await ctx.db
+      .query("pages")
+      .withIndex("by_printed", (q) => q.eq("source", source).eq("printed", number))
+      .first();
+    if (page) return page;
+  }
+  return null;
+}
 
 /**
  * What the Learner should know about a page: that it still waits to be read by
@@ -130,7 +135,7 @@ function isOver({ status }: Doc<"jobs">) {
   return status === "done" || status === "failed";
 }
 
-function pageOf(ctx: QueryCtx, source: Id<"sources">, n: number) {
+export function pageOf(ctx: QueryCtx, source: Id<"sources">, n: number) {
   return ctx.db
     .query("pages")
     .withIndex("by_source", (q) => q.eq("source", source).eq("n", n))

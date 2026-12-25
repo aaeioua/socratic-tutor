@@ -37,6 +37,8 @@ const FEWEST_LISTED = 2;
 const FEWEST_IN_OUTLINE = 3;
 // So many letters above a heading are the end of what came before it.
 const LETTERS_ABOVE = 100;
+// In one Chapter. With more, the list is too long for the tutor anyway.
+const MAX_SECTIONS = 500;
 // As in "Chapter 12". More than that is the title of a section.
 const LETTERS_OF_NUMBER = 10;
 
@@ -258,6 +260,36 @@ export function headingsOf(pages: BookPage[]) {
   );
   const times = Map.groupBy(all, ({ title }) => title);
   return all.filter(({ title }) => title !== "" && times.get(title)!.length < REPEATED);
+}
+
+/** The entries of an outline that stand below a Chapter, with that Chapter. */
+export function withChapters<Chapter extends Entry>(outline: OutlineEntry[], book: Chapter[]) {
+  let last: Chapter | undefined;
+  return outline.flatMap(({ level, title: long, pageIndex }) => {
+    const title = tidy(long);
+    const firstPage = pageIndex + 1;
+    const around = book.filter((one) => one.firstPage <= firstPage && firstPage <= one.lastPage);
+    const itself = around.find((one) => one.firstPage === firstPage && one.title === title);
+    // A page where one Chapter ends and the next begins is in both.
+    last = itself ?? around.find((one) => one === last) ?? around[0];
+    return last && !itself ? [{ level, title, firstPage, chapter: last }] : [];
+  });
+}
+
+/** The Chapters with their sections, from the outline or else from the headings on their pages. */
+export function withSections<Chapter extends Entry>(chapters: Chapter[], outline: OutlineEntry[], pages: BookPage[]) {
+  const headings = headingsOf(pages).map(({ page, ...heading }) => ({ ...heading, pageIndex: page - 1 }));
+  const lists = [outline, headings].map((entries) => withChapters(entries, chapters));
+  return chapters.map((chapter) => {
+    // A heading often lacks the Chapter's number.
+    const isInside = (entry: { chapter: Chapter; title: string }) =>
+      entry.chapter === chapter && !lettersOf(chapter.title).endsWith(lettersOf(entry.title));
+    const inside = lists.map((entries) => entries.filter(isInside)).find((entries) => entries.length > 0) ?? [];
+    const sections = inside
+      .slice(0, MAX_SECTIONS)
+      .map(({ title, level, firstPage }) => ({ title, level, first: pages[firstPage - 1]!.printed }));
+    return { ...chapter, sections };
+  });
 }
 
 /** The headings of the highest level that splits the pages at all. */

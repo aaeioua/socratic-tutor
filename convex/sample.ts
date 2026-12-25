@@ -2,6 +2,7 @@
 // server/ hands over what is in the folder sample/.
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
+import { withSections } from "./bookContents";
 import { FIRST_ESTIMATE } from "./concepts";
 import schema from "./schema";
 import { savePassages } from "./sourceText";
@@ -76,7 +77,8 @@ export const load = internalMutation({
     }
 
     const now = Date.now();
-    for (const [n, { concepts, links = [], ...about }] of chapters.entries()) {
+    const numbered = pages.map((page, i) => ({ n: i + 1, ...page }));
+    for (const [n, { concepts, links = [], ...about }] of withSections(chapters, [], numbered).entries()) {
       const { title, firstPage, lastPage } = about;
       const chapter = await ctx.db.insert("chapters", {
         owner,

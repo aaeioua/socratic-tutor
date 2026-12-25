@@ -12,7 +12,7 @@ import {
   lettersOf,
   type OutlineEntry,
   shortened,
-  tidy,
+  withChapters,
 } from "./bookContents";
 import { type Asked, conceptsPrompt, type Section } from "./conceptPrompt";
 import { withoutMarkers } from "./markers";
@@ -87,20 +87,6 @@ export function sectionsUpTo<Chapter extends Entry>(
       ...entries.filter((entry) => entry.chapter === chapter),
     ])
     .map((section, i) => ({ id: `s${i + 1}`, ...section }));
-}
-
-/** The entries of an outline that stand below a Chapter, with that Chapter. */
-function withChapters<Chapter extends Entry>(outline: OutlineEntry[], book: Chapter[]) {
-  let last: Chapter | undefined;
-  return outline.flatMap(({ level, title: long, pageIndex }) => {
-    const title = tidy(long);
-    const firstPage = pageIndex + 1;
-    const around = book.filter((one) => one.firstPage <= firstPage && firstPage <= one.lastPage);
-    const itself = around.find((one) => one.firstPage === firstPage && one.title === title);
-    // A page where one Chapter ends and the next begins is in both.
-    last = itself ?? around.find((one) => one === last) ?? around[0];
-    return last && !itself ? [{ level, title, firstPage, chapter: last }] : [];
-  });
 }
 
 /**

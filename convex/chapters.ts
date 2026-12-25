@@ -29,7 +29,7 @@ const MAX_PASSAGES = 100;
 const MAX_CHAPTERS = 2000;
 const MAX_THREADS = 1000;
 
-const { title, kind, firstPage, lastPage, first, last } = schema.tables.chapters.validator.fields;
+const { title, kind, firstPage, lastPage, first, last, sections } = schema.tables.chapters.validator.fields;
 const state = v.union(
   v.literal("not_read"),
   v.literal("finding"),
@@ -37,7 +37,7 @@ const state = v.union(
   v.literal("found"),
   v.literal("not_found"),
 );
-const found = v.array(v.object({ title, kind, firstPage, lastPage, first, last }));
+const found = v.array(v.object({ title, kind, firstPage, lastPage, first, last, sections }));
 
 /**
  * A Source's Chapters and the other parts of the book, in its order, and how far

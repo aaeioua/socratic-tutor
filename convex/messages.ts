@@ -9,7 +9,7 @@ import { turnFor } from "./turn";
 
 const MAX_LENGTH = 20_000;
 
-const { role, shown, lead, model, status, problem } = schema.tables.messages.validator.fields;
+const { role, shown, lead, model, status, problem, citations } = schema.tables.messages.validator.fields;
 
 /** Adds the Learner's message to a Thread. The reply writes itself from there. */
 export const send = mutation({
@@ -98,6 +98,9 @@ export const list = query({
       problem,
       // It was cut off, and a new one takes its place by itself.
       startsAgain: v.optional(v.literal(true)),
+      // The tutor is looking something up, or reading what it found.
+      isLookingUp: v.optional(v.literal(true)),
+      citations,
     }),
   ),
   handler: async (ctx, args) => {
@@ -112,9 +115,12 @@ export const list = query({
   },
 });
 
-function asShown({ _id, role, shown, lead, model, status, problem, writing }: Doc<"messages">) {
+function asShown({ writing, lookups, ...message }: Doc<"messages">) {
+  const { _id, role, shown, lead, model, status, problem } = message;
+  const citations = message.citations?.length ? message.citations : undefined;
   const startsAgain = status === "cut_off" && writing ? (true as const) : undefined;
-  return { _id, role, shown, lead, model, status, problem, startsAgain };
+  const isLookingUp = status === "writing" && lookups && shown === "" ? (true as const) : undefined;
+  return { _id, role, shown, lead, model, status, problem, startsAgain, isLookingUp, citations };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */

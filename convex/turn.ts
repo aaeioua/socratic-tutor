@@ -4,10 +4,14 @@
  */
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { lettersOf } from "./bookContents";
+import { isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
+import type { GivenPage } from "./citations";
 import { bestText } from "./pageReading";
+import { pageOf } from "./pages";
 import { after, type Asked, JUST_TELL_ME, type OpenQuestion, partStates, type State } from "./policy";
 import { type Judgement, judgementIn } from "./replyFormat";
-import { freeTurnText, judgeText, type TaughtPage, turnText } from "./tutorPrompt";
+import { freeTurnText, judgeText, movedText, noConceptText, SAME_CONCEPT, type TaughtPage, turnText } from "./tutorPrompt";
 
 // A Learner gives a few for each Part of a Concept, so this is only a limit on the work.
 const MAX_RESULTS = 1000;
@@ -19,22 +23,61 @@ const WANTS_ANSWER = new RegExp(`^${JUST_TELL_ME}[.!]*$`, "i");
 /** What to save with the Learner's message when it is sent. */
 export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, message: string) {
   const { lead } = thread;
+  const contents = await newContents(ctx, thread);
+  const hasContents = contents !== undefined;
   const concept = await conceptOf(ctx, thread);
-  if (!concept) return { lead, sent: freeTurnText(lead, message), pagesOf: undefined };
+  if (!concept) {
+    const sent = freeTurnText({ lead, contents }, message);
+    return { lead, sent, hasContents, pagesOf: undefined, given: undefined };
+  }
 
   const opening = !(await hasPages(ctx, thread._id, concept._id));
   const state = await stateOf(ctx, thread, concept, { lead, opening });
   const pages = opening ? await pagesOf(ctx, concept) : undefined;
+  const taught = pages && (await asTaught(ctx, thread.project, pages));
   return {
     lead,
-    sent: turnText({ concept: inWords(concept), state, pages }, message),
+    sent: turnText({ contents, concept: inWords(concept), state, pages: taught }, message),
+    hasContents,
     pagesOf: opening ? concept._id : undefined,
+    given: pages?.map(asGiven),
   };
+}
+
+/**
+ * What the tutor gets when it asks for the Concept of this name, in place of
+ * replying to a message. The Thread moves there once the reply has ended.
+ */
+export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc<"messages">, name: string) {
+  const concepts = await taughtConcepts(ctx, thread.project);
+  const concept = concepts.find((one) => plain(one.name) === plain(name));
+  if (!concept) return { answer: noConceptText(name, concepts.map((one) => one.name)), given: [] };
+  if (concept._id === thread.concept) return { answer: SAME_CONCEPT, given: [] };
+
+  const lead = message.lead ?? thread.lead;
+  const state = await stateOf(ctx, movedFrom(thread), concept, { lead, opening: true });
+  const pages = (await hasPages(ctx, thread._id, concept._id)) ? undefined : await pagesOf(ctx, concept);
+  const taught = pages && (await asTaught(ctx, thread.project, pages));
+  return {
+    answer: movedText({ concept: inWords(concept), state, pages: taught }),
+    given: pages?.map(asGiven) ?? [],
+    pagesOf: concept._id,
+  };
+}
+
+/** What a Thread keeps when it goes on to another Concept. The open question isn't part of that. */
+function movedFrom(thread: Doc<"threads">): Doc<"threads"> {
+  return { ...thread, openQuestion: undefined, askedBack: undefined, taught: undefined };
+}
+
+/** A Concept's name as a model may write it from memory. */
+function plain(name: string) {
+  return lettersOf(name.normalize("NFKD").replace(/\\[a-zA-Z]+/g, ""));
 }
 
 /** What to ask about a message whose reply doesn't say how it was judged, or null if it doesn't matter. */
 export async function judgeRequestFor(ctx: QueryCtx, message: Doc<"messages">, reply: Doc<"messages">) {
-  const thread = (await ctx.db.get(message.thread))!;
+  const thread = await threadFor(ctx, reply);
   const concept = await conceptOf(ctx, thread);
   if (!concept || WANTS_ANSWER.test(message.shown)) return null;
   const state = await stateOf(ctx, thread, concept, stateThen(thread, message, reply));
@@ -65,7 +108,7 @@ export async function recordTurn(
     stopped?: boolean;
   },
 ) {
-  const thread = (await ctx.db.get(message.thread))!;
+  const thread = await threadFor(ctx, reply);
   const concept = await conceptOf(ctx, thread);
   if (!concept) return;
   const state = await stateOf(ctx, thread, concept, stateThen(thread, message, reply));
@@ -75,6 +118,8 @@ export async function recordTurn(
     answer: message.shown,
   });
   await ctx.db.patch(thread._id, {
+    // Only if it moved there, because the Learner may have chosen another meanwhile.
+    ...(reply.pagesOf && { concept: reply.pagesOf }),
     openQuestion: open,
     askedBack,
     taught,
@@ -93,7 +138,13 @@ export async function recordTurn(
 /** The Concept being taught, if the Thread has one that can be asked about. */
 async function conceptOf(ctx: QueryCtx, thread: Doc<"threads">) {
   const concept = thread.concept && (await ctx.db.get(thread.concept));
-  return concept && concept.parts.length > 0 ? concept : null;
+  return concept && isTaught(concept) ? concept : null;
+}
+
+/** The Thread as a reply goes on from it, which may have moved to another Concept first. */
+export async function threadFor(ctx: QueryCtx, { thread: id, pagesOf }: Doc<"messages">): Promise<Doc<"threads">> {
+  const thread = (await ctx.db.get(id))!;
+  return pagesOf ? { ...movedFrom(thread), concept: pagesOf } : thread;
 }
 
 /**
@@ -105,7 +156,7 @@ function stateThen({ lead, concept }: Doc<"threads">, message: Doc<"messages">, 
     // The empty reply was made in the same moment.
     until: reply._creationTime,
     lead: message.lead ?? lead,
-    opening: message.pagesOf !== undefined && message.pagesOf === concept,
+    opening: concept !== undefined && [message.pagesOf, reply.pagesOf].includes(concept),
   };
 }
 
@@ -146,17 +197,45 @@ async function hasPages(ctx: QueryCtx, thread: Id<"threads">, concept: Id<"conce
   return sentWith !== null;
 }
 
-/** The pages that a Concept is taught from, with the best text there is now. */
-async function pagesOf(ctx: QueryCtx, { quotes, taughtFrom }: Doc<"concepts">): Promise<TaughtPage[]> {
+/** The pages that a Concept is taught from. */
+async function pagesOf(ctx: QueryCtx, { quotes, taughtFrom }: Doc<"concepts">) {
   const numbers = quotes.filter(({ source }) => source === taughtFrom).flatMap(({ pages }) => pages);
   const inOrder = [...new Set(numbers)].toSorted((a, b) => a - b).slice(0, MAX_PAGES);
-  const pages = await Promise.all(
-    inOrder.map((n) =>
-      ctx.db
-        .query("pages")
-        .withIndex("by_source", (q) => q.eq("source", taughtFrom).eq("n", n))
-        .unique(),
-    ),
+  const pages = await Promise.all(inOrder.map((n) => pageOf(ctx, taughtFrom, n)));
+  return pages.flatMap((page) => (page ? [page] : []));
+}
+
+/** The pages that went to the model in a Thread with these messages, to check Citations against. */
+export async function pagesGiven(
+  ctx: QueryCtx,
+  thread: Id<"threads">,
+  messages: Doc<"messages">[],
+): Promise<GivenPage[]> {
+  const { project } = (await ctx.db.get(thread))!;
+  const tagOf = await tagsOf(ctx, project);
+  const given = await Promise.all(
+    messages.filter(({ status }) => status !== "waiting").map(async ({ given, pagesOf: concept }) => {
+      if (given || !concept) return given ?? [];
+      // It was sent before the app kept a list.
+      const taught = await ctx.db.get(concept);
+      return taught ? (await pagesOf(ctx, taught)).map(asGiven) : [];
+    }),
   );
-  return pages.flatMap((page) => (page ? [{ printed: page.printed, text: bestText(page).text }] : []));
+  const once = new Map(given.flat().map((one) => [`${one.source} ${one.page}`, one]));
+  const pages = await Promise.all([...once.values()].map(({ source, page }) => pageOf(ctx, source, page)));
+  return pages.flatMap((page) => {
+    if (!page) return [];
+    const { source, n, printed, text, vision } = page;
+    return [{ source, tag: tagOf(source), n, printed, texts: vision ? [vision.text, text] : [text] }];
+  });
+}
+
+/** Pages as the tutor gets them, with the best text there is now. */
+export async function asTaught(ctx: QueryCtx, project: Id<"projects">, pages: Doc<"pages">[]): Promise<TaughtPage[]> {
+  const tagOf = await tagsOf(ctx, project);
+  return pages.map((page) => ({ tag: tagOf(page.source), printed: page.printed, text: bestText(page).text }));
+}
+
+export function asGiven({ source, n }: Doc<"pages">) {
+  return { source, page: n };
 }

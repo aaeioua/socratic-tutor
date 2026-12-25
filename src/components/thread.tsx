@@ -63,7 +63,8 @@ export function Thread({ id }: { id: Id<"threads"> }) {
             </div>
           )}
           <p role="status" className="mt-2 h-5 text-sm text-muted-foreground">
-            {latest?.status === "writing" && "The tutor is writing…"}
+            {latest?.status === "writing" &&
+              (latest.isLookingUp ? "Looking in your book…" : "The tutor is writing…")}
             {latest?.startsAgain && "The reply was cut off. A new one starts in a few seconds…"}
           </p>
         </div>

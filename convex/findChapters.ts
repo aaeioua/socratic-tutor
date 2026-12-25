@@ -13,6 +13,7 @@ import {
   SYSTEM,
   unsearchedPages,
   unsorted,
+  withSections,
 } from "./bookContents";
 import { type Attempt, attempt } from "./jobs";
 import { askForWhole, type NoReply } from "./model";
@@ -31,7 +32,7 @@ export const run = internalAction({
     const outline = await outlineOf(bytes, pages.length);
 
     const makeDo = async ({ problem, broken }: NoReply) => {
-      const chapters = withPrinted(unsorted(outline, pages, name), pages);
+      const chapters = inFull(unsorted(outline, pages, name), outline, pages);
       await ctx.runMutation(internal.chapters.makeDo, { ...attempt, chapters, problem, broken });
       return null;
     };
@@ -59,7 +60,7 @@ export const run = internalAction({
     }
     await ctx.runMutation(internal.chapters.finish, {
       ...attempt,
-      chapters: withPrinted(chapters, pages),
+      chapters: inFull(chapters, outline, pages),
     });
     return null;
   },
@@ -91,8 +92,9 @@ export async function outlineOf(bytes: Buffer, pageCount: number): Promise<Outli
   return isUseful(entries) ? entries : [];
 }
 
-function withPrinted(chapters: ReturnType<typeof chaptersFrom>, pages: BookPage[]) {
-  return chapters.map((chapter) => ({
+/** What to save of the Chapters: their sections, and the numbers printed on their pages. */
+function inFull(chapters: ReturnType<typeof chaptersFrom>, outline: OutlineEntry[], pages: BookPage[]) {
+  return withSections(chapters, outline, pages).map((chapter) => ({
     ...chapter,
     first: pages[chapter.firstPage - 1]!.printed,
     last: pages[chapter.lastPage - 1]!.printed,

@@ -90,7 +90,7 @@ async function threadOn(name: string) {
     if (!concept) throw new Error(`The sample has no Concept named "${name}".`);
     const { chapter } = concept.quotes[0]!;
     const [thread] = await ctx.db.query("threads").filter((q) => q.eq(q.field("chapter"), chapter)).collect();
-    // No function of the app changes it yet.
+    // Without a message that asks for it.
     await ctx.db.patch(thread!._id, { concept: concept._id });
     return thread!._id;
   });

@@ -44,6 +44,8 @@ test("the sample is a Project whose Chapters are ready to be taught", async () =
   await learner.mutation(api.messages.send, { thread, text: "Let's begin" });
   await vi.advanceTimersByTimeAsync(1000);
   expect(await learner.query(api.threads.get, { thread })).toMatchObject({ isAsking: true });
+  // The contents list has the sections by their headings, and not the Chapter's own.
+  expect(requests[0]!.messages[0]!.text).toContain("6 Cosets and Lagrange's Theorem (p. 74)\n  6.1 Cosets (p. 74)\n");
   // Taught from its own pages, under the numbers printed on them.
   expect(requests[0]!.messages[0]!.text).toMatch(/<page n="74">\n# Cosets and Lagrange's Theorem/);
 });

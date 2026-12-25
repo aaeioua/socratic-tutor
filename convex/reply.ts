@@ -9,12 +9,16 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { type Citation, citationReader } from "./citations";
 import { goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, type ModelMessage, type Problem } from "./model";
-import { askedIn, judgeLine, judgementIn, visibleIn } from "./replyFormat";
-import schema, { problem } from "./schema";
-import { judgementOf, judgeRequestFor, recordTurn } from "./turn";
-import { JUDGE_SYSTEM, SYSTEM } from "./tutorPrompt";
+import { lookUp as find } from "./lookups";
+import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, untilFind, visibleIn } from "./replyFormat";
+import schema, { lookupKind, problem } from "./schema";
+import { judgementOf, judgeRequestFor, pagesGiven, recordTurn, threadFor } from "./turn";
+import { goOnText, JUDGE_SYSTEM, SYSTEM } from "./tutorPrompt";
+
+const { citations } = schema.tables.messages.validator.fields;
 
 const SAVE_EVERY_MS = 50;
 // How soon a reply without new text finds out that it was stopped.
@@ -51,7 +55,8 @@ export function isUnfinished({ status, writing }: Doc<"messages">) {
  */
 export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
   const { shown, sent, status, writing } = reply;
-  const judges = judgementIn(sent) !== undefined;
+  // Not if that was only on the way to a lookup.
+  const judges = !lookupIn(sent, lookedUpFor(reply)) && judgementIn(sent) !== undefined;
   if (shown.trim() === "" && !judges) {
     await leaveWaiting(ctx, reply);
   } else {
@@ -61,6 +66,7 @@ export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
     const judgement = counts ? judgementOf(message, sent) : undefined;
     const judged = judgement && { ...judgement, model: writing?.model ?? "unknown" };
     if (counts) await recordTurn(ctx, message, { reply, judged, stopped: true });
+    else await ctx.db.patch(reply._id, NO_LOOKUPS);
     // Without the question that it may have been about to ask, because that isn't open.
     const kept = judged ? `${judgeLine(judged)}\n${shown}` : shown;
     await ctx.db.patch(reply._id, { sent: kept, judged, status: "stopped", writing: undefined });
@@ -68,47 +74,106 @@ export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
   await goOnWithPages(ctx);
 }
 
-/**
- * Writes one reply, from the Learner's message to its last word. It takes one
- * request, and a second one only if the first forgets to judge the message.
- */
+/** What there is of a reply so far: as the model wrote it, and as the Learner sees it. */
+type Written = { text: string; shown: string; citations: Citation[]; model?: string };
+const NOTHING: Written = { text: "", shown: "", citations: [] };
+// What a try that came to nothing had looked up goes with it. The next one looks for itself.
+const NO_LOOKUPS = { lookups: undefined, given: undefined, pagesOf: undefined };
+
+/** Writes one reply, from the Learner's message to its last word, and saves it as it grows. */
 export const write = internalAction({
   args: attempt,
   returns: v.null(),
   handler: async (ctx, attempt) => {
-    const messages: ModelMessage[] | null = await ctx.runQuery(internal.reply.threadSoFar, attempt);
-    if (!messages) return null;
-
-    let text = "";
-    let model: string | undefined;
+    let written = NOTHING;
     const stop = new AbortController();
-    const onText = (soFar: string, from?: string) => {
-      text = soFar;
-      model = from;
+    const onText = (soFar: Written) => {
+      written = soFar;
     };
-    const ending = ask({ job: "tutoring", system: SYSTEM, messages }, onText, stop.signal)
-      .then(async ({ model }) => {
-        if (visibleIn(text).trim() === "" || judgementIn(text)) return { model };
-        return { model, judged: await judgeApart(ctx, attempt, stop.signal) };
-      })
-      .catch(endingFrom);
+    const ending = askTutor(ctx, attempt, onText, stop.signal).catch(endingFrom);
 
     let saved = "";
     let savedAt = Date.now();
     for (;;) {
       const end = await Promise.race([ending, sleep(SAVE_EVERY_MS)]);
+      if (end === null) return null;
+      const { model, ...reply } = written;
       if (end) {
-        await ctx.runMutation(internal.reply.finish, { ...attempt, text, end });
+        await ctx.runMutation(internal.reply.finish, { ...attempt, ...reply, end });
         return null;
       }
-      if (text === saved && Date.now() - savedAt < LOOK_EVERY_MS) continue;
-      saved = text;
+      if (reply.text === saved && Date.now() - savedAt < LOOK_EVERY_MS) continue;
+      saved = reply.text;
       savedAt = Date.now();
-      if (!(await ctx.runMutation(internal.reply.save, { ...attempt, text, model }))) {
+      if (!(await ctx.runMutation(internal.reply.save, { ...attempt, ...reply, model }))) {
         stop.abort();
         return null;
       }
     }
+  },
+});
+
+/**
+ * Has the model write the reply. It takes one request, one more for each time
+ * the tutor looks something up first, and one more if the reply forgets to judge
+ * the message. Returns null if this try is over.
+ */
+async function askTutor(
+  ctx: ActionCtx,
+  attempt: Attempt,
+  onText: (soFar: Written) => void,
+  signal: AbortSignal,
+): Promise<Infer<typeof ending> | null> {
+  for (;;) {
+    const thread: Infer<typeof soFar> | null = await ctx.runQuery(internal.reply.threadSoFar, attempt);
+    if (!thread) return null;
+    const { messages, lookedUp, given } = thread;
+    const read = citationReader(given);
+
+    let text = "";
+    const { model } = await ask(
+      { job: "tutoring", system: SYSTEM, messages },
+      (soFar, model) => {
+        text = soFar;
+        onText({ text, ...read(lookupIn(text, lookedUp) ? "" : visibleIn(text)), model });
+      },
+      signal,
+    );
+    if (lookupIn(text, lookedUp)) {
+      onText(NOTHING);
+      if (!(await ctx.runMutation(internal.reply.lookUp, { ...attempt, text }))) return null;
+    } else if (visibleIn(text).trim() === "" || judgementIn(text)) {
+      return { model };
+    } else {
+      return { model, judged: await judgeApart(ctx, attempt, signal) };
+    }
+  }
+}
+
+/** Gives the tutor what it asked for in place of replying. Returns whether to go on. */
+export const lookUp = internalMutation({
+  args: { ...attempt.fields, text: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { text, ...attempt }) => {
+    const reply = await beingWritten(ctx, attempt);
+    if (!reply) return false;
+    const { status, lookups = [], given = [] } = reply;
+    const before = lookedUpFor(reply);
+    const lookup = lookupIn(text, before)!;
+    const thread = await threadFor(ctx, reply);
+    const found = await find(ctx, thread, await messageFor(ctx, reply), lookup);
+    const isLast = lookups.length + 1 === MAX_LOOKUPS;
+    const hasSearched = [...before, lookup.by].includes("search");
+    const answer = `${found.answer}\n\n${goOnText({ isLast, hasSearched })}`;
+    await ctx.db.patch(reply._id, {
+      lookups: [...lookups, { by: lookup.by, asked: untilFind(text), answer }],
+      given: [...given, ...found.given],
+      pagesOf: found.pagesOf ?? reply.pagesOf,
+      sent: "",
+      // A cut-off reply stays as it is until there is something to see.
+      ...(status === "writing" && { shown: "", citations: [] }),
+    });
+    return true;
   },
 });
 
@@ -131,10 +196,27 @@ export const judgeRequest = internalQuery({
   },
 });
 
-/** What the model is given: everything before the reply that got an answer. */
+const soFar = v.object({
+  messages: v.array(v.object({ role: schema.tables.messages.validator.fields.role, text: v.string() })),
+  // What the tutor has looked up already for this reply.
+  lookedUp: v.array(lookupKind),
+  // The pages it can cite.
+  given: v.array(
+    v.object({
+      source: v.id("sources"),
+      tag: v.optional(v.string()),
+      n: v.number(),
+      printed: v.string(),
+      texts: v.array(v.string()),
+    }),
+  ),
+});
+
+/** What the model is given: all that got an answer before the reply, and what was looked up for it. */
 export const threadSoFar = internalQuery({
   args: attempt,
-  handler: async (ctx, args): Promise<ModelMessage[] | null> => {
+  returns: v.union(v.null(), soFar),
+  handler: async (ctx, args) => {
     const reply = await beingWritten(ctx, args);
     if (!reply) return null;
     const messages = await ctx.db
@@ -142,31 +224,49 @@ export const threadSoFar = internalQuery({
       .withIndex("by_thread", (q) => q.eq("thread", reply.thread).lt("n", reply.n))
       .order("desc")
       .take(MAX_MESSAGES);
-    return messages
+    const before = messages
       .filter(({ status }) => status !== "waiting")
       .toReversed()
-      .map(({ role, sent, judged }) => {
+      .flatMap((message) => {
+        const { role, sent, judged } = message;
         const isWhole = role === "learner" || judgementIn(sent);
         // One reply without the line teaches the model to leave it out from then on.
         const line = judgeLine({ kind: judged?.kind ?? "other", misjudged: false });
-        return { role, text: isWhole ? sent : `${line}\n${sent}` };
+        return [...lookupsOf(message), { role, text: isWhole ? sent : `${line}\n${sent}` }];
       });
+    return {
+      messages: [...before, ...lookupsOf(reply)],
+      lookedUp: lookedUpFor(reply),
+      given: await pagesGiven(ctx, reply.thread, [...messages, reply]),
+    };
   },
 });
 
+/** The kinds of lookup that a reply has had already. */
+function lookedUpFor({ lookups = [] }: Doc<"messages">) {
+  return lookups.map(({ by }) => by);
+}
+
+/** What was looked up before a reply, as the model said and was told it. */
+function lookupsOf({ lookups = [] }: Doc<"messages">): ModelMessage[] {
+  return lookups.flatMap(({ asked, answer }) => [
+    { role: "tutor", text: asked },
+    { role: "learner", text: answer },
+  ]);
+}
+
 /** Returns whether to go on writing. */
 export const save = internalMutation({
-  args: { ...attempt.fields, text: v.string(), model: v.optional(v.string()) },
+  args: { ...attempt.fields, text: v.string(), shown: v.string(), citations, model: v.optional(v.string()) },
   returns: v.boolean(),
-  handler: async (ctx, { text, model, ...attempt }) => {
+  handler: async (ctx, { text, shown, citations, model, ...attempt }) => {
     const reply = await beingWritten(ctx, attempt);
     if (reply && text !== "" && (text !== reply.sent || reply.status !== "writing")) {
-      const shown = visibleIn(text);
       await ctx.db.patch(reply._id, {
         sent: text,
         writing: { ...reply.writing!, model },
         // Until there is something to see, a cut-off reply stays as it is.
-        ...(shown.trim() !== "" && { shown, status: "writing" }),
+        ...(shown.trim() !== "" && { shown, citations, status: "writing" }),
       });
     }
     return reply !== null;
@@ -181,16 +281,15 @@ const ending = v.union(
 );
 
 export const finish = internalMutation({
-  args: { ...attempt.fields, text: v.string(), end: ending },
+  args: { ...attempt.fields, text: v.string(), shown: v.string(), citations, end: ending },
   returns: v.null(),
-  handler: async (ctx, { text, end, ...attempt }) => {
+  handler: async (ctx, { text, shown, citations, end, ...attempt }) => {
     const reply = await beingWritten(ctx, attempt);
     if (!reply) return null;
-    const shown = visibleIn(text);
-    if ("brokeOff" in end) await cutOff(ctx, reply, shown);
-    else if ("problem" in end) await giveUp(ctx, reply, shown, end.problem);
+    if ("brokeOff" in end) await cutOff(ctx, reply, { shown, citations });
+    else if ("problem" in end) await giveUp(ctx, reply, { shown, citations }, end.problem);
     else if (shown.trim() === "") {
-      await giveUp(ctx, reply, shown, { message: "The tutor's reply was empty." });
+      await giveUp(ctx, reply, { shown, citations }, { message: "The tutor's reply was empty." });
     } else {
       const { model } = end;
       const message = await messageFor(ctx, reply);
@@ -199,6 +298,7 @@ export const finish = internalMutation({
       await recordTurn(ctx, message, { reply, judged, asked: askedIn(text) });
       await ctx.db.patch(reply._id, {
         shown,
+        citations,
         sent: text,
         judged,
         status: "complete",
@@ -224,7 +324,7 @@ export const check = internalMutation({
     if (await isAlive(ctx, reply.writing!.run)) {
       await ctx.scheduler.runAfter(CHECK_EVERY_MS, internal.reply.check, attempt);
     } else {
-      await cutOff(ctx, reply, reply.shown);
+      await cutOff(ctx, reply, reply);
     }
     return null;
   },
@@ -256,32 +356,37 @@ async function messageFor(ctx: QueryCtx, reply: Doc<"messages">) {
   return message!;
 }
 
+/** What the Learner sees of a reply. */
+type Seen = Pick<Doc<"messages">, "shown" | "citations">;
+
 /** Keeps what the Learner saw of a reply that a crash ended until a new one takes its place. */
-async function cutOff(ctx: MutationCtx, reply: Doc<"messages">, text: string) {
+async function cutOff(ctx: MutationCtx, reply: Doc<"messages">, seen: Seen) {
   const attempt = reply.writing!.attempt + 1;
   if (attempt > MAX_ATTEMPTS) {
-    await giveUp(ctx, reply, text, { message: `The reply broke off ${MAX_ATTEMPTS} times.` });
+    await giveUp(ctx, reply, seen, { message: `The reply broke off ${MAX_ATTEMPTS} times.` });
     return;
   }
   const next = { reply: reply._id, attempt };
   const run = await ctx.scheduler.runAfter(START_AGAIN_AFTER_MS, internal.reply.startAgain, next);
-  const kept = text || reply.shown;
+  const { shown, citations } = seen.shown ? seen : reply;
   await ctx.db.patch(reply._id, {
-    shown: kept,
-    sent: kept,
+    shown,
+    citations,
+    sent: shown,
     status: "cut_off",
     writing: { attempt, run },
+    ...NO_LOOKUPS,
   });
 }
 
 /** Ends a reply that didn't reach its end. It keeps the last text it had. */
-async function giveUp(ctx: MutationCtx, reply: Doc<"messages">, text: string, problem: Problem) {
-  const kept = text.trim() === "" ? reply.shown : text;
-  if (kept.trim() === "") {
+async function giveUp(ctx: MutationCtx, reply: Doc<"messages">, seen: Seen, problem: Problem) {
+  const { shown, citations } = seen.shown.trim() === "" ? reply : seen;
+  if (shown.trim() === "") {
     await leaveWaiting(ctx, reply, problem);
   } else {
-    const end = { status: "cut_off" as const, problem, writing: undefined };
-    await ctx.db.patch(reply._id, { shown: kept, sent: kept, ...end });
+    const end = { status: "cut_off" as const, problem, writing: undefined, ...NO_LOOKUPS };
+    await ctx.db.patch(reply._id, { shown, citations, sent: shown, ...end });
   }
   await goOnWithPages(ctx);
 }

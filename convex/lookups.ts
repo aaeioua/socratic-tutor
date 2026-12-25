@@ -1,0 +1,98 @@
+/**
+ * What the tutor looks up before it replies: the passages that a search finds in
+ * the Learner's books, whole pages, or another Concept. When it may, and how it
+ * asks, is in replyFormat.ts.
+ */
+import type { Doc, Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
+import { booksOf, tagsOf } from "./bookList";
+import { pageNumbered, pageOf } from "./pages";
+import type { Lookup } from "./replyFormat";
+import { asGiven, asTaught, moveTo } from "./turn";
+import { pagesText, passagesText } from "./tutorPrompt";
+
+const MAX_SEARCHES = 3;
+// Convex ignores the words after these.
+const MAX_WORDS = 16;
+// Of each search, how many passages are ranked against those of the others, and how
+// many of all of them the tutor gets. Tried in prototype/search.
+const RANKED = 10;
+const MAX_PASSAGES = 5;
+// Keeps a first place in one search from outdoing good places in several.
+const RANK_OFFSET = 60;
+const MAX_PAGES = 2;
+// As in "59", "p. 59", "page 59" or "S2 p. 59".
+const PAGE_NUMBER = /^(?:(S\d+)\W+)?(?:(?:pp?|pages?)(?:\.\s*|\s+))?(.+)$/i;
+
+type Found = {
+  answer: string;
+  given: { source: Id<"sources">; page: number }[];
+  // The Concept that the Thread moves to.
+  pagesOf?: Id<"concepts">;
+};
+
+/** What to send the tutor in return, and the pages it has then been given. */
+export async function lookUp(
+  ctx: QueryCtx,
+  thread: Doc<"threads">,
+  message: Doc<"messages">,
+  lookup: Lookup,
+): Promise<Found> {
+  if (lookup.by === "concept") return await moveTo(ctx, thread, message, lookup.name);
+  if (lookup.by === "pages") return await pagesNumbered(ctx, thread, lookup.numbers);
+  const { words } = lookup;
+  const passages = await search(ctx, thread.project, words.length > 0 ? words : [message.shown]);
+  const tagOf = await tagsOf(ctx, thread.project);
+  const shown = await Promise.all(
+    passages.map(async ({ source, page, text }) => {
+      const { printed } = (await pageOf(ctx, source, page))!;
+      return { tag: tagOf(source), printed, text };
+    }),
+  );
+  return { answer: passagesText(shown), given: passages.map(({ source, page }) => ({ source, page })) };
+}
+
+async function pagesNumbered(ctx: QueryCtx, thread: Doc<"threads">, numbers: string[]): Promise<Found> {
+  const books = await booksOf(ctx, thread.project);
+  const taughtFrom = thread.concept && (await ctx.db.get(thread.concept))?.taughtFrom;
+  const found = await Promise.all(
+    numbers.slice(0, MAX_PAGES).map(async (written) => {
+      const [, tag, number] = PAGE_NUMBER.exec(written)!;
+      const tagged = books.filter((book) => tag && book.tag === tag.toUpperCase());
+      // Without a tag, it is most likely in the book that is being taught.
+      const inOrder = [...books.filter(({ source }) => source._id === taughtFrom), ...books];
+      for (const { source } of tagged.length > 0 ? tagged : inOrder) {
+        const page = await pageNumbered(ctx, source._id, number!);
+        if (page) return { page };
+      }
+      return { missing: `There is no page ${written}.` };
+    }),
+  );
+  const pages = found.flatMap(({ page }) => (page ? [page] : []));
+  const missing = found.flatMap(({ missing }) => missing ?? []);
+  const texts = pagesText(await asTaught(ctx, thread.project, pages));
+  return { answer: [...missing, texts].join("\n"), given: pages.map(asGiven) };
+}
+
+/** The passages of all of a Project's Sources that fit these searches best, taken together. */
+async function search(ctx: QueryCtx, project: Id<"projects">, searches: string[]) {
+  const ranked = await Promise.all(
+    searches.slice(0, MAX_SEARCHES).map((words) =>
+      ctx.db
+        .query("passages")
+        .withSearchIndex("search", (q) =>
+          q.search("text", words.trim().split(/\s+/).slice(0, MAX_WORDS).join(" ")).eq("project", project),
+        )
+        .take(RANKED),
+    ),
+  );
+  const found = new Map<Id<"passages">, { passage: Doc<"passages">; score: number }>();
+  for (const [rank, passage] of ranked.flatMap((passages) => [...passages.entries()])) {
+    const score = (found.get(passage._id)?.score ?? 0) + 1 / (RANK_OFFSET + rank);
+    found.set(passage._id, { passage, score });
+  }
+  return [...found.values()]
+    .toSorted((a, b) => b.score - a.score)
+    .slice(0, MAX_PASSAGES)
+    .map(({ passage }) => passage);
+}

@@ -2,7 +2,7 @@
 
 In a Thread on a Concept, the tutor asks a question, judges the answer, and goes on from there. While a question is open, the Learner can press "Just tell me". A switch above the message box says who leads, and a line in the Thread marks each change. How the tutor judged and what it expects never show.
 
-So far only the sample Project has Threads on a Concept.
+So far only the Threads of the sample Project start on a Concept. Any other Thread gets to one by asking.
 
 ## Sub-features
 
@@ -27,7 +27,7 @@ Preconditions:
 - **Hidden.** The script judged the message "As expected." and expects "The right answer.". Run `$V eval '[...document.querySelectorAll("li[aria-label=Tutor]")].some((item) => /As expected|The right answer/.test(item.innerText))'`. Prints `false`.
 - **Wrong answer.** Run `$V send "Two." "$($V turn wrong 'Not so. How many are there?' 'How many left cosets has H in G?')"`, `$V finished` and `$V rows log`. Prints `"outcome": "miss"` and `"question": "What is a left coset of H in G?"`. Run `$V look`. Prints `button "Just tell me"`.
 - **Tutor leads.** Run `$V click text "Tutor leads"`, `$V wait "The tutor leads from here"` and `$V proof tutoring-lead`. The picture shows the line under the last reply.
-- **Just tell me.** Run `$V click button "Just tell me"`, `$V reply "Go on."`, `$V finished`, `$V proof tutoring-told` and `$V look`. Prints `The tutor leads from here`, `Just tell me` and `Go on.`. Prints no `button "Just tell me"`. Run `$V rows log | wc -l`. Prints `1`, because a question gives one result.
+- **Just tell me.** Run `$V click button "Just tell me"`, `$V reply "Go on."`, `$V finished`, `$V proof tutoring-told` and `$V look`. Prints `The tutor leads from here`, `Just tell me` and `Go on.`. Prints no `button "Just tell me"`. Run `$V rows log | grep -c "What is a left coset of H in G?"`. Prints `1`, because a question gives one result.
 - **Stopped.** Run `$V send "Next" "$($V turn other 'Another one?' 'What is the index of H in G?')"`, `$V reply "Another one?"`, `$V click button "Stop"`, `$V wait "Stopped."` and `$V look`. Prints no `button "Just tell me"`. Run `$V rows messages`. Prints `"judged":` and `"status": "stopped"`.
 
 ## Gotchas

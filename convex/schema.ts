@@ -15,6 +15,9 @@ export const problem = v.object({
   until: v.optional(v.number()),
 });
 
+/** What the tutor can look up before it replies. */
+export const lookupKind = v.union(v.literal("search"), v.literal("pages"), v.literal("concept"));
+
 const role = v.union(v.literal("learner"), v.literal("tutor"));
 
 // The log refers to a Part by its ID, so the ID is made once with
@@ -105,8 +108,24 @@ export default defineSchema({
     sent: v.string(),
     // Who led when the Learner sent it.
     lead: v.optional(role),
-    // The Concept whose pages went to the model with it: the first message on it that was answered.
+    // The Concept whose pages went to the model with it: the first message on it that was answered,
+    // or the reply that moved the Thread to it.
     pagesOf: v.optional(v.id("concepts")),
+    // The contents lists and the names of the Concepts went to the model with it.
+    hasContents: v.optional(v.boolean()),
+    // The pages that the model was given with it, or before it wrote it if it is a reply.
+    given: v.optional(v.array(v.object({ source: v.id("sources"), page: v.number() }))),
+    // What the tutor looked up before it wrote this, oldest first.
+    lookups: v.optional(
+      v.array(
+        v.object({
+          by: lookupKind,
+          // What the model wrote in place of a reply, and what the app sent back.
+          asked: v.string(),
+          answer: v.string(),
+        }),
+      ),
+    ),
     // How the message it answers was judged, once the reply has ended.
     judged: v.optional(
       v.object({
@@ -138,13 +157,17 @@ export default defineSchema({
         model: v.optional(v.string()),
       }),
     ),
+    // One for each "(p. N)" in what is shown, in the same order.
     citations: v.optional(
       v.array(
         v.object({
           source: v.id("sources"),
           page: v.number(),
+          // From that page, which the Learner doesn't see.
           words: v.string(),
-          // The sentence in the reply that it supports.
+          // Whether the words are really on it, so that they show the place.
+          found: v.boolean(),
+          // The sentence in the reply that it follows.
           sentence: v.string(),
         }),
       ),
@@ -264,6 +287,18 @@ export default defineSchema({
     // The numbers printed on those two pages.
     first: v.string(),
     last: v.string(),
+    // From the book's outline, or its headings. Not on one found before the app kept them.
+    sections: v.optional(
+      v.array(
+        v.object({
+          title: v.string(),
+          // How deep it is below the others, counted as the book does.
+          level: v.number(),
+          // The number printed on its first page.
+          first: v.string(),
+        }),
+      ),
+    ),
     conceptsFound: v.boolean(),
   }).index("by_source", ["source", "n"]),
 
