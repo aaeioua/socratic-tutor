@@ -19,13 +19,14 @@ export default defineConfig({
     "jsx-a11y/prefer-tag-over-role": "off",
     // The app tells its own errors apart by their class, always inside one bundle.
     "@nkzw/no-instanceof": "off",
+    // A helper stands beside the one place that uses it.
+    "unicorn/consistent-function-scoping": "off",
     // Off until each is looked at in a commit of its own.
     "quality/no-array-filter-map": "off",
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/no-non-null-assertion": "off",
     "typescript/no-unsafe-type-assertion": "off",
-    "unicorn/consistent-function-scoping": "off",
   },
   overrides: [
     // The Learner opens a Thread to write in it, and presses Edit to edit.
