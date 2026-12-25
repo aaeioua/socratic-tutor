@@ -38,6 +38,14 @@ export async function requireChapter(ctx: QueryCtx, owner: string, id: Id<"chapt
   return chapter;
 }
 
+export async function requireConcept(ctx: QueryCtx, owner: string, id: Id<"concepts">) {
+  const concept = await ctx.db.get(id);
+  if (concept?.owner !== owner) {
+    throw new ConvexError({ code: "NO_CONCEPT", message: "This Concept doesn't exist." });
+  }
+  return concept;
+}
+
 export async function requireSource(ctx: QueryCtx, owner: string, id: Id<"sources">) {
   const source = await ctx.db.get(id);
   if (source?.owner !== owner) {

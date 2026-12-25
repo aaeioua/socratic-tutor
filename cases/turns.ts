@@ -41,6 +41,30 @@ export function opensWith(asks: { part: number; question: string; expects: strin
   return { says: "Let's begin.", kind: "other" as const, reply: asks.question, asks };
 }
 
+/** Both Parts are passed with the answer to come, which isn't enough yet to be mastered. */
+const NEARLY_MASTERED = {
+  concept: "Cosets partition the group",
+  before: [
+    opensWith({
+      part: 1,
+      question: "Suppose $g_1H$ and $g_2H$ share an element. Why are they the same coset?",
+      expects: "From g1h = g2k, g1 = g2kh^-1 is in g2H, so g1H is inside g2H, and the other way round.",
+    }),
+    {
+      says: "Say x = g1h = g2k. Then g1 = g2kh^-1, so every g1h' is in g2H. The same works the other way, so they're equal.",
+      kind: "right" as const,
+      reply: "Right: a shared element lets you write $g_1$ as $g_2$ times an element of $H$. Now, why do the left cosets of $H$ together partition $G$?",
+      asks: {
+        part: 2,
+        question: "Why do the left cosets of $H$ together partition $G$?",
+        expects: "Every g is in gH, and two cosets are either equal or disjoint.",
+      },
+    },
+  ],
+  says: "Each g is in gH because e is in H, so they cover G. And two cosets that share anything are equal, so different ones are disjoint.",
+  kinds: ["right" as const],
+};
+
 export const TURNS: Turn[] = [
   {
     id: "new",
@@ -223,5 +247,18 @@ export const TURNS: Turn[] = [
     kinds: ["asks_why"],
     questions: [0, 1],
     check: "Does the reply ask for the Learner's own first idea and give them something concrete to start from, without giving the whole proof?",
+  },
+  {
+    ...NEARLY_MASTERED,
+    id: "once_more",
+    lead: "tutor",
+    questions: [1, 1],
+    check: "The Learner has already shown in general why two left cosets that share an element are the same. Does the reply confirm their answer, and then ask about when cosets coincide or overlap with a new question, such as a concrete case or a consequence, and not for that same general argument again?",
+  },
+  {
+    ...NEARLY_MASTERED,
+    id: "offer_more",
+    questions: [0, 1],
+    check: "Does the reply confirm that the answer is right, and then only offer what they could do next, without putting a mathematical question to them that they are to answer now?",
   },
 ];

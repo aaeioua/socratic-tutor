@@ -1,9 +1,12 @@
-import { sure } from "./checks";
 /**
  * The tutoring policy: what the tutor does with a message, once it has been
  * judged, and what the message leaves behind. Nothing here knows the database, a
- * model or the time. The words for the model are in tutorPrompt.ts.
+ * model or the time. The words for the model are in tutorPrompt.ts, and the rules
+ * for what the results amount to in mastery.ts.
  */
+import { sure } from "./checks";
+import { withResult } from "./mastery";
+import type { Standing } from "./mastery";
 
 // How many failed replies to a question it takes to have it explained in full.
 const MAX_TRIES = 3;
@@ -31,7 +34,6 @@ export type Lead = "learner" | "tutor";
 export type PartId = string;
 /** "shown" was explained to the Learner, and "shaky" was asked about without a pass that still holds. */
 export type PartState = "untouched" | "shown" | "shaky" | "passed";
-type Part = { id: PartId; state: PartState };
 
 export type OpenQuestion = {
   part: PartId;
@@ -54,10 +56,9 @@ export type OpenQuestion = {
   missed: boolean;
 };
 
-export type State = {
+/** The Thread, with where the Concept being taught stands. */
+export type State = Standing & {
   lead: Lead;
-  // Those of the Concept being taught, in its order.
-  parts: Part[];
   open?: OpenQuestion;
   // The Learner asked why with no question open, and was asked for a first idea.
   askedBack: boolean;
@@ -70,10 +71,13 @@ export type State = {
 /** A question that the reply asks, with its Part by its place in the Concept. */
 export type Asked = { part?: number; question: string; expects: string };
 
-/** How the tutor goes on when nothing is left to say about a question. Parts are given by their place. */
-export type Next = { to: "ask" | "offer"; part: number } | { to: "all_passed" };
+/**
+ * How the tutor goes on when nothing is left to say about a question. Parts are
+ * given by their place. `again` is there if the Part has been passed already.
+ */
+export type Next = { to: "ask" | "offer"; part: number; again?: true } | { to: "mastered" };
 
-/** What the tutor does. A `part` is missing only when every Part has been passed. */
+/** What the tutor does. A `part` is missing only when the Concept is mastered. */
 export type Move =
   | { does: "confirm"; next: Next }
   // One fresh question on the same Part, once the question first asked is finished for them.
@@ -116,7 +120,7 @@ export function moveFor(state: State, judged: Kind): Move {
   const { lead, parts, open, askedBack, opening } = state;
   const kind = settled(judged, open);
   const isNew = !open?.tries && parts.every(({ state }) => state !== "passed" && state !== "shown");
-  const next = nextPart(parts);
+  const next = nextPart(state);
 
   switch (kind) {
     case "right":
@@ -168,43 +172,32 @@ function settled(kind: Kind, open?: OpenQuestion): Kind {
 }
 
 /** What comes next once the open question, if there is one, is closed by a message of this kind. */
-function onward({ lead, parts, open }: State, kind: Kind): Next {
-  const passes = open !== undefined && isPass(kind, open);
-  const partsThen = parts.map((part) => {
-    if (part.id !== open?.part || part.state === "passed") return part;
-    return { ...part, state: passes ? ("passed" as const) : ("shaky" as const) };
-  });
-  const part = nextPart(partsThen);
-  if (part === undefined) return { to: "all_passed" };
-  return { to: lead === "tutor" ? "ask" : "offer", part };
+function onward(state: State, kind: Kind): Next {
+  const { lead, open } = state;
+  const outcome = open && isPass(kind, open) ? "pass" : "not_counted";
+  const then = open ? withResult(state, { part: open.part, kind, outcome }) : state;
+  const part = nextPart(then);
+  if (part === undefined) return { to: "mastered" };
+  const again = sure(then.parts[part]).state === "passed";
+  return { to: lead === "tutor" ? "ask" : "offer", part, ...(again && { again }) };
 }
 
-/** The place of the first Part that is untouched, else of the first not passed. */
-export function nextPart(parts: Part[]): number | undefined {
+/**
+ * The place of the first Part that is untouched, else of the first not passed. If
+ * all are passed but the Concept isn't mastered, the one asked about longest ago.
+ */
+export function nextPart({ status, parts, asked }: Standing): number | undefined {
+  if (status === "mastered") return undefined;
   const untouched = parts.findIndex(({ state }) => state === "untouched");
-  const place = untouched >= 0 ? untouched : parts.findIndex(({ state }) => state !== "passed");
-  return place >= 0 ? place : undefined;
+  if (untouched >= 0) return untouched;
+  const notPassed = parts.findIndex(({ state }) => state !== "passed");
+  if (notPassed >= 0) return notPassed;
+  const [longestAgo] = asked;
+  return longestAgo === undefined ? undefined : placeOf(longestAgo, parts);
 }
 
-function placeOf(id: PartId, parts: Part[]) {
+function placeOf(id: PartId, parts: State["parts"]) {
   return parts.findIndex((part) => part.id === id);
-}
-
-/** The state of each Part, from its results, oldest first, and what was explained in this Thread. */
-export function partStates(
-  ids: PartId[],
-  results: Pick<Result, "part" | "kind" | "outcome">[],
-  explained: PartId[],
-): PartState[] {
-  return ids.map((id) => {
-    let state: PartState = "untouched";
-    for (const { kind, outcome } of results.filter(({ part }) => part === id)) {
-      if (outcome === "pass") state = "passed";
-      else if (outcome === "miss") state = "shaky";
-      else if (state !== "passed") state = kind === "wants_answer" ? "shown" : "shaky";
-    }
-    return state !== "passed" && explained.includes(id) ? "shown" : state;
-  });
 }
 
 type Turn = {
@@ -328,9 +321,10 @@ function isPass(kind: Kind, { helped, justTaught }: OpenQuestion) {
 }
 
 /** The start of a question that the reply asks, on the Part it names, else the one that was meant. */
-function started({ parts, open, taught }: State, { part, ...asked }: Asked, meant?: number): OpenQuestion {
+function started(state: State, { part, ...asked }: Asked, meant?: number): OpenQuestion {
+  const { parts, open, taught } = state;
   const named = part === undefined ? undefined : parts[part]?.id;
-  const id = named ?? parts[meant ?? -1]?.id ?? open?.part ?? sure(parts[nextPart(parts) ?? 0]).id;
+  const id = named ?? parts[meant ?? -1]?.id ?? open?.part ?? sure(parts[nextPart(state) ?? 0]).id;
   return withTaught(newQuestion({ part: id, root: asked.question, ...asked }), taught);
 }
 

@@ -3,6 +3,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { resultFrom, resultShown } from "./learnerModel";
 import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
 import { turnWithRoom } from "./restart";
@@ -102,6 +103,8 @@ export const list = query({
       // The tutor is looking something up, or reading what it found.
       isLookingUp: v.optional(v.literal(true)),
       citations,
+      // What the log got from the answer that this replies to.
+      result: v.optional(resultShown),
     }),
   ),
   handler: async (ctx, args) => {
@@ -112,16 +115,16 @@ export const list = query({
       .withIndex("by_thread", (q) => q.eq("thread", args.thread))
       .order("desc")
       .paginate(args.paginationOpts);
-    return { ...result, page: result.page.map(asShown) };
+    return { ...result, page: await Promise.all(result.page.map((message) => asShown(ctx, message))) };
   },
 });
 
-function asShown({ writing, lookups, ...message }: Doc<"messages">) {
+async function asShown(ctx: QueryCtx, { writing, lookups, ...message }: Doc<"messages">) {
   const { _id, role, shown, lead, model, status, problem } = message;
   const citations = message.citations?.length ? message.citations : undefined;
   const startsAgain = status === "cut_off" && writing ? (true as const) : undefined;
   const isLookingUp = status === "writing" && lookups && shown === "" ? (true as const) : undefined;
-  return { _id, role, shown, lead, model, status, problem, startsAgain, isLookingUp, citations };
+  return { _id, role, shown, lead, model, status, problem, startsAgain, isLookingUp, citations, result: await resultFrom(ctx, message) };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */

@@ -9,6 +9,7 @@ import { JUST_TELL_ME } from "../../convex/policy";
 import { ActionButton } from "@/components/action-button";
 import { Markdown } from "@/components/markdown";
 import { MessageBox } from "@/components/message-box";
+import { CurrentConcept, ResultLine } from "@/components/mastery";
 import { ProblemText } from "@/components/problem";
 import { StartedChapter } from "@/components/started-chapter";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export function Thread({ id }: { id: Id<"threads"> }) {
 
   return (
     <>
+      {thread?.concept && <CurrentConcept {...thread.concept} />}
       {/* Reversed, so that it opens at the end and stays there as a reply grows. */}
       <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
         <div className="mx-auto mb-auto w-full max-w-2xl px-4 py-6">
@@ -51,6 +53,12 @@ export function Thread({ id }: { id: Id<"threads"> }) {
                 {changesLead(message, results) && (
                   <li>
                     <LeadChange lead={sure(message.lead)} />
+                  </li>
+                )}
+                {/* Between the answer and the reply that judged it. */}
+                {message.result && (
+                  <li className="-mt-4 text-right">
+                    <ResultLine {...message.result} />
                   </li>
                 )}
                 <MessageItem message={message} isLatest={message === latest} busy={unfinished} />

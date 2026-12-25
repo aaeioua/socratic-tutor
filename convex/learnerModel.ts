@@ -1,0 +1,142 @@
+/** The Learner Model in the database: the log, and where each Concept stands by it. */
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { standingFrom } from "./mastery";
+import type { Standing } from "./mastery";
+import { requireConcept, requireOwner } from "./owner";
+import schema from "./schema";
+
+// A Learner gives a few for each Part of a Concept, so this is only a limit on the work.
+const MAX_RESULTS = 1000;
+// Few enough that their results fit into one transaction.
+const REBUILT_AT_ONCE = 50;
+
+const { status, estimate } = schema.tables.concepts.validator.fields;
+const [resultEntry] = schema.tables.log.validator.fields.entry.members;
+const { part, root, question, answer, kind, outcome } = resultEntry.fields;
+
+/** A Part with where it stands. */
+export const partShown = v.object({
+  id: part,
+  text: v.string(),
+  state: v.union(v.literal("untouched"), v.literal("shown"), v.literal("shaky"), v.literal("passed")),
+});
+
+/** Where a Concept stands, worked out from the log, with the answers behind each Part. */
+export const get = query({
+  args: { concept: v.id("concepts") },
+  returns: v.object({
+    status,
+    estimate,
+    // How many answers moved the estimate.
+    counted: v.number(),
+    parts: v.array(
+      v.object({
+        ...partShown.fields,
+        // Oldest first.
+        results: v.array(v.object({ _id: v.id("log"), at: v.number(), root, question, answer, kind, outcome })),
+      }),
+    ),
+  }),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    const concept = await requireConcept(ctx, owner, args.concept);
+    const results = await resultsOn(ctx, concept);
+    const standing = standingOn(concept, results);
+    return {
+      status: standing.status,
+      estimate: standing.estimate,
+      counted: results.filter(({ outcome }) => outcome !== "not_counted").length,
+      parts: partsShown(concept, standing).map((one) => ({
+        ...one,
+        results: results
+          .filter(({ part }) => part === one.id)
+          .map(({ _id, at, root, question, answer, kind, outcome }) => ({
+            _id, at, root, question, answer, kind, outcome,
+          })),
+      })),
+    };
+  },
+});
+
+/** What a line in the Thread says about a result. */
+export const resultShown = v.object({ concept: v.id("concepts"), part: v.string(), outcome });
+
+/** The result that a reply gave, with its Part in words. */
+export async function resultFrom(ctx: QueryCtx, { _id, judged }: Pick<Doc<"messages">, "_id" | "judged">) {
+  if (!judged) return undefined;
+  const logged = await resultOf(ctx, _id);
+  if (!logged) return undefined;
+  const { concept, part: id, outcome } = logged;
+  const part = (await ctx.db.get(concept))?.parts.find((one) => one.id === id);
+  return part && { concept, part: part.text, outcome };
+}
+
+/** What the log got from a reply, if anything. */
+export async function resultOf(ctx: QueryCtx, reply: Id<"messages">) {
+  const logged = await ctx.db
+    .query("log")
+    .withIndex("by_message", (q) => q.eq("entry.message", reply))
+    .first();
+  return logged?.entry.type === "result" ? { ...logged.entry, concept: logged.concept } : undefined;
+}
+
+/** The results on a Concept, oldest first. */
+export async function resultsOn(ctx: QueryCtx, concept: Doc<"concepts">) {
+  const log = await ctx.db
+    .query("log")
+    .withIndex("by_concept", (q) => q.eq("concept", concept._id))
+    .order("desc")
+    .take(MAX_RESULTS);
+  return log.toReversed().flatMap(({ _id, _creationTime, at, entry }) =>
+    entry.type === "result" ? [{ _id, _creationTime, at, ...entry }] : [],
+  );
+}
+
+export function standingOn({ parts }: Doc<"concepts">, results: Awaited<ReturnType<typeof resultsOn>>) {
+  return standingFrom(parts.map(({ id }) => id), results);
+}
+
+/** A Concept's Parts in its order, each with its state. */
+export function partsShown({ parts }: Doc<"concepts">, standing: Standing): Infer<typeof partShown>[] {
+  return parts.map(({ id, text }, i) => ({ id, text, state: standing.parts[i]?.state ?? "untouched" }));
+}
+
+/**
+ * Saves again where every Concept stands, a few at a time. It runs on each start
+ * of the app, because an older version may have logged results without doing so.
+ */
+export const rebuild = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { cursor = null }) => {
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("concepts")
+      .paginate({ numItems: REBUILT_AT_ONCE, cursor });
+    for (const concept of page) await saveStanding(ctx, concept);
+    if (!isDone) await ctx.scheduler.runAfter(0, internal.learnerModel.rebuild, { cursor: continueCursor });
+    return null;
+  },
+});
+
+/** Adds a result to the log, and saves where the Concept stands after it. */
+export async function logResult(
+  ctx: MutationCtx,
+  concept: Doc<"concepts">,
+  result: Omit<Infer<typeof resultEntry>, "type">,
+) {
+  const { _id, owner, project } = concept;
+  const entry = { type: "result" as const, ...result };
+  await ctx.db.insert("log", { owner, project, concept: _id, at: Date.now(), entry });
+  await saveStanding(ctx, concept);
+}
+
+async function saveStanding(ctx: MutationCtx, concept: Doc<"concepts">) {
+  const { status, estimate } = standingOn(concept, await resultsOn(ctx, concept));
+  if (status === concept.status && estimate === concept.estimate) return;
+  await ctx.db.patch(concept._id, { status, estimate });
+}

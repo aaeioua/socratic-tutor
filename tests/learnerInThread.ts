@@ -118,6 +118,14 @@ export async function learnerInThread({
       }
       return [...seen];
     },
+    /** The Concept being taught, as the bars above the Thread show it. */
+    concept: async () => (await learner.query(api.threads.get, { thread })).concept!,
+    /** What the Concepts tab says of each. */
+    statuses: async () =>
+      (await learner.query(api.concepts.list, { project })).map(({ name, status }) => [name, status]),
+    /** The details of the Concept being taught. */
+    details: async () =>
+      await learner.query(api.learnerModel.get, { concept: (await app.concept())._id }),
     isAsking: async () => (await learner.query(api.threads.get, { thread })).isAsking,
     /** Starts another Chapter, of one Concept with two Parts, which is taught from these pages. */
     async addConcept(name: string, pages: { n: number; printed: string; text: string }[], ofSource = source) {
@@ -166,7 +174,7 @@ export async function learnerInThread({
         }
       }),
     setLead: (lead: Lead) => learner.mutation(api.threads.setLead, { thread, lead }),
-    // No function gives it to the page yet.
+    /** The log as it is saved, with what no page shows. */
     log: () =>
       t.run(async (ctx) => {
         const all = await ctx.db.query("log").collect();

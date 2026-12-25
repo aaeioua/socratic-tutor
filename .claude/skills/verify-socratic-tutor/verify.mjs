@@ -41,7 +41,7 @@ const commands = {
   project,
   press: (keys) => act((page) => press(page, keys.split("+"))),
   send,
-  turn: (kind, text, question) => console.log(turn(kind, text, question)),
+  turn: (kind, text, question, part) => console.log(turn(kind, text, question, part)),
   find: (lookup) => console.log(find(lookup)),
   wait: (text, seconds) => act((page) => shows(page, text, true, seconds)),
   reply: (text) => act((page) => latestReplyIs(page, text)),
@@ -421,9 +421,9 @@ async function press(page, keys) {
 }
 
 /** The script of a reply on a Concept: how the message is judged, then what the Learner sees. */
-function turn(kind, text, question) {
-  if (!kind || !text) throw new Error("Use: turn <kind> <text> [question]");
-  return JSON.stringify([judged(kind), 1500, text, 1500, ...(question ? [asks(1, question)] : [])]);
+function turn(kind, text, question, part = "1") {
+  if (!kind || !text) throw new Error("Use: turn <kind> <text> [question] [part]");
+  return JSON.stringify([judged(kind), 1500, text, 1500, ...(question ? [asks(Number(part), question)] : [])]);
 }
 
 /** The script of what comes in place of a reply that looks something up first. */

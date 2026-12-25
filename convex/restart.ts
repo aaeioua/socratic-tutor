@@ -8,6 +8,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { contentsOf } from "./bookList";
 import { asSent, historyOf, sizeOf } from "./history";
 import type { History } from "./history";
+import { resultOf } from "./learnerModel";
 import { MOST_TOKENS } from "./model";
 import { askedIn } from "./replyFormat";
 import { pagesHad, turnFor } from "./turn";
@@ -114,15 +115,8 @@ type Result = Extract<Doc<"log">["entry"], { type: "result" }>;
 
 /** The results that these messages gave, oldest first. */
 async function resultsOf(ctx: QueryCtx, messages: Doc<"messages">[]) {
-  const all = await Promise.all(
-    messages.map(({ _id }) =>
-      ctx.db
-        .query("log")
-        .withIndex("by_message", (q) => q.eq("entry.message", _id))
-        .first(),
-    ),
-  );
-  return all.flatMap((one) => (one?.entry.type === "result" ? [one.entry] : []));
+  const all = await Promise.all(messages.map(({ _id }) => resultOf(ctx, _id)));
+  return all.flatMap((one) => one ?? []);
 }
 
 /** Each question once, those from before the last restart first, with how it went if that is known by now. */

@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { sure } from "./checks";
+import { partShown, partsShown, resultsOn, standingOn } from "./learnerModel";
 import { checkedText, sendMessage } from "./messages";
 import { requireOwner, requireProject, requireThread } from "./owner";
 import schema from "./schema";
@@ -9,6 +10,7 @@ const MAX_TITLE_LENGTH = 60;
 const MAX_LISTED = 1000;
 
 const { lead } = schema.tables.threads.validator.fields;
+const { name } = schema.tables.concepts.validator.fields;
 
 /** Begins a Thread with the Learner's first message and returns its ID. */
 export const start = mutation({
@@ -46,14 +48,29 @@ export const list = query({
   },
 });
 
-/** Who leads in a Thread, and whether a question of the tutor's is open. */
+/** Who leads in a Thread, whether a question of the tutor's is open, and the Concept being taught. */
 export const get = query({
   args: { thread: v.id("threads") },
-  returns: v.object({ lead, isAsking: v.boolean() }),
+  returns: v.object({
+    lead,
+    isAsking: v.boolean(),
+    concept: v.optional(v.object({ _id: v.id("concepts"), name, parts: v.array(partShown) })),
+  }),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
-    const { lead, openQuestion } = await requireThread(ctx, owner, args.thread);
-    return { lead, isAsking: openQuestion !== undefined };
+    const { lead, openQuestion, concept: id } = await requireThread(ctx, owner, args.thread);
+    const concept = id && (await ctx.db.get(id));
+    return {
+      lead,
+      isAsking: openQuestion !== undefined,
+      concept: concept
+        ? {
+            _id: concept._id,
+            name: concept.name,
+            parts: partsShown(concept, standingOn(concept, await resultsOn(ctx, concept))),
+          }
+        : undefined,
+    };
   },
 });
 

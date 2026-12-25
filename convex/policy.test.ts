@@ -1,14 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { after, KINDS, moveFor, nextPart, partStates } from "./policy";
+import { withResult } from "./mastery";
+import { after, KINDS, moveFor, nextPart } from "./policy";
 import type { Asked, Kind, Lead, OpenQuestion, PartState, State } from "./policy";
 
 const leads: Lead[] = ["learner", "tutor"];
 const failed: Kind[] = ["wrong", "partial", "right_bad_reason", "dont_know"];
 
-/** A Concept with Parts a, b and so on, and nothing asked yet. */
+/** A Concept with Parts a, b and so on, and an estimate that one pass won't bring to 0.95. */
 function concept(lead: Lead, ...states: PartState[]): State {
   const parts = states.map((state, i) => ({ id: "abcd"[i]!, state }));
-  return { lead, parts, askedBack: false, opening: false };
+  const asked = parts.flatMap(({ id, state }) => (state === "untouched" ? [] : [id]));
+  return { lead, status: "learning", estimate: 0.2, parts, asked, askedBack: false, opening: false };
 }
 
 const first: OpenQuestion = {
@@ -391,32 +393,32 @@ test("a question on a Part that doesn't exist belongs to the one that was meant"
 });
 
 test("the next Part is the first untouched one, then the first not passed", () => {
-  const next = (...states: PartState[]) => nextPart(concept("tutor", ...states).parts);
+  const next = (...states: PartState[]) => nextPart(concept("tutor", ...states));
   expect(next("shaky", "passed", "untouched", "untouched")).toBe(2);
   expect(next("passed", "shown", "shaky")).toBe(1);
-  expect(next("passed", "passed")).toBeUndefined();
 });
 
-test("once every Part is passed, the tutor says so in place of a question", () => {
-  const last = withOpen(concept("tutor", "untouched", "passed"));
-  expect(moveFor(last, "right")).toEqual({ does: "confirm", next: { to: "all_passed" } });
-  // An answer that isn't counted leaves its Part to be asked about again.
-  const taught = withOpen(concept("tutor", "shown", "passed"), { justTaught: true });
-  expect(moveFor(taught, "right")).toEqual({ does: "confirm", next: { to: "ask", part: 0 } });
-});
+describe("once every Part is passed", () => {
+  const passed = { ...concept("tutor", "passed", "passed", "passed"), asked: ["b", "c", "a"] };
 
-test("a Part's state comes from its results and from what was explained in the Thread", () => {
-  const result = (part: string, kind: Kind, outcome: "pass" | "miss" | "not_counted") => ({ part, kind, outcome });
-  const states = (...[results, explained = []]: [ReturnType<typeof result>[], string[]?]) =>
-    partStates(["a", "b"], results, explained);
+  test("the next Part is the one asked about longest ago, until the Concept is mastered", () => {
+    expect(nextPart(passed)).toBe(1);
+    expect(nextPart(withResult(passed, { part: "b", kind: "right", outcome: "pass" }))).toBe(2);
+    expect(nextPart({ ...passed, status: "mastered" })).toBeUndefined();
+  });
 
-  expect(states([])).toEqual(["untouched", "untouched"]);
-  expect(states([result("a", "right", "pass"), result("b", "wrong", "miss")])).toEqual(["passed", "shaky"]);
-  expect(states([result("a", "right", "pass"), result("a", "wrong", "miss")])).toEqual(["shaky", "untouched"]);
-  // What isn't counted takes no pass away.
-  expect(states([result("a", "right", "pass"), result("a", "partial", "not_counted")])[0]).toBe("passed");
-  expect(states([result("a", "wants_answer", "not_counted")])[0]).toBe("shown");
-  expect(states([result("a", "wrong", "miss"), result("b", "right", "pass")], ["a", "b"])).toEqual(["shown", "passed"]);
+  test.each([["tutor", "ask"], ["learner", "offer"]] as const)("with the %s leading, the tutor goes on to %s about it again", (lead, to) => {
+    const last = withOpen(concept(lead, "untouched", "passed"));
+    expect(moveFor(last, "right")).toEqual({ does: "confirm", next: { to, part: 1, again: true } });
+  });
+
+  test("the answer that makes the Concept mastered ends the questions", () => {
+    // Two passes give 0.87.
+    const last = withOpen({ ...concept("tutor", "untouched", "passed"), estimate: 0.87 });
+    expect(moveFor(last, "right")).toEqual({ does: "confirm", next: { to: "mastered" } });
+    // An answer that isn't counted leaves its Part to be asked about again.
+    expect(moveFor(withOpen(last, { justTaught: true }), "right")).toEqual({ does: "confirm", next: { to: "ask", part: 0 } });
+  });
 });
 
 test("there is something to do for every kind of message, whatever the state", () => {

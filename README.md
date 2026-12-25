@@ -86,10 +86,10 @@ npm run cases
 
 Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
 
-This puts 78 cases to the tutor through the app's own functions, on the sample Project:
+This puts 80 cases to the tutor through the app's own functions, on the sample Project:
 
 - 36 are answers whose right judgement is known.
-- 12 try what the tutor does with a single message.
+- 14 try what the tutor does with a single message.
 - 19 try whether it looks things up in the book and cites the right place, and 2 whether it goes on to another Concept.
 - 3 go on in a Thread so long that the model was started again from a shortened text.
 - 6 are Threads of eight turns, with Claude Haiku 5.5 playing the Learner.

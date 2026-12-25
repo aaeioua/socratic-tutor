@@ -355,11 +355,16 @@ function finishing({ unfinished }: { unfinished?: string }) {
 
 function onward(next: Next) {
   switch (next.to) {
-    case "ask":
-      return `Then ask one question on part ${next.part + 1}.`;
+    case "ask": {
+      const again = next.again ? " They have passed it before, so ask about another case or side of it than your earlier questions did." : "";
+      return `Then ask one question on part ${next.part + 1}.${again}`;
+    }
     case "offer":
+      if (next.again) {
+        return `Then stop asking. Offer in one sentence one more question, from another side, on what part ${next.part + 1} is about, or whatever they want. ${NO_LAST_LINE}`;
+      }
       return `Then stop asking. Offer in one sentence what they could do next: what part ${next.part + 1} is about, or something else if they have already shown that in this Thread, or whatever they want. ${NO_LAST_LINE}`;
-    case "all_passed":
+    case "mastered":
       return `Then say in one sentence that they have passed every part of this Concept, and leave the next step to them. ${NO_LAST_LINE}`;
   }
 }

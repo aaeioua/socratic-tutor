@@ -10,17 +10,16 @@ import type { GivenPage } from "./citations";
 import { sure } from "./checks";
 import { historyOf } from "./history";
 import type { History } from "./history";
+import { logResult, resultsOn, standingOn } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
-import { after, JUST_TELL_ME, partStates } from "./policy";
+import { after, JUST_TELL_ME } from "./policy";
 import type { Asked, OpenQuestion, State } from "./policy";
 import { judgementIn } from "./replyFormat";
 import type { Judgement } from "./replyFormat";
 import { freeTurnText, holdsConceptPages, judgeText, movedText, noConceptText, SAME_CONCEPT, turnText } from "./tutorPrompt";
 import type { TaughtPage } from "./tutorPrompt";
 
-// A Learner gives a few for each Part of a Concept, so this is only a limit on the work.
-const MAX_RESULTS = 1000;
 // A Concept has a few. More would leave no room for the Thread.
 const MAX_PAGES = 40;
 // Whatever the model makes of it.
@@ -130,13 +129,7 @@ export async function recordTurn(
     ...(explained && { explained: [...new Set([...(thread.explained ?? []), explained])] }),
   });
   if (!result) return;
-  await ctx.db.insert("log", {
-    owner: thread.owner,
-    project: thread.project,
-    concept: concept._id,
-    at: Date.now(),
-    entry: { type: "result", ...result, model: sure(judged).model, message: reply._id },
-  });
+  await logResult(ctx, concept, { ...result, model: sure(judged).model, message: reply._id });
 }
 
 /** The Concept being taught, if the Thread has one that can be asked about. */
@@ -170,20 +163,14 @@ async function stateOf(
   concept: Doc<"concepts">,
   { until = Infinity, ...then }: Pick<State, "lead" | "opening"> & { until?: number },
 ): Promise<State> {
-  const log = await ctx.db
-    .query("log")
-    .withIndex("by_concept", (q) => q.eq("concept", concept._id))
-    .order("desc")
-    .take(MAX_RESULTS);
-  const results = log
-    .filter(({ _creationTime }) => _creationTime < until)
-    .toReversed()
-    .flatMap(({ entry }) => (entry.type === "result" ? [entry] : []));
-  const ids = concept.parts.map(({ id }) => id);
-  const states = partStates(ids, results, explained);
+  const results = (await resultsOn(ctx, concept)).filter(({ _creationTime }) => _creationTime < until);
+  const standing = standingOn(concept, results);
+  const parts = standing.parts.map((part) =>
+    part.state !== "passed" && explained.includes(part.id) ? { ...part, state: "shown" as const } : part,
+  );
   const open: OpenQuestion | undefined =
-    openQuestion && ids.includes(openQuestion.part) ? openQuestion : undefined;
-  return { ...then, parts: ids.map((id, i) => ({ id, state: sure(states[i]) })), open, askedBack, taught };
+    openQuestion && parts.some(({ id }) => id === openQuestion.part) ? openQuestion : undefined;
+  return { ...then, ...standing, parts, open, askedBack, taught };
 }
 
 function inWords({ name, can, parts }: Doc<"concepts">) {

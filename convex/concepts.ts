@@ -18,14 +18,13 @@ import {
 } from "./jobs";
 import { sure } from "./checks";
 import type { Attempt } from "./jobs";
+import { PRIOR } from "./mastery";
 import { requireChapter, requireOwner, requireProject, requireThread } from "./owner";
 import schema, { problem } from "./schema";
 
 // A whole book has about 130.
 const MAX_CONCEPTS = 2000;
 const MAX_LINKS = 8000;
-// The chance that a Concept is known before any answer, for Bayesian Knowledge Tracing to start from.
-export const FIRST_ESTIMATE = 0.2;
 
 const { name, can, status, parts } = schema.tables.concepts.validator.fields;
 const { title, kind, firstPage, lastPage } = schema.tables.chapters.validator.fields;
@@ -310,7 +309,7 @@ export const finish = internalMutation({
         quotes: [{ source, chapter, ...taught }],
         taughtFrom: source,
         status: "not_started",
-        estimate: FIRST_ESTIMATE,
+        estimate: PRIOR,
       });
       ids.push(id);
     }

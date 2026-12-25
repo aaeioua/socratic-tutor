@@ -16,6 +16,7 @@ beforeAll(async () => {
 afterAll(() => browser.close());
 
 const JUST_TELL_ME = "::-p-aria([role='button'][name='Just tell me'])";
+const PANEL = "aside[aria-label='Book and Concepts']";
 
 test("the sample's tutor asks, and tells when it is asked to", async () => {
   await page.goto(APP_URL);
@@ -35,7 +36,25 @@ test("the sample's tutor asks, and tells when it is asked to", async () => {
   await vi.waitFor(async () => expect(await page.$(JUST_TELL_ME)).toBeNull(), 5000);
   // The change of lead stays marked where it happened.
   const items = await page.$$eval("main ol li", (all) => all.map(({ innerText }) => innerText.trim()));
-  expect(items.slice(-3)).toEqual(["The tutor leads from here", "Just tell me", "Go on."]);
+  const line = "Not counted: forming left and right cosets in multiplicative notation";
+  expect(items.slice(-4)).toEqual(["The tutor leads from here", "Just tell me", line, "Go on."]);
+});
+
+test("the line under an answer opens the Concept, with the answers behind each Part", async () => {
+  await sendMessage(page, "Another", [judged("other"), "And here?", asks(2, "What is $0+H$?")]);
+  await page.locator(JUST_TELL_ME).wait();
+  await sendMessage(page, "H itself.", [judged("right"), "Right."]);
+  await waitForText(page, "Passed: forming left and right cosets in additive notation");
+  await page.locator("::-p-aria([role='button'][name='Left and right cosets 1 of 3 Parts passed'])").wait();
+
+  await page.locator("::-p-text(Passed: )").click();
+
+  await waitForText(page, "How this is worked out");
+  const panel = () => page.$eval(PANEL, (aside) => aside.innerText);
+  expect(await panel()).toContain("Learning");
+  expect(await panel()).not.toMatch(/Estimate:|asked to be told/);
+  for (const summary of await page.$$(`${PANEL} summary`)) await summary.click();
+  expect(await panel()).toMatch(/because you asked to be told\.[^]*H itself\.[^]*Estimate: 58%/);
 });
 
 test("the tutor looks in the book, and shows only the page number of what it cites", async () => {

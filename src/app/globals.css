@@ -25,6 +25,8 @@
   --secondary: light-dark(#e8ecef, #27313b);
   --secondary-foreground: light-dark(#17212b, #e5eaef);
   --destructive: light-dark(#c9421a, #f0805c);
+  --passed: light-dark(#1f7a4d, #5cc48f);
+  --unsure: light-dark(#96600a, #e0a63a);
   --border: light-dark(#d2d9df, #303b46);
   --input: light-dark(#b9c4cd, #45525f);
   --ring: light-dark(#2549b8, #8fa8f5);
@@ -50,6 +52,8 @@
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-destructive: var(--destructive);
+  --color-passed: var(--passed);
+  --color-unsure: var(--unsure);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

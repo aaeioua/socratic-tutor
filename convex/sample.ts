@@ -3,8 +3,8 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { withSections } from "./bookContents";
-import { FIRST_ESTIMATE } from "./concepts";
 import { sure } from "./checks";
+import { PRIOR } from "./mastery";
 import schema from "./schema";
 import { savePassages } from "./sourceText";
 
@@ -106,7 +106,7 @@ export const load = internalMutation({
           quotes: [{ source, chapter, ...taught }],
           taughtFrom: source,
           status: "not_started",
-          estimate: FIRST_ESTIMATE,
+          estimate: PRIOR,
         });
         ids.push(id);
       }

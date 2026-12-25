@@ -51,6 +51,7 @@ async function loadFunctions(publicKeys: string) {
       });
       await convex(["deploy", "--yes", "--typecheck=disable", "--codegen=disable"]);
       log("functions loaded");
+      await convex(["run", "learnerModel:rebuild"]);
       return;
     } catch (error) {
       if (attempt === 3) throw error;

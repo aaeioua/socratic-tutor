@@ -53,6 +53,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       show({ ...shown, tab: "book" });
     },
     openConcepts: (chapter: ChapterShown) => show({ tab: "concepts", chapter }),
+    openConcept: (concept: Id<"concepts">) => show({ tab: "concepts", concept }),
   };
   if (!besideThread) return <PanelProvider value={panel}>{children}</PanelProvider>;
   const openPanel = (

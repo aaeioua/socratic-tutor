@@ -41,6 +41,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Threads](threads.md): start, list, reopen, and read back a long one.
 - [Replies](replies.md): text that appears as it is written, a closed page, stopping, crashes, failures, maths, code and links.
 - [Tutoring](tutoring.md): the sample Project, a question and its answers, "Just tell me", and who leads.
+- [Mastery](mastery.md): the line under each judged answer, the bars above the Thread, each Concept's status, and the answers behind it.
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.
 - [Theme](theme.md): light, dark, or as the system is set.

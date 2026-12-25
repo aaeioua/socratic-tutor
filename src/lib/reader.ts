@@ -36,11 +36,14 @@ type Panel = {
   openBook: (source: Id<"sources">, page?: number) => void;
   /** Shows the Concepts of one Chapter. */
   openConcepts: (chapter: ChapterShown) => void;
+  /** Shows the details of one Concept. */
+  openConcept: (concept: Id<"concepts">) => void;
 };
 
 const PanelContext = createContext<Panel>({
   openBook: () => undefined,
   openConcepts: () => undefined,
+  openConcept: () => undefined,
 });
 
 /** Lets a page of the Project choose what the right panel shows. */

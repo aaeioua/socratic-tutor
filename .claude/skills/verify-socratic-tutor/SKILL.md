@@ -60,7 +60,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `drop <file>...` | Drops files on the place for a PDF. |
 | `press <keys>` | `press Enter`, `press Shift+Enter` |
 | `send <text> [script]...` | Fills in the message, presses Send and waits until it is saved. |
-| `turn <kind> <text> [question]` | Prints the script of a reply on a Concept: how the message is judged, what the Learner sees, and the question it asks. |
+| `turn <kind> <text> [question] [part]` | Prints the script of a reply on a Concept: how the message is judged, what the Learner sees, and the question it asks, with the number of the Part it tests (1 if not given). |
 | `find <lookup>` | Prints the script of what comes in place of a reply that first looks something up: `{"search": ["..."]}`, `{"pages": [125]}` or `{"concept": "..."}`. |
 | `reply <text>` | Waits until the tutor's last reply is exactly this text. |
 | `finished` | Waits until no reply is being written, however the last one ended. |

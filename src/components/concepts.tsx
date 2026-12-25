@@ -5,14 +5,13 @@ import type { FunctionReturnType } from "convex/server";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { ConceptRecord, StatusText } from "@/components/mastery";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
 import type { ChapterShown } from "@/lib/reader";
 
 type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 type Source = FunctionReturnType<typeof api.sources.list>[number];
-
-const STATUS = { not_started: "Not started", learning: "Learning", mastered: "Mastered" };
 
 /** The Project's Concepts under their Chapters, those of one Chapter, or the details of the chosen one. */
 export function Concepts(props: {
@@ -141,15 +140,16 @@ function ConceptList({ concepts, onChoose }: Pick<Parameters<typeof ChapterList>
   if (concepts.length === 0) return null;
   return (
     <ul className="mt-2">
-      {concepts.map(({ _id, name }) => (
-        <li key={_id}>
+      {concepts.map(({ _id, name, status }) => (
+        <li key={_id} className="flex items-baseline gap-3">
           <button
             type="button"
             onClick={() => onChoose(_id)}
-            className="w-full rounded-md px-2.5 py-1.5 text-left hover:bg-secondary"
+            className="min-w-0 flex-1 rounded-md px-2.5 py-1.5 text-left hover:bg-secondary"
           >
             {name}
           </button>
+          <StatusText status={status} />
         </li>
       ))}
     </ul>
@@ -163,22 +163,19 @@ function Details(
     onChoose: (concept?: Id<"concepts">) => void;
   },
 ) {
-  const { name, can, status, parts, needs, needsAhead, leadsTo, concepts, backTo, onChoose } = props;
+  const { _id, name, can, status, needs, needsAhead, leadsTo, concepts, backTo, onChoose } = props;
   const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
 
   return (
     <article>
       <BackButton to={backTo} onClick={() => onChoose()} />
       <h2 className="text-lg font-semibold">{name}</h2>
-      <p className="text-sm text-muted-foreground">{STATUS[status]}</p>
+      <p>
+        <StatusText status={status} />
+      </p>
       <p className="mt-3">{can}</p>
 
-      <h3 className="mt-6 mb-2 font-semibold">Parts</h3>
-      <ul className="list-disc space-y-1 pl-5">
-        {parts.map(({ id, text }) => (
-          <li key={id}>{text}</li>
-        ))}
-      </ul>
+      <ConceptRecord concept={_id} />
 
       <h3 className="mt-6 mb-2 font-semibold">Needs</h3>
       <ConceptList concepts={withIds(needs)} onChoose={onChoose} />

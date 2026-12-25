@@ -1,0 +1,70 @@
+/**
+ * The Learner Model's rules: where a Concept stands after its results. They are
+ * Bayesian Knowledge Tracing and a pass on every Part, as ADR 0001 says. Nothing
+ * here knows the database.
+ */
+import type { PartId, PartState, Result } from "./policy";
+
+/** The chance that a Concept is known before any answer. */
+export const PRIOR = 0.2;
+// That it is learned from one answer to the next.
+export const LEARN = 0.1;
+// Of a pass without knowing it, and of a miss in spite of knowing it.
+export const GUESS = 0.2;
+export const SLIP = 0.1;
+/** The least estimate at which a Concept can be mastered. */
+export const MASTERED_FROM = 0.95;
+
+/** What counts of a result. */
+export type Logged = Pick<Result, "part" | "kind" | "outcome">;
+
+export type Standing = {
+  status: "not_started" | "learning" | "mastered";
+  // The probability that the Concept is known.
+  estimate: number;
+  // In the Concept's order.
+  parts: { id: PartId; state: PartState }[];
+  // The Parts that have a result, the one asked about longest ago first.
+  asked: PartId[];
+};
+
+/** Where a Concept with these Parts stands after its results, oldest first. */
+export function standingFrom(parts: PartId[], results: Logged[]): Standing {
+  const start: Standing = {
+    status: "not_started",
+    estimate: PRIOR,
+    parts: parts.map((id) => ({ id, state: "untouched" })),
+    asked: [],
+  };
+  return results.reduce(withResult, start);
+}
+
+/** Where it stands after one more. */
+export function withResult(before: Standing, { part: id, kind, outcome }: Logged): Standing {
+  const parts = before.parts.map((part) => (part.id === id ? { id, state: stateAfter(part.state, kind, outcome) } : part));
+  const estimate = outcome === "not_counted" ? before.estimate : estimateAfter(before.estimate, outcome === "pass");
+  const meetsBar = estimate >= MASTERED_FROM && parts.every(({ state }) => state === "passed");
+  // Once mastered, only a miss takes it away.
+  const isMastered = outcome !== "miss" && (before.status === "mastered" || meetsBar);
+  return {
+    status: isMastered ? "mastered" : "learning",
+    estimate,
+    parts,
+    asked: [...before.asked.filter((one) => one !== id), id],
+  };
+}
+
+function stateAfter(before: PartState, kind: Result["kind"], outcome: Result["outcome"]): PartState {
+  if (outcome === "pass") return "passed";
+  if (outcome === "miss") return "shaky";
+  if (before === "passed") return before;
+  return kind === "wants_answer" ? "shown" : "shaky";
+}
+
+/** Bayes' rule, and then the chance that it was learned from this answer. */
+function estimateAfter(before: number, passed: boolean) {
+  const known = before * (passed ? 1 - SLIP : SLIP);
+  const unknown = (1 - before) * (passed ? GUESS : 1 - GUESS);
+  const now = known / (known + unknown);
+  return now + (1 - now) * LEARN;
+}
