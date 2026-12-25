@@ -108,7 +108,7 @@ function features() {
       try {
         return [name, readFeature(fs.readFileSync(path.join(folder, `${name}.md`), "utf8"))];
       } catch (error) {
-        throw new Error(`features/${name}.md can't be run as written.\n${error.message}`);
+        throw new Error(`features/${name}.md can't be run as written.\n${error.message}`, { cause: error });
       }
     }),
   );
@@ -257,7 +257,7 @@ function engine(args, options = {}) {
     return execFileSync(ENGINE, args, { ...settings, ...options })?.trim();
   } catch (error) {
     const said = `${error.stdout ?? ""}${error.stderr ?? ""}`.trim().split("\n").slice(-30);
-    throw new Error(`${ENGINE} ${args.join(" ")}\n${said.join("\n") || error.message}`);
+    throw new Error(`${ENGINE} ${args.join(" ")}\n${said.join("\n") || error.message}`, { cause: error });
   }
 }
 

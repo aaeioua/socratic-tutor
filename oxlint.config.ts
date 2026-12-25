@@ -20,7 +20,6 @@ export default defineConfig({
     "import/no-namespace": "off",
     "jsx-a11y/no-autofocus": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
-    "preserve-caught-error": "off",
     "quality/no-array-filter-map": "off",
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
