@@ -23,8 +23,9 @@ export default defineConfig({
     "unicorn/consistent-function-scoping": "off",
     // The lists are short, and one step after another reads better than one loop.
     "quality/no-array-filter-map": "off",
-    // Off until each is looked at in a commit of its own.
+    // `unknown` says that a value still has to be checked, or that nobody uses it.
     "quality/no-unknown-returns": "off",
+    // Off until each is looked at in a commit of its own.
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/no-non-null-assertion": "off",
     "typescript/no-unsafe-type-assertion": "off",
