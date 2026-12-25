@@ -21,7 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run check
 
-  # Starts the whole app from its Compose files, with a scripted model.
+  # Starts the whole app from its Compose files, with a scripted model, and tests it
+  # in the Firefox and Chrome that GitHub has installed.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15

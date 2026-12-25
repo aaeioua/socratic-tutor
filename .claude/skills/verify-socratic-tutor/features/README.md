@@ -10,8 +10,15 @@ The maintained source for verifying what the Learner sees and does. Read this, t
 
 ## Driving conventions
 
-- Commands are literal. Run them in order: each starts from the page the last one left.
-- A bullet's last sentence is what must be true afterwards. The command checks it unless the sentence starts with "Prints".
+`$V run <feature>` takes the bullets under `Driving it with verify.mjs` in order, each from the page the last one left. It refuses a file that breaks one of these rules, and `npm run check` does too.
+
+- **Commands** are in a sentence that starts with "Run", in backticks, joined by commas and "and" alone. Each is literal Bash, as it would be typed. For one that must fail, put `! ` before it. In a loop, use `|| exit 1`, because `break` hides a failure.
+- **Results** are all the sentences after the commands, up to the next "Run". A bullet with a title ends with one. Each is one of these:
+  - "Prints" and values in backticks: the last command's output has them, as whole words and in this order. "Prints no" and values: it has none of them.
+  - "The picture": what to see in the picture that a `proof` among the commands took. Nothing checks it, so `run` lists it for you to look at.
+  - Anything else is what the last command checks by failing: `wait`, `gone`, `reply`, `finished`, `npm run` or a command after `! `. A `proof` may follow it. A name in backticks is one that these commands wait for.
+- **Explanations** go before the first "Run", or in `Gotchas`. So does what only the developer can do.
+- **Another model**: a precondition with `$V up --model claude` in it makes the file need that instance.
 - Put the window back to 1400 by 900 after changing it.
 
 ## Proof and skip reporting

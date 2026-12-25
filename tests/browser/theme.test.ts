@@ -15,7 +15,8 @@ test.each([
     tab.setDefaultTimeout(5000);
     await tab.goto(APP_URL);
   }
-  const theme = (name: string) => page.locator(`::-p-aria([role='radio'][name='${name}'])`);
+  // The words, as the Learner does. The radio button beside them is hidden.
+  const theme = (name: string) => page.locator(`::-p-text(${name})`);
 
   await theme("Auto").wait();
   expect(await look(page)).toBe(system);

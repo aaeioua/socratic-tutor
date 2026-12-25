@@ -22,18 +22,17 @@ Preconditions:
 
 - A new Project is open. Run `$V project "Book"`.
 
-- **Turn pages.** Run `$V click button "Next page"`, `sleep 1`, `$V proof book-turned`, `$V click button "Previous page"`, `sleep 1` and `$V look`. Prints `Page number` with 5, the number on a made-up PDF's first page. The proof has 6.
-- **Go to a number.** Run `$V fill "Page number" 7`, `$V press Enter`, `sleep 1` and `$V look`. Prints `Page number` with 7, and `Next page` as disabled, because the file has three pages.
-- **No such number.** Run `$V fill "Page number" 99`, `$V press Enter` and `$V wait "No page is numbered 99."`. The page stays.
-- **Same page again.** Run `$V click button "Close the panel"`, `$V click button "Open the book and Concepts"`, `sleep 1`, `$V look`, `$V eval 'location.reload()'`, `sleep 3` and `$V look`. Prints `Page number` with 7 both times.
-- **Before it is read.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Long text 4000)"`, `$V click button "Read"`, `$V fill "Page number" 9`, `$V press Enter`, `$V wait "The page numbers aren't known until the book has been read."` and `$V proof book-early`. The proof's picture has the first page drawn.
-- **A real book.** Run `$V click link "Add a Source"`, `$V choose` with Hungerford from `~/socratic-tutor-materials/textbooks/`, `$V click button "Read"`, `sleep 1` and `$V proof book-real`. Prints where the picture is. It has the first page, about a second after `Read`. Once the text is read, 237 is the first page of chapter 8.
-- **Convex stopped.** With Hungerford open, run `$V compose kill convex`, `$V click button "Next page"` three times, `sleep 5` and `$V proof book-cut-off`. Then run `$V compose start convex`, `sleep 10` and `$V proof book-back`. The first picture has the old page, faded. The second has the new one, which came by itself.
+- **Turn pages.** A made-up PDF's first page is numbered 5. Run `$V click button "Next page"`, `sleep 1`, `$V proof book-turned` and `$V look`. Prints `textbox "Page number" value="6"`. Run `$V click button "Previous page"`, `sleep 1` and `$V look`. Prints `textbox "Page number" value="5"`.
+- **Go to a number.** The file has three pages. Run `$V fill "Page number" 7`, `$V press Enter`, `sleep 1` and `$V look`. Prints `textbox "Page number" value="7"` and `button "Next page" disabled`.
+- **No such number.** Run `$V fill "Page number" 99`, `$V press Enter` and `$V wait "No page is numbered 99."`. The panel says so.
+- **Same page again.** Run `$V click button "Close the panel"`, `$V click button "Open the book and Concepts"`, `sleep 1` and `$V look`. Prints `textbox "Page number" value="7"`. Run `$V eval 'location.reload()'`, `sleep 3` and `$V look`. Prints `textbox "Page number" value="7"`.
+- **Before it is read.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Long text 4000)"`, `$V click button "Read"`, `$V fill "Page number" 9`, `$V press Enter`, `$V wait "The page numbers aren't known until the book has been read."` and `$V proof book-early`. The picture shows the first page drawn.
+- **Convex stopped.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Heavy heavy 6)"`, `$V click button "Read"`, `sleep 2`, `$V compose kill convex`, `$V click button "Next page"`, `$V click button "Next page"`, `$V click button "Next page"`, `sleep 5` and `$V proof book-cut-off`. The picture shows the old page, faded. Run `$V compose start convex`, `sleep 20` and `$V proof book-back`. The picture shows the line of page 8, which came by itself.
 
 ## Gotchas
 
 - The page is a drawing, so `wait` can't find the book's words. Open the picture of a `proof`.
-- A small PDF can be read to the end while Convex is stopped. Use Hungerford for that.
-- Don't publish Hungerford's screenshots.
+- Most made-up PDFs can be read to the end while Convex is stopped. The pages of a `heavy` one are fetched one by one.
+- To try a real book, `choose` Hungerford from `~/socratic-tutor-materials/textbooks/`. The first page should be there about a second after `Read`. Once the text is read, 237 is the first page of chapter 8. Don't publish its screenshots.
 - The place is kept in the browser. A new `up` has a new browser.
 - A Source that can't be read has no `Read`, and the panel passes it over.

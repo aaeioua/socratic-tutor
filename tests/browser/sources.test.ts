@@ -54,8 +54,12 @@ test("reading carries on by itself after Convex is stopped partway", async () =>
   await waitForText(page, " of 2000 pages");
 
   compose("kill", "convex");
-  expect(await listed()).toEqual(["Long: reading…"]);
-  compose("start", "convex");
+  try {
+    expect(await listed()).toEqual(["Long: reading…"]);
+  } finally {
+    // The tests after this one need it too.
+    compose("start", "convex");
+  }
 
   await waitForText(page, "2000 pages, 50 Chapters", 60_000);
   expect(await listed()).toEqual(["Long: 2000 pp."]);

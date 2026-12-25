@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs and drives a throwaway copy of the app. SKILL.md says how to use it.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -8,7 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import puppeteer from "puppeteer-core";
+import { asks, judged } from "../../../tests/fakeModel.ts";
 import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, prose } from "../../../tests/pdf.ts";
+import { misprint, readFeature } from "./feature.ts";
 
 const HERE = import.meta.dirname;
 const ROOT = path.resolve(HERE, "../../..");
@@ -28,6 +30,7 @@ const INPUTS = `convex server src convex.json next.config.ts package.json packag
 const commands = {
   up,
   doctor,
+  run,
   down,
   open: (address) => act((page) => page.goto(new URL(address, page.app).href)),
   click: (role, name) => act((page) => page.locator(aria(role, name)).click()),
@@ -38,10 +41,11 @@ const commands = {
   project,
   press: (keys) => act((page) => press(page, keys.split("+"))),
   send,
-  wait: (text) => act((page) => shows(page, text, true)),
+  turn: (kind, text, question) => console.log(turn(kind, text, question)),
+  wait: (text, seconds) => act((page) => shows(page, text, true, seconds)),
   reply: (text) => act((page) => latestReplyIs(page, text)),
   finished: () => act(finished),
-  gone: (text) => act((page) => shows(page, text, false)),
+  gone: (text, seconds) => act((page) => shows(page, text, false, seconds)),
   resize: (width, height) => {
     save({ ...load(), viewport: { width: Number(width), height: Number(height) } });
     return act(() => undefined);
@@ -66,6 +70,71 @@ try {
   note(`FAILED: ${error.message}`);
   console.error(`${name} failed: ${error.message}`);
   process.exitCode = 1;
+}
+
+// The features
+
+/** Runs the steps in the files of these features as they are written. Stops at the first that fails. */
+async function run(...names) {
+  const { model, evidence } = load();
+  const all = features();
+  const chosen = names.length > 0 ? names : Object.keys(all).filter((name) => all[name].model === model);
+  for (const name of chosen) {
+    if (!all[name]) throw new Error(`There is no features/${name}.md.`);
+    if (all[name].model !== model) throw new Error(`${name} needs \`up --model ${all[name].model}\`.`);
+  }
+  const pictures = [];
+  for (const name of chosen) {
+    console.log(name);
+    for (const { title, groups } of all[name].steps) {
+      for (const group of groups) runGroup(title, group);
+      console.log(`  ok   ${title}`);
+      for (const { commands, pictures: said } of groups) {
+        const file = commands.findLast((command) => command.startsWith("$V proof "))?.split(" ")[2];
+        pictures.push(...said.map((what) => `  ${path.join(evidence, `${file}.png`)}\n    ${what}`));
+      }
+    }
+  }
+  if (pictures.length > 0) console.log(`Not checked: open each picture.\n${pictures.join("\n")}`);
+}
+
+/** All of them, in the order of features/README.md. Fails if a file can't be run or isn't listed. */
+function features() {
+  const folder = path.join(HERE, "features");
+  const listed = [...fs.readFileSync(path.join(folder, "README.md"), "utf8").matchAll(/^- \[.*?\]\((.*?)\.md\)/gm)];
+  return Object.fromEntries(
+    listed.map(([, name]) => {
+      try {
+        return [name, readFeature(fs.readFileSync(path.join(folder, `${name}.md`), "utf8"))];
+      } catch (error) {
+        throw new Error(`features/${name}.md can't be run as written.\n${error.message}`);
+      }
+    }),
+  );
+}
+
+function runGroup(title, group) {
+  let output = "";
+  const fail = (command, why) => {
+    const lines = output.trim().split("\n").map((line) => line.slice(0, 500));
+    // Long enough for what `look` prints. What was just saved is first in `rows`.
+    const end = lines.slice(...(/ rows /.test(command) ? [0, 5] : [-60])).join("\n");
+    throw new Error(`"${title}" ${why}\n${command}\n${end}`);
+  };
+  for (const command of group.commands) {
+    const { status, stdout } = spawnSync("bash", ["-c", `set -o pipefail; {\n${command}\n} 2>&1`], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, V: path.relative(ROOT, import.meta.filename) },
+      stdio: ["ignore", "pipe", "inherit"],
+      maxBuffer: 2 ** 28,
+      timeout: 10 * 60_000,
+    });
+    output = stdout;
+    if (status !== 0) fail(command, `failed (${status ?? "out of time"}).`);
+  }
+  const wrong = misprint(output, group);
+  if (wrong) fail(group.commands.at(-1), wrong);
 }
 
 // The instance
@@ -284,6 +353,10 @@ function pdf(name, kind = "text", pages = "3") {
   }));
   // Every page has formulas, and the scripted model refuses the second, which is wider than it is high.
   const formulas = text.map((page) => [...page, { text: "$x^2$ and $y^2$ make $z^2$", x: 72, y: 600 }]);
+  // So many lines on top of each other, lower on each page, that the pages are fetched one by one.
+  const heavy = text.map((_, i) =>
+    Array.from({ length: 3000 }, () => ({ text: `Page ${i + 5} of a heavy book.`, x: 72, y: 100 * (i + 1) })),
+  );
   const kinds = {
     text: () => makePdf(text),
     book: () => makePdf(text, { outline }),
@@ -295,6 +368,7 @@ function pdf(name, kind = "text", pages = "3") {
     damaged: () => makePdf(text).subarray(0, 60),
     large: () => makePdf(text, { padding: 67_000_000 }),
     dense: () => makePdf([dots], { size: [3700, 3200] }),
+    heavy: () => makePdf(heavy),
     other: () => Buffer.from("Only some notes."),
   };
   if (!name || !Object.hasOwn(kinds, kind)) {
@@ -345,6 +419,12 @@ async function press(page, keys) {
   for (const key of keys) await page.keyboard.up(key);
 }
 
+/** The script of a reply on a Concept: how the message is judged, then what the Learner sees. */
+function turn(kind, text, question) {
+  if (!kind || !text) throw new Error("Use: turn <kind> <text> [question]");
+  return JSON.stringify([judged(kind), 1500, text, 1500, ...(question ? [asks(1, question)] : [])]);
+}
+
 /** Sends a message, with a script that tells the fake model how to answer it. */
 async function send(text, script) {
   if (script) JSON.parse(script);
@@ -362,9 +442,9 @@ async function send(text, script) {
   });
 }
 
-async function shows(page, text, wanted) {
+async function shows(page, text, wanted, seconds = 15) {
   const found = (text, wanted) => document.body.innerText.includes(text) === wanted;
-  await page.waitForFunction(found, { timeout: 15_000 }, text, wanted);
+  await page.waitForFunction(found, { timeout: Number(seconds) * 1000 }, text, wanted);
 }
 
 /** Unlike `shows`, can't be met by the script inside the Learner's own message. */
