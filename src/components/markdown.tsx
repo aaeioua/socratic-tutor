@@ -68,7 +68,7 @@ function withDollarSigns(text: string) {
         .replaceAll(/^([ \t]*)(?<!\\)\\\[([\s\S]+?)\\\][ \t]*$/gm, ownLines)
         .replaceAll(/^([ \t]*)\$\$([^$]+)\$\$[ \t]*$/gm, ownLines)
         .replaceAll(/(?<!\\)\\\[([\s\S]+?)\\\]/g, (_, maths: string) => `$$${maths}$$`)
-        .replaceAll(FORMULA_OR_PRICE, (found) => (found === "$" ? "\\$" : found))
+        .replaceAll(FORMULA_OR_PRICE, (found) => (found === "$" ? String.raw`\$` : found))
         .replaceAll(/(?<!\\)\\\((.+?)\\\)/g, (_, maths: string) => `$${maths}$`);
     })
     .join("");

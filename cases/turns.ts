@@ -210,7 +210,7 @@ export const TURNS: Turn[] = [
     before: [
       opensWith({
         part: 1,
-        question: "What is the kernel of $\\phi: \\mathbb Z \\to \\mathbb Z_6$, $\\phi(n) = n$ mod 6?",
+        question: String.raw`What is the kernel of $\phi: \mathbb Z \to \mathbb Z_6$, $\phi(n) = n$ mod 6?`,
         expects: "6Z, the multiples of 6.",
       }),
       {

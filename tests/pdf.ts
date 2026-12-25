@@ -47,7 +47,7 @@ export function makePdf(pages: PdfPage[], options: Options = {}): Uint8Array<Arr
     const isScan = Array.isArray(scan) ? scan.includes(i) : scan;
     const picture = isScan ? `q ${width} 0 0 ${height} 0 0 cm /Im Do Q\n` : "";
     const text = page.map(({ text, x, y, size = 10 }) => {
-      const escaped = text.replaceAll(/[\\()]/g, "\\$&");
+      const escaped = text.replaceAll(/[\\()]/g, String.raw`\$&`);
       return `BT ${isScan ? "3 Tr " : ""}/F ${size} Tf ${x} ${height - y} Td (${escaped}) Tj ET`;
     });
     const resources = "/Resources<</Font<</F 3 0 R>>/XObject<</Im 4 0 R>>>>";

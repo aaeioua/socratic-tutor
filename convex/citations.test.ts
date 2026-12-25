@@ -231,7 +231,7 @@ describe("where words are on a page", () => {
     ["other case and punctuation", "So, a Group is *cyclic* if", "a group is cyclic", "a Group is *cyclic"],
     ["a line break", "the left\ncosets of H", "left cosets of", "left\ncosets of"],
     ["a word broken at the line's end", "every sub-\ngroup is normal", "every subgroup is", "every sub-\ngroup is"],
-    ["symbols and formulas", "If $\\mathbb{Z}_n$ is cyclic, then", "Z_n is cyclic", "Z}_n$ is cyclic"],
+    ["symbols and formulas", String.raw`If $\mathbb{Z}_n$ is cyclic, then`, "Z_n is cyclic", "Z}_n$ is cyclic"],
     ["joined letters and accents", "a deﬁnition by Galoïs here", "definition by Galois", "deﬁnition by Galoïs"],
     ["raised letters", "G<sup>2</sup> is a group", "G2 is a", "G<sup>2</sup> is a"],
   ])("ignores %s", (_what, text, words, found) => {

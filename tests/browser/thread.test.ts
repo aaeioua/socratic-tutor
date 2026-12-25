@@ -34,8 +34,8 @@ test("a reply appears as it is written, and carries on when the page closes", as
 
 test("maths is typeset and code is shown as code, in both sides' messages", async () => {
   const text = [
-    "Take $a^2$ and \\(b_1\\). It costs $5 for me and $10 for you.",
-    "\\[ \\frac{a}{b} \\]",
+    String.raw`Take $a^2$ and \(b_1\). It costs $5 for me and $10 for you.`,
+    String.raw`\[ \frac{a}{b} \]`,
     "```python\nprint('$x$')\n```",
   ].join("\n\n");
   await sendMessage(page, text, [text]);

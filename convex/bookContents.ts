@@ -163,7 +163,7 @@ export function jsonIn(reply: string): unknown {
   const found = /\{.*\}/s.exec(reply)?.[0];
   if (!found) return undefined;
   // Titles with formulas come with single backslashes, which JSON doesn't allow.
-  for (const text of [found, found.replaceAll(/\\(?!["\\/])/g, "\\\\")]) {
+  for (const text of [found, found.replaceAll(/\\(?!["\\/])/g, String.raw`\\`)]) {
     try {
       return JSON.parse(text);
     } catch {

@@ -139,8 +139,8 @@ export function misprint(output: string, { prints, lacks }: Group): string | und
 
 /** Where a value is as a whole word, so that 20 isn't found in 120. */
 function find(output: string, value: string, from: number) {
-  const word = value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const whole = new RegExp(`${/^\w/.test(value) ? "(?<!\\w)" : ""}${word}${/\w$/.test(value) ? "(?!\\w)" : ""}`, "g");
+  const word = value.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const whole = new RegExp(`${/^\w/.test(value) ? String.raw`(?<!\w)` : ""}${word}${/\w$/.test(value) ? String.raw`(?!\w)` : ""}`, "g");
   whole.lastIndex = from;
   return whole.exec(output)?.index ?? -1;
 }
