@@ -27,7 +27,6 @@ export default defineConfig({
     "quality/no-unsafe-dictionary-type": "off",
     "react/set-state-in-effect": "off",
     "typescript/no-non-null-assertion": "off",
-    "typescript/no-unnecessary-type-assertion": "off",
     "typescript/no-unsafe-type-assertion": "off",
     "unicorn/consistent-function-scoping": "off",
     "unicorn/prefer-number-properties": "off",

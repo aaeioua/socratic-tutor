@@ -17,7 +17,10 @@ export const PAGES = [
 export const OPENING = [judged("other"), "Let's begin. Is N normal?", asks(1, "Is N normal in G?", "Yes.")];
 
 /** A Learner in a Thread on a Concept with two Parts. */
-export async function learnerInThread({ lead = "learner" as Lead, withConcept = true } = {}) {
+export async function learnerInThread({
+  lead = "learner",
+  withConcept = true,
+}: { lead?: Lead; withConcept?: boolean } = {}) {
   const requests: ModelRequest[] = [];
   const scripts: Step[][] = [];
   const answer = (request: ModelRequest) => {
