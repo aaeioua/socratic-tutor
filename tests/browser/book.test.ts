@@ -22,6 +22,13 @@ beforeEach(async () => {
   asked = [];
   page.on("request", (request) => asked.push(request.url()));
   page.on("response", (answer) => answers.push(answer));
+  // Chromium returns a promise from this, and Firefox doesn't yet.
+  await page.evaluateOnNewDocument(`
+    const { scrollTo } = Element.prototype;
+    Element.prototype.scrollTo = async function (...args) {
+      scrollTo.apply(this, args);
+    };
+  `);
   await page.goto(`${APP_URL}/new`);
   return () => context.close();
 });

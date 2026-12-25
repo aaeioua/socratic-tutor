@@ -168,7 +168,10 @@ function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (pag
     };
   }, [pdf, page, width, onFail]);
 
-  useEffect(() => scroller.current!.scrollTo(0, 0), [page]);
+  useEffect(() => {
+    // In braces: some browsers return a promise, which React would call as a clean-up.
+    scroller.current!.scrollTo(0, 0);
+  }, [page]);
 
   return (
     // Always with its scroll bar. Coming and going, it would change the width.
