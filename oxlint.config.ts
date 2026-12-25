@@ -21,8 +21,9 @@ export default defineConfig({
     "@nkzw/no-instanceof": "off",
     // A helper stands beside the one place that uses it.
     "unicorn/consistent-function-scoping": "off",
-    // Off until each is looked at in a commit of its own.
+    // The lists are short, and one step after another reads better than one loop.
     "quality/no-array-filter-map": "off",
+    // Off until each is looked at in a commit of its own.
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
     "typescript/no-non-null-assertion": "off",
