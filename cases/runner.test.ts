@@ -22,8 +22,8 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(folder, { recursive: true }));
 
 /** Runs the cases with a tutor who has this many answers left, and a grader likewise. */
-async function run({ replies = 100, grades = 100, tutor = "v1", cases = SOME } = {}) {
-  const asked = { tutor: 0, grader: 0 };
+async function run({ replies = 100, grades = 100, tutor = "v1", cases = SOME, times = 1 } = {}) {
+  const asked = { tutor: 0, grader: 0, learner: 0 };
   const answer = fakeFetch((): Step[] => {
     if (asked.tutor === replies) return [LIMIT];
     asked.tutor++;
@@ -34,19 +34,20 @@ async function run({ replies = 100, grades = 100, tutor = "v1", cases = SOME } =
     asked.grader++;
     return { text: "VERDICT: yes", model: "exact-1" };
   };
+  const learner = async () => ({ text: `Learner: Message ${++asked.learner}.`, model: "exact-2" });
   const saved = openRun<Results[string]>(folder, tutor);
-  const problems = await runCases(cases, saved, { answer, ask, log: () => undefined });
+  const problems = await runCases(cases, saved, { answer, ask, learner, log: () => undefined }, times);
   return { asked, problems, results: openRun<Results[string]>(folder, tutor).results };
 }
 
 describe("a run", () => {
   test("asks the tutor once a case, and the grader only about the turns", async () => {
     const { asked, problems, results } = await run();
-    expect(asked).toEqual({ tutor: 4, grader: 2 });
+    expect(asked).toEqual({ tutor: 4, grader: 2, learner: 0 });
     expect(problems).toEqual([]);
     expect(Object.keys(results).toSorted()).toEqual(["r1", "tell", "w1", "why"]);
-    expect(results.why).toMatchObject({ reply: { kind: "other", shown: "Go on." }, grade: { yes: true } });
-    expect(results.w1!.grade).toBeUndefined();
+    expect(results.why).toMatchObject([{ turns: [{ reply: { kind: "other", shown: "Go on." } }], grades: [{ yes: true }] }]);
+    expect(results.w1![0]!.grades).toEqual([]);
   });
 
   test("that hits the limit keeps what it has, and carries on from there", async () => {
@@ -62,7 +63,24 @@ describe("a run", () => {
 
   test("whose grader hits the limit doesn't ask the tutor again", async () => {
     await run({ grades: 0 });
-    expect((await run()).asked).toEqual({ tutor: 0, grader: 2 });
+    expect((await run()).asked).toEqual({ tutor: 0, grader: 2, learner: 0 });
+  });
+
+  test("tries a case as often as it is told, and carries on with those it has", async () => {
+    const cases = CASES.filter(({ id }) => id === "tell");
+    await run({ cases });
+    const { asked, results } = await run({ cases, times: 3 });
+    expect(asked).toEqual({ tutor: 2, grader: 2, learner: 0 });
+    expect(results.tell).toHaveLength(3);
+  });
+
+  test("has the Learner played in a whole Thread, and grades it once it is over", async () => {
+    const cases = CASES.filter(({ id }) => id === "t_exercise");
+    const { asked, results } = await run({ cases });
+    expect(asked).toEqual({ tutor: 8, grader: 2, learner: 7 });
+    const says = results.t_exercise![0]!.turns.map(({ says }) => says);
+    expect(says[0]).toBe(cases[0]!.says);
+    expect(says.slice(1)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `Message ${n}.`));
   });
 
   test("stops asking once the limit is reached", async () => {
@@ -72,7 +90,7 @@ describe("a run", () => {
       return [LIMIT];
     });
     const ask = async () => ({ text: "", model: "" });
-    await runCases(CASES, openRun<Results[string]>(folder, "v1"), { answer, ask, log: () => undefined });
+    await runCases(CASES, openRun<Results[string]>(folder, "v1"), { answer, ask, learner: ask, log: () => undefined });
     expect(asked).toBeLessThan(CASES.length / 2);
   });
 
@@ -80,7 +98,7 @@ describe("a run", () => {
     const signedOut = { message: "In the app's folder, run:", command: "podman compose exec app claude-login" };
     const ask = async () => ({ text: "", model: "" });
     const run = openRun<Results[string]>(folder, "v1");
-    const problems = await runCases(CASES, run, { answer: fakeFetch(() => [signedOut]), ask, log: () => undefined });
+    const problems = await runCases(CASES, run, { answer: fakeFetch(() => [signedOut]), ask, learner: ask, log: () => undefined });
     expect(problems.length).toBeLessThan(CASES.length / 2);
     expect(problems[0]!.message).toBe("Claude isn't signed in on this computer. Run `claude auth login`.");
   });

@@ -1,7 +1,7 @@
 /**
- * Puts a message to the tutor through the app's own functions, on the sample
- * Project. What came before in the Thread is scripted, and only the reply to the
- * last message comes from a model.
+ * Puts messages to the tutor through the app's own functions, on the sample
+ * Project. What came before in the Thread is scripted, and the replies after that
+ * come from a model.
  */
 import { convexTest } from "convex-test";
 import type { FunctionArgs } from "convex/server";
@@ -10,16 +10,20 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { api, internal } from "../convex/_generated/api";
 import { ModelError } from "../convex/model";
 import { KINDS } from "../convex/policy";
-import type { Kind } from "../convex/policy";
+import type { Kind, Lead } from "../convex/policy";
 import schema from "../convex/schema";
 import sample from "../sample/judson.json";
-import { asks, judged, play } from "../tests/fakeModel";
+import type { Citation } from "../convex/citations";
+import { asks, finds, judged, play } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
+import { rankSearches } from "./search";
 
 /** A message of the Learner's, and what led up to it. */
 export type Scene = {
   // By its name in the sample.
   concept: string;
+  // The Learner, if it isn't said.
+  lead?: Lead;
   before: Exchange[];
   says: string;
 };
@@ -28,6 +32,8 @@ export type Scene = {
 export type Exchange = {
   says: string;
   kind: Kind;
+  // The Concept that the tutor goes to first.
+  movesTo?: string;
   reply: string;
   // The question that the reply ends on, with the number of the Part it tests, from 1.
   asks?: { part: number; question: string; expects: string };
@@ -42,7 +48,15 @@ export type Reply = {
   sent: string;
   // What the policy asked for, by how the message could be judged.
   policy: Record<Kind, string>;
+  // What the tutor asked for before it replied, as it wrote it.
+  lookups: { by: "search" | "pages" | "concept"; asked: string }[];
+  citations: Pick<Citation, "page" | "words" | "found" | "sentence">[];
+  // The one that the Thread is on after the reply.
+  concept: string;
 };
+
+/** What the Learner wrote, and the reply that a model gave. */
+export type Turn = { says: string; reply: Reply };
 
 type Fetch = typeof fetch;
 
@@ -55,33 +69,44 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (...request) => (current.getStore() ?? realFetch)(...request);
 
 /** Returns the reply to the scene's last message, or throws a ModelError if the model gives none. */
-export async function sayToTutor({ concept, before, says }: Scene, answer: Fetch = realFetch): Promise<Reply> {
-  const scripts = before.map(scriptOf);
+export async function sayToTutor(scene: Scene, answer?: Fetch): Promise<Reply> {
+  const [turn] = await talkToTutor(scene, async () => undefined, answer);
+  return turn!.reply;
+}
+
+/** Goes on after the scene's last message for as long as there is something to say, and returns all that a model answered. */
+export async function talkToTutor(
+  { concept, lead, before, says }: Scene,
+  nextFrom: (turns: Turn[]) => Promise<string | undefined>,
+  answer: Fetch = realFetch,
+): Promise<Turn[]> {
+  const scripts = before.flatMap(scriptsOf);
   const scriptedFirst: Fetch = (url, init) => {
     const script = scripts.shift();
     return script ? Promise.resolve(play(script, init?.signal)) : answer(url, init);
   };
   return await current.run(scriptedFirst, async () => {
-    const thread = await threadOn(concept);
+    const thread = await threadOn(concept, lead);
     for (const { says } of before) await thread.say(says);
-    const { message, reply } = await thread.say(says);
-    return {
-      kind: reply.judged?.kind,
-      model: reply.model!,
-      shown: reply.shown,
-      sent: reply.sent,
-      policy: policyIn(message.sent),
-    };
+    if (scripts.length > 0) throw new Error("The Thread before the message didn't go as it is written.");
+    const turns: Turn[] = [];
+    for (let next: string | undefined = says; next; next = await nextFrom(turns)) {
+      turns.push({ says: next, reply: await thread.say(next) });
+    }
+    return turns;
   });
 }
 
-function scriptOf({ kind, reply, asks: asked }: Exchange): Step[] {
-  return [judged(kind), reply, ...(asked ? [asks(asked.part, asked.question, asked.expects)] : [])];
+/** One script for each request. */
+function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
+  const replies = [judged(kind), reply, ...(asked ? [asks(asked.part, asked.question, asked.expects)] : [])];
+  return [...(movesTo ? [[finds({ concept: movesTo })]] : []), replies];
 }
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
-async function threadOn(name: string) {
+async function threadOn(name: string, lead?: Lead) {
   const t = convexTest(schema);
+  rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
   const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
   const data = sample as Omit<FunctionArgs<typeof internal.sample.load>, "file">;
@@ -92,13 +117,13 @@ async function threadOn(name: string) {
     const { chapter } = concept.quotes[0]!;
     const [thread] = await ctx.db.query("threads").filter((q) => q.eq(q.field("chapter"), chapter)).collect();
     // Without a message that asks for it.
-    await ctx.db.patch(thread!._id, { concept: concept._id });
+    await ctx.db.patch(thread!._id, { concept: concept._id, ...(lead && { lead }) });
     return thread!._id;
   });
 
   return {
     /** Sends a message and waits for the whole reply. */
-    async say(text: string) {
+    async say(text: string): Promise<Reply> {
       await learner.mutation(api.messages.send, { thread, text });
       for (;;) {
         await sleep(LOOK_EVERY_MS);
@@ -106,15 +131,30 @@ async function threadOn(name: string) {
           ctx.db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread)).order("desc").take(2),
         );
         if (last!.problem) throw new ModelError(last!.problem);
-        if (last!.status === "complete") return { message: before!, reply: last! };
+        if (last!.status !== "complete") continue;
+        const { judged, model, shown, sent, lookups = [], citations = [] } = last!;
+        const concept = await t.run(async (ctx) => (await ctx.db.get((await ctx.db.get(thread))!.concept!))!.name);
+        return {
+          kind: judged?.kind,
+          model: model!,
+          shown,
+          sent,
+          // The table comes again with another Concept.
+          policy: policyIn([before!.sent, ...lookups.map(({ answer }) => answer)].findLast((text) => TABLE.test(text))!),
+          lookups: lookups.map(({ by, asked }) => ({ by, asked })),
+          citations: citations.map(({ page, words, found, sentence }) => ({ page, words, found, sentence })),
+          concept,
+        };
       }
     },
   };
 }
 
+const TABLE = /<what_to_do>\n([^]*?)\n<\/what_to_do>/;
+
 /** The table that went to the model with a message. */
 function policyIn(sent: string) {
-  const [, table = ""] = /<what_to_do>\n([^]*?)\n<\/what_to_do>/.exec(sent) ?? [];
+  const [, table = ""] = TABLE.exec(sent) ?? [];
   const rows = table.split("\n").map((row) => /^(\w+): (.*)$/.exec(row));
   const words = KINDS.map((kind) => {
     const row = rows.find((row) => row?.[1] === kind);

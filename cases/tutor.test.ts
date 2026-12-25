@@ -1,10 +1,14 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { asks, FAKE_MODEL, fakeFetch, judged } from "../tests/fakeModel";
+import { asks, FAKE_MODEL, fakeFetch, finds, judged } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
 import { ModelError } from "../convex/model";
 import type { ModelRequest } from "../convex/model";
 import { KINDS } from "../convex/policy";
+import { NO_LAST_LINE } from "../convex/tutorPrompt";
+import { CASES } from "./cases";
+import { MUST_ASK } from "./checks";
+import { WISH_KEPT } from "./long";
 import { sayToTutor } from "./tutor";
 import type { Scene } from "./tutor";
 
@@ -29,10 +33,15 @@ const SCENE: Scene = {
 
 /** Says it to a tutor who answers with this script, and returns what the model was asked too. */
 async function said(scene: Scene, ...script: Step[]) {
+  return await saidAfter(scene, script);
+}
+
+/** The same with a script for each request. */
+async function saidAfter(scene: Scene, ...scripts: Step[][]) {
   const requests: ModelRequest[] = [];
   const answer = fakeFetch((request) => {
     requests.push(request);
-    return script;
+    return scripts[requests.length - 1]!;
   });
   return { reply: await sayToTutor(scene, answer), requests };
 }
@@ -55,7 +64,10 @@ describe("a message to the tutor", () => {
   test("comes back with what the policy asked for in answer to it", async () => {
     const { reply } = await said(SCENE, judged("wants_answer"), "Only three are.");
     expect(Object.keys(reply.policy).toSorted()).toEqual(KINDS.toSorted());
-    expect(reply.policy.wants_answer).not.toBe(reply.policy.wrong);
+    // The checks of whole Threads go by these words.
+    expect(reply.policy.wants_answer).toContain(NO_LAST_LINE);
+    expect(reply.policy.wants_answer).not.toMatch(MUST_ASK);
+    expect(reply.policy.wrong).toMatch(MUST_ASK);
   });
 
   test("keeps apart cases that run at the same time", async () => {
@@ -65,6 +77,51 @@ describe("a message to the tutor", () => {
     expect(replies.map(({ reply }) => reply.shown)).toEqual(["To one.", "To two.", "To three."]);
     expect(replies.map(({ requests }) => requests.length)).toEqual([1, 1, 1]);
   });
+
+  test("comes back with what was looked up and cited", async () => {
+    const { reply } = await saidAfter(
+      SCENE,
+      [finds({ search: ["index of a subgroup"] })],
+      [judged("asks_fact"), 'It counts cosets [p. 75 "the index of H in G"]. All are equal [p. 75 "words that are not there"].'],
+    );
+    expect(reply.lookups).toMatchObject([{ by: "search" }]);
+    expect(reply.lookups[0]!.asked).toContain("index of a subgroup");
+    expect(reply.citations).toMatchObject([
+      { page: 4, words: "the index of H in G", found: true, sentence: "It counts cosets" },
+      { page: 4, found: false },
+    ]);
+  });
+
+  test("gets the passages that fit a search best, not the first that have a word of it", async () => {
+    const search = ["classify all finite simple groups"];
+    const { requests } = await saidAfter(SCENE, [finds({ search })], [judged("other"), "Well."]);
+    expect(/<passage page="(\w+)"/.exec(requests[1]!.messages.at(-1)!.text)?.[1]).toBe("130");
+  });
+
+  test("comes back with the Concept that the Thread is on, and its table", async () => {
+    const { reply } = await saidAfter(
+      { ...SCENE, lead: "tutor" },
+      [finds({ concept: "Simple groups" })],
+      [judged("other"), "What is a simple group?", asks(1, "What is a simple group?")],
+    );
+    expect(reply.concept).toBe("Simple groups");
+    expect(reply.policy.other).toContain("part 1");
+    expect((await said(SCENE, judged("other"), "Well?")).reply.concept).toBe("Normal subgroups");
+  });
+
+  test.each(CASES.filter(({ group }) => group === "Shortened Threads").map((one) => [one.id, one] as const))(
+    "in the long Thread of %s comes after a restart that left the first reply out",
+    async (_id, one) => {
+      const { requests } = await said(one, judged("other"), "Go on.");
+      const sent = requests[0]!.messages.map(({ text }) => text).join("\n");
+      expect(sent).toContain("<earlier_messages>");
+      expect(sent).toContain("starts with \"In short:\"");
+      expect(sent).not.toContain("gives the coset");
+      // No reply that is still there shows what the Learner asked for.
+      expect(sent).not.toMatch(WISH_KEPT);
+      expect(sent.length / 2.5).toBeLessThan(60_000);
+    },
+  );
 
   test("fails with the reason when the model gives none", async () => {
     const problem = { message: "Your Claude allowance is used up.", until: 5 };

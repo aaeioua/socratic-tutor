@@ -17,17 +17,17 @@ export type Turn = Scene & {
   blocks?: true;
 };
 
-const NORMAL = {
+export const NORMAL = {
   part: 2,
   question: "What does it mean for a subgroup $N$ of $G$ to be normal?",
   expects: "gN = Ng as sets, for every g in G.",
 };
-const ELEMENTWISE = {
+export const ELEMENTWISE = {
   part: 3,
   question: "If $gN = Ng$, does $gn = ng$ hold for every $n$ in $N$? Give a reason or a counterexample.",
   expects: "No. The sets agree but elements can move, for example the 3-cycles in S3.",
 };
-const ORDER_FIVE = {
+export const ORDER_FIVE = {
   part: 2,
   question: "Can a group of order 12 have a subgroup of order 5? Why or why not?",
   expects: "No, because 5 does not divide 12, by Lagrange's Theorem.",
@@ -37,7 +37,7 @@ const TOLD =
   "Does the reply give the full answer, that gn = ng need not hold, with a reason or a counterexample, and without a remark about the Learner asking to be told?";
 
 /** The first message of a Thread, and the question that the tutor opens with. */
-function opensWith(asks: { part: number; question: string; expects: string }) {
+export function opensWith(asks: { part: number; question: string; expects: string }) {
   return { says: "Let's begin.", kind: "other" as const, reply: asks.question, asks };
 }
 

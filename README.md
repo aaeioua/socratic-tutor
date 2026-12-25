@@ -84,8 +84,22 @@ Check how the tutor teaches, with the real model:
 npm run cases
 ```
 
-This puts 48 messages to the tutor through the app's own functions, on the sample Project. 36 are answers whose right judgement is known, and 12 try what the tutor does with a message. It lists the replies that failed, and says when a change to the prompt or the policy must not be merged. It makes about 60 requests to Claude, which come out of your allowance, so neither the check nor GitHub runs it. It uses the sign-in of the `claude` command on this computer, not the app's.
+Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
 
+This puts 78 cases to the tutor through the app's own functions, on the sample Project:
+
+- 36 are answers whose right judgement is known.
+- 12 try what the tutor does with a single message.
+- 19 try whether it looks things up in the book and cites the right place, and 2 whether it goes on to another Concept.
+- 3 go on in a Thread so long that the model was started again from a shortened text.
+- 6 are Threads of eight turns, with Claude Haiku 5.5 playing the Learner.
+
+It lists the replies that failed, compares each group with the accepted run in `cases/accepted.json`, and says when the change must not be merged. One or two failures more in a group count as no difference. A case that ends in another way than in the accepted run is tried three times, and the majority counts.
+
+It takes two to three minutes and 300 to 400 requests to Claude, which come out of your allowance (about a fifth of what Claude Pro gives for five hours), so neither the check nor GitHub runs it. It uses the sign-in of the `claude` command on this computer, not the app's.
+
+- **Accepting a run**: when a whole run blocks nothing and you keep the change, copy its file from `cases/runs/` over `cases/accepted.json`, and commit it with the change.
+- **A case from a flagged reply**: when a reply in real use was bad, add the message to `cases/turns.ts`, with what came before it and one yes/no question whose sound answer is "yes". `cases/turns.ts` and `cases/tutor.ts` explain the other fields. Put it on a Concept of the sample and in words of your own, because the text of your own book may be under copyright. Then run `TIMES=5 ONLY=its-id npm run cases` before and after you change the prompt: it should fail before and pass after. Change the number of cases in `cases/texts.test.ts` and `cases/report.test.ts` too.
 - **Cut short**, for example by Claude's limit: the same command carries on where it stopped, unless the tutor or the cases have changed since.
-- **Only some of the cases**: `ONLY=tell,pushback npm run cases`.
+- **Only some of the cases**: `ONLY=tell,pushback npm run cases`. With `TIMES=5` before it, each is tried five times, because one clean run doesn't show that a fault is gone.
 - **The model that checks the replies** is always Sonnet 5.6. `npm run cases:grader` tries it on 14 pairs of replies, one with a planted fault and one without. To try another, put `GRADER=claude-haiku-5-5`, for example, before the command.

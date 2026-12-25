@@ -1,33 +1,49 @@
 import { ModelError } from "../convex/model";
 import type { Problem } from "../convex/model";
-import { openQuestionIn } from "./cases";
-import type { Case, Results } from "./cases";
+import type { Case, Results, Try } from "./cases";
+import { gradingsOf, isGraded } from "./checks";
 import { grade } from "./grader";
 import type { Ask } from "./grader";
 import type { openRun } from "./saved";
-import { sayToTutor } from "./tutor";
+import { talkToTutor } from "./tutor";
+import type { Turn } from "./tutor";
+import { nextMessage } from "./whole";
 
-const AT_ONCE = 8;
+// Each is a Claude Code of its own, with some 300 MB of memory.
+const AT_ONCE = 12;
 
-type Models = { answer?: typeof fetch; ask: Ask; log: (line: string) => void };
+type Models = { answer?: typeof fetch; ask: Ask; learner: Ask; log: (line: string) => void };
 type Run<Result> = ReturnType<typeof openRun<Result>>;
 
-/** Gets the results that the run doesn't have yet, and returns why any are still missing. */
-export function runCases(cases: Case[], run: Run<Results[string]>, { answer, ask, log }: Models) {
-  return doAll(cases, log, async (one) => {
-    const { id, says, check, kinds } = one;
-    let result = run.results[id];
-    if (!result) {
-      result = { reply: await sayToTutor(one, answer) };
-      run.save(id, result);
+/** Tries each case until it has this many results, and returns why any are still missing. */
+export function runCases(cases: Case[], run: Run<Results[string]>, { answer, ask, learner, log }: Models, times = 1) {
+  const triesOf = ({ id }: Case) => run.results[id] ?? [];
+  const missing = cases
+    // One after another these take minutes, so they start first.
+    .toSorted((a, b) => Number(b.learner !== undefined) - Number(a.learner !== undefined))
+    .flatMap((one) => {
+      const begun: (Try | undefined)[] = triesOf(one).filter((single) => !isGraded(one, single));
+      const others = Array.from({ length: Math.max(0, times - triesOf(one).length) }, () => undefined);
+      return [...begun, ...others].map((single) => ({ id: one.id, one, single }));
+    });
+  return doAll(missing, log, async ({ id, one, single }) => {
+    let current = single;
+    if (!current) {
+      const next = async (turns: Turn[]) => (one.learner ? await nextMessage(learner, one.learner, turns) : undefined);
+      current = { turns: await talkToTutor(one, next, answer), grades: [] };
+      run.save(id, [...triesOf(one), current]);
     }
-    if (!check || result.grade) return;
-    const { reply } = result;
-    // What it was told to do for the judgement it made, or if that is wrong, for the right one.
-    const kind = reply.kind && kinds.includes(reply.kind) ? reply.kind : kinds[0]!;
-    const graded = { open: openQuestionIn(one), says, policy: reply.policy[kind], reply: reply.shown, check };
-    run.save(id, { reply, grade: await grade(ask, graded) });
+    const { turns, grades } = current;
+    for (const graded of gradingsOf(one, turns).slice(grades.length)) {
+      grades.push(await grade(ask, graded));
+      run.save(id, triesOf(one));
+    }
   });
+}
+
+/** Whether a case has been tried this often, with all the grades. */
+export function isDone(one: Case, tries: Results[string] = [], times = 1) {
+  return tries.length >= times && tries.every((single) => isGraded(one, single));
 }
 
 /** Does the work for each item, a few at once, until something is wrong that would stop them all. Returns what went wrong. */

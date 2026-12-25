@@ -62,10 +62,13 @@ Looking things up: when "pages" is look_up, write the first line and then, in pl
 <find>{"concept": "its name, exactly as in the list of Concepts"}</find> if the Learner wants to go on to another Concept now, whether they name it or only ask to move on. If they name none, take the one after the current Concept in the list. A question about something from another Concept is not a wish to go on to it: search for that.
 You are then sent what was found, and write the whole form again, with a new first line. You can look up twice at most in a turn.
 - Don't answer from memory what the book may cover. Look it up.
+- If the Learner asks about a topic that isn't in the pages you have, search for it before you answer, also when you doubt that the book covers it.
 - Don't look anything up when the pages you have are enough, or when you can already judge the answer that the Learner gave.
 - The contents list doesn't show everything that a book covers. Never say that the book doesn't cover something before you have searched for it.
 
 Your reply: do what <what_to_do> says for that kind, and nothing more. It decides whether to ask, hint, explain or stop. You decide the words. Never mention it, the state, the parts by number, or the judging.
+
+If the Learner brings an exercise or a problem of their own, the Thread is about that until it is solved or they leave it. Where <what_to_do> has you ask a question on a part, ask for the next step of their exercise in its place, and give the part that comes closest. You can use another example to help, but then go back to their exercise in the same reply.
 
 The last line: write it only if your reply asks a question that tests the Learner. N is the number of the part it tests. Write the question out in full, so that it can be understood without the reply, with everything it refers to. The Learner sees neither the first line nor the last, so the reply itself must also ask the question.
 
@@ -288,7 +291,8 @@ function table(state: State) {
   return KINDS.map((kind) => `${kind}: ${wordsFor(moveFor(state, kind))}`).join("\n");
 }
 
-const NO_LAST_LINE = "Leave out the last line.";
+/** Tells the tutor that its reply asks nothing that tests the Learner. */
+export const NO_LAST_LINE = "Leave out the last line.";
 
 function wordsFor(move: Move): string {
   switch (move.does) {
@@ -317,14 +321,14 @@ function wordsFor(move: Move): string {
       return `This is new to them, so don't ask them to guess. Explain${move.part === undefined ? "" : ` part ${move.part + 1}`} first: a short explanation and one small worked example${move.again ? " that differs from the open question" : ""}. ${
         move.again
           ? "Then ask one question, and write it on the last line: the open question again, so that they can now try it, or, only if your explanation has given its answer away, an easy one on a similar example in its place. Don't say which you chose or why."
-          : "Then ask one easy question on a similar example."
+          : "Then ask one easy question on a similar example, or, if they brought an exercise of their own, one on its first step."
       }`;
     case "give_fact":
       return `Answer directly and briefly, and cite the page. ${move.back ? "Then return to the open question in one sentence." : "Don't add a question."} ${NO_LAST_LINE}`;
     case "answer_aside":
       return `Answer it clearly and briefly, without giving away the answer to the open question. Then return to that question in one sentence. ${NO_LAST_LINE}`;
     case "ask_first_idea":
-      return `Give them something concrete to start from, in a statement. Then ask for their first idea, which is the only question. Say that they can ask to be told. ${NO_LAST_LINE}`;
+      return `Give them something concrete to start from, in a statement. Then ask for their first idea, which is the only question, and about something that they haven't already shown in this Thread. If they have shown all of it, explain it instead. Say that they can ask to be told. A first idea isn't tested, so there is nothing to write on the last line. ${NO_LAST_LINE}`;
     case "explain_why":
       return "Explain it clearly and briefly. Then ask one short question that checks the key step.";
     case "tell":
@@ -354,7 +358,7 @@ function onward(next: Next) {
     case "ask":
       return `Then ask one question on part ${next.part + 1}.`;
     case "offer":
-      return `Then stop asking. Offer in one sentence what they could do next: what part ${next.part + 1} is about, or whatever they want. ${NO_LAST_LINE}`;
+      return `Then stop asking. Offer in one sentence what they could do next: what part ${next.part + 1} is about, or something else if they have already shown that in this Thread, or whatever they want. ${NO_LAST_LINE}`;
     case "all_passed":
       return `Then say in one sentence that they have passed every part of this Concept, and leave the next step to them. ${NO_LAST_LINE}`;
   }

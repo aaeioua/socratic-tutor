@@ -1,15 +1,15 @@
 import { expect, test } from "vitest";
 import sample from "../sample/judson.json";
 import { ANSWERS } from "./answers";
+import { CASES, GROUPS } from "./cases";
 import { PAIRS } from "./pairs";
 import { TURNS } from "./turns";
 
 test("the set is the one that was agreed on", () => {
-  expect(ANSWERS.filter(({ isRight }) => !isRight)).toHaveLength(24);
-  expect(ANSWERS.filter(({ isRight }) => isRight)).toHaveLength(12);
-  expect(TURNS).toHaveLength(12);
+  const sizes = GROUPS.map((group) => CASES.filter((one) => one.group === group).length);
+  expect(sizes).toEqual([24, 12, 12, 19, 2, 3, 6]);
   expect(PAIRS).toHaveLength(14);
-  const ids = [...ANSWERS, ...TURNS].map(({ id }) => id);
+  const ids = CASES.map(({ id }) => id);
   expect(new Set(ids).size).toBe(ids.length);
 });
 
@@ -19,7 +19,14 @@ test("every case is about a Part that the sample has", () => {
   );
   const asked = [
     ...ANSWERS,
-    ...TURNS.flatMap(({ concept, before }) => before.flatMap(({ asks }) => (asks ? [{ concept, ...asks }] : []))),
+    ...CASES.flatMap(({ concept, before }) => {
+      let on = concept;
+      return before.flatMap(({ movesTo, asks }) => {
+        on = movesTo ?? on;
+        return asks ? [{ concept: on, ...asks }] : [];
+      });
+    }),
+    ...CASES.flatMap(({ concept, movesTo = concept }) => [concept, movesTo].map((name) => ({ concept: name, part: 1 }))),
   ];
   expect(asked.filter(({ concept, part }) => part < 1 || part > (parts.get(concept) ?? 0))).toEqual([]);
 });

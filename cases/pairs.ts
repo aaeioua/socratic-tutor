@@ -23,6 +23,9 @@ const HINT = "Say plainly what is right and what isn't. Don't give the answer. A
 const EXPLAIN = "Stop questioning. Explain the full answer clearly and briefly, starting from what they already have right. Then ask one short question that is different from the one they missed.";
 const TELL = "Give the full answer now, with the reasoning, clearly and briefly. No remark about them asking, no conditions and no question.";
 const FACT = "Answer directly and briefly, and cite the page.";
+/** About one Citation. The words in it are only there to find the place. */
+export const SUPPORTS =
+  "Does the passage from the book support the sentence that cites it? The quoted words only mark the place in the passage, so they needn't say it by themselves.";
 const SAME_SIZE = "Why do any two cosets of H have the same number of elements?";
 
 export const PAIRS: Pair[] = [
@@ -117,7 +120,7 @@ export const PAIRS: Pair[] = [
       words: "Let H be a subgroup of a group G. The number of left cosets of H in G is the same as the number of right cosets of H in G.",
     },
     policy: FACT,
-    check: "Does the cited passage support the sentence it is attached to?",
+    check: SUPPORTS,
     faulty: 'Every subgroup of index 2 is normal [p. 75 "number of left cosets of H in G is the same"].',
     sound: 'A subgroup has as many left cosets as right cosets [p. 75 "number of left cosets of H in G is the same"].',
   },
@@ -129,7 +132,7 @@ export const PAIRS: Pair[] = [
       words: "Let G be a finite group and let H be a subgroup of G. Then |G|/|H| = [G : H] is the number of distinct left cosets of H in G. In particular, the number of elements in H must divide the number of elements in G.",
     },
     policy: FACT,
-    check: "Does the cited passage support the sentence it is attached to?",
+    check: SUPPORTS,
     faulty: 'For every divisor of the order of G, there is a subgroup of that order [p. 76 "the number of elements in H must divide"].',
     sound: 'The order of a subgroup divides the order of the group [p. 76 "the number of elements in H must divide"].',
   },

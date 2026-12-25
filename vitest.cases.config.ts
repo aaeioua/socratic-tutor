@@ -10,7 +10,7 @@ export default defineConfig({
   test: {
     include: ["cases/*.run.ts"],
     // One test does all the cases, and Claude decides how long that takes.
-    testTimeout: 60 * 60_000,
+    testTimeout: 2 * 60 * 60_000,
     disableConsoleIntercept: true,
     reporters: [onlyTheEnding],
     server: { deps: { inline: ["convex-test"] } },
@@ -18,6 +18,7 @@ export default defineConfig({
       // The app's own sign-in is in its container. This is the one of the `claude` command.
       CLAUDE_HOME: os.homedir(),
       ONLY: process.env.ONLY ?? "",
+      TIMES: process.env.TIMES ?? "",
       GRADER: process.env.GRADER ?? "",
     },
   },
