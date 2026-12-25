@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { type Kind, KINDS } from "../convex/policy";
-import { CASES, type Results } from "./cases";
+import { KINDS } from "../convex/policy";
+import type { Kind } from "../convex/policy";
+import { CASES } from "./cases";
+import type { Results } from "./cases";
 import { report } from "./report";
 import type { Reply } from "./tutor";
 

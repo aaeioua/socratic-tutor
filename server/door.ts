@@ -1,6 +1,7 @@
 import http from "node:http";
 import type { Duplex } from "node:stream";
-import { statusPage, type Status } from "./status.ts";
+import { statusPage } from "./status.ts";
+import type { Status } from "./status.ts";
 
 type Address = { host: string; port: number };
 

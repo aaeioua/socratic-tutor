@@ -7,7 +7,8 @@ import { conceptsRequest, nextStretch, partsRequest, sectionsUpTo } from "./chap
 import { SYSTEM } from "./conceptPrompt";
 import { outlineOf, pagesOf } from "./findChapters";
 import { attempt } from "./jobs";
-import { askForWhole, type NoReply } from "./model";
+import { askForWhole } from "./model";
+import type { NoReply } from "./model";
 
 /**
  * Finds the Concepts of a job's Chapter with one request, and the Parts of the

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { expect, test } from "vitest";
-import { type Group, misprint, readFeature } from "../.claude/skills/verify-socratic-tutor/feature";
+import { misprint, readFeature } from "../.claude/skills/verify-socratic-tutor/feature";
+import type { Group } from "../.claude/skills/verify-socratic-tutor/feature";
 
 const FOLDER = ".claude/skills/verify-socratic-tutor/features/";
 const files = fs.readdirSync(FOLDER).filter((file) => file !== "README.md");

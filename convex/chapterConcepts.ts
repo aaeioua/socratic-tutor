@@ -4,17 +4,10 @@
  * Concept and which links fit together is worked out here.
  */
 import type { Id } from "./_generated/dataModel";
-import {
-  type BookPage,
-  type Entry,
-  headingsOf,
-  jsonIn,
-  lettersOf,
-  type OutlineEntry,
-  shortened,
-  withChapters,
-} from "./bookContents";
-import { type Asked, conceptsPrompt, type Section } from "./conceptPrompt";
+import { headingsOf, jsonIn, lettersOf, shortened, withChapters } from "./bookContents";
+import type { BookPage, Entry, OutlineEntry } from "./bookContents";
+import { conceptsPrompt } from "./conceptPrompt";
+import type { Asked, Section } from "./conceptPrompt";
 import { withoutMarkers } from "./markers";
 
 /** Where a Chapter teaches a Concept. */

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { grade, type Graded } from "./grader";
+import { grade } from "./grader";
+import type { Graded } from "./grader";
 
 const GRADED: Graded = {
   open: "Is every subgroup normal?",

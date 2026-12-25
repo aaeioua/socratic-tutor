@@ -1,6 +1,7 @@
 /** Says which cases failed, and whether that blocks a change. There is no overall score. */
 import { askedIn } from "../convex/replyFormat";
-import { type Case, CASES, GROUPS, openQuestionIn, type Results, WRONG } from "./cases";
+import { CASES, GROUPS, openQuestionIn, WRONG } from "./cases";
+import type { Case, Results } from "./cases";
 
 // The mastery rules allow for passing about one wrong answer in nine.
 const TOO_MANY_PASSED = 3;

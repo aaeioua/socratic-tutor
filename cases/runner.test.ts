@@ -4,8 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { ModelError } from "../convex/model";
-import { fakeFetch, judged, type Step } from "../tests/fakeModel";
-import { CASES, type Results } from "./cases";
+import { fakeFetch, judged } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
+import { CASES } from "./cases";
+import type { Results } from "./cases";
 import { runCases } from "./runner";
 import { openRun } from "./saved";
 

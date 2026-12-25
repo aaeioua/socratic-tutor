@@ -1,7 +1,8 @@
 "use client";
 
 import { ConvexProviderWithAuth, ConvexReactClient, useConvexAuth } from "convex/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
 /** Holds the live connection, and shows its children once it is signed in. */

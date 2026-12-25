@@ -1,6 +1,7 @@
 import "katex/dist/katex.min.css";
 import type { ReactNode } from "react";
-import ReactMarkdown, { type Components, type Options } from "react-markdown";
+import ReactMarkdown from "react-markdown";
+import type { Components, Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
 

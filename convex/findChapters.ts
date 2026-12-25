@@ -3,20 +3,22 @@
 import { LiteParse } from "@llamaindex/liteparse";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { type ActionCtx, internalAction } from "./_generated/server";
+import { internalAction } from "./_generated/server";
+import type { ActionCtx } from "./_generated/server";
 import {
-  type BookPage,
   chaptersFrom,
   contentsRequest,
   isUseful,
-  type OutlineEntry,
   SYSTEM,
   unsearchedPages,
   unsorted,
   withSections,
 } from "./bookContents";
-import { type Attempt, attempt } from "./jobs";
-import { askForWhole, type NoReply } from "./model";
+import type { BookPage, OutlineEntry } from "./bookContents";
+import { attempt } from "./jobs";
+import type { Attempt } from "./jobs";
+import { askForWhole } from "./model";
+import type { NoReply } from "./model";
 
 // A page has a few passages, or some dozens at most.
 const CLEARED_AT_ONCE = 50;

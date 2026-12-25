@@ -3,7 +3,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { chaptersOf } from "./chapters";
 import { inBookOrder } from "./concepts";
-import { contentsText, type ListedBook } from "./tutorPrompt";
+import { contentsText } from "./tutorPrompt";
+import type { ListedBook } from "./tutorPrompt";
 
 const MAX_SOURCES = 100;
 // Of all the lists together, in characters. Longer ones would crowd out the Thread.

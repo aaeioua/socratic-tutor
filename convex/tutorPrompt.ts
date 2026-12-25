@@ -6,7 +6,8 @@
  * and prototype/lookup, so try a change to it with `npm run cases`.
  */
 import { withoutMarkers } from "./markers";
-import { type Kind, KINDS, type Lead, type Move, moveFor, type Next, type PartState, type State } from "./policy";
+import { KINDS, moveFor } from "./policy";
+import type { Kind, Lead, Move, Next, PartState, State } from "./policy";
 
 /** The Concept being taught, with its Parts in the order of the state's. */
 export type Taught = { name: string; can: string; parts: string[] };

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { asks, FAKE_MODEL, judged, type Step } from "../tests/fakeModel";
+import { asks, FAKE_MODEL, judged } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
 import { learnerInThread, learnerWithQuestion, OPENING, PAGES, seconds } from "../tests/learnerInThread";
 import { api } from "./_generated/api";
 import type { ModelRequest } from "./model";

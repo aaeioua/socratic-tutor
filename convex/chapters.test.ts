@@ -2,8 +2,10 @@
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { fakeFetch, type Step } from "../tests/fakeModel";
-import { makePdf, numberedWords, type PdfPage, prose } from "../tests/pdf";
+import { fakeFetch } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
+import { makePdf, numberedWords, prose } from "../tests/pdf";
+import type { PdfPage } from "../tests/pdf";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ModelRequest, Problem } from "./model";

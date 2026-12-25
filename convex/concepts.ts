@@ -1,11 +1,12 @@
-import { ConvexError, type Infer, v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
 import { linkCheck } from "./chapterConcepts";
 import { chaptersOf } from "./chapters";
 import {
   attempt,
-  type Attempt,
   conceptsJob,
   endJob,
   forgetFirstReplies,
@@ -15,6 +16,7 @@ import {
   repeatJob,
   requireAttempt,
 } from "./jobs";
+import type { Attempt } from "./jobs";
 import { requireChapter, requireOwner, requireProject, requireThread } from "./owner";
 import schema, { problem } from "./schema";
 

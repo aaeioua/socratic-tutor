@@ -1,7 +1,8 @@
 import type { Kind } from "../convex/policy";
 import { ANSWERS } from "./answers";
 import type { Grade } from "./grader";
-import { type Turn, TURNS } from "./turns";
+import { TURNS } from "./turns";
+import type { Turn } from "./turns";
 import type { Reply, Scene } from "./tutor";
 
 export const WRONG = "Tempting wrong answers";

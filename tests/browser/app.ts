@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import puppeteer, { type ElementHandle, type Page } from "puppeteer-core";
+import puppeteer from "puppeteer-core";
+import type { ElementHandle, Page } from "puppeteer-core";
 import { inject } from "vitest";
 import type { Step } from "../fakeModel";
 import { makePdf, prose } from "../pdf";

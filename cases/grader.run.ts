@@ -3,7 +3,8 @@
 import path from "node:path";
 import { test } from "vitest";
 import { Ending, why } from "./ending";
-import { claude, grade, type Grade, GRADER } from "./grader";
+import { claude, grade, GRADER } from "./grader";
+import type { Grade } from "./grader";
 import { doAll } from "./runner";
 import { openRun, versionOf } from "./saved";
 import { gradings, judgeGrader } from "./trust";

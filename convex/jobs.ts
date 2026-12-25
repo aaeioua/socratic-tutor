@@ -1,8 +1,10 @@
-import { type Infer, v } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { NoReply, Problem } from "./model";
-import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
 
 /**

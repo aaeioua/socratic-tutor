@@ -14,7 +14,8 @@
  * It is read loosely, because a model doesn't always write whole tags or JSON.
  */
 import { jsonIn } from "./bookContents";
-import { type Asked, type Kind, KINDS } from "./policy";
+import { KINDS } from "./policy";
+import type { Asked, Kind } from "./policy";
 
 /** How a message was judged, and whether the tutor now finds that it judged an earlier answer wrongly. */
 export type Judgement = { kind: Kind; misjudged: boolean };

@@ -1,4 +1,5 @@
-import { importJWK, type JWK, SignJWT } from "jose";
+import { importJWK, SignJWT } from "jose";
+import type { JWK } from "jose";
 import { provider } from "../../../../convex/auth.config";
 
 /**

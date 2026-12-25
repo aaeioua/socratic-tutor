@@ -1,17 +1,14 @@
-import { type Infer, v } from "convex/values";
+import { v } from "convex/values";
+import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import {
-  type ActionCtx,
-  internalAction,
-  internalMutation,
-  internalQuery,
-  type MutationCtx,
-  type QueryCtx,
-} from "./_generated/server";
-import { type Citation, citationReader } from "./citations";
+import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
+import { citationReader } from "./citations";
+import type { Citation } from "./citations";
 import { goOnWithPages, isAlive } from "./jobs";
-import { ask, askForWhole, BrokeOff, ModelError, type ModelMessage, type Problem } from "./model";
+import { ask, askForWhole, BrokeOff, ModelError } from "./model";
+import type { ModelMessage, Problem } from "./model";
 import { lookUp as find } from "./lookups";
 import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, untilFind, visibleIn } from "./replyFormat";
 import schema, { lookupKind, problem } from "./schema";

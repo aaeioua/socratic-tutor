@@ -9,10 +9,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { api, internal } from "../convex/_generated/api";
 import { ModelError } from "../convex/model";
-import { type Kind, KINDS } from "../convex/policy";
+import { KINDS } from "../convex/policy";
+import type { Kind } from "../convex/policy";
 import schema from "../convex/schema";
 import sample from "../sample/judson.json";
-import { asks, judged, play, type Step } from "../tests/fakeModel";
+import { asks, judged, play } from "../tests/fakeModel";
+import type { Step } from "../tests/fakeModel";
 
 /** A message of the Learner's, and what led up to it. */
 export type Scene = {

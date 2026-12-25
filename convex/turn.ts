@@ -9,9 +9,12 @@ import { isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
 import type { GivenPage } from "./citations";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
-import { after, type Asked, JUST_TELL_ME, type OpenQuestion, partStates, type State } from "./policy";
-import { type Judgement, judgementIn } from "./replyFormat";
-import { freeTurnText, judgeText, movedText, noConceptText, SAME_CONCEPT, type TaughtPage, turnText } from "./tutorPrompt";
+import { after, JUST_TELL_ME, partStates } from "./policy";
+import type { Asked, OpenQuestion, State } from "./policy";
+import { judgementIn } from "./replyFormat";
+import type { Judgement } from "./replyFormat";
+import { freeTurnText, judgeText, movedText, noConceptText, SAME_CONCEPT, turnText } from "./tutorPrompt";
+import type { TaughtPage } from "./tutorPrompt";
 
 // A Learner gives a few for each Part of a Concept, so this is only a limit on the work.
 const MAX_RESULTS = 1000;

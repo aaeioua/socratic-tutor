@@ -1,7 +1,8 @@
 // What reading a Source's text saves. The reading itself is in readText.ts.
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
 import { attempt, endReading, requireAttempt } from "./jobs";
 import { passagesIn } from "./passages";

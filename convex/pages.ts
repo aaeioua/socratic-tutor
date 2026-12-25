@@ -1,9 +1,9 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
 import {
   addPages,
-  type Attempt,
   attempt,
   endJob,
   endMisread,
@@ -18,6 +18,7 @@ import {
   requireAttempt,
   whyPagesWait,
 } from "./jobs";
+import type { Attempt } from "./jobs";
 import { requireOwner, requireSource } from "./owner";
 import { problem } from "./schema";
 import { savePassages } from "./sourceText";

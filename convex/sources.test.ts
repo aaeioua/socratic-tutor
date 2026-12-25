@@ -3,7 +3,8 @@
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
 import { fakeFetch } from "../tests/fakeModel";
-import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, type PdfPage, prose } from "../tests/pdf";
+import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, prose } from "../tests/pdf";
+import type { PdfPage } from "../tests/pdf";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";

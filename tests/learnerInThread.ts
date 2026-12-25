@@ -6,7 +6,8 @@ import type { Doc } from "../convex/_generated/dataModel";
 import type { ModelRequest } from "../convex/model";
 import type { Lead } from "../convex/policy";
 import schema from "../convex/schema";
-import { asks, fakeFetch, judged, type Step } from "./fakeModel";
+import { asks, fakeFetch, judged } from "./fakeModel";
+import type { Step } from "./fakeModel";
 
 export const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
 

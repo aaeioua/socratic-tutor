@@ -1,6 +1,7 @@
 "use client";
 
-import { type KeyboardEvent, type ReactNode, type SyntheticEvent, useState } from "react";
+import { useState } from "react";
+import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 

@@ -17,7 +17,6 @@ export default defineConfig({
     "no-promise-executor-return": ["error", { allowVoid: true }],
     // Off until each is looked at in a commit of its own.
     "@nkzw/no-instanceof": "off",
-    "import/consistent-type-specifier-style": "off",
     "import/no-namespace": "off",
     "jsx-a11y/no-autofocus": "off",
     "jsx-a11y/prefer-tag-over-role": "off",

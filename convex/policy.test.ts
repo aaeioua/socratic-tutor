@@ -1,17 +1,6 @@
 import { describe, expect, test } from "vitest";
-import {
-  after,
-  type Asked,
-  KINDS,
-  type Kind,
-  type Lead,
-  moveFor,
-  nextPart,
-  type OpenQuestion,
-  type PartState,
-  partStates,
-  type State,
-} from "./policy";
+import { after, KINDS, moveFor, nextPart, partStates } from "./policy";
+import type { Asked, Kind, Lead, OpenQuestion, PartState, State } from "./policy";
 
 const leads: Lead[] = ["learner", "tutor"];
 const failed: Kind[] = ["wrong", "partial", "right_bad_reason", "dont_know"];
