@@ -15,9 +15,10 @@ export default defineConfig({
     "typescript/array-type": ["error", { default: "array" }],
     // `void` says that the value is dropped, as in the other arrow functions.
     "no-promise-executor-return": ["error", { allowVoid: true }],
+    // An <output> can't hold the paragraphs and lists that have role="status", nor an <img> a canvas.
+    "jsx-a11y/prefer-tag-over-role": "off",
     // Off until each is looked at in a commit of its own.
     "@nkzw/no-instanceof": "off",
-    "jsx-a11y/prefer-tag-over-role": "off",
     "quality/no-array-filter-map": "off",
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
