@@ -62,13 +62,21 @@ npm run codegen
 
 This starts an empty Convex in a container and removes it afterwards. For Docker, set `CONTAINER_ENGINE=docker`.
 
-Test the whole app in Firefox, with a scripted model in place of Claude:
+Update the install on this computer to the code in this folder:
+
+```
+npm run app:update
+```
+
+This does the same as "Updating" above, then checks that the new build is the one running and that the app opens. For Docker, set `CONTAINER_ENGINE=docker`.
+
+Test the whole app in Firefox and Chrome, with a scripted model in place of Claude:
 
 ```
 npm run test:browser
 ```
 
-This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It takes a minute or two and also runs on GitHub after each push. For Docker, set `CONTAINER_ENGINE=docker`.
+This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It takes about four minutes and also runs on GitHub after each push. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`. For Docker, set `CONTAINER_ENGINE=docker`.
 
 Check how the tutor teaches, with the real model:
 

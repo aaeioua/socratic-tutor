@@ -34,7 +34,7 @@ Ollama: `docker.io/ollama/ollama` is already downloaded. Always send `"truncate"
 ## Showing a page to the developer
 
 - Hand over one self-contained HTML file, with its scripts, data and images inlined. A viewer that loaded files from beside it opened blank for the developer. `prototype/parser-trial:bundle.py` is an example of inlining.
-- Firefox is the only browser installed. For one screenshot:
+- Firefox is the only browser installed. The browser tests keep a copy of Chrome in `~/.cache/puppeteer/`. For one screenshot:
 
   ```
   firefox --headless --no-remote --profile <empty dir> --window-size 1400,900 --screenshot out.png file:///path/page.html

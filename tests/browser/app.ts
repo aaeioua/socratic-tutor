@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import puppeteer, { type ElementHandle, type Page } from "puppeteer-core";
+import { inject } from "vitest";
 import type { Step } from "../fakeModel";
 import { makePdf, prose } from "../pdf";
 
@@ -10,15 +11,23 @@ export const APP_URL = "http://localhost:3999";
 
 const MESSAGE_BOX = "::-p-aria([role='textbox'][name='Your message'])";
 
-/** On a system that is set to light or dark. */
+/** The browser this run is in, on a system that is set to light or dark. */
 export function openBrowser(system: "light" | "dark" = "light") {
+  // Wide enough for all three columns.
+  const defaultViewport = { width: 1400, height: 900 };
+  if (inject("browser") === "chrome") {
+    return puppeteer.launch({
+      executablePath: inject("chrome"),
+      args: [`--blink-settings=preferredColorScheme=${system === "dark" ? 0 : 1}`],
+      defaultViewport,
+    });
+  }
   return puppeteer.launch({
     browser: "firefox",
     executablePath: "/usr/bin/firefox",
     // Puppeteer can't change it later in Firefox.
     extraPrefsFirefox: { "layout.css.prefers-color-scheme.content-override": system === "dark" ? 0 : 1 },
-    // Wide enough for all three columns.
-    defaultViewport: { width: 1400, height: 900 },
+    defaultViewport,
   });
 }
 

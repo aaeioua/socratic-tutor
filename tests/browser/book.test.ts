@@ -22,13 +22,6 @@ beforeEach(async () => {
   asked = [];
   page.on("request", (request) => asked.push(request.url()));
   page.on("response", (answer) => answers.push(answer));
-  // Chromium returns a promise from this, and Firefox doesn't yet.
-  await page.evaluateOnNewDocument(`
-    const { scrollTo } = Element.prototype;
-    Element.prototype.scrollTo = async function (...args) {
-      scrollTo.apply(this, args);
-    };
-  `);
   await page.goto(`${APP_URL}/new`);
   return () => context.close();
 });
@@ -132,12 +125,16 @@ test("a page that couldn't be fetched appears by itself once Convex is back", as
   await expect.poll(pageDrawn, SOON).toBe(1);
 
   compose("kill", "convex");
-  await press("Next page");
-  await press("Next page");
-  await press("Next page");
-  const failed = () => answers.some((answer) => answer.url().includes("/file/") && answer.status() >= 500);
-  await expect.poll(failed, SOON).toBe(true);
-  compose("start", "convex");
+  try {
+    await press("Next page");
+    await press("Next page");
+    await press("Next page");
+    const failed = () => answers.some((answer) => answer.url().includes("/file/") && answer.status() >= 500);
+    await expect.poll(failed, SOON).toBe(true);
+  } finally {
+    // The tests after this one need it too.
+    compose("start", "convex");
+  }
 
   await expect.poll(pageDrawn, { timeout: 30_000 }).toBe(4);
   // The last in line, so that no other test has to wait for these books.
