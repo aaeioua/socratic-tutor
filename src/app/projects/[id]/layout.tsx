@@ -11,7 +11,7 @@ import { RightPanel } from "@/components/right-panel";
 import type { Shown } from "@/components/right-panel";
 import { Button } from "@/components/ui/button";
 import { PanelProvider, usePlace } from "@/lib/reader";
-import type { ChapterShown } from "@/lib/reader";
+import type { ChapterShown, Cited } from "@/lib/reader";
 import { useOpenProject } from "@/lib/use-open-project";
 
 /**
@@ -26,6 +26,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   // Narrower than Tailwind's `md`, the panel covers the Thread, so it starts closed.
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 768);
   const [shown, setShown] = useState<Shown>({ tab: "book" });
+  const [cited, setCited] = useState<Cited>();
 
   if (project === undefined) return null;
   if (project === null) {
@@ -50,6 +51,12 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
     openBook: (source: Id<"sources">, page?: number) => {
       if (page === undefined) place.open(source);
       else place.turnTo(source, page);
+      setCited(undefined);
+      show({ ...shown, tab: "book" });
+    },
+    openCitation: ({ source, page, words }: Cited) => {
+      place.turnTo(source, page);
+      setCited({ source, page, words });
       show({ ...shown, tab: "book" });
     },
     openConcepts: (chapter: ChapterShown) => show({ tab: "concepts", chapter }),
@@ -76,6 +83,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
           project={project._id}
           place={place}
           shown={shown}
+          cited={cited}
           onShow={setShown}
           onClose={() => setPanelOpen(false)}
         />

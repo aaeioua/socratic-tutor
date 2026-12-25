@@ -75,6 +75,22 @@ export const run = internalAction({
   },
 });
 
+/** Saves where the text on the sample's pages stands. The text itself comes with the app. */
+export const placeSample = internalAction({
+  args: { file: v.id("_storage"), source: v.id("sources") },
+  returns: v.null(),
+  handler: async (ctx, { file, source }) => {
+    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
+    for await (const { pages } of readPages(bytes)) {
+      for (const group of inGroups(pages.map(toSave))) {
+        const places = group.map(({ n, positions }) => ({ n, positions }));
+        await ctx.runMutation(internal.sample.savePositions, { source, pages: places });
+      }
+    }
+    return null;
+  },
+});
+
 const DAMAGED = "This file is damaged. Download or export it again, then add the new copy.";
 const NO_TEXT =
   "This is a scan without a text layer: its pages are only pictures. The app can't read those yet.";

@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
+import { CitationButton, markCitations } from "@/components/citation";
 
 /**
  * Shows a message with its maths typeset. The text may be hostile: HTML in it
@@ -20,11 +21,15 @@ export function Markdown({ text }: { text: string }) {
 }
 
 const rehype: Options["rehypePlugins"] = [
+  // Before the formulas are typeset, while they are still code.
+  markCitations,
   // `maxSize` keeps a formula from covering the rest of the page.
   [rehypeKatex, { strict: "ignore", errorColor: "currentColor", maxSize: 20 }],
 ];
 
 const components: Components = {
+  // Only from `markCitations`, because HTML in a message stays text.
+  cite: CitationButton,
   a: ({ href, children }) => <Link href={href}>{children}</Link>,
   img: ({ src, alt }) => (
     <>

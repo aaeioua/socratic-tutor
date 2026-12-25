@@ -8,7 +8,7 @@ import { Book } from "@/components/book";
 import { Concepts } from "@/components/concepts";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ChapterShown, usePlace } from "@/lib/reader";
+import type { ChapterShown, Cited, usePlace } from "@/lib/reader";
 
 /** Which tab is open, and in the second the Chapter it is about, if only one, and the chosen Concept. */
 export type Shown = {
@@ -22,10 +22,12 @@ export function RightPanel(props: {
   project: Id<"projects">;
   place: ReturnType<typeof usePlace>;
   shown: Shown;
+  /** The Citation that the book was last opened by. */
+  cited?: Cited;
   onShow: (shown: Shown) => void;
   onClose: () => void;
 }) {
-  const { place, shown, onShow } = props;
+  const { place, shown, cited, onShow } = props;
   const sources = useQuery(api.sources.list, { project: props.project });
   const readable = sources?.filter(({ status }) => status !== "failed");
   const book = readable?.find(({ _id }) => _id === place.book) ?? readable?.[0];
@@ -56,6 +58,7 @@ export function RightPanel(props: {
               source={book._id}
               name={book.name}
               page={place.pages[book._id] ?? 1}
+              cited={cited?.source === book._id ? cited : undefined}
               onTurn={(page) => place.turnTo(book._id, page)}
             />
           )}

@@ -249,6 +249,7 @@ describe("where words are on a page", () => {
     ["a word broken at the line's end", "every sub-\ngroup is normal", "every subgroup is", "every sub-\ngroup is"],
     ["symbols and formulas", String.raw`If $\mathbb{Z}_n$ is cyclic, then`, "Z_n is cyclic", "Z}_n$ is cyclic"],
     ["joined letters and accents", "a deﬁnition by Galoïs here", "definition by Galois", "deﬁnition by Galoïs"],
+    ["underlining", "it is <u>normal</u> in G", "it is normal in", "it is <u>normal</u> in"],
     ["raised letters", "G<sup>2</sup> is a group", "G2 is a", "G<sup>2</sup> is a"],
   ])("ignores %s", (_what, text, words, found) => {
     expect(at(text, words)).toBe(found);

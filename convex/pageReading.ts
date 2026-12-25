@@ -126,7 +126,7 @@ function foundTogether(words: string[], read: string[]) {
   return read.reduce((most, _, start) => Math.max(most, foundFrom(start)), 0);
 }
 
-/** With joined letters such as "ﬁ" taken apart. */
-function wordsIn(text: string): string[] {
+/** The longer words of a text, with joined letters such as "ﬁ" taken apart. */
+export function wordsIn(text: string): string[] {
   return text.normalize("NFKC").toLowerCase().match(WORD) ?? [];
 }

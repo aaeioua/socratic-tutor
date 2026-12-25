@@ -9,6 +9,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { openPdf } from "@/lib/open-pdf";
+import type { Cited } from "@/lib/reader";
 import { cn } from "@/lib/utils";
 import { sure } from "../../convex/checks";
 
@@ -17,11 +18,13 @@ type BookProps = {
   name: string;
   /** The page's place in the file. */
   page: number;
+  /** The Citation that opened it, whose lines are highlighted on its page. */
+  cited?: Cited;
   onTurn: (page: number) => void;
 };
 
 /** A Source's original pages, one at a time. */
-export function Book({ source, name, page: asked, onTurn }: BookProps) {
+export function Book({ source, name, page: asked, cited, onTurn }: BookProps) {
   const fileUrl = useQuery(api.sources.fileUrl, { source });
   const { pdf, failed, openAgain } = usePdf(fileUrl);
   // Only this page: the ones around it may be fine.
@@ -74,7 +77,12 @@ export function Book({ source, name, page: asked, onTurn }: BookProps) {
           </Button>
         </div>
       ) : (
-        <PageDrawing pdf={pdf} page={page} onFail={setUndrawable} />
+        <PageDrawing
+          pdf={pdf}
+          page={page}
+          cited={cited?.page === page ? cited : undefined}
+          onFail={setUndrawable}
+        />
       )}
     </div>
   );
@@ -123,12 +131,23 @@ function usePdf(fileUrl: string | undefined) {
   };
 }
 
-function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (page: number) => void }) {
-  const { pdf, page, onFail } = props;
+function PageDrawing(props: {
+  pdf?: PDFDocumentProxy;
+  page: number;
+  cited?: Cited;
+  onFail: (page: number) => void;
+}) {
+  const { pdf, page, cited, onFail } = props;
   const holder = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [drawn, setDrawn] = useState<number>();
+  // Its size is in points, as the places of its text are.
+  const [drawn, setDrawn] = useState<{ page: number; width: number; height: number }>();
+  const isDrawn = drawn?.page === page;
+  const lines = useQuery(
+    api.pages.highlight,
+    cited ? { source: cited.source, n: page, words: cited.words } : "skip",
+  );
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(sure(entry).contentRect.width));
@@ -144,7 +163,8 @@ function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (pag
       try {
         const original = await pdf.getPage(page);
         if (stale) return;
-        const scale = (width * window.devicePixelRatio) / original.getViewport({ scale: 1 }).width;
+        const size = original.getViewport({ scale: 1 });
+        const scale = (width * window.devicePixelRatio) / size.width;
         const viewport = original.getViewport({ scale });
         // A new one each time, so that the last page stays until this one is ready.
         const canvas = document.createElement("canvas");
@@ -155,7 +175,7 @@ function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (pag
         await drawing.promise;
         if (stale) return;
         sure(holder.current).replaceChildren(canvas);
-        setDrawn(page);
+        setDrawn({ page, width: size.width, height: size.height });
       } catch (error) {
         // Turning the page stops the drawing, which also ends up here.
         if (stale) return;
@@ -175,6 +195,16 @@ function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (pag
     sure(scroller.current).scrollTo(0, 0);
   }, [page]);
 
+  // How far down the page the cited lines begin, once there is a page to scroll.
+  const [first] = lines ?? [];
+  const citedAt = isDrawn && first ? first.y / drawn.height : undefined;
+  useEffect(() => {
+    if (!cited || citedAt === undefined) return;
+    const view = sure(scroller.current);
+    // With some of the text above them in view.
+    view.scrollTo(0, citedAt * sure(holder.current).clientHeight - view.clientHeight / 3);
+  }, [cited, citedAt]);
+
   return (
     // Always with its scroll bar. Coming and going, it would change the width.
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-scroll p-4">
@@ -183,23 +213,46 @@ function PageDrawing(props: { pdf?: PDFDocumentProxy; page: number; onFail: (pag
           Opening the book…
         </p>
       )}
-      <div
-        ref={holder}
-        role="img"
-        aria-label="The book's page"
-        aria-busy={drawn !== page}
-        className={cn(
-          "shadow-sm",
-          // The page before it, if this one takes a while.
-          drawn !== page && "opacity-30 transition-opacity delay-300",
+      <div className="relative">
+        <div
+          ref={holder}
+          role="img"
+          aria-label="The book's page"
+          aria-busy={!isDrawn}
+          className={cn(
+            "shadow-sm",
+            // The page before it, if this one takes a while.
+            !isDrawn && "opacity-30 transition-opacity delay-300",
+          )}
+        />
+        {isDrawn && lines && lines.length > 0 && (
+          // Blended as one, so that lines that touch don't darken each other.
+          <div
+            role="img"
+            aria-label="The cited lines"
+            className="pointer-events-none absolute inset-0 mix-blend-multiply"
+          >
+            {lines.map(({ x, y, width, height }) => (
+              <div
+                key={`${x} ${y}`}
+                className="absolute rounded-xs bg-yellow-200"
+                style={{
+                  left: `${(x / drawn.width) * 100}%`,
+                  top: `${(y / drawn.height) * 100}%`,
+                  width: `${(width / drawn.width) * 100}%`,
+                  height: `${(height / drawn.height) * 100}%`,
+                }}
+              />
+            ))}
+          </div>
         )}
-      />
+      </div>
     </div>
   );
 }
 
 /** Shows the page's printed number, and goes to the one that is typed. */
-function PageNumber({ source, page, onTurn }: Omit<BookProps, "name">) {
+function PageNumber({ source, page, onTurn }: Pick<BookProps, "source" | "page" | "onTurn">) {
   const convex = useConvex();
   const printed = useQuery(api.pages.printedOn, { source, n: page });
   const [typed, setTyped] = useState<string>();

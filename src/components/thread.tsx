@@ -7,6 +7,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { JUST_TELL_ME } from "../../convex/policy";
 import { ActionButton } from "@/components/action-button";
+import { CitationsContext } from "@/components/citation";
 import { Markdown } from "@/components/markdown";
 import { MessageBox } from "@/components/message-box";
 import { CurrentConcept, ResultLine } from "@/components/mastery";
@@ -113,7 +114,7 @@ function changesLead(message: Message, messages: Message[]) {
 const MessageText = memo(Markdown);
 
 function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean }) {
-  const { _id, role, shown, status, problem, startsAgain } = props.message;
+  const { _id, role, shown, status, problem, startsAgain, citations } = props.message;
   const writeAgain = useMutation(api.messages.writeAgain);
 
   return (
@@ -125,7 +126,9 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
         <WaitingMessage {...props.message} busy={props.busy} />
       ) : (
         <div className={cn(status === "cut_off" && "opacity-50")}>
-          <MessageText text={shown} />
+          <CitationsContext value={citations}>
+            <MessageText text={shown} />
+          </CitationsContext>
         </div>
       )}
       {status === "stopped" && <p className="mt-2 text-sm text-muted-foreground">Stopped.</p>}

@@ -46,6 +46,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Report a reply](report-a-reply.md): say what is wrong with a reply, have the tutor check a judgement again, and export the reply.
 - [Through a Chapter](through-a-chapter.md): the Concept a Chapter's Thread offers first, going on to the next, and "Work on this".
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.
+- [Citations](citations.md): press a page number in a reply, and see the cited lines highlighted.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.
 - [Theme](theme.md): light, dark, or as the system is set.
 - [Claude sign-in](claude-sign-in.md): what the Learner sees before signing in. Needs `up --model claude`.

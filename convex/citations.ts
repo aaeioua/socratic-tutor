@@ -38,6 +38,8 @@ const CITATION = new RegExp(
   `(\\s*)${START}(${NUMBER})(?:[\\s,:]*["“]([^]{0,300}?)["”]${AFTER_WORDS}|\\s*(?:${MORE})?)[\\])]`,
   "g",
 );
+/** How the Learner sees each one: the nth in a reply belongs to the nth of its `citations`. */
+export const SHOWN_CITATION = /\(p\. (?:\[[^\]\s]+\]|[^\s()]+)\)/g;
 // Two in one pair of brackets, each with words of its own.
 const TWO = new RegExp(`(${START}(?:${NUMBER})[\\s,:]*["“][^"“”]{0,300}["”])\\s*[,;]\\s*(?=(?:S\\d+,?\\s+)?pp?\\.)`, "g");
 // Without words from the page, only this makes it one. "(p.d.f.)" isn't.
@@ -85,6 +87,7 @@ export function citationReader(given: GivenPage[]) {
       if (space.includes("\n") || place) shown += space || " ";
       if (!place) continue;
       const { page, found } = place;
+      // In the form that `SHOWN_CITATION` finds.
       shown += `(p. ${page.printed})`;
       citations.push({ source: page.source, page: page.n, words, found, sentence: lastSentence(said) });
     }
@@ -131,9 +134,9 @@ export function locate(text: string, words: string): [start: number, end: number
 }
 
 /** The letters and digits of a text, and where in it each one stands. */
-function lettersIn(text: string) {
-  // LaTeX's commands and the tags of raised and lowered letters aren't words.
-  const bare = text.replaceAll(/\\[a-zA-Z]+|<\/?su[bp]>/g, (found) => " ".repeat(found.length));
+export function lettersIn(text: string) {
+  // LaTeX's commands and the tags of raised, lowered and underlined letters aren't words.
+  const bare = text.replaceAll(/\\[a-zA-Z]+|<\/?(?:su[bp]|u)>/g, (found) => " ".repeat(found.length));
   let letters = "";
   const places: number[] = [];
   let at = 0;

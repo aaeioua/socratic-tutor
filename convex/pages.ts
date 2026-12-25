@@ -19,9 +19,10 @@ import {
   whyPagesWait,
 } from "./jobs";
 import { sure } from "./checks";
+import { piecesWith } from "./highlight";
 import type { Attempt } from "./jobs";
 import { requireOwner, requireSource } from "./owner";
-import { problem } from "./schema";
+import schema, { problem } from "./schema";
 import { savePassages } from "./sourceText";
 
 // Of one Source.
@@ -31,6 +32,9 @@ const MAX_PASSAGES = 100;
 const MAX_POSITIONS = 20;
 // On each side of a page that is read. Their words tell its real words from junk.
 const PAGES_AROUND = 20;
+
+/** Where a piece of text is on its page. */
+const { text: _, ...box } = schema.tables.positions.validator.fields.items.element.fields;
 
 /**
  * The number printed on the page that is `n`th in the file. There is none until
@@ -83,6 +87,24 @@ export const state = query({
     await requireSource(ctx, owner, source);
     if ((await pageOf(ctx, source, n))?.status === "may_have_errors") return "may_have_errors";
     return isWaiting(await pageJob(ctx, source, n)) ? "waiting" : null;
+  },
+});
+
+/**
+ * Where the lines with the words of a Citation are on a page, in reading order and
+ * in points from its top left corner. If the vision model corrected a misprint in the
+ * words, it is their whole paragraph. There are none if the words aren't on the page.
+ */
+export const highlight = query({
+  args: { source: v.id("sources"), n: v.number(), words: v.string() },
+  returns: v.array(v.object(box)),
+  handler: async (ctx, { source, n, words }) => {
+    const owner = await requireOwner(ctx);
+    await requireSource(ctx, owner, source);
+    const page = await pageOf(ctx, source, n);
+    if (!page) return [];
+    const lines = piecesWith(words, page, await piecesOn(ctx, source, n));
+    return lines.map(({ x, y, width, height }) => ({ x, y, width, height }));
   },
 });
 
@@ -144,6 +166,15 @@ export function pageOf(ctx: QueryCtx, source: Id<"sources">, n: number) {
     .unique();
 }
 
+/** The pieces of text on a page, as LiteParse found them. */
+async function piecesOn(ctx: QueryCtx, source: Id<"sources">, page: number) {
+  const positions = await ctx.db
+    .query("positions")
+    .withIndex("by_source", (q) => q.eq("source", source).eq("page", page))
+    .take(MAX_POSITIONS);
+  return positions.flatMap(({ items }) => items);
+}
+
 /** The pages of the Chapter that a job chooses from. */
 export const toChooseFrom = internalQuery({
   args: attempt,
@@ -181,10 +212,7 @@ export const toRead = internalQuery({
   }),
   handler: async (ctx, args) => {
     const { source, page } = await requirePage(ctx, args);
-    const positions = await ctx.db
-      .query("positions")
-      .withIndex("by_source", (q) => q.eq("source", source).eq("page", page))
-      .take(MAX_POSITIONS);
+    const pieces = await piecesOn(ctx, source, page);
     const around = await ctx.db
       .query("pages")
       .withIndex("by_source", (q) =>
@@ -194,7 +222,7 @@ export const toRead = internalQuery({
     return {
       file: sure(await ctx.db.get(source)).file,
       page,
-      lines: positions.flatMap(({ items }) => items.map(({ text }) => text)),
+      lines: pieces.map(({ text }) => text),
       around: around.map(({ text }) => text),
     };
   },

@@ -15,6 +15,7 @@ const { printed, text } = schema.tables.pages.validator.fields;
 const { title, kind, firstPage, lastPage } = schema.tables.chapters.validator.fields;
 const { name, can } = schema.tables.concepts.validator.fields;
 const quote = schema.tables.concepts.validator.fields.quotes.element.fields;
+const { items } = schema.tables.positions.validator.fields;
 
 export const uploadUrl = internalMutation({
   args: {},
@@ -22,7 +23,10 @@ export const uploadUrl = internalMutation({
   handler: (ctx) => ctx.storage.generateUploadUrl(),
 });
 
-/** Adds the sample as if its book had been read, and each of its Chapters started. */
+/**
+ * Adds the sample as if its book had been read, and each of its Chapters started.
+ * Returns its Source, for `readText:placeSample`.
+ */
 export const load = internalMutation({
   args: {
     file: v.id("_storage"),
@@ -57,7 +61,7 @@ export const load = internalMutation({
       }),
     ),
   },
-  returns: v.null(),
+  returns: v.id("sources"),
   handler: async (ctx, { file, name, source: sourceName, pages, chapters }) => {
     const owner = OWNER;
     const project = await ctx.db.insert("projects", { owner, name });
@@ -120,6 +124,21 @@ export const load = internalMutation({
       const usedAt = now - n;
       const [concept] = ids;
       await ctx.db.insert("threads", { owner, project, title, lead: "learner", chapter, concept, usedAt });
+    }
+    return source;
+  },
+});
+
+export const savePositions = internalMutation({
+  args: {
+    source: v.id("sources"),
+    // The pieces of text on the page, in lists that each fit in one record.
+    pages: v.array(v.object({ n: v.number(), positions: v.array(items) })),
+  },
+  returns: v.null(),
+  handler: async (ctx, { source, pages }) => {
+    for (const { n: page, positions } of pages) {
+      for (const items of positions) await ctx.db.insert("positions", { owner: OWNER, source, page, items });
     }
     return null;
   },
