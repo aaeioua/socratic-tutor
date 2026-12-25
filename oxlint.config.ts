@@ -17,8 +17,9 @@ export default defineConfig({
     "no-promise-executor-return": ["error", { allowVoid: true }],
     // An <output> can't hold the paragraphs and lists that have role="status", nor an <img> a canvas.
     "jsx-a11y/prefer-tag-over-role": "off",
-    // Off until each is looked at in a commit of its own.
+    // The app tells its own errors apart by their class, always inside one bundle.
     "@nkzw/no-instanceof": "off",
+    // Off until each is looked at in a commit of its own.
     "quality/no-array-filter-map": "off",
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
