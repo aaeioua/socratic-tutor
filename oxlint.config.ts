@@ -29,6 +29,5 @@ export default defineConfig({
     "typescript/no-unsafe-type-assertion": "off",
     "unicorn/consistent-function-scoping": "off",
     "unicorn/prefer-number-properties": "off",
-    "unicorn/prefer-set-has": "off",
   },
 });

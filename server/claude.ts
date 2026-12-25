@@ -191,7 +191,7 @@ export async function askClaude(
         const problem = failure
           ? problemFor(failure, allowanceReturns)
           : { message: "Claude couldn't answer." };
-        const onlyThis = failure && ONLY_THIS.includes(failure) ? (true as const) : undefined;
+        const onlyThis = failure && ONLY_THIS.has(failure) ? (true as const) : undefined;
         return { type: "problem", problem, onlyThis };
       }
       // After some failures Claude Code asks again without streaming the answer.
@@ -206,7 +206,7 @@ export async function askClaude(
 }
 
 // What fails because of the request, and would again.
-const ONLY_THIS = ["refusal", "invalid_request", "max_output_tokens"];
+const ONLY_THIS = new Set(["refusal", "invalid_request", "max_output_tokens"]);
 
 function problemFor(error: string, until: number | undefined): Problem {
   switch (error) {
