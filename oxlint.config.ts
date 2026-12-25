@@ -17,7 +17,6 @@ export default defineConfig({
     "no-promise-executor-return": ["error", { allowVoid: true }],
     // Off until each is looked at in a commit of its own.
     "@nkzw/no-instanceof": "off",
-    "jsx-a11y/no-autofocus": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
     "quality/no-array-filter-map": "off",
     "quality/no-unknown-returns": "off",
@@ -27,6 +26,8 @@ export default defineConfig({
     "unicorn/consistent-function-scoping": "off",
   },
   overrides: [
+    // The Learner opens a Thread to write in it, and presses Edit to edit.
+    { files: ["src/components/{message-box,thread}.tsx"], rules: { "jsx-a11y/no-autofocus": "off" } },
     // From shadcn, whose command writes them again.
     { files: ["src/components/ui/**"], rules: { "import/no-namespace": "off" } },
   ],
