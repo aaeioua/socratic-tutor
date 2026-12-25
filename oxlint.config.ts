@@ -11,6 +11,8 @@ export default defineConfig({
   rules: {
     // How the code is written: a short branch stands on the line of its `if`.
     curly: ["error", "multi-line"],
+    // How the code is written: string[], not Array<string>.
+    "typescript/array-type": ["error", { default: "array" }],
     // Off until each is looked at in a commit of its own.
     "@nkzw/no-instanceof": "off",
     "import/consistent-type-specifier-style": "off",
@@ -23,7 +25,6 @@ export default defineConfig({
     "quality/no-unknown-returns": "off",
     "quality/no-unsafe-dictionary-type": "off",
     "react/set-state-in-effect": "off",
-    "typescript/array-type": "off",
     "typescript/no-non-null-assertion": "off",
     "typescript/no-unnecessary-type-assertion": "off",
     "typescript/no-unsafe-type-assertion": "off",
