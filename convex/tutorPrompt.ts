@@ -2,8 +2,8 @@
  * What the tutor is told. The system prompt is the same for every message of
  * every Thread. What changes comes with the message: the Concept's pages, the
  * state of the Thread, and what to do for each way the message can be judged.
- * Most of the wording was tried in prototype/tutor-turn, so a change to it needs
- * another trial.
+ * Most of the wording was tried in prototype/tutor-turn, so try a change to it
+ * with `npm run cases`.
  */
 import { withoutMarkers } from "./markers";
 import { type Kind, KINDS, type Lead, type Move, moveFor, type Next, type PartState, type State } from "./policy";
@@ -171,7 +171,7 @@ function wordsFor(move: Move): string {
         ? "Say what is right, and that something is missing."
         : "Say plainly what is right and what isn't.";
       if (move.strength === 1) {
-        return `${says} Don't give the answer. Ask one small question aimed at the exact point where it goes wrong, or say where to look.`;
+        return `${says} Don't give any part of the answer, not in saying what is wrong, not in saying where to look, and not in your question. Ask one small question aimed at the exact point where it goes wrong, such as a case to try, or say where to look.`;
       }
       return `${says} Name the principle, or do the next step for them, on this problem or a smaller example. Then ask one small question that finishes it.`;
     }

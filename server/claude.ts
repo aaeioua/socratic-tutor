@@ -16,13 +16,18 @@ const JOBS = {
 
 // Claude Code reads the folder it runs in, so it gets an empty one.
 const EMPTY_FOLDER = "/tmp/empty";
+fs.mkdirSync(EMPTY_FOLDER, { recursive: true });
+
+// Where `claude-login` keeps the sign-in. Only Claude Code reads it. The checking
+// cases run outside the container, on the sign-in in the developer's own folder.
+const SIGN_IN = process.env.CLAUDE_HOME
+  ? { HOME: process.env.CLAUDE_HOME }
+  : { HOME: "/claude", CLAUDE_CONFIG_DIR: "/claude" };
 
 // All that Claude Code is told about where it runs.
 const ENVIRONMENT = {
   PATH: process.env.PATH,
-  // Where `claude-login` keeps the sign-in. Only Claude Code reads it.
-  HOME: "/claude",
-  CLAUDE_CONFIG_DIR: "/claude",
+  ...SIGN_IN,
   // Usage reports, error reports and updates.
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
   DISABLE_TELEMETRY: "1",
@@ -49,7 +54,6 @@ const THREAD_FORMAT = `The Thread so far comes in one message: each turn you wer
  * its port, and it answers only to a caller who knows the secret.
  */
 export function openModelAddress(port: number, secret: string) {
-  fs.mkdirSync(EMPTY_FOLDER, { recursive: true });
   const server = http.createServer((req, res) => {
     if (!sameText(req.headers.authorization ?? "", `Bearer ${secret}`)) {
       res.writeHead(401).end();
@@ -60,7 +64,7 @@ export function openModelAddress(port: number, secret: string) {
       res.destroy();
     });
   });
-  server.listen(port);
+  return server.listen(port);
 }
 
 async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -72,7 +76,9 @@ async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200, { "Content-Type": "application/x-ndjson" });
   const send = (event: ModelEvent) => res.write(`${JSON.stringify(event)}\n`);
   try {
-    send(await askClaude(request, gone, send));
+    const { job, system, messages } = request;
+    const isThread = job === "tutoring";
+    send(await askClaude({ ...JOBS[job], system, messages, isThread }, gone, send));
   } catch (error) {
     if (gone.signal.aborted) return;
     console.error("[claude] failed:", error);
@@ -108,16 +114,23 @@ async function isSignedIn() {
   return loggedIn && !(loginExpiresAt && Date.parse(loginExpiresAt) < Date.now());
 }
 
-async function askClaude(
-  { job, system, messages }: ModelRequest,
+type ClaudeRequest = Pick<ModelRequest, "system" | "messages"> & {
+  model: string;
+  effort: Options["effort"];
+  // The messages are turns of one Thread.
+  isThread: boolean;
+};
+
+/** Sends each piece of the answer as it comes, and returns how it ended. */
+export async function askClaude(
+  { system, messages, isThread, ...which }: ClaudeRequest,
   abortController: AbortController,
   send: (event: ModelEvent) => void,
 ): Promise<ModelEvent> {
-  const isThread = job === "tutoring";
   const output = query({
     prompt: once(toClaude(messages, isThread)),
     options: {
-      ...JOBS[job],
+      ...which,
       systemPrompt: isThread ? `${system}\n\n${THREAD_FORMAT}` : system,
       tools: [],
       settingSources: [],

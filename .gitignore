@@ -20,3 +20,6 @@ next-env.d.ts
 # Books are copyrighted. An openly licensed one for tests needs `git add -f`.
 *.[pP][dD][fF]
 *.[eE][pP][uU][bB]
+
+# Runs of the checking cases
+/cases/runs/

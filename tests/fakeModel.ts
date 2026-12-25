@@ -89,7 +89,7 @@ export function openModelAddress(port: number, secret: string) {
       return res.end();
     })();
   });
-  server.listen(port);
+  return server.listen(port);
 }
 
 /** What it answers when no script says otherwise. */

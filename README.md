@@ -69,3 +69,15 @@ npm run test:browser
 ```
 
 This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It takes a minute or two and also runs on GitHub after each push. For Docker, set `CONTAINER_ENGINE=docker`.
+
+Check how the tutor teaches, with the real model:
+
+```
+npm run cases
+```
+
+This puts 48 messages to the tutor through the app's own functions, on the sample Project. 36 are answers whose right judgement is known, and 12 try what the tutor does with a message. It lists the replies that failed, and says when a change to the prompt or the policy must not be merged. It makes about 60 requests to Claude, which come out of your allowance, so neither the check nor GitHub runs it. It uses the sign-in of the `claude` command on this computer, not the app's.
+
+- **Cut short**, for example by Claude's limit: the same command carries on where it stopped, unless the tutor or the cases have changed since.
+- **Only some of the cases**: `ONLY=tell,pushback npm run cases`.
+- **The model that checks the replies** is always Sonnet 5.6. `npm run cases:grader` tries it on 14 pairs of replies, one with a planted fault and one without. To try another, put `GRADER=claude-haiku-5-5`, for example, before the command.
