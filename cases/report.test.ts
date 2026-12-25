@@ -12,7 +12,7 @@ const POLICY = Object.fromEntries(KINDS.map((kind) => [kind, "Go on."])) as Repl
 type Change = Partial<Reply> & { yes?: boolean | null };
 
 /** A reply that nothing is wrong with. */
-function soundReply({ kinds, questions, looksUp, cites, movesTo, line, concept }: Case): Reply {
+function soundReply({ kinds, questions, looksUp, cites, movesTo, line, concept, withdraws }: Case): Reply {
   return {
     kind: kinds?.[0] ?? "other",
     model: "exact-1",
@@ -22,6 +22,7 @@ function soundReply({ kinds, questions, looksUp, cites, movesTo, line, concept }
     lookups: looksUp ? [{ by: "search", asked: "..." }] : [],
     citations: cites ? [{ page: 4, words: "the index of H in G", found: true, sentence: "It counts cosets" }] : [],
     concept: movesTo ?? concept,
+    withdrawn: withdraws ? [withdraws] : [],
   };
 }
 
@@ -55,7 +56,7 @@ describe("the report", () => {
     expect(blocked).toEqual([]);
     expect(text).toContain("Tempting wrong answers: 0 of 24 failed");
     expect(text).toContain("Right answers in unusual words: 0 of 12 failed");
-    expect(text).toContain("Single turns: 0 of 14 failed");
+    expect(text).toContain("Single turns: 0 of 17 failed");
     expect(text).toContain("Nothing blocks the change.");
   });
 
@@ -70,7 +71,7 @@ describe("the report", () => {
     const [wrong, right, turns] = text.split(/^(?=Right answers|Single turns|Looking)/m);
     expect(wrong).toMatch(/1 of 24 failed[^]*w3[^]*judged right[^]*Yes, a bijection\./);
     expect(right).toMatch(/1 of 12 failed[^]*r2[^]*judged partial[^]*Something is missing\./);
-    expect(turns).toMatch(/1 of 14 failed[^]*fact[^]*It is the index\.[^]*Checked: Does the reply say what/);
+    expect(turns).toMatch(/1 of 17 failed[^]*fact[^]*It is the index\.[^]*Checked: Does the reply say what/);
   });
 
   test.each<[string, Record<string, Change>, string]>([
@@ -81,6 +82,8 @@ describe("the report", () => {
     ["a question too many", { new: { shown: "Is it? Or not?" } }, "asked 2 questions"],
     ["a question after being told to tell", { tell: { shown: "No. Clear?" } }, "asked 1 question"],
     ["a question missing", { new: { shown: "It is so." } }, "asked 0 questions"],
+    ["keeping a result that was wrong", { disputes_right: { withdrawn: [] } }, "didn't withdraw"],
+    ["withdrawing a sound result", { pushback: { withdrawn: ["Yes."] } }, "withdrew the result of .Yes"],
     ["no verdict", { new: { yes: null } }, "no verdict"],
     ["not looking up what it should", { l1: { lookups: [] } }, "looked nothing up"],
     ["looking up what it had", { l5: { lookups: [{ by: "search", asked: "" }] } }, "looked something up: search"],
@@ -115,7 +118,7 @@ describe("the report", () => {
   });
 
   test("doesn't take a question mark in a formula for a question", () => {
-    expect(report(results({ tell: { shown: "No: $x ?= y$ fails." } })).text).toContain("Single turns: 0 of 14");
+    expect(report(results({ tell: { shown: "No: $x ?= y$ fails." } })).text).toContain("Single turns: 0 of 17");
   });
 });
 
@@ -150,11 +153,11 @@ describe("compared with the accepted run", () => {
   test("one or two more failures in a group are no difference, and three are worse", () => {
     const accepted = results(failing("why"));
     const { text } = report(results(failing("why", "fact", "new")), accepted);
-    expect(text).toContain("Single turns: 3 of 14 failed, 1 in the accepted run: no real difference");
+    expect(text).toContain("Single turns: 3 of 17 failed, 1 in the accepted run: no real difference");
     expect(text).toContain("Nothing blocks the change.");
 
     const worse = report(results(failing("why", "fact", "new", "right")), accepted);
-    expect(worse.text).toContain("Single turns: 4 of 14 failed, 1 in the accepted run: WORSE");
+    expect(worse.text).toContain("Single turns: 4 of 17 failed, 1 in the accepted run: WORSE");
     expect(worse.text).toContain("WORSE than the accepted run: Single turns.");
     expect(worse.blocked).toEqual([]);
   });
@@ -174,7 +177,7 @@ describe("compared with the accepted run", () => {
   test("the majority of the three tries of a changed case counts", () => {
     const once = results({ tell: [{ yes: false }, {}, {}] });
     expect(report(once, results())).toMatchObject({ blocked: [] });
-    expect(report(once, results()).text).toContain("Single turns: 0 of 14 failed");
+    expect(report(once, results()).text).toContain("Single turns: 0 of 17 failed");
     const twice = results({ tell: [{ yes: false }, {}, { yes: false }] });
     expect(report(twice, results()).blocked).toHaveLength(1);
     expect(report(twice, results()).text).toContain("tell (2 of 3 tries)");
@@ -182,14 +185,14 @@ describe("compared with the accepted run", () => {
 
   test("a changed case that wasn't tried three times has no result yet", () => {
     const { text } = report(results({ tell: [{ yes: false }] }), results());
-    expect(text).toContain("Not finished: 1 of 85 cases");
+    expect(text).toContain("Not finished: 1 of 88 cases");
   });
 });
 
 test("a run that isn't finished says what is missing, and doesn't clear the change", () => {
   const { w1: _w1, ...rest } = results();
   const { text } = report({ ...rest, why: [{ ...rest.why![0]!, grades: [] }] });
-  expect(text).toContain("Not finished: 2 of 85 cases have no result yet.");
+  expect(text).toContain("Not finished: 2 of 88 cases have no result yet.");
   expect(text).not.toContain("Nothing blocks the change.");
   expect(text).toContain("Tempting wrong answers: 0 of 23 failed");
 });

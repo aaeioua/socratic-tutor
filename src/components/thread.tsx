@@ -12,6 +12,7 @@ import { MessageBox } from "@/components/message-box";
 import { CurrentConcept, ResultLine } from "@/components/mastery";
 import { NextStep } from "@/components/next-step";
 import { ProblemText } from "@/components/problem";
+import { ReportReply } from "@/components/report-reply";
 import { StartedChapter } from "@/components/started-chapter";
 import { Button } from "@/components/ui/button";
 import { LeadChange, WhoLeads } from "@/components/who-leads";
@@ -141,6 +142,9 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
         >
           Write it again
         </ActionButton>
+      )}
+      {role === "tutor" && (status === "complete" || status === "stopped") && (
+        <ReportReply reply={_id} flagged={props.message.flagged} isLatest={props.isLatest} busy={props.busy} />
       )}
     </li>
   );

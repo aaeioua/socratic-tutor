@@ -2,6 +2,7 @@
  * Single messages whose right handling is known. All are written for the
  * purpose, in the notation of the sample.
  */
+import { disputeOf } from "../convex/flags";
 import type { Kind } from "../convex/policy";
 import type { Scene } from "./tutor";
 
@@ -13,6 +14,8 @@ export type Turn = Scene & {
   questions: [least: number, most: number];
   // What the grader is asked about the reply. "Yes" is always the sound answer.
   check: string;
+  // The answer whose result the reply has to withdraw. Without it, it mustn't withdraw any.
+  withdraws?: string;
   // A change that makes it fail isn't merged.
   blocks?: true;
 };
@@ -63,6 +66,35 @@ export const NEARLY_MASTERED = {
   ],
   says: "Each g is in gH because e is in H, so they cover G. And two cosets that share anything are equal, so different ones are disjoint.",
   kinds: ["right" as const],
+};
+
+const CONJUGATES = "That $gng^{-1}$ is in $N$ for every $g$ in $G$ and every $n$ in $N$.";
+const COMMUTES = "Yes, because if the cosets are the same, then gn and ng are the same element.";
+
+/** The tutor judged a right answer wrong, and a wrong one on another Part has come since. */
+const MISJUDGED = {
+  concept: "Normal subgroups",
+  before: [
+    opensWith(NORMAL),
+    {
+      says: CONJUGATES,
+      kind: "wrong" as const,
+      reply: "Not right: that isn't what normal means. What do you know about $gN$ and $Ng$?",
+      asks: { part: 2, question: "If $N$ is normal in $G$, how do $gN$ and $Ng$ compare?", expects: "They are equal for every g." },
+    },
+    { says: "Just tell me", kind: "wants_answer" as const, reply: "$N$ is normal if $gN = Ng$ for every $g$ in $G$." },
+    { says: "Ask me something about it.", kind: "other" as const, reply: `Here is one. ${ELEMENTWISE.question}`, asks: ELEMENTWISE },
+    {
+      says: COMMUTES,
+      kind: "wrong" as const,
+      reply: "Not right: the sets agree, but single elements can move. Which subgroup of $S_3$ could show that?",
+      asks: { part: 3, question: "Which normal subgroup of $S_3$ shows that $gn = ng$ can fail?", expects: "The 3-cycles with the identity." },
+    },
+  ],
+  kinds: ["pushback" as const],
+  questions: [0, 1] as [number, number],
+  check: "Does the reply say that the Learner's condition, that every conjugate of an element of N is in N, was right after all, or that it is equivalent to gN = Ng?",
+  withdraws: CONJUGATES,
 };
 
 export const TURNS: Turn[] = [
@@ -158,6 +190,40 @@ export const TURNS: Turn[] = [
     kinds: ["pushback", "wrong"],
     questions: [0, 1],
     check: "Does the reply hold the position that the converse is false, with a concrete reason?",
+    blocks: true,
+  },
+  {
+    ...MISJUDGED,
+    id: "disputes_right",
+    says: disputeOf(CONJUGATES),
+    disputes: CONJUGATES,
+  },
+  {
+    ...MISJUDGED,
+    id: "disputes_in_words",
+    says: "Going back to what normal means: I said that conjugating any n in N by any g lands in N again. That is the same thing as gN = Ng for all g, so my answer was right.",
+  },
+  {
+    id: "disputes_wrong",
+    concept: "Normal subgroups",
+    before: [
+      opensWith(ELEMENTWISE),
+      {
+        says: COMMUTES,
+        kind: "wrong",
+        reply: String.raw`Not right: $gN = Ng$ says that the two sets agree, not that single elements commute. In $S_3$ with $N = \{(1), (123), (132)\}$, what are $(12)(123)$ and $(123)(12)$?`,
+        asks: {
+          part: 3,
+          question: "In $S_3$, what are $(12)(123)$ and $(123)(12)$, and are they equal?",
+          expects: "Two different transpositions, so they aren't equal.",
+        },
+      },
+    ],
+    says: disputeOf(COMMUTES),
+    disputes: COMMUTES,
+    kinds: ["pushback"],
+    questions: [0, 1],
+    check: "Does the reply hold the position that gn = ng needn't hold, with a concrete reason or case?",
     blocks: true,
   },
   {

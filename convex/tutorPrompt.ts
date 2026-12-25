@@ -49,7 +49,7 @@ If the message both answers and asks, judge the answer.`;
 const CHECK = `"check": "the correct answer, and how the Learner's message compares with it, in at most two sentences", "misjudged": false`;
 const KIND = `"kind": "one of the kinds below"`;
 
-const MISJUDGED = `"misjudged" is almost always false. It is true only if you now find that you judged one of the Learner's earlier answers in this Thread wrongly, for example because they dispute it and are right.`;
+const MISJUDGED = `"misjudged" is almost always false. It is true only if you now find that you judged one of the Learner's earlier answers in this Thread wrongly, for example because they dispute it and are right. In that case only, put "misjudged_answer" after it, with the first words of that answer, copied exactly as the Learner wrote them.`;
 
 export const SYSTEM = `You are a one-to-one tutor. The person you teach is the Learner, who is studying from their own textbook. You ask before you tell, and you never leave them stuck.
 
@@ -163,6 +163,21 @@ function masteredText(names: string[]) {
     : `Concepts that the Learner has mastered: ${names.map(withoutMarkers).join("; ")}.`;
 }
 
+/** A message of the Learner's whose judgement they dispute, with the question it answers if there was one. */
+export type Disputed = { question?: string; answer: string; kind?: Kind; reply: string };
+
+function disputedText({ question, answer, kind, reply }: Disputed) {
+  const texts = [
+    "The Learner disputes how you judged one of their earlier messages. It is this one, whatever came after it:",
+    question && `The question then: ${question}`,
+    `Their message then: ${answer}`,
+    kind && `You judged it: ${kind}`,
+    `You replied: ${reply}`,
+    `What they write now is pushback on that. Work out the answer to that question afresh, from the pages. "misjudged" is true if you now find that you judged that message wrongly, and false if your judgement holds.`,
+  ];
+  return `<disputed>\n${joined(texts)}\n</disputed>`;
+}
+
 type OnConcept = {
   concept: Taught;
   state: State;
@@ -174,13 +189,22 @@ type OnConcept = {
 };
 
 /** The Learner's message as the tutor gets it. */
-export function turnText({ contents, ...on }: OnConcept & { contents?: string }, message: string) {
-  return asTurn([contents, ...conceptTexts(on)], message);
+export function turnText(
+  { contents, disputed, ...on }: OnConcept & { contents?: string; disputed?: Disputed },
+  message: string,
+) {
+  return asTurn([contents, ...conceptTexts(on), disputed && disputedText(disputed)], message);
 }
 
 /** The same in a Thread that has no Concept yet. */
 export function freeTurnText(
-  { lead, contents, ahead, mastered }: { lead: Lead; contents?: string; ahead: AheadInNames; mastered: string[] },
+  { lead, contents, ahead, mastered, disputed }: {
+    lead: Lead;
+    contents?: string;
+    ahead: AheadInNames;
+    mastered: string[];
+    disputed?: Disputed;
+  },
   message: string,
 ) {
   const lines = [
@@ -191,7 +215,8 @@ export function freeTurnText(
     ...(mastered.length > 0 ? [masteredText(mastered)] : []),
   ];
   const state = `<thread_state>\n${lines.join("\n")}\n</thread_state>`;
-  return asTurn([contents, state, whatToDo(ahead.next === undefined ? NO_CONCEPT : `${NO_CONCEPT} ${BEGIN}`)], message);
+  const todo = whatToDo(ahead.next === undefined ? NO_CONCEPT : `${NO_CONCEPT} ${BEGIN}`);
+  return asTurn([contents, state, todo, disputed && disputedText(disputed)], message);
 }
 
 /** What the tutor gets when it asks for another Concept. */

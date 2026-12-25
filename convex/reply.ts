@@ -7,7 +7,7 @@ import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { citationReader } from "./citations";
 import type { Citation } from "./citations";
 import { sure } from "./checks";
-import { asSent, historyOf, lookupsOf, sizeOf } from "./history";
+import { asSent, historyOf, lookupsOf, messageFor, sizeOf } from "./history";
 import { goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
 import type { Problem } from "./model";
@@ -67,7 +67,13 @@ export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
     else await ctx.db.patch(reply._id, NO_LOOKUPS);
     // Without the question that it may have been about to ask, because that isn't open.
     const kept = judged ? `${judgeLine(judged)}\n${shown}` : shown;
-    await ctx.db.patch(reply._id, { sent: kept, judged, status: "stopped", writing: undefined });
+    await ctx.db.patch(reply._id, {
+      sent: kept,
+      judged,
+      status: "stopped",
+      model: writing?.model,
+      writing: undefined,
+    });
   }
   await goOnWithPages(ctx);
 }
@@ -224,7 +230,7 @@ export const threadSoFar = internalQuery({
   handler: async (ctx, args) => {
     const reply = await beingWritten(ctx, args);
     if (!reply) return null;
-    const history = await historyOf(ctx, reply.thread, reply.n);
+    const history = await historyOf(ctx, reply.thread, reply);
     const { restart, messages } = history;
     return {
       messages: [...asSent(history), ...lookupsOf(reply)],
@@ -328,16 +334,6 @@ export const startAgain = internalMutation({
 async function beingWritten(ctx: QueryCtx, { reply: id, attempt }: Attempt) {
   const reply = await ctx.db.get(id);
   return reply?.writing?.attempt === attempt ? reply : null;
-}
-
-/** The message that a reply answers. */
-async function messageFor(ctx: QueryCtx, reply: Doc<"messages">) {
-  const message = await ctx.db
-    .query("messages")
-    .withIndex("by_thread", (q) => q.eq("thread", reply.thread).lt("n", reply.n))
-    .order("desc")
-    .first();
-  return sure(message);
 }
 
 /** What the Learner sees of a reply. */

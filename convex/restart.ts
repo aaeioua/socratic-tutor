@@ -8,12 +8,13 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { contentsOf } from "./bookList";
 import { asSent, historyOf, sizeOf } from "./history";
 import type { History } from "./history";
-import { resultOf } from "./learnerModel";
+import { questionsWithdrawn, resultOf } from "./learnerModel";
 import { MOST_TOKENS } from "./model";
 import { askedIn } from "./replyFormat";
 import { pagesHad, turnFor } from "./turn";
 import { restartText } from "./tutorPrompt";
 import type { AskedBefore } from "./tutorPrompt";
+import type { Said } from "./turn";
 
 // In tokens. A longer Thread costs more and is slower, long before it no longer fits.
 const LONG = 60_000;
@@ -29,9 +30,9 @@ const KEPT_AT_LEAST = 3;
 const MAX_LENGTH = 600;
 
 /** What to save with the Learner's message when it is sent. Starts the model again first if it has to. */
-export async function turnWithRoom(ctx: MutationCtx, thread: Doc<"threads">, message: string) {
+export async function turnWithRoom(ctx: MutationCtx, thread: Doc<"threads">, said: Said) {
   const history = await historyOf(ctx, thread._id);
-  const turn = await turnFor(ctx, thread, message, history);
+  const turn = await turnFor(ctx, thread, said, history);
   const sizeWith = (start: Parameters<typeof asSent>[0]) =>
     sizeOf([...asSent(start), { role: "learner", text: turn.sent }]);
   const size = sizeWith(history);
@@ -57,7 +58,7 @@ export async function turnWithRoom(ctx: MutationCtx, thread: Doc<"threads">, mes
   // The last exchanges may be all there is.
   if (sizeWith(shorter) >= size) return turn;
   await ctx.db.insert("restarts", { owner: thread.owner, thread: thread._id, ...shorter.restart });
-  return await turnFor(ctx, thread, message, await historyOf(ctx, thread._id));
+  return await turnFor(ctx, thread, said, await historyOf(ctx, thread._id));
 }
 
 /** The lowest number that is enough, given that all above it are too, or `most` if none is. */
@@ -78,6 +79,12 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
   const contents = await contentsOf(ctx, thread.project);
   const had = await pagesHad(ctx, thread, history);
   const results = await resultsOf(ctx, history.messages);
+  // What went before the last restart was kept as it stood then.
+  const withdrawn = await questionsWithdrawn(ctx, thread.project);
+  const before = (history.restart?.questions ?? []).map(({ question, went }) => ({
+    question,
+    went: withdrawn.has(question) ? undefined : went,
+  }));
   const starts = history.messages.filter(({ role }) => role === "learner").map(({ n }) => n);
 
   return (count: number, lists?: Lists) => {
@@ -86,7 +93,7 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
     const messages = history.messages.filter(({ n }) => n >= from);
     const { wrote, questions } = lists ?? {
       wrote: [...(history.restart?.wrote ?? []), ...older.flatMap(wordsOf)],
-      questions: askedBefore(history.restart?.questions ?? [], older, results),
+      questions: askedBefore(before, older, results),
     };
     // What the messages that stay have with them isn't given twice.
     const pages = had && !messages.some(had.isWith) ? had : undefined;
@@ -122,7 +129,7 @@ type Result = Extract<Doc<"log">["entry"], { type: "result" }>;
 /** The results that these messages gave, oldest first. */
 async function resultsOf(ctx: QueryCtx, messages: Doc<"messages">[]) {
   const all = await Promise.all(messages.map(({ _id }) => resultOf(ctx, _id)));
-  return all.flatMap((one) => one ?? []);
+  return all.flatMap((one) => (one && !one.withdrawn ? [one] : []));
 }
 
 /** Each question once, those from before the last restart first, with how it went if that is known by now. */

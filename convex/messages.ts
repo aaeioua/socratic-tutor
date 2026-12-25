@@ -9,10 +9,11 @@ import { isUnfinished, startReply, stopReply } from "./reply";
 import { turnWithRoom } from "./restart";
 import schema from "./schema";
 import { beginTurn } from "./turn";
+import type { Said } from "./turn";
 
 const MAX_LENGTH = 20_000;
 
-const { role, shown, lead, model, status, problem, citations } = schema.tables.messages.validator.fields;
+const { role, shown, lead, model, status, problem, citations, flagged } = schema.tables.messages.validator.fields;
 
 /** Adds the Learner's message to a Thread. The reply writes itself from there. */
 export const send = mutation({
@@ -21,7 +22,7 @@ export const send = mutation({
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const text = checkedText(args.text);
-    await sendMessage(ctx, await requireThread(ctx, owner, args.thread), text);
+    await sendMessage(ctx, await requireThread(ctx, owner, args.thread), { text });
     await ctx.db.patch(args.thread, { usedAt: Date.now() });
     return null;
   },
@@ -56,10 +57,12 @@ export const sendAgain = mutation({
       });
     }
     const n = await nextPlace(ctx, message.thread);
-    const thread = await beginTurn(ctx, await requireThread(ctx, owner, message.thread));
+    // In other words it may be something else, such as an answer.
+    const disputes = text === message.shown ? message.disputes : undefined;
+    const thread = await beginTurn(ctx, await requireThread(ctx, owner, message.thread), { text, disputes });
     // What it is sent with is made anew, because the Thread may have gone on since.
-    const turn = await turnWithRoom(ctx, thread, text);
-    await ctx.db.patch(_id, { n, shown: text, ...turn, status: "complete", problem: undefined });
+    const turn = await turnWithRoom(ctx, thread, { text, disputes });
+    await ctx.db.patch(_id, { n, shown: text, disputes, ...turn, status: "complete", problem: undefined });
     await addReply(ctx, thread, n + 1);
     await ctx.db.patch(thread._id, { usedAt: Date.now() });
     return null;
@@ -104,6 +107,8 @@ export const list = query({
       // The tutor is looking something up, or reading what it found.
       isLookingUp: v.optional(v.literal(true)),
       citations,
+      // What the Learner reported about it.
+      flagged,
       // What the log got from the answer that this replies to.
       result: v.optional(resultShown),
     }),
@@ -121,11 +126,12 @@ export const list = query({
 });
 
 async function asShown(ctx: QueryCtx, { writing, lookups, ...message }: Doc<"messages">) {
-  const { _id, role, shown, lead, model, status, problem } = message;
+  const { _id, role, shown, lead, model, status, problem, flagged } = message;
   const citations = message.citations?.length ? message.citations : undefined;
   const startsAgain = status === "cut_off" && writing ? (true as const) : undefined;
   const isLookingUp = status === "writing" && lookups && shown === "" ? (true as const) : undefined;
-  return { _id, role, shown, lead, model, status, problem, startsAgain, isLookingUp, citations, result: await resultFrom(ctx, message) };
+  const result = await resultFrom(ctx, message);
+  return { _id, role, shown, lead, model, status, problem, startsAgain, isLookingUp, citations, flagged, result };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */
@@ -144,16 +150,17 @@ export function checkedText(text: string) {
 }
 
 /** Saves the message and has a reply written to it. */
-export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, text: string) {
+export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, said: Said) {
   const n = await nextPlace(ctx, before._id);
-  const thread = await beginTurn(ctx, before);
+  const thread = await beginTurn(ctx, before, said);
   await ctx.db.insert("messages", {
     owner: thread.owner,
     thread: thread._id,
     n,
     role: "learner",
-    shown: text,
-    ...(await turnWithRoom(ctx, thread, text)),
+    shown: said.text,
+    disputes: said.disputes,
+    ...(await turnWithRoom(ctx, thread, said)),
     status: "complete",
   });
   await addReply(ctx, thread, n + 1);
@@ -184,7 +191,7 @@ function lastMessage(ctx: QueryCtx, thread: Id<"threads">) {
     .first();
 }
 
-async function requireMessage(ctx: QueryCtx, owner: string, id: Id<"messages">) {
+export async function requireMessage(ctx: QueryCtx, owner: string, id: Id<"messages">) {
   const message = await ctx.db.get(id);
   if (message?.owner !== owner) {
     throw new ConvexError({ code: "NO_MESSAGE", message: "This message doesn't exist." });

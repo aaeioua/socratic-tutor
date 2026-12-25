@@ -18,8 +18,11 @@ import { sure } from "./checks";
 import { KINDS } from "./policy";
 import type { Asked, Kind } from "./policy";
 
-/** How a message was judged, and whether the tutor now finds that it judged an earlier answer wrongly. */
-export type Judgement = { kind: Kind; misjudged: boolean };
+/**
+ * How a message was judged, and whether the tutor now finds that it judged an
+ * earlier answer wrongly, with that answer's first words if it gave them.
+ */
+export type Judgement = { kind: Kind; misjudged: boolean; misjudgedAnswer?: string };
 
 /** What the tutor wants to see before it replies. */
 export type Lookup =
@@ -72,7 +75,9 @@ export function visibleIn(text: string): string {
 export function judgementIn(text: string): Judgement | undefined {
   const [, line, kind] = [...text.matchAll(JUDGE)].at(-1) ?? [];
   if (!line || !isKind(kind)) return undefined;
-  return { kind, misjudged: /"misjudged"\s*:\s*true/.test(line) };
+  if (!/"misjudged"\s*:\s*true/.test(line)) return { kind, misjudged: false };
+  const [, answer] = /"misjudged_answer"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(line) ?? [];
+  return { kind, misjudged: true, ...(answer && { misjudgedAnswer: unescaped(answer) }) };
 }
 
 function isKind(kind: string | undefined): kind is Kind {

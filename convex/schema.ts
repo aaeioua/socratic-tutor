@@ -44,11 +44,33 @@ const kind = v.union(
   v.literal("other"),
 );
 
-const turn = v.object({
-  role,
-  shown: v.string(),
-  sent: v.string(),
+const judged = v.object({
+  kind,
+  // The tutor found that it had judged an earlier answer in this Thread wrongly.
+  misjudged: v.boolean(),
+  // The first words of that answer, if it said which.
+  misjudgedAnswer: v.optional(v.string()),
+  // The exact model that judged it.
+  model: v.string(),
 });
+
+const citation = v.object({
+  source: v.id("sources"),
+  page: v.number(),
+  // From that page, which the Learner doesn't see.
+  words: v.string(),
+  // Whether the words are really on it, so that they show the place.
+  found: v.boolean(),
+  // The sentence in the reply that it follows.
+  sentence: v.string(),
+});
+
+/** What the Learner can say is wrong with a reply. */
+export const flagReason = v.union(
+  v.literal("judged_wrongly"),
+  v.literal("wrong_or_badly_cited"),
+  v.literal("not_helpful"),
+);
 
 export default defineSchema({
   settings: ownedTable({
@@ -141,15 +163,11 @@ export default defineSchema({
       ),
     ),
     // How the message it answers was judged, once the reply has ended.
-    judged: v.optional(
-      v.object({
-        kind,
-        // The tutor found that it had judged an earlier answer in this Thread wrongly.
-        misjudged: v.boolean(),
-        // The exact model that judged it.
-        model: v.string(),
-      }),
-    ),
+    judged: v.optional(judged),
+    // The reply that the Learner disputes with this message, by the button under it.
+    disputes: v.optional(v.id("messages")),
+    // What the Learner said is wrong with this reply. The record of it is in flaggedReplies.
+    flagged: v.optional(v.array(flagReason)),
     model: v.optional(v.string()),
     status: v.union(
       v.literal("waiting"),
@@ -172,20 +190,7 @@ export default defineSchema({
       }),
     ),
     // One for each "(p. N)" in what is shown, in the same order.
-    citations: v.optional(
-      v.array(
-        v.object({
-          source: v.id("sources"),
-          page: v.number(),
-          // From that page, which the Learner doesn't see.
-          words: v.string(),
-          // Whether the words are really on it, so that they show the place.
-          found: v.boolean(),
-          // The sentence in the reply that it follows.
-          sentence: v.string(),
-        }),
-      ),
-    ),
+    citations: v.optional(v.array(citation)),
   })
     .index("by_thread", ["thread", "n"])
     // Finds the questions asked on a Concept, in any Thread.
@@ -231,6 +236,7 @@ export default defineSchema({
         // The reply that judged it.
         message: v.optional(v.id("messages")),
       }),
+      // The tutor agreed that it had judged the answer wrongly, so its result counts for nothing.
       v.object({
         type: v.literal("withdrawal"),
         result: v.id("log"),
@@ -248,7 +254,9 @@ export default defineSchema({
     // Finds the corrections in a Project.
     .index("by_type", ["project", "entry.type", "at"])
     // Finds the result that a reply gave.
-    .index("by_message", ["entry.message"]),
+    .index("by_message", ["entry.message"])
+    // Finds the withdrawal of a result.
+    .index("by_withdrawn", ["entry.result"]),
 
   concepts: ownedTable({
     project: v.id("projects"),
@@ -423,18 +431,30 @@ export default defineSchema({
     .index("by_chapter", ["task.chapter", "task.kind"])
     .index("by_source", ["source", "task.kind", "task.page"]),
 
+  // A copy of all that a checking case is made from, so it doesn't change with the Thread.
   flaggedReplies: ownedTable({
     project: v.id("projects"),
     message: v.id("messages"),
-    reason: v.union(
-      v.literal("judged_wrongly"),
-      v.literal("wrong_or_badly_cited"),
-      v.literal("not_helpful"),
-    ),
-    model: v.string(),
-    reply: turn,
-    turnsBefore: v.array(turn),
-  }).index("by_project", ["project"]),
+    reasons: v.array(flagReason),
+    // The exact model. Not on a reply that was stopped before the app kept it.
+    model: v.optional(v.string()),
+    // As the Learner saw it, and as the model wrote it.
+    reply: v.object({
+      shown: v.string(),
+      sent: v.string(),
+      judged: v.optional(judged),
+      citations: v.optional(v.array(citation)),
+    }),
+    // Those that the model still had as they were. A text in the request stands for any before them.
+    turnsBefore: v.array(v.object({ role, shown: v.string(), judged: v.optional(judged) })),
+    // What the model was sent for the reply, with what it looked up. The system prompt is the one in use when it was flagged.
+    request: v.object({
+      system: v.string(),
+      messages: v.array(v.object({ role, text: v.string() })),
+    }),
+  })
+    .index("by_project", ["project"])
+    .index("by_message", ["message"]),
 
   version: ownedTable({
     data: v.number(),

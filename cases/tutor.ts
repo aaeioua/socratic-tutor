@@ -26,6 +26,8 @@ export type Scene = {
   lead?: Lead;
   before: Exchange[];
   says: string;
+  // It is said by pressing "Judged me wrongly" on the reply to this message.
+  disputes?: string;
   // The Thread was started from the Concept's Chapter, and no Concept has begun.
   notBegun?: true;
   // The names of Concepts mastered before.
@@ -61,6 +63,8 @@ export type Reply = {
   citations: Pick<Citation, "page" | "words" | "found" | "sentence">[];
   // The one that the Thread is on after the reply.
   concept: string;
+  // The answers whose results it withdrew. Not in a run from before results could be withdrawn.
+  withdrawn?: string[];
 };
 
 /** What the Learner wrote, and the reply that a model gave. */
@@ -84,7 +88,7 @@ export async function sayToTutor(scene: Scene, answer?: Fetch): Promise<Reply> {
 
 /** Goes on after the scene's last message for as long as there is something to say, and returns all that a model answered. */
 export async function talkToTutor(
-  { before, says, ...on }: Scene,
+  { before, says, disputes, ...on }: Scene,
   nextFrom: (turns: Turn[]) => Promise<string | undefined>,
   answer: Fetch = realFetch,
 ): Promise<Turn[]> {
@@ -99,7 +103,8 @@ export async function talkToTutor(
     if (scripts.length > 0) throw new Error("The Thread before the message didn't go as it is written.");
     const turns: Turn[] = [];
     for (let next: string | undefined = says; next; next = await nextFrom(turns)) {
-      turns.push({ says: next, reply: await thread.say(next) });
+      const isDispute = disputes !== undefined && turns.length === 0;
+      turns.push({ says: next, reply: await (isDispute ? thread.dispute(disputes) : thread.say(next)) });
     }
     return turns;
   });
@@ -112,7 +117,7 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 }
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
-async function threadOn(scene: Omit<Scene, "before" | "says">) {
+async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
   const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted } = scene;
   const t = convexTest(schema);
   rankSearches();
@@ -152,34 +157,52 @@ async function threadOn(scene: Omit<Scene, "before" | "says">) {
 
   return {
     /** Sends a message and waits for the whole reply. */
-    async say(text: string): Promise<Reply> {
+    async say(text: string) {
       await learner.mutation(api.messages.send, { thread, text });
-      for (;;) {
-        await sleep(LOOK_EVERY_MS);
-        const [last, before] = await t.run((ctx) =>
-          ctx.db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread)).order("desc").take(2),
-        );
-        if (last!.problem) throw new ModelError(last!.problem);
-        if (last!.status !== "complete") continue;
-        const { judged, model, shown, sent, lookups = [], citations = [] } = last!;
-        const concept = await t.run(async (ctx) => {
-          const { concept } = (await ctx.db.get(thread))!;
-          return concept ? (await ctx.db.get(concept))!.name : "no Concept";
-        });
-        return {
-          kind: judged?.kind,
-          model: model!,
-          shown,
-          sent,
-          // The table comes again with another Concept.
-          policy: policyIn([before!.sent, ...lookups.map(({ answer }) => answer)].findLast((text) => TABLE.test(text))!),
-          lookups: lookups.map(({ by, asked }) => ({ by, asked })),
-          citations: citations.map(({ page, words, found, sentence }) => ({ page, words, found, sentence })),
-          concept,
-        };
-      }
+      return await nextReply();
+    },
+    /** Says that the reply to this message judged it wrongly, and waits for what the tutor says to that. */
+    async dispute(says: string) {
+      const messages = await t.run((ctx) => ctx.db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread)).collect());
+      const reply = messages[messages.findIndex(({ shown }) => shown === says) + 1]!;
+      await learner.mutation(api.flags.flag, { reply: reply._id, reason: "judged_wrongly" });
+      return await nextReply();
     },
   };
+
+  async function nextReply(): Promise<Reply> {
+    for (;;) {
+      await sleep(LOOK_EVERY_MS);
+      const [last, before] = await t.run((ctx) =>
+        ctx.db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread)).order("desc").take(2),
+      );
+      if (last!.problem) throw new ModelError(last!.problem);
+      if (last!.status !== "complete") continue;
+      const { judged, model, shown, sent, lookups = [], citations = [] } = last!;
+      const concept = await t.run(async (ctx) => {
+        const { concept } = (await ctx.db.get(thread))!;
+        return concept ? (await ctx.db.get(concept))!.name : "no Concept";
+      });
+      return {
+        kind: judged?.kind,
+        model: model!,
+        shown,
+        sent,
+        // The table comes again with another Concept.
+        policy: policyIn([before!.sent, ...lookups.map(({ answer }) => answer)].findLast((text) => TABLE.test(text))!),
+        lookups: lookups.map(({ by, asked }) => ({ by, asked })),
+        citations: citations.map(({ page, words, found, sentence }) => ({ page, words, found, sentence })),
+        concept,
+        withdrawn: await withdrawnAnswers(),
+      };
+    }
+  }
+
+  async function withdrawnAnswers() {
+    const log = await t.run((ctx) => ctx.db.query("log").collect());
+    const withdrawn = new Set(log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [entry.result] : [])));
+    return log.flatMap(({ _id, entry }) => (entry.type === "result" && withdrawn.has(_id) ? [entry.answer] : []));
+  }
 }
 
 const TABLE = /<what_to_do>\n([^]*?)\n<\/what_to_do>/;

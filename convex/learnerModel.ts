@@ -18,11 +18,15 @@ const MAX_ENTRIES = 1000;
 const REBUILT_AT_ONCE = 50;
 // The last questions on a Concept that the tutor is told of.
 const MAX_ASKED = 60;
+// How far back a misjudged answer is looked for, in results of the Project.
+const MAX_SEARCHED = 300;
 
 const { status, estimate } = schema.tables.concepts.validator.fields;
 const [resultEntry, , correctionEntry] = schema.tables.log.validator.fields.entry.members;
 const { part, root, question, answer, kind, outcome } = resultEntry.fields;
 const { says } = correctionEntry.fields;
+// The tutor agreed that it had judged the answer wrongly.
+const withdrawn = v.optional(v.literal(true));
 
 /** A Part with where it stands. */
 export const partShown = v.object({
@@ -49,7 +53,7 @@ export const get = query({
       v.object({
         ...partShown.fields,
         // Oldest first.
-        results: v.array(v.object({ _id: v.id("log"), at: v.number(), root, question, answer, kind, outcome })),
+        results: v.array(v.object({ _id: v.id("log"), at: v.number(), root, question, answer, kind, outcome, withdrawn })),
       }),
     ),
   }),
@@ -66,15 +70,15 @@ export const get = query({
     return {
       status: standing.status,
       estimate: standing.estimate,
-      counted: resultsSince.filter(({ outcome }) => outcome !== "not_counted").length,
+      counted: resultsSince.filter(({ outcome, withdrawn }) => outcome !== "not_counted" && !withdrawn).length,
       ownWord: standing.status === "mastered" && standing.onWord.length > 0,
       corrections,
       parts: partsShown(concept, standing).map((one) => ({
         ...one,
         results: results
           .filter(({ part }) => part === one.id)
-          .map(({ _id, at, root, question, answer, kind, outcome }) => ({
-            _id, at, root, question, answer, kind, outcome,
+          .map(({ _id, at, root, question, answer, kind, outcome, withdrawn }) => ({
+            _id, at, root, question, answer, kind, outcome, withdrawn,
           })),
       })),
     };
@@ -111,16 +115,16 @@ export async function partsCorrected(ctx: QueryCtx, project: Id<"projects">, aft
 }
 
 /** What a line in the Thread says about a result. */
-export const resultShown = v.object({ concept: v.id("concepts"), part: v.string(), outcome });
+export const resultShown = v.object({ concept: v.id("concepts"), part: v.string(), outcome, withdrawn });
 
 /** The result that a reply gave, with its Part in words. */
 export async function resultFrom(ctx: QueryCtx, { _id, judged }: Pick<Doc<"messages">, "_id" | "judged">) {
   if (!judged) return undefined;
   const logged = await resultOf(ctx, _id);
   if (!logged) return undefined;
-  const { concept, part: id, outcome } = logged;
+  const { concept, part: id, outcome, withdrawn } = logged;
   const part = (await ctx.db.get(concept))?.parts.find((one) => one.id === id);
-  return part && { concept, part: part.text, outcome };
+  return part && { concept, part: part.text, outcome, withdrawn };
 }
 
 /** What the log got from a reply, if anything. */
@@ -129,7 +133,60 @@ export async function resultOf(ctx: QueryCtx, reply: Id<"messages">) {
     .query("log")
     .withIndex("by_message", (q) => q.eq("entry.message", reply))
     .first();
-  return logged?.entry.type === "result" ? { ...logged.entry, concept: logged.concept } : undefined;
+  return logged ? await asResult(ctx, logged) : undefined;
+}
+
+/** A result with its Concept, and whether it was withdrawn. */
+async function asResult(ctx: QueryCtx, { _id, concept, entry }: Doc<"log">) {
+  if (entry.type !== "result") return undefined;
+  const withdrawal = await ctx.db
+    .query("log")
+    .withIndex("by_withdrawn", (q) => q.eq("entry.result", _id))
+    .first();
+  return { ...entry, _id, concept, withdrawn: withdrawal ? (true as const) : undefined };
+}
+
+/**
+ * The result of a Thread that wasn't withdrawn and whose answer starts with these
+ * words, or the last one if none are given. If several fit, it is the only one that
+ * isn't a pass, because that is what a Learner disputes. Otherwise nobody can tell.
+ */
+export async function misjudgedIn(ctx: QueryCtx, { _id: thread, project }: Doc<"threads">, words?: string) {
+  const log = await ctx.db
+    .query("log")
+    .withIndex("by_type", (q) => q.eq("project", project).eq("entry.type", "result"))
+    .order("desc")
+    .take(MAX_SEARCHED);
+  const fitting = [];
+  for (const one of log) {
+    if (one.entry.type !== "result" || !one.entry.message) continue;
+    if (words !== undefined && !startsWith(one.entry.answer, words)) continue;
+    if ((await ctx.db.get(one.entry.message))?.thread !== thread) continue;
+    const result = await asResult(ctx, one);
+    if (!result || result.withdrawn) continue;
+    if (words === undefined) return result;
+    fitting.push(result);
+  }
+  if (fitting.length <= 1) return fitting[0];
+  const notPassed = fitting.filter(({ outcome }) => outcome !== "pass");
+  return notPassed.length === 1 ? notPassed[0] : undefined;
+}
+
+/** The questions in a Project whose result was withdrawn. */
+export async function questionsWithdrawn(ctx: QueryCtx, project: Id<"projects">) {
+  const log = await ctx.db
+    .query("log")
+    .withIndex("by_type", (q) => q.eq("project", project).eq("entry.type", "withdrawal"))
+    .order("desc")
+    .take(MAX_ENTRIES);
+  const results = await Promise.all([...withdrawnIn(log)].map((id) => ctx.db.get(id)));
+  return new Set(results.flatMap((one) => (one?.entry.type === "result" ? [one.entry.root, one.entry.question] : [])));
+}
+
+/** Whether an answer starts with these words as a model may copy them, or the reason that was given after it does. */
+function startsWith(answer: string, words: string) {
+  const plain = (text: string) => `${(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ")} `;
+  return answer.split("\n\n").some((one) => plain(one).startsWith(plain(words)));
 }
 
 /** The log of a Concept, oldest entry first. */
@@ -143,7 +200,15 @@ export async function logOn(ctx: QueryCtx, concept: Doc<"concepts">) {
 }
 
 function resultsIn(log: Doc<"log">[]) {
-  return log.flatMap(({ _id, at, entry }) => (entry.type === "result" ? [{ _id, at, ...entry }] : []));
+  const isWithdrawn = withdrawnIn(log);
+  return log.flatMap(({ _id, at, entry }) =>
+    entry.type === "result" ? [{ _id, at, ...entry, withdrawn: isWithdrawn.has(_id) ? (true as const) : undefined }] : [],
+  );
+}
+
+/** The results that were withdrawn. */
+function withdrawnIn(log: Doc<"log">[]) {
+  return new Set(log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [entry.result] : [])));
 }
 
 /** The questions asked on a Concept in any Thread, and how each went if anything came of it. */
@@ -154,7 +219,8 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
     .order("desc")
     .take(MAX_ASKED);
   const went = new Map<string, AskedBefore["went"]>();
-  for (const { root, question, kind, outcome } of resultsIn(await logOn(ctx, concept))) {
+  for (const { root, question, kind, outcome, withdrawn } of resultsIn(await logOn(ctx, concept))) {
+    if (withdrawn) continue;
     for (const one of [root, question]) if (one !== undefined) went.set(one, { kind, outcome });
   }
   // These are the last ones, so they go to the end, with how they went.
@@ -168,8 +234,8 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
 }
 
 export function standingOn({ parts }: Doc<"concepts">, log: Doc<"log">[]) {
-  // Nothing makes withdrawals yet.
-  const counting = log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [] : [entry]));
+  const isWithdrawn = withdrawnIn(log);
+  const counting = log.flatMap(({ _id, entry }) => (entry.type === "withdrawal" || isWithdrawn.has(_id) ? [] : [entry]));
   return standingFrom(parts.map(({ id }) => id), counting);
 }
 
@@ -208,6 +274,12 @@ export async function logResult(
   result: Omit<Infer<typeof resultEntry>, "type">,
 ) {
   await addToLog(ctx, concept, at, { type: "result", ...result });
+}
+
+/** Has a result count for nothing. It stays in the log. */
+export async function withdraw(ctx: MutationCtx, { _id, concept }: { _id: Id<"log">; concept: Id<"concepts"> }) {
+  const on = await ctx.db.get(concept);
+  if (on) await addToLog(ctx, on, Date.now(), { type: "withdrawal", result: _id });
 }
 
 /** Adds an entry to the log, and saves where the Concept stands after it. */

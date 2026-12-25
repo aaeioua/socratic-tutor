@@ -41,6 +41,13 @@ const OUTCOME = {
   not_counted: { text: "Not counted", colour: "text-muted-foreground" },
 };
 
+// The tutor agreed that it had judged the answer wrongly.
+const WITHDRAWN = { text: "Withdrawn", colour: "text-muted-foreground" };
+
+function shownOutcome({ outcome, withdrawn }: Pick<Result, "outcome" | "withdrawn">) {
+  return withdrawn ? WITHDRAWN : OUTCOME[outcome];
+}
+
 export function StatusText({ status }: { status: ConceptDetails["status"] }) {
   const { text, colour } = STATUS[status];
   return <span className={cn("shrink-0 text-sm", colour)}>{text}</span>;
@@ -69,9 +76,9 @@ export function CurrentConcept({ _id, name, parts }: Taught) {
 }
 
 /** What was recorded of an answer. */
-export function ResultLine({ concept, part, outcome }: ResultShown) {
+export function ResultLine({ concept, part, ...result }: ResultShown) {
   const { openConcept } = usePanel();
-  const { text, colour } = OUTCOME[outcome];
+  const { text, colour } = shownOutcome(result);
   return (
     <button
       type="button"
@@ -165,8 +172,11 @@ function Part({ text, state, onWord, results }: PartDetails) {
   );
 }
 
-function Answer({ at, root, question, answer, kind, outcome }: Result) {
-  const { text, colour } = OUTCOME[outcome];
+function Answer({ at, root, question, answer, kind, outcome, withdrawn }: Result) {
+  const { text, colour } = shownOutcome({ outcome, withdrawn });
+  const why = withdrawn
+    ? "Withdrawn, because the tutor found that it had judged this wrongly."
+    : outcome === "not_counted" && whyNotCounted(kind);
   return (
     <>
       <p className="text-sm text-muted-foreground">
@@ -181,7 +191,7 @@ function Answer({ at, root, question, answer, kind, outcome }: Result) {
       <div className="mt-1 border-l-2 pl-3">
         <Markdown text={answer} />
       </div>
-      {outcome === "not_counted" && <p className="mt-1 text-sm text-muted-foreground">{whyNotCounted(kind)}</p>}
+      {why && <p className="mt-1 text-sm text-muted-foreground">{why}</p>}
     </>
   );
 }

@@ -5,6 +5,7 @@
  */
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { sure } from "./checks";
 import { tokensIn } from "./model";
 import type { ModelMessage } from "./model";
 import { judgeLine, judgementIn } from "./replyFormat";
@@ -19,24 +20,38 @@ export type History = {
   messages: Doc<"messages">[];
 };
 
-/** What the model has of a Thread before the message in this place, or all of it. */
-export async function historyOf(ctx: QueryCtx, thread: Id<"threads">, before = Infinity): Promise<History> {
+/** What the model has of a Thread, or had of it when this reply was begun. */
+export async function historyOf(
+  ctx: QueryCtx,
+  thread: Id<"threads">,
+  reply: Pick<Doc<"messages">, "n" | "_creationTime"> = { n: Infinity, _creationTime: Infinity },
+): Promise<History> {
   const restart = await ctx.db
     .query("restarts")
-    .withIndex("by_thread", (q) => q.eq("thread", thread))
+    .withIndex("by_thread", (q) => q.eq("thread", thread).lte("_creationTime", reply._creationTime))
     .order("desc")
     .first();
   const messages = await ctx.db
     .query("messages")
-    .withIndex("by_thread", (q) => q.eq("thread", thread).gte("n", restart?.from ?? 0))
+    .withIndex("by_thread", (q) => q.eq("thread", thread).gte("n", restart?.from ?? 0).lt("n", reply.n))
     .order("desc")
     .take(MAX_MESSAGES);
   // One that waits isn't part of what the model gets.
-  const had = messages.filter(({ n, status }) => n < before && status !== "waiting");
+  const had = messages.filter(({ status }) => status !== "waiting");
   return { restart, messages: had.toReversed() };
 }
 
-/** The same in the words that go to the model. */
+/** The message that a reply answers. */
+export async function messageFor(ctx: QueryCtx, reply: Doc<"messages">) {
+  const message = await ctx.db
+    .query("messages")
+    .withIndex("by_thread", (q) => q.eq("thread", reply.thread).lt("n", reply.n))
+    .order("desc")
+    .first();
+  return sure(message);
+}
+
+/** What the model has, in the words that go to it. */
 export function asSent({ restart, messages }: { restart: { text: string } | null; messages: Doc<"messages">[] }) {
   const sent = messages.flatMap((message): ModelMessage[] => {
     const { role, sent, judged } = message;

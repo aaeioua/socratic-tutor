@@ -21,6 +21,7 @@ import type * as conceptPrompt from "../conceptPrompt.js";
 import type * as concepts from "../concepts.js";
 import type * as findChapters from "../findChapters.js";
 import type * as findConcepts from "../findConcepts.js";
+import type * as flags from "../flags.js";
 import type * as history from "../history.js";
 import type * as jobs from "../jobs.js";
 import type * as learnerModel from "../learnerModel.js";
@@ -69,6 +70,7 @@ declare const fullApi: ApiFromModules<{
   concepts: typeof concepts;
   findChapters: typeof findChapters;
   findConcepts: typeof findConcepts;
+  flags: typeof flags;
   history: typeof history;
   jobs: typeof jobs;
   learnerModel: typeof learnerModel;

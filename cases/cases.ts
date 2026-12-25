@@ -33,6 +33,8 @@ export type Case = Scene & {
   cites?: boolean;
   // The Concept that the Thread has to be on afterwards.
   movesTo?: string;
+  // The answer whose result the reply has to withdraw. Without it, it mustn't withdraw any.
+  withdraws?: string;
   // What the reply has to have in it.
   line?: RegExp;
   // The Thread goes on, with a model that plays this Learner.

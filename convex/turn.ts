@@ -10,33 +10,36 @@ import type { GivenPage } from "./citations";
 import { sure } from "./checks";
 import { aheadIn, aheadOf, masteredIn } from "./comesNext";
 import type { Ahead } from "./comesNext";
-import { historyOf } from "./history";
+import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
-import { askedOn, logOn, logResult, partsCorrected, standingOn } from "./learnerModel";
+import { askedOn, misjudgedIn, logOn, logResult, partsCorrected, resultOf, standingOn, withdraw } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { after, JUST_TELL_ME, mayMoveOn } from "./policy";
-import type { Asked, OpenQuestion, State } from "./policy";
-import { judgementIn } from "./replyFormat";
+import type { Asked, OpenQuestion, Result, State } from "./policy";
+import { askedIn, judgementIn } from "./replyFormat";
 import type { Judgement } from "./replyFormat";
 import { freeTurnText, holdsConceptPages, judgeText, movedText, noConceptText, SAME_CONCEPT, turnText } from "./tutorPrompt";
-import type { AheadInNames, LearnerRecord, NextUp, TaughtPage } from "./tutorPrompt";
+import type { AheadInNames, Disputed, LearnerRecord, NextUp, TaughtPage } from "./tutorPrompt";
 
 // A Concept has a few. More would leave no room for the Thread.
 const MAX_PAGES = 40;
-// Whatever the model makes of it.
 const WANTS_ANSWER = new RegExp(`^${JUST_TELL_ME}[.!]*$`, "i");
 
+/** What the Learner says, and the reply that they dispute with it if they pressed the button for that. */
+export type Said = { text: string; disputes?: Id<"messages"> };
+
 /** What to save with the Learner's message when it is sent. */
-export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, message: string, history: History) {
+export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: message, disputes }: Said, history: History) {
   const { lead } = thread;
   const contents = await newContents(ctx, thread, history);
   const hasContents = contents !== undefined;
+  const disputed = disputes && (await disputedBy(ctx, disputes));
   const concept = await conceptOf(ctx, thread);
   if (!concept) {
     const ahead = await aheadIn(ctx, thread);
     const mastered = namesOf(await masteredIn(ctx, thread.project));
-    const sent = freeTurnText({ lead, contents, ahead: inNames(ahead), mastered }, message);
+    const sent = freeTurnText({ lead, contents, ahead: inNames(ahead), mastered, disputed }, message);
     return { lead, sent, hasContents, pagesOf: undefined, given: undefined, next: undefined };
   }
 
@@ -55,6 +58,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, message: st
       pages: pages?.taught,
       record: opening ? await recordOn(ctx, concept) : undefined,
       nextUp,
+      disputed,
     },
     message,
   );
@@ -66,6 +70,19 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, message: st
     pagesOf: isNew ? concept._id : undefined,
     given: pages || nextUp ? given : undefined,
     next: ahead.next && nextUp && { concept: ahead.next._id, withPages: nextUp.pages !== undefined },
+  };
+}
+
+/** What the tutor is told of a reply that is disputed. It may no longer have that itself. */
+async function disputedBy(ctx: QueryCtx, id: Id<"messages">): Promise<Disputed> {
+  const reply = sure(await ctx.db.get(id));
+  const result = await resultOf(ctx, id);
+  const asked = await lastReply(ctx, reply.thread, reply.n);
+  return {
+    question: result?.question ?? askedIn(asked?.sent ?? "")?.question,
+    answer: (await messageFor(ctx, reply)).shown,
+    kind: reply.judged?.kind,
+    reply: reply.shown,
   };
 }
 
@@ -100,8 +117,10 @@ function namesOf(concepts: Doc<"concepts">[]) {
 }
 
 /** Has the Thread go by what the Learner corrected or chose since the last reply was begun, now that they send a message. */
-export async function beginTurn(ctx: MutationCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
-  return await beginChosen(ctx, await afterCorrections(ctx, thread));
+export async function beginTurn(ctx: MutationCtx, before: Doc<"threads">, { disputes }: Said): Promise<Doc<"threads">> {
+  const thread = await afterCorrections(ctx, before);
+  // A dispute is about what came before, so what they chose waits for the message after it.
+  return disputes ? thread : await beginChosen(ctx, thread);
 }
 
 /**
@@ -182,17 +201,23 @@ function plain(name: string) {
 export async function judgeRequestFor(ctx: QueryCtx, message: Doc<"messages">, reply: Doc<"messages">) {
   const thread = await threadFor(ctx, reply);
   const concept = await conceptOf(ctx, thread);
-  if (!concept || WANTS_ANSWER.test(message.shown)) return null;
+  if (!concept || kindOf(message)) return null;
   const state = await stateOf(ctx, thread, concept, stateThen(thread, message, reply));
   const before = await lastReply(ctx, thread._id, message.n);
   return judgeText({ concept: inWords(concept), state }, { before: before?.shown, message: message.shown });
 }
 
+/** What a message is, whatever the model makes of it, if a button says so. */
+function kindOf({ shown, disputes }: Doc<"messages">) {
+  if (disputes) return "pushback";
+  return WANTS_ANSWER.test(shown) ? "wants_answer" : undefined;
+}
+
 /** How the message was judged, if the reply has got that far or the message leaves no doubt. */
 export function judgementOf(message: Doc<"messages">, reply: string): Judgement | undefined {
   const judgement = judgementIn(reply);
-  if (!WANTS_ANSWER.test(message.shown)) return judgement;
-  return { kind: "wants_answer", misjudged: judgement?.misjudged ?? false };
+  const kind = kindOf(message);
+  return kind ? { misjudged: false, ...judgement, kind } : judgement;
 }
 
 /** Brings the Thread and the log up to date with a message and the reply to it, once that has ended. */
@@ -206,13 +231,16 @@ export async function recordTurn(
     stopped?: boolean;
   },
 ) {
+  const withdrawn = judged?.misjudged ? await withdrawMisjudged(ctx, message, judged) : undefined;
   const thread = await threadFor(ctx, reply);
   const concept = await conceptOf(ctx, thread);
   if (!concept) return;
   const next = message.next && !reply.pagesOf ? await ctx.db.get(message.next.concept) : null;
   const then = { ...stateThen(thread, message, reply), next: next ?? undefined };
   const state = await stateOf(ctx, thread, concept, then);
-  const { open, askedBack, taught, explained, result, movesOn } = after(state, {
+  // Without its result, the open question can give one again.
+  const before = state.open && withdrawn && isAbout(withdrawn, state.open) ? { ...state.open, missed: false } : state.open;
+  const { open, askedBack, taught, explained, result, movesOn } = after({ ...state, open: before }, {
     ...turn,
     kind: judged?.kind,
     answer: message.shown,
@@ -233,6 +261,26 @@ export async function recordTurn(
   if (!result) return;
   // The answer came before the reply to it was begun, which a correction may have come after.
   await logResult(ctx, concept, reply._creationTime, { ...result, model: sure(judged).model, message: reply._id });
+}
+
+/**
+ * Withdraws the result that the tutor finds it was wrong to give: that of the reply
+ * the Learner disputes by the button, else of the answer that the tutor quotes, else
+ * the last one. If that reply only held to an earlier judgement, the quote counts too.
+ */
+async function withdrawMisjudged(ctx: MutationCtx, { thread, disputes }: Doc<"messages">, { misjudgedAnswer }: Judgement) {
+  const disputed = disputes && (await ctx.db.get(disputes));
+  const result =
+    disputed && disputed.judged?.kind !== "pushback"
+      ? await resultOf(ctx, disputed._id)
+      : await misjudgedIn(ctx, sure(await ctx.db.get(thread)), misjudgedAnswer);
+  if (!result || result.withdrawn) return undefined;
+  await withdraw(ctx, result);
+  return result;
+}
+
+function isAbout({ part, root, question }: Pick<Result, "part" | "root" | "question">, open: OpenQuestion) {
+  return part === open.part && (root ?? question) === open.root;
 }
 
 /** The Concept being taught, if the Thread has one that can be asked about. */

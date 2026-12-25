@@ -95,7 +95,9 @@ export function openModelAddress(port: number, secret: string) {
 function scriptIn({ job, messages }: ModelRequest): Step[] | undefined {
   if (job !== "tutoring") return undefined;
   const last = messages.findLastIndex(({ role, text }) => role === "learner" && text.includes("<learner>"));
-  const scripts = [...messages[last]!.text.matchAll(/```script\n(.*?)\n```/gs)];
+  // Not from an earlier message that this one quotes.
+  const [said = ""] = messages[last]!.text.split("<learner>").slice(-1);
+  const scripts = [...said.matchAll(/```script\n(.*?)\n```/gs)];
   const lookups = messages.slice(last + 1).filter(({ role }) => role === "learner").length;
   const script = scripts[lookups]?.[1];
   return script === undefined ? undefined : (JSON.parse(script) as Step[]);
@@ -110,8 +112,12 @@ function usual({ job, messages }: ModelRequest): Step[] {
 }
 
 /** The hidden line that a reply begins with. */
-export function judged(kind: string, { misjudged = false, pages = "enough" } = {}) {
-  return `<judge>${JSON.stringify({ check: "As expected.", misjudged, pages, kind })}</judge>\n`;
+export function judged(
+  kind: string,
+  { misjudged = false, misjudgedAnswer, pages = "enough" }: { misjudged?: boolean; misjudgedAnswer?: string; pages?: string } = {},
+) {
+  const line = { check: "As expected.", misjudged, misjudged_answer: misjudgedAnswer, pages, kind };
+  return `<judge>${JSON.stringify(line)}</judge>\n`;
 }
 
 /** What comes in place of a reply that needs more of the book, or another Concept. */

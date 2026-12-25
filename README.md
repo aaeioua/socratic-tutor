@@ -2,7 +2,7 @@
 
 A self-hosted AI tutor that teaches one person from their own material by asking before telling.
 
-It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It looks things up in your book and gives the page. It asks before it tells, one Concept at a time. When you start a Chapter, its Thread offers a Concept to begin with. Once you have mastered that, the tutor offers the next, or goes straight on to it if you let the tutor lead. If it has you wrong, "I know this" and "I don't know this" in a Concept's details put it right.
+It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It looks things up in your book and gives the page. It asks before it tells, one Concept at a time. When you start a Chapter, its Thread offers a Concept to begin with. Once you have mastered that, the tutor offers the next, or goes straight on to it if you let the tutor lead. If it has you wrong, "I know this" and "I don't know this" in a Concept's details put it right. Under each reply you can say that something is wrong with it. If it judged you wrongly, the tutor checks again, and withdraws the result if it agrees.
 
 ## Running it
 
@@ -86,10 +86,10 @@ npm run cases
 
 Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
 
-This puts 85 cases to the tutor through the app's own functions, on the sample Project:
+This puts 88 cases to the tutor through the app's own functions, on the sample Project:
 
 - 36 are answers whose right judgement is known.
-- 14 try what the tutor does with a single message.
+- 17 try what the tutor does with a single message.
 - 19 try whether it looks things up in the book and cites the right place, and 7 whether it goes on to another Concept when it should.
 - 3 go on in a Thread so long that the model was started again from a shortened text.
 - 6 are Threads of eight turns, with Claude Haiku 5.5 playing the Learner.
@@ -99,7 +99,7 @@ It lists the replies that failed, compares each group with the accepted run in `
 It takes two to three minutes and 300 to 400 requests to Claude, which come out of your allowance (about a fifth of what Claude Pro gives for five hours), so neither the check nor GitHub runs it. It uses the sign-in of the `claude` command on this computer, not the app's.
 
 - **Accepting a run**: when a whole run blocks nothing and you keep the change, copy its file from `cases/runs/` over `cases/accepted.json`, and commit it with the change.
-- **A case from a flagged reply**: when a reply in real use was bad, add the message to `cases/turns.ts`, with what came before it and one yes/no question whose sound answer is "yes". `cases/turns.ts` and `cases/tutor.ts` explain the other fields. Put it on a Concept of the sample and in words of your own, because the text of your own book may be under copyright. Then run `TIMES=5 ONLY=its-id npm run cases` before and after you change the prompt: it should fail before and pass after. Change the number of cases in `cases/texts.test.ts` and `cases/report.test.ts` too.
+- **A case from a flagged reply**: press "Something's wrong with this reply" under it, then Export. The file has the reply, the turns before it, and all that the model was sent. Add the message to `cases/turns.ts`, with what came before it and one yes/no question whose sound answer is "yes". `cases/turns.ts` and `cases/tutor.ts` explain the other fields. Put it on a Concept of the sample and in words of your own, because the text of your own book may be under copyright. Then run `TIMES=5 ONLY=its-id npm run cases` before and after you change the prompt: it should fail before and pass after. Change the number of cases in `cases/texts.test.ts` and `cases/report.test.ts` too.
 - **Cut short**, for example by Claude's limit: the same command carries on where it stopped, unless the tutor or the cases have changed since.
 - **Only some of the cases**: `ONLY=tell,pushback npm run cases`. With `TIMES=5` before it, each is tried five times, because one clean run doesn't show that a fault is gone.
 - **The model that checks the replies** is always Sonnet 5.6. `npm run cases:grader` tries it on 14 pairs of replies, one with a planted fault and one without. To try another, put `GRADER=claude-haiku-5-5`, for example, before the command.

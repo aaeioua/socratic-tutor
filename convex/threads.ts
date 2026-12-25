@@ -31,7 +31,7 @@ export const start = mutation({
       lead: "learner",
       usedAt: Date.now(),
     });
-    await sendMessage(ctx, sure(await ctx.db.get(thread)), text);
+    await sendMessage(ctx, sure(await ctx.db.get(thread)), { text });
     return thread;
   },
 });

@@ -216,7 +216,7 @@ test("a stopped reply keeps its text, and the Thread goes on", async () => {
 
   const stopped = [
     { role: "learner", shown: "Groups", status: "complete" },
-    { role: "tutor", shown: "What do ", status: "stopped" },
+    { role: "tutor", shown: "What do ", status: "stopped", model: "fake-1" },
   ];
   expect(await app.read(thread)).toEqual(stopped);
   await seconds(30);

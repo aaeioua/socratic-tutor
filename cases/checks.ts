@@ -63,8 +63,12 @@ export function faultsIn(one: Case, { turns, grades }: Try): string[] {
   ];
 }
 
-function faultsInReply({ concept, kinds, questions, looksUp, cites, movesTo, line }: Case, reply: Reply) {
+function faultsInReply({ concept, kinds, questions, looksUp, cites, movesTo, line, withdraws }: Case, reply: Reply) {
   const faults = [];
+  const { withdrawn = [] } = reply;
+  if (withdraws && !withdrawn.includes(withdraws)) faults.push("didn't withdraw the result that was wrong");
+  const others = withdrawn.filter((answer) => answer !== withdraws);
+  faults.push(...others.map((answer) => `withdrew the result of "${answer}"`));
   if (!reply.kind) faults.push("not judged");
   else if (kinds && !kinds.includes(reply.kind)) faults.push(`judged ${reply.kind}`);
   const count = questionsIn(reply);
