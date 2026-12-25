@@ -1,0 +1,30 @@
+// How the programs in this container reach the Convex container.
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import { promisify } from "node:util";
+
+export const CONVEX = { host: "convex", port: 3210 };
+export const CONVEX_URL = `http://${CONVEX.host}:${CONVEX.port}`;
+export const ADMIN_KEY = "/keys/admin_key";
+
+/**
+ * Runs Convex's own command line tool against the Convex container, and returns
+ * what it prints. Variables go in as its input, because other programs can see a
+ * command's arguments.
+ */
+export async function convex(args: string[], variables: Record<string, string> = {}) {
+  const running = promisify(execFile)("node_modules/.bin/convex", args, {
+    env: {
+      PATH: process.env.PATH,
+      HOME: "/tmp",
+      NODE_ENV: "production",
+      CONVEX_SELF_HOSTED_URL: CONVEX_URL,
+      CONVEX_SELF_HOSTED_ADMIN_KEY: fs.readFileSync(ADMIN_KEY, "utf8").trim(),
+      // Turns off its crash reports and questions.
+      CI: "1",
+    },
+  });
+  const lines = Object.entries(variables).map(([name, value]) => `${name}="${value}"\n`);
+  running.child.stdin?.end(lines.join(""));
+  return (await running).stdout;
+}

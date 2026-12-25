@@ -22,7 +22,7 @@ import schema, { problem } from "./schema";
 const MAX_CONCEPTS = 2000;
 const MAX_LINKS = 8000;
 // The chance that a Concept is known before any answer, for Bayesian Knowledge Tracing to start from.
-const FIRST_ESTIMATE = 0.2;
+export const FIRST_ESTIMATE = 0.2;
 
 const { name, can, status, parts } = schema.tables.concepts.validator.fields;
 const { title, kind, firstPage, lastPage } = schema.tables.chapters.validator.fields;

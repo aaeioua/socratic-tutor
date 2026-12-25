@@ -26,14 +26,19 @@ import type * as pageReading from "../pageReading.js";
 import type * as pages from "../pages.js";
 import type * as passages from "../passages.js";
 import type * as pdf from "../pdf.js";
+import type * as policy from "../policy.js";
 import type * as printedNumbers from "../printedNumbers.js";
 import type * as projects from "../projects.js";
 import type * as readPages from "../readPages.js";
 import type * as readText from "../readText.js";
 import type * as reply from "../reply.js";
+import type * as replyFormat from "../replyFormat.js";
+import type * as sample from "../sample.js";
 import type * as sourceText from "../sourceText.js";
 import type * as sources from "../sources.js";
 import type * as threads from "../threads.js";
+import type * as turn from "../turn.js";
+import type * as tutorPrompt from "../tutorPrompt.js";
 
 import type {
   ApiFromModules,
@@ -60,14 +65,19 @@ declare const fullApi: ApiFromModules<{
   pages: typeof pages;
   passages: typeof passages;
   pdf: typeof pdf;
+  policy: typeof policy;
   printedNumbers: typeof printedNumbers;
   projects: typeof projects;
   readPages: typeof readPages;
   readText: typeof readText;
   reply: typeof reply;
+  replyFormat: typeof replyFormat;
+  sample: typeof sample;
   sourceText: typeof sourceText;
   sources: typeof sources;
   threads: typeof threads;
+  turn: typeof turn;
+  tutorPrompt: typeof tutorPrompt;
 }>;
 
 /**

@@ -1,0 +1,631 @@
+{
+ "name": "Abstract Algebra (sample)",
+ "source": "Judson, Abstract Algebra: Theory and Applications (three chapters)",
+ "pages": [
+  {
+   "printed": "ii",
+   "text": "# Abstract Algebra\n\n## Theory and Applications\n\n### Thomas W. Judson Stephen F. Austin State University\n\n### Sage Exercises for Abstract Algebra\n\nRobert A. Beezer University of Puget Sound\n\n### Traducción al español\n\nAntonio Behn Universidad de Chile\n\n### July 28, 2022"
+  },
+  {
+   "printed": "iii",
+   "text": "**Edition**: Annual Edition 2022 **Website**: abstract.pugetsound.edu ©1997-2022 Thomas W. Judson, Robert A. Beezer Permission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.2 or any later version published by the Free Software Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts. A copy of the license is included in the appendix entitled \"GNU Free Documentation License.\""
+  },
+  {
+   "printed": "74",
+   "text": "# Cosets and Lagrange's Theorem\n\n---\n\nLagrange's Theorem, one of the most important results in finite group theory, states that the order of a subgroup must divide the order of the group. This theorem provides a powerful tool for analyzing finite groups; it gives us an idea of exactly what type of subgroups we might expect a finite group to possess. Central to understanding Lagranges's Theorem is the notion of a coset.\n\n### 6.1 Cosets\n\nLet G be a group and H a subgroup of G. Define a left coset of H with representative $g\\in G$ to be the set\n\n$gH=\\{gh:h\\in H\\}$.\n\n*Right cosets can be defined similarly by*\n\n$Hg=\\{hg:h\\in H\\}$.\n\nIf left and right cosets coincide or if it is clear from the context to which type of coset that we are referring, we will use the word coset without specifying left or right. **Example 6.1** Let H be the subgroup of $\\mathbb{Z}_{6}$ consisting of the elements 0 and 3. The cosets are\n\n$0+H=3+H=\\{0,3\\}$ $1+H=4+H=\\{1,4\\}$ $2+H=5+H=\\{2,5\\}$.\n\nWe will always write the cosets of subgroups of $\\mathbb{Z}$ and $\\mathbb{Z}_{n}$ with the additive notation we have used for cosets here. In a commutative group, left and right cosets are always identical. □ **Example 6.2** Let H be the subgroup of $S_{3}$ defined by the permutations {(1),(1 2 3),(1 3 2)}. The left cosets of H are\n\n$(1)H=(123)H=(132)H=\\{(1),(123),(132)\\}$ $(12)H=(13)H=(23)H=\\{(12),(13),(23)\\}$.\n\nThe right cosets of H are exactly the same as the left cosets:\n\n$H(1)=H(123)=H(132)=\\{(1),(123),(132)\\}$ $H(12)=H(13)=H(23)=\\{(12),(13),(23)\\}$."
+  },
+  {
+   "printed": "75",
+   "text": "*CHAPTER 6. COSETS AND LAGRANGE'S THEOREM* 75 It is not always the case that a left coset is the same as a right coset. Let K be the subgroup of $S_{3}$ defined by the permutations {(1),(1 2)}. Then the left cosets of K are\n\n$(1)K=(12)K=\\{(1),(12)\\}$ $(13)K=(123)K=\\{(13),(123)\\}$ $(23)K=(132)K=\\{(23),(132)\\}$;\n\nhowever, the right cosets of K are\n\n$K(1)=K(12)=\\{(1),(12)\\}$ $K(13)=K(132)=\\{(13),(132)\\}$ $K(23)=K(123)=\\{(23),(123)\\}$.\n\n□ The following lemma is quite useful when dealing with cosets. (We leave its proof as an exercise.)\n\n**Lemma 6.3** *Let H be a subgroup of a group G and suppose that* $g_{1},g_{2}\\in G$*. The following conditions are equivalent.*\n\n1. $g_{1}H=g_{2}H$*;*\n2. $Hg_{1}^{-1}=Hg_{2}^{-1}$*;*\n3. $g_{1}H\\subset g_{2}H$*;*\n4. $g_{2}\\in g_{1}H$*;*\n5. $g_{1}^{-1}g_{2}\\in H$*.* In all of our examples the cosets of a subgroup H partition the larger group G. The following theorem proclaims that this will always be the case. **Theorem 6.4** *Let H be a subgroup of a group G. Then the left cosets of H in G partition G. That is, the group G is the disjoint union of the left cosets of H in G.* Proof. Let $g_{1}H$ and $g_{2}H$ be two cosets of H in G. We must show that either $g_{1}H\\cap g_{2}H=\\emptyset$ or $g_{1}H=g_{2}H$. Suppose that $g_{1}H\\cap g_{2}H\\neq \\emptyset$ and $a\\in g_{1}H\\cap g_{2}H$. Then by the definition of a left coset, $a=g_{1}h_{1}=g_{2}h_{2}$ for some elements $h_{1}$ and $h_{2}$ in H. Hence, $g_{1}=g_{2}h_{2}h_{1}^{-1}$ or $g_{1}\\in g_{2}H$. By Lemma 6.3, $g_{1}H=g_{2}H$. ■ **Remark 6.5** There is nothing special in this theorem about left cosets. Right cosets also partition G; the proof of this fact is exactly the same as the proof for left cosets except that all group multiplications are done on the opposite side of H. Let G be a group and H be a subgroup of G. Define the index of H in G to be the number of left cosets of H in G. We will denote the index by [G : H]. **Example 6.6** Let $G=\\mathbb{Z}_{6}$ and $H=\\{0,3\\}$. Then $[G:H]=3$. □ **Example 6.7** Suppose that $G=S_{3},H=\\{(1),(123),(132)\\}$ , and $K=\\{(1),(12)\\}$. Then $[G:H]=2$ and $[G:K]=3$. □ **Theorem 6.8** *Let H be a subgroup of a group G. The number of left cosets of H in G is the same as the number of right cosets of H in G.* Proof. Let $\\mathcal{L}_{H}$ and $\\mathcal{R}_{H}$ denote the set of left and right cosets of H in G, respectively. If we can define a bijective map $\\phi :\\mathcal{L}_{H}\\to \\mathcal{R}_{H}$, then the theorem will be proved. If $gH\\in \\mathcal{L}_{H}$, let $\\phi (gH)=Hg^{-1}$. By Lemma 6.3, the map ϕ is well-defined; that is, if $g_{1}H=g_{2}H$, then"
+  },
+  {
+   "printed": "76",
+   "text": "*CHAPTER 6. COSETS AND LAGRANGE'S THEOREM* 76\n\n$Hg_{1}^{-1}=Hg_{2}^{-1}$. To show that ϕ is one-to-one, suppose that\n\n$Hg_{1}^{-1}=\\phi (g_{1}H)=\\phi (g_{2}H)=Hg_{2}^{-1}$. Again by Lemma 6.3, $g_{1}H=g_{2}H$. The map ϕ is onto since $\\phi (g^{-1}H)=Hg$. ■\n\n### 6.2 Lagrange's Theorem\n\n**Proposition 6.9** *Let H be a subgroup of G with* $g\\in G$ *and define a map* $\\phi :H\\to gH$ *by* $\\phi (h)=gh$*. The map ϕ is bijective; hence, the number of elements in H is the same as the number of elements in gH.* Proof. We first show that the map ϕ is one-to-one. Suppose that $\\phi (h_{1})=\\phi (h_{2})$ for elements $h_{1},h_{2}\\in H$. We must show that $h_{1}=h_{2}$, but $\\phi (h_{1})=gh_{1}$ and $\\phi (h_{2})=gh_{2}$. So $gh_{1}=gh_{2}$, and by left cancellation $h_{1}=h_{2}$. To show that ϕ is onto is easy. By definition every element of gH is of the form gh for some $h\\in H$ and $\\phi (h)=gh$. ■ **Theorem 6.10 Lagrange.** *Let G be a finite group and let H be a subgroup of G. Then* $|G|/|H|=[G:H]$ *is the number of distinct left cosets of H in G. In particular, the number of elements in H must divide the number of elements in G.* Proof. The group G is partitioned into [G : H] distinct left cosets. Each left coset has *|H|* elements; therefore, $|G|=[G:H]|H|$. ■ **Corollary 6.11** *Suppose that G is a finite group and* $g\\in G$*. Then the order of g must divide the number of elements in G.*\n\n**Corollary 6.12** *Let |G| = p with p a prime number. Then G is cyclic and any* $g\\in G$ *such that* $g\\neq e$ *is a generator.* Proof. Let g be in G such that $g\\neq e$. Then by Corollary 6.11, the order of g must divide the order of the group. Since $|\\langle g\\rangle |>1$, it must be p. Hence, g generates G. ■\n\nCorollary 6.12 suggests that groups of prime order p must somehow look like $\\mathbb{Z}_{p}$. **Corollary 6.13** *Let H and K be subgroups of a finite group G such that* $G\\supset H\\supset K$*. Then*\n\n$[G:K]=[G:H][H:K]$*.*\n\nProof. Observe that\n\n$[G:K]=\\frac{|G|}{|K|}=\\frac{|G|}{|H|}\\cdot \\frac{|H|}{|K|}=[G:H][H:K]$.\n\n**Remark 6.14 The converse of Lagrange's Theorem is false.** The group $A_{4}$ has order 12; however, it can be shown that it does not possess a subgroup of order 6. According to Lagrange's Theorem, subgroups of a group of order 12 can have orders of either 1, 2, 3, 4, or\n\n6. However, we are not guaranteed that subgroups of every possible order exist. To prove that $A_{4}$ has no subgroup of order 6, we will assume that it does have such a subgroup H and show that a contradiction must occur. Since $A_{4}$ contains eight 3-cycles, we know that *H must contain a 3-cycle. We will show that if H contains one 3-cycle, then it must contain* more than 6 elements. **Proposition 6.15** *The group* $A_{4}$ *has no subgroup of order 6.* Proof. Since $[A_{4}:H]=2$, there are only two cosets of H in $A_{4}$. Inasmuch as one of the cosets is H itself, right and left cosets must coincide; therefore, gH = Hg or $gHg^{-1}=H$ for every $g\\in A_{4}$. Since there are eight 3-cycles in $A_{4}$, at least one 3-cycle must be in H. Without loss of generality, assume that (1 2 3) is in H. Then $(123)^{-1}=(132)$ must also"
+  },
+  {
+   "printed": "77",
+   "text": "*CHAPTER 6. COSETS AND LAGRANGE'S THEOREM* 77 be in H. Since $ghg^{-1}\\in H$ for all $g\\in A_{4}$ and all $h\\in H$ and\n\n$(124)(123)(124)^{-1}=(124)(123)(142)=(243)$ $(243)(123)(243)^{-1}=(243)(123)(234)=(142)$\n\nwe can conclude that H must have at least seven elements\n\n$(1),(123),(132),(243),(243)^{-1}=(234),(142),(142)^{-1}=(124)$. Therefore, $A_{4}$ has no subgroup of order 6. ■\n\nIn fact, we can say more about when two cycles have the same length. **Theorem 6.16** *Two cycles τ and µ in* $S_{n}$ *have the same length if and only if there exists a* $\\sigma \\in S_{n}$ *such that* $\\mu =\\sigma \\tau \\sigma ^{-1}$*.* Proof. Suppose that\n\n$\\tau =(a_{1},a_{2},\\ldots ,a_{k})$ $\\mu =(b_{1},b_{2},\\ldots ,b_{k})$.\n\nDefine σ to be the permutation\n\n$\\sigma (a_{1})=b_{1}$ $\\sigma (a_{2})=b_{2}$ . $\\sigma (a_{k})=b_{k}$.\n\nThen $\\mu =\\sigma \\tau \\sigma ^{-1}$.\n\nConversely, suppose that $\\tau =(a_{1},a_{2},\\ldots ,a_{k})$ is a k-cycle and $\\sigma \\in S_{n}$. If $\\sigma (a_{i})=b$ and $\\sigma (a_{(i\\mod k)+1})=b'$, then $\\mu (b)=b'$. Hence,\n\n$\\mu =(\\sigma (a_{1}),\\sigma (a_{2}),\\ldots ,\\sigma (a_{k}))$. Since σ is one-to-one and onto, µ is a cycle of the same length as τ . ■\n\n### 6.3 Fermat's and Euler's Theorems\n\nThe Euler ϕ-function is the map $\\phi :\\mathbb{N}\\to \\mathbb{N}$ defined by $\\phi (n)=1$ for n = 1, and, for n > 1, *ϕ(n) is the number of positive integers m with* $1\\leq m<n$ and gcd $(m,n)=1$. From Proposition 3.4, we know that the order of U(n), the group of units in $\\mathbb{Z}_{n}$, is ϕ(n). For example, $|U(12)|=\\phi (12)=4$ since the numbers that are relatively prime to 12 are 1, 5, 7, and 11. For any prime $p,\\phi (p)=p-1$. We state these results in the following theorem. **Theorem 6.17** *Let U(n) be the group of units in* $\\mathbb{Z}_{n}$*. Then* $|U(n)|=\\phi (n)$*.*\n\nThe following theorem is an important result in number theory, due to Leonhard Euler. **Theorem 6.18 Euler's Theorem.** *Let a and n be integers such that n > 0 and gcd(a, n) =*\n\n1. *Then* $a^{\\phi (n)}\\equiv 1(\\mod n)$*.* Proof. By Theorem 6.17 the order of U(n) is ϕ(n). Consequently, $a^{\\phi (n)}=1$ for all $a\\in U(n)$; or $a^{\\phi (n)}-1$ is divisible by n. Therefore, $a^{\\phi (n)}\\equiv 1(\\mod n)$. ■ If we consider the special case of Euler's Theorem in which n = p is prime and recall that $\\phi (p)=p-1$, we obtain the following result, due to Pierre de Fermat."
+  },
+  {
+   "printed": "78",
+   "text": "*CHAPTER 6. COSETS AND LAGRANGE'S THEOREM* 78 **Theorem 6.19 Fermat's Little Theorem.** *Let p be any prime number and suppose that p ∤ a (p does not divide a). Then*\n\n$a^{p-1}\\equiv 1(\\mod p)$*.*\n\n*Furthermore, for any integer* $b,b^{p}\\equiv b(\\mod p)$*.*\n\n**Sage.** Sage can create all the subgroups of a group, so long as the group is not too large. It can also create the cosets of a subgroup.\n\n##### Historical Note\n\nJoseph-Louis Lagrange (1736-1813), born in Turin, Italy, was of French and Italian descent. His talent for mathematics became apparent at an early age. Leonhard Euler recognized Lagrange's abilities when Lagrange, who was only 19, communicated to Euler some work that he had done in the calculus of variations. That year he was also named a professor at the Royal Artillery School in Turin. At the age of 23 he joined the Berlin Academy. Frederick the Great had written to Lagrange proclaiming that the \"greatest king in Europe\" should have the \"greatest mathematician in Europe\" at his court. For 20 years Lagrange held the position vacated by his mentor, Euler. His works include contributions to number theory, group theory, physics and mechanics, the calculus of variations, the theory of equations, and differential equations. Along with Laplace and Lavoisier, Lagrange was one of the people responsible for designing the metric system. During his life Lagrange profoundly influenced the development of mathematics, leaving much to the next generation of mathematicians in the form of examples and new problems to be solved.\n\n### 6.4 Reading Questions\n\n1. State Lagrange's Theorem in your own words.\n2. Determine the left cosets of $\\langle 3\\rangle$ in $\\mathbb{Z}_{9}$.\n3. The set {(),(1 2)(3 4),(1 3)(2 4),(1 4)(2 3)} is a subgroup of $S_{4}$. What is its index in $S_{4}$?\n4. Suppose G is a group of order 29. Describe G.\n5. The number p = 137909 is prime. Explain how to compute $57^{137909}$ (mod 137909) without a calculator.\n\n### 6.5 Exercises\n\n1. Suppose that G is a finite group with an element g of order 5 and an element h of order\n    7. Why must $|G|\\geq 35$?\n2. Suppose that G is a finite group with 60 elements. What are the orders of possible subgroups of G?\n3. Prove or disprove: Every subgroup of the integers has finite index.\n4. Prove or disprove: Every subgroup of the integers has finite order."
+  },
+  {
+   "printed": "79",
+   "text": "*CHAPTER 6. COSETS AND LAGRANGE'S THEOREM* 79\n\n5. List the left and right cosets of the subgroups in each of the following.\n      (a) $\\langle 8\\rangle$ in $\\mathbb{Z}_{24}$ (e) $A_{n}$ in $S_{n}$\n      (b) $\\langle 3\\rangle$ in U(8) (f) $D_{4}$ in $S_{4}$\n      (c) $3\\mathbb{Z}$ in $\\mathbb{Z}$ (g) $\\mathbb{T}$ in $\\mathbb{C}^{\\ast}$\n      (d) $A_{4}$ in $S_{4}$ (h) $H=\\{(1),(123),(132)\\}$ in $S_{4}$\n6. Describe the left cosets of $SL_{2}(\\mathbb{R})$ in $GL_{2}(\\mathbb{R})$. What is the index of $SL_{2}(\\mathbb{R})$ in $GL_{2}(\\mathbb{R})$?\n7. Verify Euler's Theorem for n = 15 and a = 4.\n8. Use Fermat's Little Theorem to show that if p = 4n + 3 is prime, there is no solution to the equation $x^{2}\\equiv -1(\\mod p)$.\n9. Show that the integers have infinite index in the additive group of rational numbers.\n10. Show that the additive group of real numbers has infinite index in the additive group of the complex numbers.\n11. Let H be a subgroup of a group G and suppose that $g_{1},g_{2}\\in G$. Prove that the following conditions are equivalent.\n      (a) $g_{1}H=g_{2}H$\n      (b) $Hg_{1}^{-1}=Hg_{2}^{-1}$\n      (c) $g_{1}H\\subset g_{2}H$\n      (d) $g_{2}\\in g_{1}H$\n      (e) $g_{1}^{-1}g_{2}\\in H$\n12. If $ghg^{-1}\\in H$ for all $g\\in G$ and $h\\in H$, show that right cosets are identical to left cosets. That is, show that gH = Hg for all $g\\in G$.\n13. What fails in the proof of Theorem 6.8 if $\\phi :\\mathcal{L}_{H}\\to \\mathcal{R}_{H}$ is defined by $\\phi (gH)=Hg$?\n14. Suppose that $g^{n}=e$. Show that the order of g divides n.\n15. The cycle structure of a permutation σ is defined as the unordered list of the sizes of the cycles in the cycle decomposition σ. For example, the permutation $\\sigma =(12)(345)(78)(9)$ has cycle structure (2, 3, 2, 1) which can also be written as (1, 2, 2, 3). Show that any two permutations $\\alpha ,\\beta \\in S_{n}$ have the same cycle structure if and only if there exists a permutation γ such that $\\beta =\\gamma \\alpha \\gamma ^{-1}$. If $\\beta =\\gamma \\alpha \\gamma ^{-1}$ for some $\\gamma \\in S_{n}$, then α and β are conjugate.\n16. If |G| = 2n, prove that the number of elements of order 2 is odd. Use this result to show that G must contain a subgroup of order 2.\n17. Suppose that $[G:H]=2$. If a and b are not in H, show that $ab\\in H$.\n18. If $[G:H]=2$ , prove that gH = Hg.\n19. Let H and K be subgroups of a group G. Prove that gH ∩ gK is a coset of H ∩ K in *G.*\n20. Let H and K be subgroups of a group G. Define a relation ∼ on G by a ∼ b if there exists an $h\\in H$ and a $k\\in K$ such that hak = b. Show that this relation is an equivalence relation. The corresponding equivalence classes are called double cosets. Compute the double cosets of $H=\\{(1),(123),(132)\\}$ in $A_{4}$.\n21. Let G be a cyclic group of order n. Show that there are exactly ϕ(n) generators for G."
+  },
+  {
+   "printed": "80",
+   "text": "*CHAPTER 6. COSETS AND LAGRANGE'S THEOREM* 80\n\n22. Let $n=p_{1}^{e_{1}}p_{2}^{e_{2}}\\cdots p_{k}^{e_{k}}$ , where $p_{1},p_{2},\\ldots ,p_{k}$ are distinct primes. Prove that $\\phi (n)=n(1-\\frac{1}{p_{1}})(1-\\frac{1}{p_{2}})\\cdots (1-\\frac{1}{p_{k}})$ .\n23. Show that $n=\\sum_{d|n}\\phi (d)$\n\nfor all positive integers n."
+  },
+  {
+   "printed": "125",
+   "text": "# Normal Subgroups and Factor Groups\n\n---\n\nIf H is a subgroup of a group G, then right cosets are not always the same as left cosets; that is, it is not always the case that gH = Hg for all $g\\in G$. The subgroups for which this property holds play a critical role in group theory-they allow for the construction of a new class of groups, called factor or quotient groups. Factor groups may be studied directly or by using homomorphisms, a generalization of isomorphisms. We will study homomorphisms in Chapter 11.\n\n### 10.1 Factor Groups and Normal Subgroups\n\n#### Normal Subgroups\n\nA subgroup H of a group G is normal in G if gH = Hg for all $g\\in G$. That is, a normal subgroup of a group G is one in which the right and left cosets are precisely the same. **Example 10.1** Let G be an abelian group. Every subgroup H of G is a normal subgroup. Since gh = hg for all $g\\in G$ and $h\\in H$, it will always be the case that gH = Hg. □ **Example 10.2** Let H be the subgroup of $S_{3}$ consisting of elements (1) and (12). Since\n\n$(123)H=\\{(123),(13)\\}$ and $H(123)=\\{(123),(23)\\}$, *H cannot be a normal subgroup of* $S_{3}$. However, the subgroup N, consisting of the permutations (1), (1 2 3), and (1 3 2), is normal since the cosets of N are\n\n$N=\\{(1),(123),(132)\\}$ $(12)N=N(12)=\\{(12),(13),(23)\\}$.\n\n□ The following theorem is fundamental to our understanding of normal subgroups. **Theorem 10.3** *Let G be a group and N be a subgroup of G. Then the following statements are equivalent.*\n\n1. *The subgroup N is normal in G.*\n2. For all $g\\in G,gNg^{-1}\\subset N$.\n3. For all $g\\in G,gNg^{-1}=N$."
+  },
+  {
+   "printed": "126",
+   "text": "*CHAPTER 10. NORMAL SUBGROUPS AND FACTOR GROUPS* 126 Proof. $(1)\\Rightarrow (2)$. Since N is normal in G, gN = Ng for all $g\\in G$. Hence, for a given $g\\in G$ and $n\\in N$, there exists an n<sup>'</sup> in N such that gn = n<sup>'</sup>*g. Therefore,* $gng^{-1}=n'\\in N$ or $gNg^{-1}\\subset N$.\n\n$(2)\\Rightarrow (3)$. Let $g\\in G$. Since $gNg^{-1}\\subset N$, we need only show $N\\subset gNg^{-1}$. For $n\\in N$, $g^{-1}ng=g^{-1}n(g^{-1})^{-1}\\in N$. Hence, $g^{-1}ng=n'$ for some $n'\\in N$. Therefore, $n=gn'g^{-1}$ is in $gNg^{-1}$.\n\n$(3)\\Rightarrow (1)$. Suppose that $gNg^{-1}=N$ for all $g\\in G$. Then for any $n\\in N$ there exists an $n'\\in N$ such that $gng^{-1}=n'$. Consequently, gn = n<sup>'</sup>*g or* $gN\\subset Ng$. Similarly, $Ng\\subset gN$.\n\n#### Factor Groups\n\nIf N is a normal subgroup of a group G, then the cosets of N in G form a group G/N under the operation $(aN)(bN)=abN$. This group is called the factor or quotient group of G and *N. Our first task is to prove that G/N is indeed a group.* **Theorem 10.4** *Let N be a normal subgroup of a group G. The cosets of N in G form a group G/N of order [G : N].* Proof. The group operation on G/N is $(aN)(bN)=abN$. This operation must be shown to be well-defined; that is, group multiplication must be independent of the choice of coset representative. Let aN = bN and cN = dN. We must show that\n\n$(aN)(cN)=acN=bdN=(bN)(dN)$.\n\nThen $a=bn_{1}$ and $c=dn_{2}$ for some $n_{1}$ and $n_{2}$ in N. Hence,\n\n$acN=bn_{1}dn_{2}N$\n\n$=bn_{1}dN$ $=bn_{1}Nd$\n\n= bN d = bdN.\n\nThe remainder of the theorem is easy: eN = N is the identity and $g^{-1}N$ is the inverse of *gN. The order of G/N is, of course, the number of cosets of N in G.* ■ It is very important to remember that the elements in a factor group are sets of elements in the original group.\n\n**Example 10.5** Consider the normal subgroup of $S_{3},N=\\{(1),(123),(132)\\}$. The cosets of N in $S_{3}$ are N and (12)N. The factor group $S_{3}/N$ has the following multiplication table. *N* (1 2)N\n\n*N N* (1 2)N\n\n(1 2)N (1 2)N *N*\n\nThis group is isomorphic to $\\mathbb{Z}_{2}$. At first, multiplying cosets seems both complicated and strange; however, notice that $S_{3}/N$ is a smaller group. The factor group displays a certain amount of information about $S_{3}$. Actually, $N=A_{3}$, the group of even permutations, and $(12)N=\\{(12),(13),(23)\\}$ is the set of odd permutations. The information captured in *G/N is parity; that is, multiplying two even or two odd permutations results in an even* permutation, whereas multiplying an odd permutation by an even permutation yields an odd permutation. □"
+  },
+  {
+   "printed": "127",
+   "text": "*CHAPTER 10. NORMAL SUBGROUPS AND FACTOR GROUPS* 127 **Example 10.6** Consider the normal subgroup $3\\mathbb{Z}$ of $\\mathbb{Z}$. The cosets of $3\\mathbb{Z}$ in $\\mathbb{Z}$ are\n\n$0+3\\mathbb{Z}=\\{\\ldots ,-3,0,3,6,\\ldots \\}$ $1+3\\mathbb{Z}=\\{\\ldots ,-2,1,4,7,\\ldots \\}$ $2+3\\mathbb{Z}=\\{\\ldots ,-1,2,5,8,\\ldots \\}$.\n\nThe group $\\mathbb{Z}/3\\mathbb{Z}$ is given by the Cayley table below.\n\n+ $0+3\\mathbb{Z}$ $1+3\\mathbb{Z}$ $2+3\\mathbb{Z}$\n\n| $0+3\\mathbb{Z}$ | $0+3\\mathbb{Z}$ | $1+3\\mathbb{Z}$ | $2+3\\mathbb{Z}$ |\n|---|---|---|---|\n| $1+3\\mathbb{Z}$ | $1+3\\mathbb{Z}$ | $2+3\\mathbb{Z}$ | $0+3\\mathbb{Z}$ |\n| $2+3\\mathbb{Z}$ | $2+3\\mathbb{Z}$ | $0+3\\mathbb{Z}$ | $1+3\\mathbb{Z}$ |\n\nIn general, the subgroup $n\\mathbb{Z}$ of $\\mathbb{Z}$ is normal. The cosets of $\\mathbb{Z}/n\\mathbb{Z}$ are\n\n$n\\mathbb{Z}$ $1+n\\mathbb{Z}$ $2+n\\mathbb{Z}$ . $(n-1)+n\\mathbb{Z}$.\n\nThe sum of the cosets $k+n\\mathbb{Z}$ and $l+n\\mathbb{Z}$ is $k+l+n\\mathbb{Z}$. Notice that we have written our cosets additively, because the group operation is integer addition. □ **Example 10.7** Consider the dihedral group $D_{n}$ , generated by the two elements r and s, satisfying the relations $r^{n}=$ id $s^{2}=$ id\n\n$srs=r^{-1}$.\n\nThe element r actually generates the cyclic subgroup of rotations, $R_{n}$, of $D_{n}$. Since $srs^{-1}=$ $srs=r^{-1}\\in R_{n}$, the group of rotations is a normal subgroup of $D_{n}$; therefore, $D_{n}/R_{n}$ is a group. Since there are exactly two elements in this group, it must be isomorphic to $\\mathbb{Z}_{2}$. □\n\n### 10.2 The Simplicity of the Alternating Group\n\nOf special interest are groups with no nontrivial normal subgroups. Such groups are called *simple groups.* Of course, we already have a whole class of examples of simple groups, $\\mathbb{Z}_{p}$, where p is prime. These groups are trivially simple since they have no proper subgroups other than the subgroup consisting solely of the identity. Other examples of simple groups are not so easily found. We can, however, show that the alternating group, $A_{n}$, is simple for $n\\geq 5$. The proof of this result requires several lemmas. **Lemma 10.8** *The alternating group* $A_{n}$ *is generated by 3-cycles for* $n\\geq 3$*.* Proof. To show that the 3-cycles generate $A_{n}$, we need only show that any pair of transpositions can be written as the product of 3-cycles. Since $(a,b)=(b,a)$, every pair of transpositions must be one of the following:\n\n(a, b)(a, b) = id $(a,b)(c,d)=(a,c,b)(a,c,d)$"
+  },
+  {
+   "printed": "128",
+   "text": "*CHAPTER 10. NORMAL SUBGROUPS AND FACTOR GROUPS* 128\n\n$(a,b)(a,c)=(a,c,b)$.\n\n**Lemma 10.9** *Let N be a normal subgroup of* $A_{n}$*, where* $n\\geq 3$*. If N contains a 3-cycle, then* $N=A_{n}$*.* Proof. We will first show that $A_{n}$ is generated by 3-cycles of the specific form (i, j, k), where i and j are fixed in {1, 2, *. . . , n} and we let k vary. Every 3-cycle is the product of* 3-cycles of this form, since\n\n$(i,a,j)=(i,j,a)^{2}$ $(i,a,b)=(i,j,b)(i,j,a)^{2}$ $(j,a,b)=(i,j,b)^{2}(i,j,a)$\n\n$(a,b,c)=(i,j,a)^{2}(i,j,c)(i,j,b)^{2}(i,j,a)$.\n\nNow suppose that N is a nontrivial normal subgroup of $A_{n}$ for $n\\geq 3$ such that N contains a 3-cycle of the form (i, j, a). Using the normality of N, we see that\n\n$[(i,j)(a,k)](i,j,a)^{2}[(i,j)(a,k)]^{-1}=(i,j,k)$\n\nis in N. Hence, N must contain all of the 3-cycles (i, j, k) for $1\\leq k\\leq n$. By Lemma 10.8, these 3-cycles generate $A_{n}$; hence, $N=A_{n}$. ■ **Lemma 10.10** *For* $n\\geq 5$*, every nontrivial normal subgroup N of* $A_{n}$ *contains a 3-cycle.* Proof. Let σ be an arbitrary element in a normal subgroup N. There are several possible cycle structures for σ.\n\n- σ is a 3-cycle.\n- σ is the product of disjoint cycles, $\\sigma =\\tau (a_{1},a_{2},\\ldots ,a_{r})\\in N$, where r > 3.\n- σ is the product of disjoint cycles, $\\sigma =\\tau (a_{1},a_{2},a_{3})(a_{4},a_{5},a_{6})$.\n- $\\sigma =\\tau (a_{1},a_{2},a_{3})$, where τ is the product of disjoint 2-cycles.\n- $\\sigma =\\tau (a_{1},a_{2})(a_{3},a_{4})$, where τ is the product of an even number of disjoint 2-cycles. If σ is a 3-cycle, then we are done. If N contains a product of disjoint cycles, σ, and at least one of these cycles has length greater than 3, say $\\sigma =\\tau (a_{1},a_{2},\\ldots ,a_{r})$, then\n\n$(a_{1},a_{2},a_{3})\\sigma (a_{1},a_{2},a_{3})^{-1}$\n\nis in N since N is normal; hence,\n\n$\\sigma ^{-1}(a_{1},a_{2},a_{3})\\sigma (a_{1},a_{2},a_{3})^{-1}$ is also in N. Since $\\sigma ^{-1}(a_{1},a_{2},a_{3})\\sigma (a_{1},a_{2},a_{3})^{-1}=\\sigma ^{-1}(a_{1},a_{2},a_{3})\\sigma (a_{1},a_{3},a_{2})$\n\n$=(a_{1},a_{2},\\ldots ,a_{r})^{-1}\\tau ^{-1}(a_{1},a_{2},a_{3})\\tau (a_{1},a_{2},\\ldots ,a_{r})(a_{1},a_{3},a_{2})$ $=(a_{1},a_{r},a_{r-1},\\ldots ,a_{2})(a_{1},a_{2},a_{3})(a_{1},a_{2},\\ldots ,a_{r})(a_{1},a_{3},a_{2})$ $=(a_{1},a_{3},a_{r})$, *N must contain a 3-cycle; hence,* $N=A_{n}$."
+  },
+  {
+   "printed": "129",
+   "text": "*CHAPTER 10. NORMAL SUBGROUPS AND FACTOR GROUPS* 129\n\nNow suppose that N contains a disjoint product of the form\n\n$\\sigma =\\tau (a_{1},a_{2},a_{3})(a_{4},a_{5},a_{6})$.\n\nThen\n\n$\\sigma ^{-1}(a_{1},a_{2},a_{4})\\sigma (a_{1},a_{2},a_{4})^{-1}\\in N$ since\n\n$(a_{1},a_{2},a_{4})\\sigma (a_{1},a_{2},a_{4})^{-1}\\in N$.\n\nSo $\\sigma ^{-1}(a_{1},a_{2},a_{4})\\sigma (a_{1},a_{2},a_{4})^{-1}=[\\tau (a_{1},a_{2},a_{3})(a_{4},a_{5},a_{6})]^{-1}(a_{1},a_{2},a_{4})\\tau (a_{1},a_{2},a_{3})(a_{4},a_{5},a_{6})(a_{1},a_{2},a_{4})^{-1}$\n\n$=(a_{4},a_{6},a_{5})(a_{1},a_{3},a_{2})\\tau ^{-1}(a_{1},a_{2},a_{4})\\tau (a_{1},a_{2},a_{3})(a_{4},a_{5},a_{6})(a_{1},a_{4},a_{2})$ $=(a_{4},a_{6},a_{5})(a_{1},a_{3},a_{2})(a_{1},a_{2},a_{4})(a_{1},a_{2},a_{3})(a_{4},a_{5},a_{6})(a_{1},a_{4},a_{2})$ $=(a_{1},a_{4},a_{2},a_{6},a_{3})$. So N contains a disjoint cycle of length greater than 3, and we can apply the previous case.\n\nSuppose N contains a disjoint product of the form $\\sigma =\\tau (a_{1},a_{2},a_{3})$, where τ is the product of disjoint 2-cycles. Since $\\sigma \\in N,\\sigma ^{2}\\in N$, and\n\n$\\sigma ^{2}=\\tau (a_{1},a_{2},a_{3})\\tau (a_{1},a_{2},a_{3})$\n\n$=(a_{1},a_{3},a_{2})$. So N contains a 3-cycle.\n\nThe only remaining possible case is a disjoint product of the form\n\n$\\sigma =\\tau (a_{1},a_{2})(a_{3},a_{4})$, where τ is the product of an even number of disjoint 2-cycles. But\n\n$\\sigma ^{-1}(a_{1},a_{2},a_{3})\\sigma (a_{1},a_{2},a_{3})^{-1}$ is in N since $(a_{1},a_{2},a_{3})\\sigma (a_{1},a_{2},a_{3})^{-1}$ is in N; and so $\\sigma ^{-1}(a_{1},a_{2},a_{3})\\sigma (a_{1},a_{2},a_{3})^{-1}=\\tau ^{-1}(a_{1},a_{2})(a_{3},a_{4})(a_{1},a_{2},a_{3})\\tau (a_{1},a_{2})(a_{3},a_{4})(a_{1},a_{2},a_{3})^{-1}$\n\n$=(a_{1},a_{3})(a_{2},a_{4})$. Since $n\\geq 5$, we can find $b\\in \\{1,2,\\ldots ,n\\}$ such that $b\\neq a_{1},a_{2},a_{3},a_{4}$. Let $\\mu =(a_{1},a_{3},b)$. Then\n\n$\\mu ^{-1}(a_{1},a_{3})(a_{2},a_{4})\\mu (a_{1},a_{3})(a_{2},a_{4})\\in N$ and\n\n$\\mu ^{-1}(a_{1},a_{3})(a_{2},a_{4})\\mu (a_{1},a_{3})(a_{2},a_{4})=(a_{1},ba_{3})(a_{1},a_{3})(a_{2},a_{4})(a_{1},a_{3},b)(a_{1},a_{3})(a_{2},a_{4})$\n\n$=(a_{1}a_{3}b)$. Therefore, N contains a 3-cycle. This completes the proof of the lemma. ■ **Theorem 10.11** *The alternating group,* $A_{n}$*, is simple for* $n\\geq 5$*.* Proof. Let N be a normal subgroup of $A_{n}$. By Lemma 10.10, N contains a 3-cycle. By Lemma 10.9, $N=A_{n}$; therefore, $A_{n}$ contains no proper nontrivial normal subgroups for $n\\geq 5$. ■"
+  },
+  {
+   "printed": "130",
+   "text": "*CHAPTER 10. NORMAL SUBGROUPS AND FACTOR GROUPS* 130\n\n**Sage.** Sage can easily determine if a subgroup is normal or not. If so, it can create the quotient group. However, the construction creates a new permuation group, isomorphic to the quotient group, so its utility is limited.\n\n##### Historical Note\n\nOne of the foremost problems of group theory has been to classify all simple finite groups. This problem is over a century old and has been solved only in the last few decades of the twentieth century. In a sense, finite simple groups are the building blocks of all finite groups. The first nonabelian simple groups to be discovered were the alternating groups. Galois was the first to prove that $A_{5}$ was simple. Later, mathematicians such as C. Jordan and L. E. Dickson found several infinite families of matrix groups that were simple. Other families of simple groups were discovered in the 1950s. At the turn of the century, William Burnside conjectured that all nonabelian simple groups must have even order. In 1963, W. Feit and J. Thompson proved Burnside's conjecture and published their results in the paper \"Solvability of Groups of Odd Order,\" which appeared in the Pacific Journal of Mathematics. Their proof, running over 250 pages, gave impetus to a program in the 1960s and 1970s to classify all finite simple groups. Daniel Gorenstein was the organizer of this remarkable effort. One of the last simple groups was the \"Monster,\" discovered by R. Greiss. The Monster, a 196,833 × 196,833 matrix group, is one of the 26 sporadic, or special, simple groups. These sporadic simple groups are groups that fit into no infinite family of simple groups. Some of the sporadic groups play an important role in physics.\n\n### 10.3 Reading Questions\n\n1. Let G be the group of symmetries of an equilateral triangle, expressed as permutations of the vertices numbered 1, 2, 3. Let H be the subgroup $H=\\langle (12)\\rangle$. Build the left and right cosets of H in G.\n2. Based on your answer to the previous question, is H normal in G? Explain why or why not.\n3. The subgroup $8\\mathbb{Z}$ is normal in $\\mathbb{Z}$. In the factor group $\\mathbb{Z}/8\\mathbb{Z}$ perform the computation $(3+8\\mathbb{Z})+(7+8\\mathbb{Z})$.\n4. List two statements about a group G and a subgroup H that are equivalent to \"H is normal in G.\"\n5. In your own words, what is a factor group?\n\n### 10.4 Exercises\n\n1. For each of the following groups G, determine whether H is a normal subgroup of G. If H is a normal subgroup, write out a Cayley table for the factor group G/H.\n      (a) $G=S_{4}$ and $H=A_{4}$\n      (b) $G=A_{5}$ and $H=\\{(1),(123),(132)\\}$\n      (c) $G=S_{4}$ and $H=D_{4}$\n      (d) $G=Q_{8}$ and $H=\\{1,-1,I,-I\\}$\n      (e) $G=\\mathbb{Z}$ and $H=5\\mathbb{Z}$"
+  },
+  {
+   "printed": "131",
+   "text": "*CHAPTER 10. NORMAL SUBGROUPS AND FACTOR GROUPS* 131\n\n2. Find all the subgroups of $D_{4}$. Which subgroups are normal? What are all the factor groups of $D_{4}$ up to isomorphism?\n3. Find all the subgroups of the quaternion group, $Q_{8}$. Which subgroups are normal? What are all the factor groups of $Q_{8}$ up to isomorphism?\n4. Let T be the group of nonsingular upper triangular 2 × 2 matrices with entries in $\\mathbb{R}$; that is, matrices of the form \u0012 *a b* \u0013 , 0 c\n\nwhere $a,b,c\\in \\mathbb{R}$ and $ac\\neq 0$. Let U consist of matrices of the form\n\n\u0012 1 x 0 1\u0013\n\n<sup>,</sup>\n\nwhere $x\\in \\mathbb{R}$.\n\n(a) Show that U is a subgroup of T.\n(b) Prove that U is abelian.\n(c) Prove that U is normal in T.\n(d) Show that T/U is abelian.\n(e) Is T normal in $GL_{2}(\\mathbb{R})$?\n5. Show that the intersection of two normal subgroups is a normal subgroup.\n6. If G is abelian, prove that G/H must also be abelian.\n7. Prove or disprove: If H is a normal subgroup of G such that H and G/H are abelian, then G is abelian.\n8. If G is cyclic, prove that G/H must also be cyclic.\n9. Prove or disprove: If H and G/H are cyclic, then G is cyclic.\n10. Let H be a subgroup of index 2 of a group G. Prove that H must be a normal subgroup of G. Conclude that $S_{n}$ is not simple for $n\\geq 3$.\n11. If a group G has exactly one subgroup H of order k, prove that H is normal in G.\n12. Define the centralizer of an element g in a group G to be the set\n\n$C(g)=\\{x\\in G:xg=gx\\}$.\n\nShow that C(g) is a subgroup of G. If g generates a normal subgroup of G, prove that *C(g) is normal in G.*\n\n13. Recall that the center of a group G is the set $Z(G)=\\{x\\in G:xg=gx$ for all $g\\in G\\}$.\n      (a) Calculate the center of $S_{3}$.\n      (b) Calculate the center of $GL_{2}(\\mathbb{R})$.\n      (c) Show that the center of any group G is a normal subgroup of G.\n      (d) If G/Z(G) is cyclic, show that G is abelian."
+  },
+  {
+   "printed": "132",
+   "text": "*CHAPTER 10. NORMAL SUBGROUPS AND FACTOR GROUPS* 132\n\n14. Let G be a group and let $G'=\\langle aba^{-1}b^{-1}\\rangle$ ; that is, G<sup>'</sup> is the subgroup of all finite products of elements in G of the form $aba^{-1}b^{-1}$. The subgroup G<sup>'</sup> is called the commutator *subgroup of G.*\n      (a) Show that G<sup>'</sup> is a normal subgroup of G.\n      (b) Let N be a normal subgroup of G. Prove that G/N is abelian if and only if N contains the commutator subgroup of G."
+  },
+  {
+   "printed": "133",
+   "text": "# Homomorphisms\n\n---\n\nOne of the basic ideas of algebra is the concept of a homomorphism, a natural generalization of an isomorphism. If we relax the requirement that an isomorphism of groups be bijective, we have a homomorphism.\n\n### 11.1 Group Homomorphisms\n\nA homomorphism between groups (G, ·) and (H, ◦) is a map $\\phi :G\\to H$ such that\n\n$\\phi (g_{1}\\cdot g_{2})=\\phi (g_{1})\\circ \\phi (g_{2})$ for $g_{1},g_{2}\\in G$. The range of ϕ in H is called the homomorphic image of ϕ. Two groups are related in the strongest possible way if they are isomorphic; however, a weaker relationship may exist between two groups. For example, the symmetric group $S_{n}$ and the group $\\mathbb{Z}_{2}$ are related by the fact that $S_{n}$ can be divided into even and odd permutations that exhibit a group structure like that $\\mathbb{Z}_{2}$, as shown in the following multiplication table.\n\neven odd even even odd odd odd even We use homomorphisms to study relationships such as the one we have just described. **Example 11.1** Let G be a group and $g\\in G$. Define a map $\\phi :\\mathbb{Z}\\to G$ by $\\phi (n)=g^{n}$. Then *ϕ is a group homomorphism, since*\n\n$\\phi (m+n)=g^{m+n}=g^{m}g^{n}=\\phi (m)\\phi (n)$.\n\nThis homomorphism maps $\\mathbb{Z}$ onto the cyclic subgroup of G generated by g. □ **Example 11.2** Let $G=GL_{2}(\\mathbb{R})$. If\n\n\u0012 *a b d\u0013 A =*\n\n*c* is in G, then the determinant is nonzero; that is, det$(A)=ad-bc\\neq 0$. Also, for any two elements A and B in G, det(AB) = det(A) det(B). Using the determinant, we can define a homomorphism $\\phi :GL_{2}(\\mathbb{R})\\to \\mathbb{R}^{\\ast}$ by $A\\mapsto \\det (A)$. □"
+  },
+  {
+   "printed": "134",
+   "text": "*CHAPTER 11. HOMOMORPHISMS* 134 **Example 11.3** Recall that the circle group $\\mathbb{T}$ consists of all complex numbers z such that *|z|* = 1. We can define a homomorphism *ϕ from the additive group of real numbers* $\\mathbb{R}$ to $\\mathbb{T}$ by $\\phi :\\theta \\mapsto \\cos \\theta +i\\sin \\theta$. Indeed,\n\n*ϕ(α + β) = cos(α + β) + i sin(α + β)*\n\n= (cos α cos β - sin α sin β) + i(sin α cos β + cos α sin β) = (cos α + i sin α)(cos β + i sin β) = ϕ(α)ϕ(β). Geometrically, we are simply wrapping the real line around the circle in a group-theoretic fashion. □\n\nThe following proposition lists some basic properties of group homomorphisms. **Proposition 11.4** *Let* $\\phi :G_{1}\\to G_{2}$ *be a homomorphism of groups. Then*\n\n1. If e is the identity of $G_{1}$, then ϕ(e) is the identity of $G_{2}$;\n2. For any element $g\\in G_{1},\\phi (g^{-1})=[\\phi (g)]^{-1}$;\n3. If $H_{1}$ is a subgroup of $G_{1}$, then $\\phi (H_{1})$ is a subgroup of $G_{2}$;\n4. If $H_{2}$ is a subgroup of $G_{2}$, then $\\phi ^{-1}(H_{2})=\\{g\\in G_{1}:\\phi (g)\\in H_{2}\\}$ is a subgroup of $G_{1}$.\n\n*Furthermore, if* $H_{2}$ *is normal in* $G_{2}$*, then* $\\phi ^{-1}(H_{2})$ *is normal in* $G_{1}$*.*\n\nProof. (1) Suppose that e and e<sup>'</sup> are the identities of $G_{1}$ and $G_{2}$ , respectively; then\n\n$e'\\phi (e)=\\phi (e)=\\phi (ee)=\\phi (e)\\phi (e)$. By cancellation, $\\phi (e)=e'$.\n\n(2) This statement follows from the fact that\n\n$\\phi (g^{-1})\\phi (g)=\\phi (g^{-1}g)=\\phi (e)=e'$. (3) The set $\\phi (H_{1})$ is nonempty since the identity of $G_{2}$ is in $\\phi (H_{1})$. Suppose that $H_{1}$ is a subgroup of $G_{1}$ and let x and y be in $\\phi (H_{1})$. There exist elements $a,b\\in H_{1}$ such that $\\phi (a)=x$ and $\\phi (b)=y$. Since\n\n$xy^{-1}=\\phi (a)[\\phi (b)]^{-1}=\\phi (ab^{-1})\\in \\phi (H_{1})$, $\\phi (H_{1})$ is a subgroup of $G_{2}$ by Proposition 3.31.\n\n(4) Let $H_{2}$ be a subgroup of $G_{2}$ and define $H_{1}$ to be $\\phi ^{-1}(H_{2})$; that is, $H_{1}$ is the set of all $g\\in G_{1}$ such that $\\phi (g)\\in H_{2}$. The identity is in $H_{1}$ since $\\phi (e)=e'$. If a and b are in $H_{1}$, then $\\phi (ab^{-1})=\\phi (a)[\\phi (b)]^{-1}$ is in $H_{2}$ since $H_{2}$ is a subgroup of $G_{2}$. Therefore, $ab^{-1}\\in H_{1}$ and $H_{1}$ is a subgroup of $G_{1}$. If $H_{2}$ is normal in $G_{2}$, we must show that $g^{-1}hg\\in H_{1}$ for $h\\in H_{1}$ and $g\\in G_{1}$. But\n\n$\\phi (g^{-1}hg)=[\\phi (g)]^{-1}\\phi (h)\\phi (g)\\in H_{2}$, since $H_{2}$ is a normal subgroup of $G_{2}$. Therefore, $g^{-1}hg\\in H_{1}$. ■ Let $\\phi :G\\to H$ be a group homomorphism and suppose that e is the identity of H. By Proposition 11.4, $\\phi ^{-1}(\\{e\\})$ is a subgroup of G. This subgroup is called the kernel of ϕ and will be denoted by ker ϕ. In fact, this subgroup is a normal subgroup of G since the trivial subgroup is normal in H. We state this result in the following theorem, which says that with every homomorphism of groups we can naturally associate a normal subgroup."
+  },
+  {
+   "printed": "135",
+   "text": "*CHAPTER 11. HOMOMORPHISMS* 135 **Theorem 11.5** *Let* $\\phi :G\\to H$ *be a group homomorphism. Then the kernel of ϕ is a normal subgroup of G.* **Example 11.6** Let us examine the homomorphism $\\phi :GL_{2}(\\mathbb{R})\\to \\mathbb{R}^{\\ast}$ defined by A 7→ det(A). Since 1 is the identity of $\\mathbb{R}^{\\ast}$, the kernel of this homomorphism is all 2 × 2 matrices having determinant one. That is, $\\ker \\phi =SL_{2}(\\mathbb{R})$. □ **Example 11.7** The kernel of the group homomorphism $\\phi :\\mathbb{R}\\to \\mathbb{C}^{\\ast}$ defined by ϕ(θ) = cos θ + i sin θ is $\\{2\\pi n:n\\in \\mathbb{Z}\\}$. Notice that $\\ker \\phi =\\mathbb{Z}$ *∼* . □ **Example 11.8** Suppose that we wish to determine all possible homomorphisms ϕ from $\\mathbb{Z}_{7}$ to $\\mathbb{Z}_{12}$. Since the kernel of ϕ must be a subgroup of $\\mathbb{Z}_{7}$, there are only two possible kernels, *{0} and* all of $\\mathbb{Z}_{7}$. The image of a subgroup of $\\mathbb{Z}_{7}$ must be a subgroup of $\\mathbb{Z}_{12}$. Hence, there is no injective homomorphism; otherwise, $\\mathbb{Z}_{12}$ would have a subgroup of order 7, which is impossible. Consequently, the only possible homomorphism from $\\mathbb{Z}_{7}$ to $\\mathbb{Z}_{12}$ is the one mapping all elements to zero. □ **Example 11.9** Let G be a group. Suppose that $g\\in G$ and ϕ is the homomorphism from $\\mathbb{Z}$ to G given by $\\phi (n)=g^{n}$. If the order of g is infinite, then the kernel of this homomorphism is {0} since ϕ maps $\\mathbb{Z}$ onto the cyclic subgroup of G generated by g. However, if the order of g is finite, say n, then the kernel of ϕ is $n\\mathbb{Z}$. □\n\n### 11.2 The Isomorphism Theorems\n\nAlthough it is not evident at first, factor groups correspond exactly to homomorphic images, and we can use factor groups to study homomorphisms. We already know that with every group homomorphism $\\phi :G\\to H$ we can associate a normal subgroup of G, ker ϕ. The converse is also true; that is, every normal subgroup of a group G gives rise to homomorphism of groups.\n\nLet H be a normal subgroup of G. Define the natural or canonical homomorphism $\\phi :G\\to G/H$ by\n\n$\\phi (g)=gH$.\n\nThis is indeed a homomorphism, since\n\n$\\phi (g_{1}g_{2})=g_{1}g_{2}H=g_{1}Hg_{2}H=\\phi (g_{1})\\phi (g_{2})$.\n\nThe kernel of this homomorphism is H. The following theorems describe the relationships between group homomorphisms, normal subgroups, and factor groups. **Theorem 11.10 First Isomorphism Theorem.** $If\\psi :G\\to H$ *is a group homomorphism with* $K=\\ker \\psi$*, then K is normal in G. Let* $\\phi :G\\to G/K$ *be the canonical homomorphism. Then there exists a unique isomorphism* $\\eta :G/K\\to \\psi (G)$ *such that* $\\psi =\\eta \\phi$*.* Proof. We already know that K is normal in G. Define $\\eta :G/K\\to \\psi (G)$ by $\\eta (gK)=\\psi (g)$. We first show that η is a well-defined map. If $g_{1}K=g_{2}K$, then for some $k\\in K,g_{1}k=g_{2}$; consequently,\n\n$\\eta (g_{1}K)=\\psi (g_{1})=\\psi (g_{1})\\psi (k)=\\psi (g_{1}k)=\\psi (g_{2})=\\eta (g_{2}K)$.\n\nThus, η does not depend on the choice of coset representatives and the map $\\eta :G/K\\to \\psi (G)$ is uniquely defined since $\\psi =\\eta \\phi$. We must also show that η is a homomorphism. Indeed,\n\n$\\eta (g_{1}Kg_{2}K)=\\eta (g_{1}g_{2}K)$"
+  },
+  {
+   "printed": "136",
+   "text": "*CHAPTER 11. HOMOMORPHISMS* 136\n\n$=\\psi (g_{1}g_{2})$ $=\\psi (g_{1})\\psi (g_{2})$ $=\\eta (g_{1}K)\\eta (g_{2}K)$.\n\n| Clearly, η is onto ψ(G). | To show that η is one-to-one, suppose that | $\\eta (g_{1}K)=\\eta (g_{2}K)$. |\n|---|---|---|\n| Then $\\psi (g_{1})=\\psi (g_{2})$. This implies that | $\\psi (g_{1}^{-1}g_{2})=e$, or $g_{1}^{-1}g_{2}$ | is in the kernel of ψ; hence, |\n| $g_{1}^{-1}g_{2}K=K$; that is, $g_{1}K=g_{2}K$. |  | ■ |\n\nMathematicians often use diagrams called commutative diagrams to describe such theorems. The following diagram \"commutes\" since $\\psi =\\eta \\phi$.\n\n*ψ G H*\n\n*ϕ η*\n\n*G/K* **Example 11.11** Let G be a cyclic group with generator g. Define a map $\\phi :\\mathbb{Z}\\to G$ by $n\\mapsto g^{n}$. This map is a surjective homomorphism since\n\n$\\phi (m+n)=g^{m+n}=g^{m}g^{n}=\\phi (m)\\phi (n)$.\n\nClearly ϕ is onto. If |g| = m, then $g^{m}=e$. Hence, $\\ker \\phi =m\\mathbb{Z}$ and $\\mathbb{Z}/\\ker \\phi =\\mathbb{Z}/m\\mathbb{Z}=G$ *∼* . On the other hand, if the order of g is infinite, then $\\ker \\phi =0$ and ϕ is an isomorphism of *G and* $\\mathbb{Z}$. Hence, two cyclic groups are isomorphic exactly when they have the same order. Up to isomorphism, the only cyclic groups are $\\mathbb{Z}$ and $\\mathbb{Z}_{n}$. □ **Theorem 11.12 Second Isomorphism Theorem.** *Let H be a subgroup of a group G (not necessarily normal in G) and N a normal subgroup of G. Then HN is a subgroup of G, H ∩ N is a normal subgroup of H, and*\n\n$H/H\\cap N=HN/N$ *∼ .*\n\nProof. We will first show that $HN=\\{hn:h\\in H,n\\in N\\}$ is a subgroup of G. Suppose that $h_{1}n_{1},h_{2}n_{2}\\in HN$. Since N is normal, $(h_{2})^{-1}n_{1}h_{2}\\in N$. So\n\n$(h_{1}n_{1})(h_{2}n_{2})=h_{1}h_{2}((h_{2})^{-1}n_{1}h_{2})n_{2}$\n\nis in HN. The inverse of $hn\\in HN$ is in HN since $(hn)^{-1}=n^{-1}h^{-1}=h^{-1}(hn^{-1}h^{-1})$. Next, we prove that H ∩ N is normal in H. Let $h\\in H$ and $n\\in H\\cap N$. Then $h^{-1}nh\\in H$ since each element is in H. Also, $h^{-1}nh\\in N$ since N is normal in G; therefore, $h^{-1}nh\\in H\\cap N$. Now define a map ϕ from H to HN/N by $h\\mapsto hN$. The map ϕ is onto, since any coset *hnN = hN is the image of h in H. We also know that ϕ is a homomorphism because*\n\n$\\phi (hh')=hh'N=hNh'N=\\phi (h)\\phi (h')$. By the First Isomorphism Theorem, the image of ϕ is isomorphic to H/ ker ϕ; that is,\n\n$HN/N=\\phi (H)=H/\\ker \\phi$ *∼* ."
+  },
+  {
+   "printed": "137",
+   "text": "*CHAPTER 11. HOMOMORPHISMS* 137 Since\n\n$\\ker \\phi =\\{h\\in H:h\\in N\\}=H\\cap N$,\n\n$HN/N=\\phi (H)=H/H\\cap N$. *∼* ■ **Theorem 11.13 Correspondence Theorem.** *Let N be a normal subgroup of a group G. Then* $H\\mapsto H/N$ *is a one-to-one correspondence between the set of subgroups H of G containing N and the set of subgroups of G/N. Furthermore, the normal subgroups of G containing N correspond to normal subgroups of G/N.* Proof. Let H be a subgroup of G containing N. Since N is normal in H, H/N is a factor group. Let aN and bN be elements of H/N. Then $(aN)(b^{-1}N)=ab^{-1}N\\in H/N$; hence, *H/N is a subgroup of G/N.* Let S be a subgroup of G/N. This subgroup is a set of cosets of N. If $H=\\{g\\in G:$ $gN\\in S\\}$, then for $h_{1},h_{2}\\in H$, we have that $(h_{1}N)(h_{2}N)=h_{1}h_{2}N\\in S$ and $h_{1}^{-1}N\\in S$. Therefore, H must be a subgroup of G. Clearly, H contains N. Therefore, S = H/N. Consequently, the map $H\\mapsto H/N$ is onto. Suppose that $H_{1}$ and $H_{2}$ are subgroups of G containing N such that $H_{1}/N=H_{2}/N$. If $h_{1}\\in H_{1}$, then $h_{1}N\\in H_{1}/N$. Hence, $h_{1}N=h_{2}N\\subset H_{2}$ for some $h_{2}$ in $H_{2}$. However, since N is contained in $H_{2}$, we know that $h_{1}\\in H_{2}$ or $H_{1}\\subset H_{2}$. Similarly, $H_{2}\\subset H_{1}$. Since $H_{1}=H_{2}$, the map $H\\mapsto H/N$ is one-to-one. Suppose that H is normal in G and N is a subgroup of H. Then it is easy to verify that the map $G/N\\to G/H$ defined by $gN\\mapsto gH$ is a homomorphism. The kernel of this homomorphism is H/N, which proves that H/N is normal in G/N.\n\nConversely, suppose that H/N is normal in G/N. The homomorphism given by\n\n$G\\to G/N\\to \\frac{G/N}{H/N}$ has kernel H. Hence, H must be normal in G. ■ Notice that in the course of the proof of Theorem 11.13, we have also proved the following theorem.\n\n**Theorem 11.14 Third Isomorphism Theorem.** *Let G be a group and N and H be normal subgroups of G with* $N\\subset H$*. Then*\n\n$G/H=\\frac{G/N}{H/N}$*∼ .* **Example 11.15** By the Third Isomorphism Theorem,\n\n$\\mathbb{Z}/m\\mathbb{Z}=(\\mathbb{Z}/mn\\mathbb{Z})/(m\\mathbb{Z}/mn\\mathbb{Z})$ *∼* . Since $|\\mathbb{Z}/mn\\mathbb{Z}|=mn$ and $|\\mathbb{Z}/m\\mathbb{Z}|=m$, we have $|m\\mathbb{Z}/mn\\mathbb{Z}|=n$. □\n\n**Sage.** Sage can create homomorphisms between groups, which can be used directly as functions, and then queried for their kernels and images. So there is great potential for exploring the many fundamental relationships between groups, normal subgroups, quotient groups and properties of homomorphisms."
+  },
+  {
+   "printed": "138",
+   "text": "*CHAPTER 11. HOMOMORPHISMS* 138\n\n### 11.3 Reading Questions\n\n1. Consider the function $\\phi :\\mathbb{Z}_{10}\\to \\mathbb{Z}_{10}$ defined by $\\phi (x)=x+x$. Prove that ϕ is a group homomorphism.\n2. For ϕ defined in the previous question, explain why ϕ is not a group isomorphism.\n3. Compare and contrast isomorphisms and homomorphisms.\n4. Paraphrase the First Isomorphism Theorem using only words. No symbols allowed at *all.*\n5. \"For every normal subgroup there is a homomorphism, and for every homomorphism there is a normal subgroup.\" Explain the (precise) basis for this (vague) statement.\n\n### 11.4 Exercises\n\n1. Prove that det(AB) = det(A) det(B) for $A,B\\in GL_{2}(\\mathbb{R})$. This shows that the determinant is a homomorphism from $GL_{2}(\\mathbb{R})$ to $\\mathbb{R}^{\\ast}$.\n2. Which of the following maps are homomorphisms? If the map is a homomorphism, what is the kernel?\n      (a) $\\phi :\\mathbb{R}^{\\ast}\\to GL_{2}(\\mathbb{R})$ defined by \u0012 1 0 \u0013 *ϕ(a) =* 0 a\n      (b) $\\phi :\\mathbb{R}\\to GL_{2}(\\mathbb{R})$ defined by \u0012 1 0 \u0013 *ϕ(a) = a 1*\n      (c) $\\phi :GL_{2}(\\mathbb{R})\\to \\mathbb{R}$ defined by \u0012\u0012a b *d\u0013\u0013=a+d ϕ c*\n      (d) $\\phi :GL_{2}(\\mathbb{R})\\to \\mathbb{R}^{\\ast}$ defined by \u0012\u0012a b *d\u0013\u0013 ϕ* = ad - bc *c*\n      (e) $\\phi :\\mathbb{M}_{2}(\\mathbb{R})\\to \\mathbb{R}$ defined by\n\n\u0012\u0012a b *d\u0013\u0013*\n\n*ϕ* = b,\n\n*c*\n\nwhere $\\mathbb{M}_{2}(\\mathbb{R})$ is the additive group of 2 × 2 matrices with entries in $\\mathbb{R}$.\n\n3. Let A be an m × n matrix. Show that matrix multiplication, $x\\mapsto Ax$, defines a homomorphism $\\phi :\\mathbb{R}^{n}\\to \\mathbb{R}^{m}$.\n4. Let $\\phi :\\mathbb{Z}\\to \\mathbb{Z}$ be given by $\\phi (n)=7n$. Prove that ϕ is a group homomorphism. Find the kernel and the image of ϕ.\n5. Describe all of the homomorphisms from $\\mathbb{Z}_{24}$ to $\\mathbb{Z}_{18}$.\n6. Describe all of the homomorphisms from $\\mathbb{Z}$ to $\\mathbb{Z}_{12}$."
+  },
+  {
+   "printed": "139",
+   "text": "*CHAPTER 11. HOMOMORPHISMS* 139\n\n7. In the group $\\mathbb{Z}_{24}$, let $H=\\langle 4\\rangle$ and $N=\\langle 6\\rangle$.\n      (a) List the elements in HN (we usually write H + N for these additive groups) and *H ∩ N.*\n      (b) List the cosets in HN/N, showing the elements in each coset.\n      (c) List the cosets in H/(H ∩ N), showing the elements in each coset.\n      (d) Give the correspondence between HN/N and H/(H ∩ N) described in the proof of the Second Isomorphism Theorem.\n8. If G is an abelian group and $n\\in \\mathbb{N}$, show that $\\phi :G\\to G$ defined by $g\\mapsto g^{n}$ is a group homomorphism.\n9. If $\\phi :G\\to H$ is a group homomorphism and G is abelian, prove that ϕ(G) is also abelian.\n10. If $\\phi :G\\to H$ is a group homomorphism and G is cyclic, prove that ϕ(G) is also cyclic.\n11. Show that a homomorphism defined on a cyclic group is completely determined by its action on the generator of the group.\n12. If a group G has exactly one subgroup H of order k, prove that H is normal in G.\n13. Prove or disprove $:\\mathbb{Q}/\\mathbb{Z}=\\mathbb{Q}$ *∼* .\n14. Let G be a finite group and N a normal subgroup of G. If H is a subgroup of G/N, prove that $\\phi ^{-1}(H)$ is a subgroup in G of order |H| · |N|, where $\\phi :G\\to G/N$ is the canonical homomorphism.\n15. Let $G_{1}$ and $G_{2}$ be groups, and let $H_{1}$ and $H_{2}$ be normal subgroups of $G_{1}$ and $G_{2}$ respecvely. Let $\\phi :G_{1}\\to G_{2}$ be a homomorphism. Show that ϕ induces a homomorphism $\\frac{ti}{\\phi}$ $:(G_{1}/H_{1})\\to (G_{2}/H_{2})$ if $\\phi (H_{1})\\subset H_{2}$.\n16. If H and K are normal subgroups of G and $H\\cap K=\\{e\\}$ , prove that G is isomorphic to a subgroup of G/H × G/K.\n17. Let $\\phi :G_{1}\\to G_{2}$ be a surjective group homomorphism. Let $H_{1}$ be a normal subgroup of $G_{1}$ and suppose that $\\phi (H_{1})=H_{2}$. Prove or disprove that $G_{1}/H_{1}=G_{2}/H_{2}$ *∼* .\n18. Let $\\phi :G\\to H$ be a group homomorphism. Show that ϕ is one-to-one if and only if $\\phi ^{-1}(e)=\\{e\\}$.\n19. Given a homomorphism $\\phi :G\\to H$ define a relation ∼ on G by a ∼ b if $\\phi (a)=\\phi (b)$ for $a,b\\in G$. Show this relation is an equivalence relation and describe the equivalence classes.\n\n### 11.5 Additional Exercises: Automorphisms\n\n1. Let Aut(G) be the set of all automorphisms of G; that is, isomorphisms from G to itself. Prove this set forms a group and is a subgroup of the group of permutations of *G; that is, Aut*$(G)\\leq S_{G}$.\n2. An inner automorphism of G,\n\n$i_{g}:G\\to G$,\n\nis defined by the map\n\n$i_{g}(x)=gxg^{-1}$,\n\nfor $g\\in G$. Show that $i_{g}\\in Aut(G)$."
+  },
+  {
+   "printed": "311",
+   "text": "# A\n\n# GNU Free Documentation License\n\n---\n\nVersion 1.3, 3 November 2008 Copyright © 2000, 2001, 2002, 2007, 2008 Free Software Foundation, Inc. <www.fsf.org> Everyone is permitted to copy and distribute verbatim copies of this license document, but changing it is not allowed.\n\n0. PREAMBLE. The purpose of this License is to make a manual, textbook, or other functional and useful document \"free\" in the sense of freedom: to assure everyone the effective freedom to copy and redistribute it, with or without modifying it, either commercially or noncommercially. Secondarily, this License preserves for the author and publisher a way to get credit for their work, while not being considered responsible for modifications made by others. This License is a kind of \"copyleft\", which means that derivative works of the document must themselves be free in the same sense. It complements the GNU General Public License, which is a copyleft license designed for free software. We have designed this License in order to use it for manuals for free software, because free software needs free documentation: a free program should come with manuals providing the same freedoms that the software does. But this License is not limited to software manuals; it can be used for any textual work, regardless of subject matter or whether it is published as a printed book. We recommend this License principally for works whose purpose is instruction or reference.\n1. APPLICABILITY AND DEFINITIONS. This License applies to any manual or other work, in any medium, that contains a notice placed by the copyright holder saying it can be distributed under the terms of this License. Such a notice grants a world-wide, royalty-free license, unlimited in duration, to use that work under the conditions stated herein. The \"Document\", below, refers to any such manual or work. Any member of the public is a licensee, and is addressed as \"you\". You accept the license if you copy, modify or distribute the work in a way requiring permission under copyright law. A \"Modified Version\" of the Document means any work containing the Document or a portion of it, either copied verbatim, or with modifications and/or translated into another language. A \"Secondary Section\" is a named appendix or a front-matter section of the Document that deals exclusively with the relationship of the publishers or authors of the Document to the Document's overall subject (or to related matters) and contains nothing that could fall directly within that overall subject. (Thus, if the Document is in part a textbook of mathematics, a Secondary Section may not explain any mathematics.) The relationship"
+  },
+  {
+   "printed": "312",
+   "text": "*APPENDIX A. GNU FREE DOCUMENTATION LICENSE* 312 could be a matter of historical connection with the subject or with related matters, or of legal, commercial, philosophical, ethical or political position regarding them.\n\nThe \"Invariant Sections\" are certain Secondary Sections whose titles are designated, as being those of Invariant Sections, in the notice that says that the Document is released under this License. If a section does not fit the above definition of Secondary then it is not allowed to be designated as Invariant. The Document may contain zero Invariant Sections. If the Document does not identify any Invariant Sections then there are none.\n\nThe \"Cover Texts\" are certain short passages of text that are listed, as Front-Cover Texts or Back-Cover Texts, in the notice that says that the Document is released under this License. A Front-Cover Text may be at most 5 words, and a Back-Cover Text may be at most 25 words.\n\nA \"Transparent\" copy of the Document means a machine-readable copy, represented in a format whose specification is available to the general public, that is suitable for revising the document straightforwardly with generic text editors or (for images composed of pixels) generic paint programs or (for drawings) some widely available drawing editor, and that is suitable for input to text formatters or for automatic translation to a variety of formats suitable for input to text formatters. A copy made in an otherwise Transparent file format whose markup, or absence of markup, has been arranged to thwart or discourage subsequent modification by readers is not Transparent. An image format is not Transparent if used for any substantial amount of text. A copy that is not \"Transparent\" is called \"Opaque\".\n\nExamples of suitable formats for Transparent copies include plain ASCII without markup, Texinfo input format, LaTeX input format, SGML or XML using a publicly available DTD, and standard-conforming simple HTML, PostScript or PDF designed for human modification. Examples of transparent image formats include PNG, XCF and JPG. Opaque formats include proprietary formats that can be read and edited only by proprietary word processors, SGML or XML for which the DTD and/or processing tools are not generally available, and the machine-generated HTML, PostScript or PDF produced by some word processors for output purposes only.\n\nThe \"Title Page\" means, for a printed book, the title page itself, plus such following pages as are needed to hold, legibly, the material this License requires to appear in the title page. For works in formats which do not have any title page as such, \"Title Page\" means the text near the most prominent appearance of the work's title, preceding the beginning of the body of the text.\n\nThe \"publisher\" means any person or entity that distributes copies of the Document to the public.\n\nA section \"Entitled XYZ\" means a named subunit of the Document whose title either is precisely XYZ or contains XYZ in parentheses following text that translates XYZ in another language. (Here XYZ stands for a specific section name mentioned below, such as \"Acknowledgements\", \"Dedications\", \"Endorsements\", or \"History\".) To \"Preserve the Title\" of such a section when you modify the Document means that it remains a section \"Entitled XYZ\" according to this definition.\n\nThe Document may include Warranty Disclaimers next to the notice which states that this License applies to the Document. These Warranty Disclaimers are considered to be included by reference in this License, but only as regards disclaiming warranties: any other implication that these Warranty Disclaimers may have is void and has no effect on the meaning of this License.\n\n2. VERBATIM COPYING. You may copy and distribute the Document in any medium, either commercially or noncommercially, provided that this License, the copyright notices, and the license notice saying this License applies to the Document are reproduced"
+  },
+  {
+   "printed": "313",
+   "text": "*APPENDIX A. GNU FREE DOCUMENTATION LICENSE* 313 in all copies, and that you add no other conditions whatsoever to those of this License. You may not use technical measures to obstruct or control the reading or further copying of the copies you make or distribute. However, you may accept compensation in exchange for copies. If you distribute a large enough number of copies you must also follow the conditions in section 3. You may also lend copies, under the same conditions stated above, and you may publicly display copies.\n\n3. COPYING IN QUANTITY. If you publish printed copies (or copies in media that commonly have printed covers) of the Document, numbering more than 100, and the Document's license notice requires Cover Texts, you must enclose the copies in covers that carry, clearly and legibly, all these Cover Texts: Front-Cover Texts on the front cover, and Back-Cover Texts on the back cover. Both covers must also clearly and legibly identify you as the publisher of these copies. The front cover must present the full title with all words of the title equally prominent and visible. You may add other material on the covers in addition. Copying with changes limited to the covers, as long as they preserve the title of the Document and satisfy these conditions, can be treated as verbatim copying in other respects. If the required texts for either cover are too voluminous to fit legibly, you should put the first ones listed (as many as fit reasonably) on the actual cover, and continue the rest onto adjacent pages. If you publish or distribute Opaque copies of the Document numbering more than 100, you must either include a machine-readable Transparent copy along with each Opaque copy, or state in or with each Opaque copy a computer-network location from which the general network-using public has access to download using public-standard network protocols a complete Transparent copy of the Document, free of added material. If you use the latter option, you must take reasonably prudent steps, when you begin distribution of Opaque copies in quantity, to ensure that this Transparent copy will remain thus accessible at the stated location until at least one year after the last time you distribute an Opaque copy (directly or through your agents or retailers) of that edition to the public. It is requested, but not required, that you contact the authors of the Document well before redistributing any large number of copies, to give them a chance to provide you with an updated version of the Document.\n4. MODIFICATIONS. You may copy and distribute a Modified Version of the Document under the conditions of sections 2 and 3 above, provided that you release the Modified Version under precisely this License, with the Modified Version filling the role of the Document, thus licensing distribution and modification of the Modified Version to whoever possesses a copy of it. In addition, you must do these things in the Modified Version:\n  A. Use in the Title Page (and on the covers, if any) a title distinct from that of the Document, and from those of previous versions (which should, if there were any, be listed in the History section of the Document). You may use the same title as a previous version if the original publisher of that version gives permission.\n  B. List on the Title Page, as authors, one or more persons or entities responsible for authorship of the modifications in the Modified Version, together with at least five of the principal authors of the Document (all of its principal authors, if it has fewer than five), unless they release you from this requirement.\n  C. State on the Title page the name of the publisher of the Modified Version, as the publisher."
+  },
+  {
+   "printed": "314",
+   "text": "*APPENDIX A. GNU FREE DOCUMENTATION LICENSE* 314\n\nF. Include, immediately after the copyright notices, a license notice giving the public permission to use the Modified Version under the terms of this License, in the form shown in the Addendum below. G. Preserve in that license notice the full lists of Invariant Sections and required Cover\n\nTexts given in the Document's license notice. H. Include an unaltered copy of this License. I. Preserve the section Entitled \"History\", Preserve its Title, and add to it an item stating at least the title, year, new authors, and publisher of the Modified Version as given on the Title Page. If there is no section Entitled \"History\" in the Document, create one stating the title, year, authors, and publisher of the Document as given on its Title Page, then add an item describing the Modified Version as stated in the previous sentence. J. Preserve the network location, if any, given in the Document for public access to a Transparent copy of the Document, and likewise the network locations given in the Document for previous versions it was based on. These may be placed in the \"History\" section. You may omit a network location for a work that was published at least four years before the Document itself, or if the original publisher of the version it refers to gives permission. K. For any section Entitled \"Acknowledgements\" or \"Dedications\", Preserve the Title of the section, and preserve in the section all the substance and tone of each of the contributor acknowledgements and/or dedications given therein. L. Preserve all the Invariant Sections of the Document, unaltered in their text and in their titles. Section numbers or the equivalent are not considered part of the section titles.\n\nM. Delete any section Entitled \"Endorsements\". Such a section may not be included in\n\nthe Modified Version. N. Do not retitle any existing section to be Entitled \"Endorsements\" or to conflict in title\n\nwith any Invariant Section. O. Preserve any Warranty Disclaimers. If the Modified Version includes new front-matter sections or appendices that qualify as Secondary Sections and contain no material copied from the Document, you may at your option designate some or all of these sections as invariant. To do this, add their titles to the list of Invariant Sections in the Modified Version's license notice. These titles must be distinct from any other section titles. You may add a section Entitled \"Endorsements\", provided it contains nothing but endorsements of your Modified Version by various parties - for example, statements of peer review or that the text has been approved by an organization as the authoritative definition of a standard. You may add a passage of up to five words as a Front-Cover Text, and a passage of up to 25 words as a Back-Cover Text, to the end of the list of Cover Texts in the Modified"
+  },
+  {
+   "printed": "315",
+   "text": "*APPENDIX A. GNU FREE DOCUMENTATION LICENSE* 315\n\nVersion. Only one passage of Front-Cover Text and one of Back-Cover Text may be added by (or through arrangements made by) any one entity. If the Document already includes a cover text for the same cover, previously added by you or by arrangement made by the same entity you are acting on behalf of, you may not add another; but you may replace the old one, on explicit permission from the previous publisher that added the old one.\n\nThe author(s) and publisher(s) of the Document do not by this License give permission to use their names for publicity for or to assert or imply endorsement of any Modified Version.\n\n5. COMBINING DOCUMENTS. You may combine the Document with other documents released under this License, under the terms defined in section 4 above for modified versions, provided that you include in the combination all of the Invariant Sections of all of the original documents, unmodified, and list them all as Invariant Sections of your combined work in its license notice, and that you preserve all their Warranty Disclaimers. The combined work need only contain one copy of this License, and multiple identical Invariant Sections may be replaced with a single copy. If there are multiple Invariant Sections with the same name but different contents, make the title of each such section unique by adding at the end of it, in parentheses, the name of the original author or publisher of that section if known, or else a unique number. Make the same adjustment to the section titles in the list of Invariant Sections in the license notice of the combined work. In the combination, you must combine any sections Entitled \"History\" in the various original documents, forming one section Entitled \"History\"; likewise combine any sections Entitled \"Acknowledgements\", and any sections Entitled \"Dedications\". You must delete all sections Entitled \"Endorsements\".\n6. COLLECTIONS OF DOCUMENTS. You may make a collection consisting of the Document and other documents released under this License, and replace the individual copies of this License in the various documents with a single copy that is included in the collection, provided that you follow the rules of this License for verbatim copying of each of the documents in all other respects. You may extract a single document from such a collection, and distribute it individually under this License, provided you insert a copy of this License into the extracted document, and follow this License in all other respects regarding verbatim copying of that document.\n7. AGGREGATION WITH INDEPENDENT WORKS. A compilation of the Document or its derivatives with other separate and independent documents or works, in or on a volume of a storage or distribution medium, is called an \"aggregate\" if the copyright resulting from the compilation is not used to limit the legal rights of the compilation's users beyond what the individual works permit. When the Document is included in an aggregate, this License does not apply to the other works in the aggregate which are not themselves derivative works of the Document. If the Cover Text requirement of section 3 is applicable to these copies of the Document, then if the Document is less than one half of the entire aggregate, the Document's Cover Texts may be placed on covers that bracket the Document within the aggregate, or the electronic equivalent of covers if the Document is in electronic form. Otherwise they must appear on printed covers that bracket the whole aggregate.\n8. TRANSLATION. Translation is considered a kind of modification, so you may distribute translations of the Document under the terms of section 4. Replacing Invariant Sections with translations requires special permission from their copyright holders, but"
+  },
+  {
+   "printed": "316",
+   "text": "*APPENDIX A. GNU FREE DOCUMENTATION LICENSE* 316 you may include translations of some or all Invariant Sections in addition to the original versions of these Invariant Sections. You may include a translation of this License, and all the license notices in the Document, and any Warranty Disclaimers, provided that you also include the original English version of this License and the original versions of those notices and disclaimers. In case of a disagreement between the translation and the original version of this License or a notice or disclaimer, the original version will prevail.\n\nIf a section in the Document is Entitled \"Acknowledgements\", \"Dedications\", or \"History\", the requirement (section 4) to Preserve its Title (section 1) will typically require changing the actual title.\n\n9. TERMINATION. You may not copy, modify, sublicense, or distribute the Document except as expressly provided under this License. Any attempt otherwise to copy, modify, sublicense, or distribute it is void, and will automatically terminate your rights under this License. However, if you cease all violation of this License, then your license from a particular copyright holder is reinstated (a) provisionally, unless and until the copyright holder explicitly and finally terminates your license, and (b) permanently, if the copyright holder fails to notify you of the violation by some reasonable means prior to 60 days after the cessation. Moreover, your license from a particular copyright holder is reinstated permanently if the copyright holder notifies you of the violation by some reasonable means, this is the first time you have received notice of violation of this License (for any work) from that copyright holder, and you cure the violation prior to 30 days after your receipt of the notice. Termination of your rights under this section does not terminate the licenses of parties who have received copies or rights from you under this License. If your rights have been terminated and not permanently reinstated, receipt of a copy of some or all of the same material does not give you any rights to use it.\n10. FUTURE REVISIONS OF THIS LICENSE. The Free Software Foundation may publish new, revised versions of the GNU Free Documentation License from time to time. Such new versions will be similar in spirit to the present version, but may differ in detail to address new problems or concerns. See www.gnu.org/copyleft. Each version of the License is given a distinguishing version number. If the Document specifies that a particular numbered version of this License \"or any later version\" applies to it, you have the option of following the terms and conditions either of that specified version or of any later version that has been published (not as a draft) by the Free Software Foundation. If the Document does not specify a version number of this License, you may choose any version ever published (not as a draft) by the Free Software Foundation. If the Document specifies that a proxy can decide which future versions of this License can be used, that proxy's public statement of acceptance of a version permanently authorizes you to choose that version for the Document.\n11. RELICENSING. \"Massive Multiauthor Collaboration Site\" (or \"MMC Site\") means any World Wide Web server that publishes copyrightable works and also provides prominent facilities for anybody to edit those works. A public wiki that anybody can edit is an example of such a server. A \"Massive Multiauthor Collaboration\" (or \"MMC\") contained in the site means any set of copyrightable works thus published on the MMC site. \"CC-BY-SA\" means the Creative Commons Attribution-Share Alike 3.0 license published by Creative Commons Corporation, a not-for-profit corporation with a principal place of business in San Francisco, California, as well as future copyleft versions of that license published by that same organization."
+  },
+  {
+   "printed": "317",
+   "text": "*APPENDIX A. GNU FREE DOCUMENTATION LICENSE* 317\n\n\"Incorporate\" means to publish or republish a Document, in whole or in part, as part of another Document.\n\nAn MMC is \"eligible for relicensing\" if it is licensed under this License, and if all works that were first published under this License somewhere other than this MMC, and subsequently incorporated in whole or in part into the MMC, (1) had no cover texts or invariant sections, and (2) were thus incorporated prior to November 1, 2008.\n\nThe operator of an MMC Site may republish an MMC contained in the site under CC-BY-SA on the same site at any time before August 1, 2009, provided the MMC is eligible for relicensing.\n\n**ADDENDUM: How to use this License for your documents.** To use this License in a document you have written, include a copy of the License in the document and put the following copyright and license notices just after the title page:\n\nCopyright (C) YEAR YOUR NAME.\n\nPermission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.3 or any later version published by the Free Software Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.\n\nA copy of the license is included in the section entitled \"GNU Free Documentation License\".\n\nIf you have Invariant Sections, Front-Cover Texts and Back-Cover Texts, replace the \"with… Texts.\" line with this:\n\nwith the Invariant Sections being LIST THEIR TITLES, with the Front-Cover Texts being LIST, and with the Back-Cover Texts being LIST.\n\nIf you have Invariant Sections without Cover Texts, or some other combination of the three, merge those two alternatives to suit the situation.\n\nIf your document contains nontrivial examples of program code, we recommend releasing these examples in parallel under your choice of free software license, such as the GNU General Public License, to permit their use in free software."
+  }
+ ],
+ "chapters": [
+  {
+   "title": "Title page and licence notice",
+   "kind": "other",
+   "firstPage": 1,
+   "lastPage": 2
+  },
+  {
+   "title": "6 Cosets and Lagrange's Theorem",
+   "kind": "chapter",
+   "firstPage": 3,
+   "lastPage": 9,
+   "concepts": [
+    {
+     "name": "Left and right cosets",
+     "can": "Can form the left and right cosets of a subgroup, in multiplicative or additive notation, and explain why the two may differ.",
+     "parts": [
+      "forming left and right cosets in multiplicative notation",
+      "forming left and right cosets in additive notation",
+      "why left and right cosets may differ"
+     ],
+     "page": 3,
+     "words": "we will use the word coset without specifying left or right",
+     "pages": [
+      3,
+      4
+     ]
+    },
+    {
+     "name": "Cosets partition the group",
+     "can": "Can explain why any two left cosets of H are either identical or disjoint, so that together they partition G.",
+     "parts": [
+      "why two overlapping left cosets of H are identical",
+      "why the left cosets together partition G"
+     ],
+     "page": 4,
+     "words": "The following theorem proclaims that this will always be the case.",
+     "pages": [
+      4
+     ]
+    },
+    {
+     "name": "Index of a subgroup",
+     "can": "Can explain the index [G:H] as the number of cosets of H, and why counting left or right cosets gives the same number.",
+     "parts": [
+      "index [G:H] as the number of cosets of H",
+      "why left and right cosets are equal in number"
+     ],
+     "page": 4,
+     "words": "Define the index of H in G to be the number",
+     "pages": [
+      4,
+      5
+     ]
+    },
+    {
+     "name": "Each coset has as many elements as H",
+     "can": "Can justify that h ↦ gh is a bijection from H to gH, using cancellation for one-to-one.",
+     "parts": [
+      "why h ↦ gh maps H onto gH",
+      "using cancellation to show the map is one-to-one",
+      "why the bijection means gH and H have equal size"
+     ],
+     "page": 5,
+     "words": "the number of elements in H is the same as the number",
+     "pages": [
+      5
+     ]
+    },
+    {
+     "name": "Lagrange's Theorem",
+     "can": "Can derive |G| = [G:H]·|H| for a finite group and use it to restrict orders of subgroups and elements, including in groups of prime order.",
+     "parts": [
+      "deriving |G| = [G:H]·|H| for finite G",
+      "using the theorem to restrict subgroup orders",
+      "using the theorem to restrict element orders",
+      "what it implies for groups of prime order"
+     ],
+     "page": 5,
+     "words": "the number of elements in H must divide the number of",
+     "pages": [
+      5
+     ]
+    },
+    {
+     "name": "The converse of Lagrange's Theorem is false",
+     "can": "Can explain that a divisor of |G| need not be the order of any subgroup, citing A₄, which has no subgroup of order 6.",
+     "parts": [
+      "a divisor of |G| need not be a subgroup order",
+      "why A₄ has no subgroup of order 6"
+     ],
+     "page": 5,
+     "words": "we are not guaranteed that subgroups of every possible order exist",
+     "pages": [
+      5,
+      6
+     ]
+    },
+    {
+     "name": "Cycles of equal length are conjugate",
+     "can": "Can explain that two cycles in Sₙ have the same length exactly when one is στσ⁻¹ for some σ, and can construct such a σ.",
+     "parts": [
+      "why conjugating a cycle gives a cycle of equal length",
+      "why equal-length cycles are always conjugate",
+      "constructing σ with one cycle equal to στσ⁻¹"
+     ],
+     "page": 6,
+     "words": "we can say more about when two cycles have the same length",
+     "pages": [
+      6
+     ]
+    },
+    {
+     "name": "Euler φ-function",
+     "can": "Can compute φ(n) by counting integers relatively prime to n, and connect it to the order of U(n), including φ(p) = p − 1.",
+     "parts": [
+      "computing φ(n) by counting integers relatively prime to n",
+      "why φ(n) is the order of U(n)",
+      "why φ(p) = p − 1 for prime p"
+     ],
+     "page": 6,
+     "words": "is the number of positive integers m with",
+     "pages": [
+      6
+     ]
+    },
+    {
+     "name": "Euler's Theorem and Fermat's Little Theorem",
+     "can": "Can apply Euler's and Fermat's theorems to reduce powers modulo n, and explain them through the order of an element in U(n).",
+     "parts": [
+      "applying Euler's theorem to reduce powers modulo n",
+      "applying Fermat's Little Theorem to reduce powers modulo p",
+      "explaining both theorems through element order in U(n)"
+     ],
+     "page": 6,
+     "words": "The following theorem is an important result in number theory",
+     "pages": [
+      6,
+      7
+     ]
+    }
+   ],
+   "links": [
+    {
+     "concept": 1,
+     "needs": 0,
+     "reason": "The disjointness proof writes a common element using the coset definition.",
+     "quote": "Then by the definition of a left coset"
+    },
+    {
+     "concept": 2,
+     "needs": 0,
+     "reason": "The index is defined as a count of left cosets.",
+     "quote": "to be the number of left cosets of H in G"
+    },
+    {
+     "concept": 3,
+     "needs": 0,
+     "reason": "Surjectivity of the map comes from the form of coset elements.",
+     "quote": "By definition every element of"
+    },
+    {
+     "concept": 4,
+     "needs": 1,
+     "reason": "Lagrange's proof splits G into non-overlapping cosets.",
+     "quote": "The group G is partitioned into"
+    },
+    {
+     "concept": 4,
+     "needs": 2,
+     "reason": "The theorem states that |G|/|H| equals the index.",
+     "quote": "is the number of distinct left cosets of H in G"
+    },
+    {
+     "concept": 4,
+     "needs": 3,
+     "reason": "Multiplying index by |H| needs every coset to have size |H|.",
+     "quote": "distinct left cosets. Each left coset has"
+    },
+    {
+     "concept": 5,
+     "needs": 4,
+     "reason": "The converse reverses Lagrange's statement about which subgroup orders are possible.",
+     "quote": "According to Lagrange's Theorem, subgroups of a group of order"
+    },
+    {
+     "concept": 8,
+     "needs": 4,
+     "reason": "Element orders dividing |U(n)| gives a raised to φ(n) equals 1.",
+     "quote": "By Theorem 6.17 the order of"
+    },
+    {
+     "concept": 8,
+     "needs": 7,
+     "reason": "Euler's exponent is φ(n), and Fermat's uses φ(p) = p − 1.",
+     "quote": "is prime and recall that"
+    }
+   ]
+  },
+  {
+   "title": "10 Normal Subgroups and Factor Groups",
+   "kind": "chapter",
+   "firstPage": 10,
+   "lastPage": 17,
+   "concepts": [
+    {
+     "name": "Normal subgroups",
+     "can": "Can decide whether a given subgroup is normal by comparing its left and right cosets, and explain what normality does and does not require.",
+     "parts": [
+      "deciding normality by comparing left and right cosets",
+      "what normality requires of gH and Hg",
+      "why normality does not require gh = hg elementwise"
+     ],
+     "page": 10,
+     "words": "the right and left cosets are precisely the same",
+     "pages": [
+      10
+     ]
+    },
+    {
+     "name": "Equivalent conditions for normality (conjugation)",
+     "can": "Can explain why gH = Hg for all g is equivalent to closure of H under conjugation, and use conjugation to test or exploit normality.",
+     "parts": [
+      "why gH = Hg for all g gives closure under conjugation",
+      "why closure under conjugation gives gH = Hg",
+      "using conjugation to test or exploit normality"
+     ],
+     "page": 10,
+     "words": "The following theorem is fundamental to our understanding of normal subgroups.",
+     "pages": [
+      10,
+      11
+     ]
+    },
+    {
+     "name": "Factor (quotient) groups",
+     "can": "Can describe the elements, operation, identity, inverses and order of G/N, compute in it, and explain why normality makes the operation well defined.",
+     "parts": [
+      "elements and order of G/N",
+      "computing with the operation, identity and inverses in G/N",
+      "why normality makes the operation well defined"
+     ],
+     "page": 11,
+     "words": "This group is called the factor or quotient group",
+     "pages": [
+      11,
+      12
+     ]
+    },
+    {
+     "name": "Simple groups",
+     "can": "Can state what makes a group simple and justify with an example and a non-example, such as why ℤₚ is simple for prime p.",
+     "parts": [
+      "what makes a group simple",
+      "why ℤₚ is simple for prime p",
+      "justifying why a non-example is not simple"
+     ],
+     "page": 12,
+     "words": "Of special interest are groups with no nontrivial normal subgroups.",
+     "pages": [
+      12
+     ]
+    },
+    {
+     "name": "Aₙ is generated by 3-cycles",
+     "can": "Can argue that every even permutation is a product of 3-cycles by rewriting pairs of transpositions.",
+     "parts": [
+      "why even permutations split into pairs of transpositions",
+      "rewriting each pair of transpositions as 3-cycles"
+     ],
+     "page": 12,
+     "words": "show that any pair of transpositions can be written as",
+     "pages": [
+      12,
+      13
+     ]
+    },
+    {
+     "name": "Simplicity of the alternating group Aₙ, n ≥ 5",
+     "can": "Can outline the proof: a nontrivial normal subgroup of Aₙ must contain a 3-cycle by a conjugation argument, and therefore must be all of Aₙ.",
+     "parts": [
+      "overall outline of the simplicity proof for n ≥ 5",
+      "why a nontrivial normal subgroup contains a 3-cycle by conjugation",
+      "why containing a 3-cycle forces it to be Aₙ"
+     ],
+     "page": 12,
+     "words": "The proof of this result requires several lemmas.",
+     "pages": [
+      12,
+      13,
+      14
+     ]
+    }
+   ],
+   "links": [
+    {
+     "concept": 1,
+     "needs": 0,
+     "reason": "The theorem gives reformulations of the definition of a normal subgroup.",
+     "quote": "Since N is normal in G"
+    },
+    {
+     "concept": 2,
+     "needs": 0,
+     "reason": "The factor group is only defined when the subgroup is normal.",
+     "quote": "If N is a normal subgroup of a group G"
+    },
+    {
+     "concept": 3,
+     "needs": 0,
+     "reason": "Simplicity is defined as having no nontrivial normal subgroups.",
+     "quote": "groups with no nontrivial normal subgroups"
+    },
+    {
+     "concept": 5,
+     "needs": 1,
+     "reason": "The proof repeatedly conjugates elements of N to stay inside N.",
+     "quote": "Using the normality of N, we see that"
+    },
+    {
+     "concept": 5,
+     "needs": 3,
+     "reason": "The theorem asserts that Aₙ is simple.",
+     "quote": "contains no proper nontrivial normal subgroups"
+    },
+    {
+     "concept": 5,
+     "needs": 4,
+     "reason": "A normal subgroup with all needed 3-cycles equals Aₙ by generation.",
+     "quote": "By Lemma 10.8, these 3-cycles generate"
+    }
+   ]
+  },
+  {
+   "title": "11 Homomorphisms",
+   "kind": "chapter",
+   "firstPage": 18,
+   "lastPage": 24,
+   "concepts": [
+    {
+     "name": "Group homomorphism",
+     "can": "Can state the operation-preserving condition, check whether a given map satisfies it, and explain how a homomorphism differs from an isomorphism.",
+     "parts": [
+      "stating the operation-preserving condition",
+      "checking whether a given map is a homomorphism",
+      "how a homomorphism differs from an isomorphism"
+     ],
+     "page": 18,
+     "words": "the concept of a homomorphism, a natural generalization of an isomorphism",
+     "pages": [
+      18,
+      19
+     ]
+    },
+    {
+     "name": "Basic properties of group homomorphisms",
+     "can": "Can explain from the homomorphism condition why identities, inverses and subgroups are preserved, and why preimages of normal subgroups are normal.",
+     "parts": [
+      "why homomorphisms preserve identities and inverses",
+      "why homomorphisms preserve subgroups",
+      "why preimages of normal subgroups are normal"
+     ],
+     "page": 19,
+     "words": "proposition lists some basic properties of group homomorphisms",
+     "pages": [
+      19
+     ]
+    },
+    {
+     "name": "Kernel of a homomorphism",
+     "can": "Can find the kernel of a given homomorphism and explain why it is always a normal subgroup of the domain.",
+     "parts": [
+      "finding the kernel of a given homomorphism",
+      "why the kernel is always normal in the domain"
+     ],
+     "page": 19,
+     "words": "This subgroup is called the kernel of",
+     "pages": [
+      19,
+      20
+     ]
+    },
+    {
+     "name": "Natural or canonical homomorphism",
+     "can": "Can construct the map g ↦ gH for a normal subgroup H, verify it is a homomorphism, and identify its kernel as H.",
+     "parts": [
+      "constructing the map g ↦ gH for normal H",
+      "verifying the map is a homomorphism",
+      "identifying the kernel of the map as H"
+     ],
+     "page": 20,
+     "words": "Define the natural or canonical homomorphism",
+     "pages": [
+      20
+     ]
+    },
+    {
+     "name": "First Isomorphism Theorem",
+     "can": "Can explain why G/ker ψ is isomorphic to ψ(G), including why the induced map on cosets is well defined and one-to-one.",
+     "parts": [
+      "why the induced map on cosets of ker ψ is well defined",
+      "why the induced map is one-to-one",
+      "why this makes G/ker ψ isomorphic to ψ(G)"
+     ],
+     "page": 20,
+     "words": "we can use factor groups to study homomorphisms",
+     "pages": [
+      20,
+      21
+     ]
+    },
+    {
+     "name": "Second Isomorphism Theorem",
+     "can": "Can state that H/(H∩N) is isomorphic to HN/N under the right hypotheses and explain the map that gives the isomorphism.",
+     "parts": [
+      "hypotheses needed for the Second Isomorphism Theorem",
+      "stating that H/(H∩N) is isomorphic to HN/N",
+      "explaining the map that gives the isomorphism"
+     ],
+     "page": 21,
+     "words": "Second Isomorphism Theorem. Let H be a subgroup of",
+     "pages": [
+      21,
+      22
+     ]
+    },
+    {
+     "name": "Correspondence Theorem",
+     "can": "Can describe the one-to-one correspondence between subgroups of G containing N and subgroups of G/N, including what happens to normality.",
+     "parts": [
+      "which subgroups of G and G/N are matched",
+      "how the correspondence is one-to-one",
+      "how normality carries across the correspondence"
+     ],
+     "page": 22,
+     "words": "is a one-to-one correspondence between the set of subgroups",
+     "pages": [
+      22
+     ]
+    },
+    {
+     "name": "Third Isomorphism Theorem",
+     "can": "Can state that G/H is isomorphic to (G/N)/(H/N) for normal subgroups N ⊂ H and justify it with a suitable homomorphism.",
+     "parts": [
+      "stating G/H ≅ (G/N)/(H/N) for normal N ⊂ H",
+      "choosing a suitable homomorphism",
+      "using that homomorphism to justify the isomorphism"
+     ],
+     "page": 22,
+     "words": "we have also proved the following theorem",
+     "pages": [
+      22
+     ]
+    }
+   ],
+   "links": [
+    {
+     "concept": 1,
+     "needs": 0,
+     "reason": "Each property is derived from the homomorphism condition.",
+     "quote": "proposition lists some basic properties of group homomorphisms"
+    },
+    {
+     "concept": 2,
+     "needs": 0,
+     "reason": "The kernel is defined for a homomorphism.",
+     "quote": "with every homomorphism of groups we can naturally associate a normal subgroup"
+    },
+    {
+     "concept": 3,
+     "needs": 0,
+     "reason": "The canonical map is introduced and verified as a homomorphism.",
+     "quote": "gives rise to homomorphism of groups"
+    },
+    {
+     "concept": 3,
+     "needs": 2,
+     "reason": "The construction is completed by identifying its kernel.",
+     "quote": "The kernel of this homomorphism is"
+    },
+    {
+     "concept": 4,
+     "needs": 0,
+     "reason": "The theorem relates factor groups to homomorphic images.",
+     "quote": "factor groups correspond exactly to homomorphic images"
+    },
+    {
+     "concept": 4,
+     "needs": 2,
+     "reason": "The factor group is formed using the kernel.",
+     "quote": "We already know that with every group homomorphism"
+    }
+   ]
+  },
+  {
+   "title": "GNU Free Documentation License",
+   "kind": "other",
+   "firstPage": 25,
+   "lastPage": 31
+  }
+ ]
+}

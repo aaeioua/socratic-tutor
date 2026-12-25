@@ -10,7 +10,8 @@ export type ModelRequest = {
   // Which model does a job, and how, is decided behind the address.
   // "concept_map" covers all that builds the Concept Map, from finding the Chapters on.
   // "reading" is for pictures of pages.
-  job: "tutoring" | "concept_map" | "reading";
+  // "judging" is for a message whose reply doesn't say how it was judged.
+  job: "tutoring" | "judging" | "concept_map" | "reading";
   system: string;
   // The Thread so far, ending with the message to answer. Other jobs have one message.
   messages: ModelMessage[];
@@ -28,6 +29,8 @@ export type Problem = Infer<typeof problem>;
 
 /** What the address sends back, one JSON object a line. The last says how it ended. */
 export type ModelEvent =
+  // Which exact model has begun to answer. It may come again with a "restart".
+  | { type: "start"; model: string }
   | { type: "text"; text: string }
   // The text so far doesn't count. It is written again from the start.
   | { type: "restart" }
@@ -53,14 +56,14 @@ const LONGEST_REPLY_MS = 5 * 60_000;
 const LONGEST_CHECK_MS = 15_000;
 
 /**
- * Hands over all the text so far each time it changes, then returns the exact
- * model that wrote it, and why other work should wait if it should. If the reply
+ * Hands over all the text so far each time it changes, with the exact model that
+ * is writing it, then returns that model, and why other work should wait if it should. If the reply
  * doesn't reach its end, throws a ModelError when a model said why, and BrokeOff
  * when nothing did.
  */
 export async function ask(
   request: ModelRequest,
-  onText: (soFar: string) => void,
+  onText: (soFar: string, model?: string) => void,
   signal: AbortSignal,
 ): Promise<{ model: string; nearLimit?: Problem }> {
   const giveUp = new AbortController();
@@ -72,10 +75,12 @@ export async function ask(
   }, LONGEST_REPLY_MS);
 
   let text = "";
+  let model: string | undefined;
   try {
     for await (const event of events(request, giveUp.signal)) {
-      if (event.type === "text") onText((text += event.text));
-      else if (event.type === "restart") onText((text = ""));
+      if (event.type === "start") model = event.model;
+      else if (event.type === "text") onText((text += event.text), model);
+      else if (event.type === "restart") onText((text = ""), model);
       else if (event.type === "done") return { model: event.model, nearLimit: event.nearLimit };
       else throw new ModelError(event.problem, event.onlyThis);
     }
@@ -97,8 +102,9 @@ type WholeReply = { reply: string; model: string; nearLimit?: Problem };
 
 /** Asks for a reply that is only of use when it is whole. */
 export async function askForWhole(
-  job: "concept_map" | "reading",
+  job: "judging" | "concept_map" | "reading",
   request: { system: string; text: string; images?: Image[] },
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<WholeReply | NoReply> {
   const { system, ...message } = request;
   let reply = "";
@@ -108,7 +114,7 @@ export async function askForWhole(
       (soFar) => {
         reply = soFar;
       },
-      new AbortController().signal,
+      signal,
     );
     return { reply, ...end };
   } catch (error) {

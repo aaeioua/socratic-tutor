@@ -24,7 +24,9 @@ The Compose project `socratic-tutor`, on port 3000, is the developer's own insta
 
 You need `npm ci` done, Firefox at `/usr/bin/firefox`, and Podman with `podman-compose`. For Docker, put `CONTAINER_ENGINE=docker` before every command (not tried yet).
 
-`$V up` ends with `ready: http://localhost:<port>`, once the functions are loaded, the browser is signed in and the first page shows. The database starts empty; there is nothing to seed. Give it a timeout of five minutes. It takes 20 to 100 seconds: up to 60 for the build, then 5 to 55 for Convex, which sometimes backs off and tries again on an empty database.
+`$V up` ends with `ready: http://localhost:<port>`, once the functions are loaded, the browser is signed in and the first page shows. The database starts empty. Give it a timeout of five minutes. It takes 20 to 100 seconds: up to 60 for the build, then 5 to 55 for Convex, which sometimes backs off and tries again on an empty database.
+
+For a Project whose Chapters are ready to be taught, run `$V compose exec -T app load-sample` once it is up.
 
 - `$V up` puts the scripted model in place of `server/claude.ts`. Every feature but one uses this.
 - `$V up --model claude` runs the real `server/claude.ts`, signed out. See [claude-sign-in](features/claude-sign-in.md).
@@ -66,6 +68,8 @@ The second argument of `send` is a JSON list of steps for the scripted model: te
 ```
 $V send "Teach me about groups" '["What do ",3000,"you know?"]' && $V reply "What do" && $V proof growing && $V reply "What do you know?"
 ```
+
+A reply on a Concept begins with a hidden line that says how the message was judged, and may end with one that holds the question it asks. [tutoring](features/tutoring.md) has a shell function that writes such a script. A script without them is a reply that forgot to judge: in a Thread on a Concept, the scripted model is then asked once more, and answers `other`.
 
 For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list. For a started Chapter, it makes one Concept of each page after three seconds, each needing the one before it, and gives them two Parts a second later. If the map has Concepts already, the Chapter's first page matches the first of them, and what later Chapters were waiting for becomes its first new Concept.
 

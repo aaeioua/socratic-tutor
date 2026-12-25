@@ -33,5 +33,6 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page.
 - [Threads](threads.md): start, list, reopen, and read back a long one.
 - [Replies](replies.md): text that appears as it is written, a closed page, stopping, crashes, failures, maths, code and links.
+- [Tutoring](tutoring.md): the sample Project, a question and its answers, "Just tell me", and who leads.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.
 - [Claude sign-in](claude-sign-in.md): what the Learner sees before signing in. Needs `up --model claude`.

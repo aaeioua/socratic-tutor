@@ -1,0 +1,122 @@
+// A Project to try the tutor on without a book of one's own. `load-sample` in
+// server/ hands over what is in the folder sample/.
+import { v } from "convex/values";
+import { internalMutation } from "./_generated/server";
+import { FIRST_ESTIMATE } from "./concepts";
+import schema from "./schema";
+import { savePassages } from "./sourceText";
+
+// The Learner of this install. See src/app/auth/token/route.ts.
+const OWNER = "learner";
+
+const { printed, text } = schema.tables.pages.validator.fields;
+const { title, kind, firstPage, lastPage } = schema.tables.chapters.validator.fields;
+const { name, can } = schema.tables.concepts.validator.fields;
+const quote = schema.tables.concepts.validator.fields.quotes.element.fields;
+
+export const uploadUrl = internalMutation({
+  args: {},
+  returns: v.string(),
+  handler: (ctx) => ctx.storage.generateUploadUrl(),
+});
+
+/** Adds the sample as if its book had been read, and each of its Chapters started. */
+export const load = internalMutation({
+  args: {
+    file: v.id("_storage"),
+    name,
+    source: v.string(),
+    // In the file's order.
+    pages: v.array(v.object({ printed, text })),
+    chapters: v.array(
+      v.object({
+        title,
+        kind,
+        firstPage,
+        lastPage,
+        concepts: v.optional(
+          v.array(
+            v.object({
+              name,
+              can,
+              parts: v.array(v.string()),
+              page: quote.page,
+              words: quote.words,
+              pages: quote.pages,
+            }),
+          ),
+        ),
+        // Between this Chapter's Concepts, by their places in the list above.
+        links: v.optional(
+          v.array(
+            v.object({ concept: v.number(), needs: v.number(), reason: v.string(), quote: v.string() }),
+          ),
+        ),
+      }),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, { file, name, source: sourceName, pages, chapters }) => {
+    const owner = OWNER;
+    const project = await ctx.db.insert("projects", { owner, name });
+    const source = await ctx.db.insert("sources", {
+      owner,
+      project,
+      name: sourceName,
+      kind: "pdf",
+      file,
+      status: "ready",
+      pageCount: pages.length,
+      pagesRead: pages.length,
+    });
+    const done = { owner, project, source, status: "done", attempts: 1 } as const;
+    await ctx.db.insert("jobs", { ...done, task: { kind: "find_chapters" } });
+    for (const [i, page] of pages.entries()) {
+      await ctx.db.insert("pages", { owner, source, n: i + 1, ...page, status: "waiting" });
+    }
+
+    const now = Date.now();
+    for (const [n, { concepts, links = [], ...about }] of chapters.entries()) {
+      const { title, firstPage, lastPage } = about;
+      const chapter = await ctx.db.insert("chapters", {
+        owner,
+        source,
+        n,
+        ...about,
+        first: pages[firstPage - 1]!.printed,
+        last: pages[lastPage - 1]!.printed,
+        conceptsFound: concepts !== undefined,
+      });
+      if (!concepts) continue;
+
+      for (let page = firstPage; page <= lastPage; page++) {
+        await savePassages(ctx, { owner, project, source, page }, pages[page - 1]!.text);
+      }
+      const ids = [];
+      for (const { name, can, parts, ...taught } of concepts) {
+        const id = await ctx.db.insert("concepts", {
+          owner,
+          project,
+          name,
+          can,
+          parts: parts.map((text) => ({ id: crypto.randomUUID(), text })),
+          quotes: [{ source, chapter, ...taught }],
+          taughtFrom: source,
+          status: "not_started",
+          estimate: FIRST_ESTIMATE,
+        });
+        ids.push(id);
+      }
+      for (const { concept, needs, ...because } of links) {
+        const prerequisite = { concept: ids[needs]! };
+        await ctx.db.insert("links", { owner, project, concept: ids[concept]!, prerequisite, ...because, addedBy: "app" });
+      }
+      await ctx.db.insert("jobs", { ...done, task: { kind: "find_concepts", chapter } });
+      // The first Chapter's comes first in the list, where the last used does.
+      const usedAt = now - n;
+      const [concept] = ids;
+      await ctx.db.insert("threads", { owner, project, title, lead: "learner", chapter, concept, usedAt });
+    }
+    return null;
+  },
+});

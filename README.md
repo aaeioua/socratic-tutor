@@ -2,7 +2,7 @@
 
 A self-hosted AI tutor that teaches one person from their own material by asking before telling.
 
-It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads, but it doesn't teach from your material yet.
+It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It asks before it tells, but so far it teaches only from the sample below, not from your own material.
 
 ## Running it
 
@@ -21,6 +21,14 @@ podman compose exec app claude-login
 ```
 
 It prints an address to open in your browser, then asks for the code you get there. The sign-in survives an update and ends after about four weeks; the same command renews it.
+
+To see how it teaches, add a sample Project, made from three chapters of Judson's *Abstract Algebra*, and write anything in one of its Threads:
+
+```
+podman compose exec app load-sample
+```
+
+The book is under the [GNU Free Documentation License](sample/NOTICE.md).
 
 - **Stopping**: `podman compose stop`. Closing the browser tab leaves the app running. Start it again with `podman compose up -d`.
 - **Another port**: put `PORT=4000`, for example, in a file named `.env` in this folder, and run the command again.

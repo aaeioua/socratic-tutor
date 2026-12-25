@@ -1,6 +1,8 @@
-# Only what the image needs, so that no key, book or Backup can end up in it.
+# Only what the image needs, so that no key, Backup or book of the Learner's can end up
+# in it. The sample is an openly licensed one.
 *
 !convex
+!sample
 !server
 !src
 !convex.json

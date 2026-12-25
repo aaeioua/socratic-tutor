@@ -16,6 +16,8 @@ FROM docker.io/library/node:26.15.1-slim
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app ./
-RUN ln -s /app/server/claude-login.sh /usr/local/bin/claude-login && chmod +x server/claude-login.sh
+RUN chmod +x server/claude-login.sh server/load-sample.ts && \
+  ln -s /app/server/claude-login.sh /usr/local/bin/claude-login && \
+  ln -s /app/server/load-sample.ts /usr/local/bin/load-sample
 EXPOSE 3000
 CMD ["sh", "server/enter.sh"]

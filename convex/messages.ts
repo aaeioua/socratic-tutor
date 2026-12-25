@@ -5,10 +5,11 @@ import { mutation, type MutationCtx, query, type QueryCtx } from "./_generated/s
 import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
 import schema from "./schema";
+import { turnFor } from "./turn";
 
 const MAX_LENGTH = 20_000;
 
-const { role, shown, model, status, problem } = schema.tables.messages.validator.fields;
+const { role, shown, lead, model, status, problem } = schema.tables.messages.validator.fields;
 
 /** Adds the Learner's message to a Thread. The reply writes itself from there. */
 export const send = mutation({
@@ -17,8 +18,7 @@ export const send = mutation({
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const text = checkedText(args.text);
-    await requireThread(ctx, owner, args.thread);
-    await sendMessage(ctx, owner, args.thread, text);
+    await sendMessage(ctx, await requireThread(ctx, owner, args.thread), text);
     await ctx.db.patch(args.thread, { usedAt: Date.now() });
     return null;
   },
@@ -44,7 +44,7 @@ export const sendAgain = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
-    const { _id, thread, status } = await requireMessage(ctx, owner, args.message);
+    const { _id, status, ...message } = await requireMessage(ctx, owner, args.message);
     const text = checkedText(args.text);
     if (status !== "waiting") {
       throw new ConvexError({
@@ -52,11 +52,13 @@ export const sendAgain = mutation({
         message: "This message has already been sent again.",
       });
     }
-    const n = await nextPlace(ctx, thread);
-    const sent = { shown: text, sent: text, status: "complete", problem: undefined } as const;
-    await ctx.db.patch(_id, { n, ...sent });
-    await addReply(ctx, owner, thread, n + 1);
-    await ctx.db.patch(thread, { usedAt: Date.now() });
+    const thread = await requireThread(ctx, owner, message.thread);
+    const n = await nextPlace(ctx, thread._id);
+    // What it is sent with is made anew, because the Thread may have gone on since.
+    const turn = await turnFor(ctx, thread, text);
+    await ctx.db.patch(_id, { n, shown: text, ...turn, status: "complete", problem: undefined });
+    await addReply(ctx, thread, n + 1);
+    await ctx.db.patch(thread._id, { usedAt: Date.now() });
     return null;
   },
 });
@@ -89,6 +91,8 @@ export const list = query({
       _id: v.id("messages"),
       role,
       shown,
+      // Who led when the Learner sent it. Not on the tutor's.
+      lead,
       model,
       status,
       problem,
@@ -108,9 +112,9 @@ export const list = query({
   },
 });
 
-function asShown({ _id, role, shown, model, status, problem, writing }: Doc<"messages">) {
+function asShown({ _id, role, shown, lead, model, status, problem, writing }: Doc<"messages">) {
   const startsAgain = status === "cut_off" && writing ? (true as const) : undefined;
-  return { _id, role, shown, model, status, problem, startsAgain };
+  return { _id, role, shown, lead, model, status, problem, startsAgain };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */
@@ -129,26 +133,21 @@ export function checkedText(text: string) {
 }
 
 /** Saves the message and has a reply written to it. */
-export async function sendMessage(
-  ctx: MutationCtx,
-  owner: string,
-  thread: Id<"threads">,
-  text: string,
-) {
-  const n = await nextPlace(ctx, thread);
+export async function sendMessage(ctx: MutationCtx, thread: Doc<"threads">, text: string) {
+  const n = await nextPlace(ctx, thread._id);
   await ctx.db.insert("messages", {
-    owner,
-    thread,
+    owner: thread.owner,
+    thread: thread._id,
     n,
     role: "learner",
     shown: text,
-    sent: text,
+    ...(await turnFor(ctx, thread, text)),
     status: "complete",
   });
-  await addReply(ctx, owner, thread, n + 1);
+  await addReply(ctx, thread, n + 1);
 }
 
-async function addReply(ctx: MutationCtx, owner: string, thread: Id<"threads">, n: number) {
+async function addReply(ctx: MutationCtx, { _id: thread, owner }: Doc<"threads">, n: number) {
   const empty = { role: "tutor", shown: "", sent: "", status: "writing" } as const;
   await startReply(ctx, await ctx.db.insert("messages", { owner, thread, n, ...empty }));
 }

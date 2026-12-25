@@ -1,5 +1,6 @@
-// The tags that tell a model whose words it is reading.
-const MARKERS = "page|learner|tutor";
+// The tags that tell a model whose words it is reading. A book's own tags, such as
+// those in a chapter on HTML, must stay, so new ones need names that no book prints.
+const MARKERS = "page|concept_pages|thread_state|what_to_do|learner|tutor|turn|reply|judge|asked";
 const MARKER = new RegExp(`<\\s*/?\\s*(?:${MARKERS})\\b(?:[^<>]*>)?`, "gi");
 
 /** Takes the app's own tags out of a Source's text, so that a book can't pass for the app. */

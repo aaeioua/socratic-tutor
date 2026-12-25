@@ -1,10 +1,13 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { checkedText, sendMessage } from "./messages";
-import { requireOwner, requireProject } from "./owner";
+import { requireOwner, requireProject, requireThread } from "./owner";
+import schema from "./schema";
 
 const MAX_TITLE_LENGTH = 60;
 const MAX_LISTED = 1000;
+
+const { lead } = schema.tables.threads.validator.fields;
 
 /** Begins a Thread with the Learner's first message and returns its ID. */
 export const start = mutation({
@@ -21,7 +24,7 @@ export const start = mutation({
       lead: "learner",
       usedAt: Date.now(),
     });
-    await sendMessage(ctx, owner, thread, text);
+    await sendMessage(ctx, (await ctx.db.get(thread))!, text);
     return thread;
   },
 });
@@ -39,6 +42,29 @@ export const list = query({
       .order("desc")
       .take(MAX_LISTED);
     return threads.map(({ _id, title }) => ({ _id, title }));
+  },
+});
+
+/** Who leads in a Thread, and whether a question of the tutor's is open. */
+export const get = query({
+  args: { thread: v.id("threads") },
+  returns: v.object({ lead, isAsking: v.boolean() }),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    const { lead, openQuestion } = await requireThread(ctx, owner, args.thread);
+    return { lead, isAsking: openQuestion !== undefined };
+  },
+});
+
+/** Changes who leads, from the Learner's next message on. */
+export const setLead = mutation({
+  args: { thread: v.id("threads"), lead },
+  returns: v.null(),
+  handler: async (ctx, { thread, lead }) => {
+    const owner = await requireOwner(ctx);
+    await requireThread(ctx, owner, thread);
+    await ctx.db.patch(thread, { lead });
+    return null;
   },
 });
 

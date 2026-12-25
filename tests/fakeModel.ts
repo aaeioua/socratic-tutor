@@ -34,6 +34,7 @@ export function play(script: Step[], signal?: AbortSignal | null): Response {
       });
       const send = (event: ModelEvent) =>
         controller.enqueue(lines.encode(`${JSON.stringify(event)}\n`));
+      send({ type: "start", model: FAKE_MODEL });
       for (const step of script) {
         if (aborted) return;
         if (typeof step === "object" && "breakOff" in step) return controller.close();
@@ -79,16 +80,34 @@ export function openModelAddress(port: number, secret: string) {
       // Always signed in.
       if (req.method !== "POST") return res.end("null");
       const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
-      const { text, images } = request.messages.at(-1)!;
+      const { text } = request.messages.at(-1)!;
       // The browser test writes the script it wants into the Learner's message.
       const [, script] = /```script\n(.*)\n```/s.exec(text) ?? [];
-      const usual = images ? transcribed(images[0]!.base64) : request.job === "concept_map" ? mapped(text) : ["Go on."];
-      const reply = play(script ? (JSON.parse(script) as Step[]) : usual);
+      const isScripted = script !== undefined && request.job === "tutoring";
+      const reply = play(isScripted ? (JSON.parse(script) as Step[]) : usual(request));
       for await (const line of reply.body!) res.write(line);
       return res.end();
     })();
   });
   server.listen(port);
+}
+
+/** What it answers when no script says otherwise. */
+function usual({ job, messages }: ModelRequest): Step[] {
+  const { text, images } = messages.at(-1)!;
+  if (images) return transcribed(images[0]!.base64);
+  if (job === "concept_map") return mapped(text);
+  return [judged("other"), ...(job === "tutoring" ? ["Go on."] : [])];
+}
+
+/** The hidden line that a reply begins with. */
+export function judged(kind: string, { misjudged = false } = {}) {
+  return `<judge>${JSON.stringify({ check: "As expected.", misjudged, kind })}</judge>\n`;
+}
+
+/** The hidden line that a reply ends with if it asks something. */
+export function asks(part: number, question: string, expects = "The right answer.") {
+  return `\n<asked part="${part}">${JSON.stringify({ question, expects })}</asked>`;
 }
 
 /** Reads any page in two seconds, but refuses one that is wider than it is high. */

@@ -1,21 +1,18 @@
 // Runs on every start of the app's container: makes the app's secrets, opens the
 // model's address, waits for Convex, loads the functions into it, then serves.
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { promisify } from "node:util";
 import { loadAuthKey } from "./authKey.ts";
 import { openModelAddress } from "./claude.ts";
+import { ADMIN_KEY, convex, CONVEX, CONVEX_URL } from "./convex.ts";
 import { openDoor } from "./door.ts";
 
-const CONVEX = { host: "convex", port: 3210 };
-const CONVEX_URL = `http://${CONVEX.host}:${CONVEX.port}`;
 const APP = { host: "127.0.0.1", port: 3001 };
 const APP_URL = `http://${APP.host}:${APP.port}`;
 // Where Convex reaches the model. compose.yaml doesn't open this port.
 const MODEL = { url: "http://app:3002", port: 3002, secret: randomBytes(32).toString("hex") };
-const ADMIN_KEY = "/keys/admin_key";
 
 const began = Date.now();
 const log = (message: string) =>
@@ -61,27 +58,6 @@ async function loadFunctions(publicKeys: string) {
       await sleep(2000);
     }
   }
-}
-
-/**
- * Runs Convex's own command line tool against the Convex container. Variables
- * go in as its input, because other programs can see a command's arguments.
- */
-async function convex(args: string[], variables: Record<string, string> = {}) {
-  const running = promisify(execFile)("node_modules/.bin/convex", args, {
-    env: {
-      PATH: process.env.PATH,
-      HOME: "/tmp",
-      NODE_ENV: "production",
-      CONVEX_SELF_HOSTED_URL: CONVEX_URL,
-      CONVEX_SELF_HOSTED_ADMIN_KEY: fs.readFileSync(ADMIN_KEY, "utf8").trim(),
-      // Turns off its crash reports and questions.
-      CI: "1",
-    },
-  });
-  const lines = Object.entries(variables).map(([name, value]) => `${name}="${value}"\n`);
-  running.child.stdin?.end(lines.join(""));
-  await running;
 }
 
 /** Starts Next.js where only this container can reach it. */

@@ -8,6 +8,7 @@ import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/
 
 const JOBS = {
   tutoring: { model: "claude-sonnet-5-6", effort: "low" },
+  judging: { model: "claude-sonnet-5-6", effort: "low" },
   concept_map: { model: "claude-sonnet-5-6", effort: "low" },
   // With less, it got a table wrong and wrote remarks of its own into the page.
   reading: { model: "claude-haiku-5-5", effort: "high" },
@@ -41,7 +42,7 @@ const SIGNED_OUT: Problem = {
   command: `${ENGINE} compose exec app claude-login`,
 };
 
-const THREAD_FORMAT = `The Thread so far comes in one message: what the Learner wrote is in <learner> tags and your own replies are in <tutor> tags. Reply to the last <learner> message, without any tags.`;
+const THREAD_FORMAT = `The Thread so far comes in one message: each turn you were given is in <turn> tags, and each reply you gave is in <reply> tags. Answer only the last <turn>, and don't put <reply> tags around it.`;
 
 /**
  * The address that Convex calls to reach Claude Pro. compose.yaml doesn't open
@@ -146,6 +147,7 @@ async function askClaude(
         // Claude Code lost the connection halfway and is trying again.
         if (streamed) send({ type: "restart" });
         streamed = "";
+        send({ type: "start", model });
       }
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
         streamed += event.delta.text;
@@ -215,9 +217,14 @@ function toClaude(messages: ModelMessage[], isThread: boolean): SDKUserMessage {
       type: "image" as const,
       source: { type: "base64" as const, media_type: type, data: base64 },
     })),
-    { type: "text" as const, text: isThread ? `<${role}>\n${text}\n</${role}>` : text },
+    { type: "text" as const, text: isThread ? inTags(role, text) : text },
   ]);
   return { type: "user", message: { role: "user", content }, parent_tool_use_id: null };
+}
+
+function inTags(role: ModelMessage["role"], text: string) {
+  const tag = role === "learner" ? "turn" : "reply";
+  return `<${tag}>\n${text}\n</${tag}>`;
 }
 
 async function* once<Item>(item: Item) {

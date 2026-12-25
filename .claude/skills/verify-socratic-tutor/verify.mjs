@@ -393,13 +393,15 @@ async function outline(page) {
       text: document.body.innerText,
       controls: visible.map((element) => {
         const roles = { A: "link", BUTTON: "button", INPUT: "textbox", TEXTAREA: "textbox" };
-        const role = element.getAttribute("role") ?? roles[element.tagName];
+        const isRadio = element.type === "radio";
+        const role = element.getAttribute("role") ?? (isRadio ? "radio" : roles[element.tagName]);
         const label = element.ariaLabel ?? element.labels?.[0]?.innerText ?? element.innerText;
         const states = ["aria-current", "aria-expanded", "aria-selected", "aria-invalid"]
           .filter((name) => element.hasAttribute(name))
           .map((name) => `${name}=${element.getAttribute(name)}`);
         if (element.disabled) states.push("disabled");
-        if (element.value) states.push(`value=${JSON.stringify(element.value)}`);
+        if (isRadio && element.checked) states.push("checked");
+        if (element.value && !isRadio) states.push(`value=${JSON.stringify(element.value)}`);
         return [role, JSON.stringify(label.trim()), ...states].join(" ");
       }),
     };

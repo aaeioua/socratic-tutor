@@ -21,6 +21,21 @@ const role = v.union(v.literal("learner"), v.literal("tutor"));
 // crypto.randomUUID() and never changed or used again. A Concept's is its _id.
 const partId = v.string();
 
+/** The ways in which the Learner's message can be judged. */
+const kind = v.union(
+  v.literal("right"),
+  v.literal("right_no_reason"),
+  v.literal("right_bad_reason"),
+  v.literal("partial"),
+  v.literal("wrong"),
+  v.literal("dont_know"),
+  v.literal("asks_fact"),
+  v.literal("asks_why"),
+  v.literal("wants_answer"),
+  v.literal("pushback"),
+  v.literal("other"),
+);
+
 const turn = v.object({
   role,
   shown: v.string(),
@@ -57,10 +72,20 @@ export default defineSchema({
         helped: v.boolean(),
         // The reason has been asked for once.
         askedWhy: v.boolean(),
+        // The right answer that the reason was asked for, until the reason comes or doesn't.
+        answered: v.optional(v.string()),
         // Asked straight after an explanation of this Part.
         justTaught: v.boolean(),
+        // Its one result is in the log already, because a miss is logged at once.
+        missed: v.boolean(),
       }),
     ),
+    // The Learner asked why with no question open, and was asked for a first idea.
+    askedBack: v.optional(v.boolean()),
+    // The Part explained last, if no question has been asked since.
+    taught: v.optional(partId),
+    // The Parts that the tutor has explained here.
+    explained: v.optional(v.array(partId)),
     // The `n` of the message where the model's own copy of the Thread starts.
     modelStartsAt: v.optional(v.number()),
     // When the Learner last wrote in it.
@@ -76,8 +101,22 @@ export default defineSchema({
     role,
     // The text as the Learner sees it.
     shown: v.string(),
-    // The text as the model gets it or gave it.
+    // The text as the model gets it or gave it, with the hidden lines.
     sent: v.string(),
+    // Who led when the Learner sent it.
+    lead: v.optional(role),
+    // The Concept whose pages went to the model with it: the first message on it that was answered.
+    pagesOf: v.optional(v.id("concepts")),
+    // How the message it answers was judged, once the reply has ended.
+    judged: v.optional(
+      v.object({
+        kind,
+        // The tutor found that it had judged an earlier answer in this Thread wrongly.
+        misjudged: v.boolean(),
+        // The exact model that judged it.
+        model: v.string(),
+      }),
+    ),
     model: v.optional(v.string()),
     status: v.union(
       v.literal("waiting"),
@@ -95,6 +134,8 @@ export default defineSchema({
         attempt: v.number(),
         // The action writing it. Its state shows whether a restart cut it short.
         run: v.id("_scheduled_functions"),
+        // The exact model, once it has begun.
+        model: v.optional(v.string()),
       }),
     ),
     citations: v.optional(
@@ -110,6 +151,7 @@ export default defineSchema({
     ),
   })
     .index("by_thread", ["thread", "n"])
+    .index("by_pages", ["thread", "pagesOf"])
     // Finds a reply that hasn't ended.
     .index("by_writing", ["writing.attempt"]),
 
@@ -123,22 +165,12 @@ export default defineSchema({
       v.object({
         type: v.literal("result"),
         part: partId,
+        // The question first asked, if the one answered was only a step towards it.
+        root: v.optional(v.string()),
         question: v.string(),
         answer: v.string(),
         // How the answer was judged.
-        kind: v.union(
-          v.literal("right"),
-          v.literal("right_no_reason"),
-          v.literal("right_bad_reason"),
-          v.literal("partial"),
-          v.literal("wrong"),
-          v.literal("dont_know"),
-          v.literal("asks_fact"),
-          v.literal("asks_why"),
-          v.literal("wants_answer"),
-          v.literal("pushback"),
-          v.literal("other"),
-        ),
+        kind,
         outcome: v.union(v.literal("pass"), v.literal("miss"), v.literal("not_counted")),
         // The exact model that judged it.
         model: v.string(),

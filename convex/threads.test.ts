@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FAKE_MODEL, fakeFetch, type Step } from "../tests/fakeModel";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import type { ModelRequest } from "./model";
+import type { ModelMessage, ModelRequest } from "./model";
+import { visibleIn } from "./replyFormat";
 import schema from "./schema";
 
 // A crash is noticed and made good over many seconds, which the tests skip.
@@ -19,6 +20,10 @@ afterEach(() => {
 });
 
 const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
+
+/** What was said, without all that the app and the tutor add for each other. */
+const said = ({ role, text }: ModelMessage) =>
+  role === "learner" ? /<learner>\n(.*?)\n<\/learner>/s.exec(text)![1]! : visibleIn(text);
 
 /** A signed-in Learner with a Project, and what the page lets them do in it. */
 async function learnerWithProject(script: Step[] | ((request: ModelRequest) => Step[])) {
@@ -57,7 +62,7 @@ async function learnerWithProject(script: Step[] | ((request: ModelRequest) => S
     async read(thread: Id<"threads">) {
       const paginationOpts = { numItems: 100, cursor: null };
       const { page } = await learner.query(api.messages.list, { thread, paginationOpts });
-      return page.toReversed().map(({ _id, ...message }) => message);
+      return page.toReversed().map(({ _id, lead: _lead, ...message }) => message);
     },
     async replyEnds() {
       for (let waited = 0; waited < 60; waited += 0.2) {
@@ -110,7 +115,7 @@ test("the text shows while the reply is still being written", async () => {
 
 test("the tutor is given the Thread so far, and no other Thread", async () => {
   const app = await learnerWithProject(({ messages }) => [
-    messages.map(({ role, text }) => `${role}: ${text}`).join(" | "),
+    messages.map((message) => `${message.role}: ${said(message)}`).join(" | "),
   ]);
   await app.start("Rings");
   await app.replyEnds();
@@ -144,9 +149,9 @@ test.each([
 
 test("a waiting message isn't sent along with the next one", async () => {
   const app = await learnerWithProject(({ messages }) =>
-    messages.at(-1)!.text === "First"
+    said(messages.at(-1)!) === "First"
       ? [{ message: "Busy." }]
-      : [messages.map(({ text }) => text).join(" | ")],
+      : [messages.map(said).join(" | ")],
   );
   const thread = await app.start("First");
   await app.replyEnds();
@@ -201,7 +206,7 @@ test("a stopped reply keeps its text, and the Thread goes on", async () => {
   const app = await learnerWithProject(({ messages }) =>
     messages.length === 1
       ? ["What do ", 1000, "you know already?"]
-      : [messages.map(({ text }) => text).join(" | ")],
+      : [messages.map(said).join(" | ")],
   );
   const thread = await app.start("Groups");
   await seconds(0.5);
@@ -424,9 +429,9 @@ test("a reply that never ends is given up, and isn't tried again", async () => {
 
 test("a waiting message can be edited, and is answered at the end of the Thread", async () => {
   const app = await learnerWithProject(({ messages }) =>
-    messages.at(-1)!.text === "Frist"
+    said(messages.at(-1)!) === "Frist"
       ? [{ message: "Busy." }]
-      : [messages.map(({ text }) => text).join(" | ")],
+      : [messages.map(said).join(" | ")],
   );
   const thread = await app.start("Frist");
   await app.replyEnds();
@@ -447,7 +452,7 @@ test("a waiting message can be edited, and is answered at the end of the Thread"
 
 test("a message is sent again only while it waits, and not during another reply", async () => {
   const app = await learnerWithProject(({ messages }) =>
-    messages.at(-1)!.text === "First" ? [{ message: "Busy." }] : ["Go ", 1000, "on."],
+    said(messages.at(-1)!) === "First" ? [{ message: "Busy." }] : ["Go ", 1000, "on."],
   );
   const thread = await app.start("First");
   await app.replyEnds();

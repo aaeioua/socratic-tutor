@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, type SyntheticEvent, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type SyntheticEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 
@@ -11,6 +11,8 @@ import { messageOf } from "@/lib/message-of";
 export function MessageBox(props: {
   onSend: (text: string) => Promise<unknown>;
   onStop?: () => Promise<unknown>;
+  /** What stands above it. */
+  children?: ReactNode;
 }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -49,6 +51,7 @@ export function MessageBox(props: {
   return (
     <form onSubmit={(event) => void send(event)} className="border-t px-4 py-3">
       <div className="mx-auto max-w-2xl">
+        {props.children && <div className="mb-2 flex min-h-8 flex-wrap items-center gap-2">{props.children}</div>}
         {problem && (
           <p role="alert" className="mb-2 text-sm text-destructive">
             {problem}

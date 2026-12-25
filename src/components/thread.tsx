@@ -1,16 +1,18 @@
 "use client";
 
-import { useMutation, usePaginatedQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { memo, useState } from "react";
+import { Fragment, memo, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { JUST_TELL_ME } from "../../convex/policy";
 import { ActionButton } from "@/components/action-button";
 import { Markdown } from "@/components/markdown";
 import { MessageBox } from "@/components/message-box";
 import { ProblemText } from "@/components/problem";
 import { StartedChapter } from "@/components/started-chapter";
 import { Button } from "@/components/ui/button";
+import { LeadChange, WhoLeads } from "@/components/who-leads";
 import { cn } from "@/lib/utils";
 
 // Few, because all of these are sent again each time a reply grows.
@@ -21,6 +23,7 @@ type Message = FunctionReturnType<typeof api.messages.list>["page"][number];
 export function Thread({ id }: { id: Id<"threads"> }) {
   const send = useMutation(api.messages.send);
   const stop = useMutation(api.messages.stop);
+  const thread = useQuery(api.threads.get, { thread: id });
   const { results, status, loadMore } = usePaginatedQuery(
     api.messages.list,
     { thread: id },
@@ -28,6 +31,7 @@ export function Thread({ id }: { id: Id<"threads"> }) {
   );
   const latest = results[0];
   const unfinished = latest?.status === "writing" || latest?.startsAgain === true;
+  const lastLead = results.find(({ lead }) => lead)?.lead;
 
   return (
     <>
@@ -42,14 +46,22 @@ export function Thread({ id }: { id: Id<"threads"> }) {
           <StartedChapter thread={id} />
           <ol aria-label="Messages" className="space-y-6">
             {results.toReversed().map((message) => (
-              <MessageItem
-                key={message._id}
-                message={message}
-                isLatest={message === latest}
-                busy={unfinished}
-              />
+              <Fragment key={message._id}>
+                {changesLead(message, results) && (
+                  <li>
+                    <LeadChange lead={message.lead!} />
+                  </li>
+                )}
+                <MessageItem message={message} isLatest={message === latest} busy={unfinished} />
+              </Fragment>
             ))}
           </ol>
+          {/* Until the next message, from which it counts. */}
+          {thread && lastLead && thread.lead !== lastLead && (
+            <div className="mt-6">
+              <LeadChange lead={thread.lead} />
+            </div>
+          )}
           <p role="status" className="mt-2 h-5 text-sm text-muted-foreground">
             {latest?.status === "writing" && "The tutor is writing…"}
             {latest?.startsAgain && "The reply was cut off. A new one starts in a few seconds…"}
@@ -59,9 +71,26 @@ export function Thread({ id }: { id: Id<"threads"> }) {
       <MessageBox
         onSend={(text) => send({ thread: id, text })}
         onStop={unfinished ? () => stop({ thread: id }) : undefined}
-      />
+      >
+        {thread && <WhoLeads thread={id} lead={thread.lead} />}
+        {thread?.isAsking && !unfinished && (
+          <ActionButton
+            className="ml-auto"
+            act={() => send({ thread: id, text: JUST_TELL_ME })}
+            otherwise="That couldn't be sent. Try again."
+          >
+            {JUST_TELL_ME}
+          </ActionButton>
+        )}
+      </MessageBox>
     </>
   );
+}
+
+/** Whether someone else led when the Learner sent the message before this one. The newest comes first. */
+function changesLead(message: Message, messages: Message[]) {
+  const before = messages.slice(messages.indexOf(message) + 1).find(({ lead }) => lead);
+  return message.lead !== undefined && before !== undefined && message.lead !== before.lead;
 }
 
 // Memoised by its text, so that a growing reply doesn't typeset the others again.

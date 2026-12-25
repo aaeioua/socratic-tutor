@@ -1,0 +1,349 @@
+/**
+ * The tutoring policy: what the tutor does with a message, once it has been
+ * judged, and what the message leaves behind. Nothing here knows the database, a
+ * model or the time. The words for the model are in tutorPrompt.ts.
+ */
+
+// How many failed replies to a question it takes to have it explained in full.
+const MAX_TRIES = 3;
+
+/** What the button sends. Typed, it does the same. */
+export const JUST_TELL_ME = "Just tell me";
+
+/** The ways in which the Learner's message can be judged. */
+export const KINDS = [
+  "right",
+  "right_no_reason",
+  "right_bad_reason",
+  "partial",
+  "wrong",
+  "dont_know",
+  "asks_fact",
+  "asks_why",
+  "wants_answer",
+  "pushback",
+  "other",
+] as const;
+export type Kind = (typeof KINDS)[number];
+
+export type Lead = "learner" | "tutor";
+export type PartId = string;
+/** "shown" was explained to the Learner, and "shaky" was asked about without a pass that still holds. */
+export type PartState = "untouched" | "shown" | "shaky" | "passed";
+type Part = { id: PartId; state: PartState };
+
+export type OpenQuestion = {
+  part: PartId;
+  // The question first asked, which a hint's smaller question must not replace.
+  root: string;
+  // The one now open, in full and readable by itself.
+  question: string;
+  // What a good answer must contain.
+  expects: string;
+  // Failed replies so far.
+  tries: number;
+  helped: boolean;
+  // The reason has been asked for once.
+  askedWhy: boolean;
+  // The right answer that the reason was asked for, until the reason comes or doesn't.
+  answered?: string;
+  // Asked straight after an explanation of this Part.
+  justTaught: boolean;
+  // It has given its one result already, because a miss is logged at once.
+  missed: boolean;
+};
+
+export type State = {
+  lead: Lead;
+  // Those of the Concept being taught, in its order.
+  parts: Part[];
+  open?: OpenQuestion;
+  // The Learner asked why with no question open, and was asked for a first idea.
+  askedBack: boolean;
+  // The Part explained last, if no question has been asked since.
+  taught?: PartId;
+  // The Concept has only just become the one being taught.
+  opening: boolean;
+};
+
+/** A question that the reply asks, with its Part by its place in the Concept. */
+export type Asked = { part?: number; question: string; expects: string };
+
+/** How the tutor goes on when nothing is left to say about a question. Parts are given by their place. */
+export type Next = { to: "ask" | "offer"; part: number } | { to: "all_passed" };
+
+/** What the tutor does. A `part` is missing only when every Part has been passed. */
+export type Move =
+  | { does: "confirm"; next: Next }
+  // One fresh question on the same Part, once the question first asked is finished for them.
+  | { does: "ask_afresh"; part: number; unfinished?: string }
+  | { does: "ask_reason" }
+  // And finishes the question first asked, if the answer was only a step towards it.
+  | { does: "give_reason"; unfinished?: string; next: Next }
+  | { does: "expose_flaw" }
+  // For an answer with something missing, there is nothing wrong to point out.
+  | { does: "hint"; strength: 1 | 2; missing: boolean }
+  | { does: "explain_in_full"; part: number }
+  // Then the open question again, if there is one.
+  | { does: "explain_first"; part?: number; again: boolean }
+  | { does: "give_fact"; back: boolean }
+  | { does: "answer_aside" }
+  | { does: "ask_first_idea" }
+  | { does: "explain_why"; part?: number }
+  | { does: "tell" }
+  | { does: "check_again" }
+  | { does: "open"; part?: number }
+  | { does: "follow" }
+  | { does: "return" }
+  | { does: "go_on"; next: Next };
+
+export type Outcome = "pass" | "miss" | "not_counted";
+
+/** What a question gives for the log. */
+export type Result = {
+  part: PartId;
+  // The question first asked, if the answer is to a hint's smaller one.
+  root?: string;
+  question: string;
+  answer: string;
+  kind: Kind;
+  outcome: Outcome;
+};
+
+/** What the tutor does with a message of this kind. */
+export function moveFor(state: State, judged: Kind): Move {
+  const { lead, parts, open, askedBack, opening } = state;
+  const kind = settled(judged, open);
+  const isNew = !open?.tries && parts.every(({ state }) => state !== "passed" && state !== "shown");
+  const next = nextPart(parts);
+
+  switch (kind) {
+    case "right":
+      if (!open?.helped) return { does: "confirm", next: onward(state, kind) };
+      return {
+        does: "ask_afresh",
+        part: placeOf(open.part, parts),
+        ...unfinishedIn(open),
+      };
+    case "right_no_reason":
+      if (open && !open.askedWhy) return { does: "ask_reason" };
+      return { does: "give_reason", ...unfinishedIn(open), next: onward(state, kind) };
+    case "right_bad_reason":
+    case "partial":
+    case "wrong":
+    case "dont_know": {
+      if (kind === "dont_know" && !open) return { does: "explain_first", part: next, again: false };
+      if (kind === "dont_know" && open && isNew) {
+        return { does: "explain_first", part: placeOf(open.part, parts), again: true };
+      }
+      const tries = (open?.tries ?? 0) + 1;
+      if (open && tries >= MAX_TRIES) return { does: "explain_in_full", part: placeOf(open.part, parts) };
+      if (kind === "right_bad_reason") return { does: "expose_flaw" };
+      return { does: "hint", strength: tries === 1 ? 1 : 2, missing: kind === "partial" };
+    }
+    case "asks_fact":
+      return { does: "give_fact", back: open !== undefined };
+    case "asks_why":
+      if (open) return { does: "answer_aside" };
+      return isNew || askedBack ? { does: "explain_why", part: next } : { does: "ask_first_idea" };
+    case "wants_answer":
+      return { does: "tell" };
+    case "pushback":
+      return { does: "check_again" };
+    case "other":
+      if (opening && !open) return { does: "open", part: next };
+      if (lead === "learner") return { does: "follow" };
+      return open ? { does: "return" } : { does: "go_on", next: onward(state, kind) };
+  }
+}
+
+function unfinishedIn(open?: OpenQuestion) {
+  return open && open.question !== open.root ? { unfinished: open.root } : {};
+}
+
+/** Not knowing the reason for a right answer is the same as giving none. */
+function settled(kind: Kind, open?: OpenQuestion): Kind {
+  return kind === "dont_know" && open?.answered !== undefined ? "right_no_reason" : kind;
+}
+
+/** What comes next once the open question, if there is one, is closed by a message of this kind. */
+function onward({ lead, parts, open }: State, kind: Kind): Next {
+  const passes = open !== undefined && isPass(kind, open);
+  const partsThen = parts.map((part) => {
+    if (part.id !== open?.part || part.state === "passed") return part;
+    return { ...part, state: passes ? ("passed" as const) : ("shaky" as const) };
+  });
+  const part = nextPart(partsThen);
+  if (part === undefined) return { to: "all_passed" };
+  return { to: lead === "tutor" ? "ask" : "offer", part };
+}
+
+/** The place of the first Part that is untouched, else of the first not passed. */
+export function nextPart(parts: Part[]): number | undefined {
+  const untouched = parts.findIndex(({ state }) => state === "untouched");
+  const place = untouched >= 0 ? untouched : parts.findIndex(({ state }) => state !== "passed");
+  return place >= 0 ? place : undefined;
+}
+
+function placeOf(id: PartId, parts: Part[]) {
+  return parts.findIndex((part) => part.id === id);
+}
+
+/** The state of each Part, from its results, oldest first, and what was explained in this Thread. */
+export function partStates(
+  ids: PartId[],
+  results: Pick<Result, "part" | "kind" | "outcome">[],
+  explained: PartId[],
+): PartState[] {
+  return ids.map((id) => {
+    let state: PartState = "untouched";
+    for (const { kind, outcome } of results.filter(({ part }) => part === id)) {
+      if (outcome === "pass") state = "passed";
+      else if (outcome === "miss") state = "shaky";
+      else if (state !== "passed") state = kind === "wants_answer" ? "shown" : "shaky";
+    }
+    return state !== "passed" && explained.includes(id) ? "shown" : state;
+  });
+}
+
+type Turn = {
+  // Missing if nobody could judge the message.
+  kind?: Kind;
+  // What the Learner wrote.
+  answer: string;
+  // The question that the reply ends on.
+  asked?: Asked;
+  // The Learner stopped the reply, so it asks nothing new.
+  stopped?: boolean;
+};
+
+type Left = Pick<State, "open" | "askedBack"> & { explained?: PartId; result?: Result };
+
+/** What a message and the reply to it leave behind. */
+export function after(state: State, turn: Turn): Left & Pick<State, "taught"> {
+  const left = leftBy(state, turn);
+  // A new question uses it up, whichever Part that is on.
+  return { ...left, taught: left.open ? undefined : (left.explained ?? state.taught) };
+}
+
+function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: Turn): Left {
+  const { open, askedBack } = state;
+  const newAsked = stopped ? undefined : asked;
+  if (!judged) {
+    // Nobody knows what help the reply gave, so the answer to come isn't one without help.
+    const from = open ?? (newAsked && started(state, newAsked));
+    return { askedBack, open: from && { ...from, ...inWords(newAsked), helped: true } };
+  }
+
+  const kind = settled(judged, open);
+  const move = moveFor(state, judged);
+  const result = open && resultOf(open, kind, answer, move);
+  const askAnew = (more: Partial<OpenQuestion> = {}) =>
+    newAsked ? { ...started(state, newAsked, "part" in move ? move.part : undefined), ...more } : undefined;
+
+  switch (move.does) {
+    case "confirm":
+      return { askedBack: false, open: askAnew(partAfter(move.next)), result };
+    case "ask_afresh":
+      return { askedBack: false, open: askAnew(), result };
+    case "ask_reason":
+      return { askedBack: false, open: { ...open!, askedWhy: true, answered: answer } };
+    case "give_reason": {
+      const next = askAnew(partAfter(move.next));
+      return { askedBack: false, open: next && withTaught(next, open?.part), explained: open?.part, result };
+    }
+    case "expose_flaw":
+    case "hint": {
+      const tries = (open?.tries ?? 0) + 1;
+      const missed = open !== undefined && (open.missed || result?.outcome === "miss");
+      const step = { tries, helped: true, missed, answered: undefined };
+      if (open) return { askedBack: false, open: { ...open, ...inWords(newAsked), ...step }, result };
+      return { askedBack: false, open: askAnew(step) };
+    }
+    case "explain_in_full":
+    case "explain_first":
+    case "explain_why": {
+      const again = move.does === "explain_first" && open && !stopped ? newQuestion(open) : undefined;
+      const next = askAnew() ?? again;
+      const part = open?.part ?? next?.part ?? state.parts[move.part ?? -1]?.id;
+      return { askedBack: false, open: next && withTaught(next, part), explained: part, result };
+    }
+    case "ask_first_idea":
+      return { askedBack: true };
+    case "tell":
+      return { askedBack: false, explained: open?.part, result };
+    case "answer_aside":
+      return { askedBack, open: { ...open!, ...inWords(newAsked), justTaught: true } };
+    case "follow": {
+      const next = askAnew();
+      // On the same Part it may be the open question put again, for example in another
+      // language, so what is known of that one stays. On another, that one is dropped.
+      const isAgain = open && (newAsked?.part === undefined || next?.part === open.part);
+      return { askedBack, open: isAgain ? { ...open, ...inWords(newAsked) } : (next ?? open) };
+    }
+    case "give_fact":
+    case "check_again":
+    case "open":
+    case "return":
+    case "go_on":
+      if (open) return { askedBack, open: { ...open, ...inWords(newAsked) } };
+      return { askedBack, open: askAnew("next" in move ? partAfter(move.next) : {}) };
+  }
+
+  /** The Part that the tutor was to go on to, unless the reply names another. */
+  function partAfter(next: Next): Partial<OpenQuestion> {
+    if (!("part" in next) || (asked?.part !== undefined && state.parts[asked.part])) return {};
+    return { part: state.parts[next.part]!.id };
+  }
+}
+
+/** The one result of a question, if this message is what gives it. */
+function resultOf(open: OpenQuestion, kind: Kind, answer: string, { does }: Move): Result | undefined {
+  if (open.missed) return undefined;
+  const outcome = outcomeOf(open, kind, does);
+  if (!outcome) return undefined;
+  return {
+    part: open.part,
+    ...(open.question !== open.root && { root: open.root }),
+    question: open.question,
+    answer: open.answered === undefined ? answer : `${open.answered}\n\n${answer}`,
+    kind,
+    outcome,
+  };
+}
+
+/** A miss counts at once, and anything else only when it closes the question. */
+function outcomeOf(open: OpenQuestion, kind: Kind, does: Move["does"]): Outcome | undefined {
+  if (kind === "wrong" || kind === "right_bad_reason" || kind === "dont_know") return "miss";
+  if (isPass(kind, open)) return "pass";
+  return CLOSING.has(does) ? "not_counted" : undefined;
+}
+
+// What the tutor does when it is done with the open question.
+const CLOSING = new Set<Move["does"]>(["confirm", "ask_afresh", "give_reason", "explain_in_full", "tell"]);
+
+function isPass(kind: Kind, { helped, justTaught }: OpenQuestion) {
+  return kind === "right" && !helped && !justTaught;
+}
+
+/** The start of a question that the reply asks, on the Part it names, else the one that was meant. */
+function started({ parts, open, taught }: State, { part, ...asked }: Asked, meant?: number): OpenQuestion {
+  const named = part === undefined ? undefined : parts[part]?.id;
+  const id = named ?? parts[meant ?? -1]?.id ?? open?.part ?? parts[nextPart(parts) ?? 0]!.id;
+  return withTaught(newQuestion({ part: id, root: asked.question, ...asked }), taught);
+}
+
+/** An explanation explains its own Part, and no other. */
+function withTaught(question: OpenQuestion, taught?: PartId): OpenQuestion {
+  return { ...question, justTaught: question.part === taught };
+}
+
+function newQuestion({ part, root, question, expects }: Pick<OpenQuestion, "part" | "root" | "question" | "expects">) {
+  const fresh = { tries: 0, helped: false, askedWhy: false, justTaught: false, missed: false };
+  return { part, root, question, expects, ...fresh } satisfies OpenQuestion;
+}
+
+/** The words of a question that goes on from the open one. */
+function inWords(asked?: Asked) {
+  return asked && { question: asked.question, expects: asked.expects };
+}
