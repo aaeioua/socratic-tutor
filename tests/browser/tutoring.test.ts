@@ -35,7 +35,8 @@ test("the sample's tutor asks, and tells when it is asked to", async () => {
   await vi.waitFor(async () => expect(await latestReply(page)).toBe("Go on."), 5000);
   await vi.waitFor(async () => expect(await page.$(JUST_TELL_ME)).toBeNull(), 5000);
   // The change of lead stays marked where it happened.
-  const items = await page.$$eval("main ol li", (all) => all.map(({ innerText }) => innerText.trim()));
+  // Without the action to report it, which is under a reply that has ended.
+  const items = await page.$$eval("main ol li", (all) => all.map(({ innerText }) => innerText.trim().split("\n")[0]));
   const line = "Not counted: forming left and right cosets in multiplicative notation";
   expect(items.slice(-4)).toEqual(["The tutor leads from here", "Just tell me", line, "Go on."]);
 });
