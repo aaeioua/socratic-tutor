@@ -136,6 +136,6 @@ export function askedIn(text: string): Asked | undefined {
  */
 function unescaped(text: string) {
   return text.replaceAll(/\\(?:u([0-9a-fA-F]{4})|n(?![a-z])|([\\"/]))/g, (_all, code?: string, sign?: string) =>
-    code ? String.fromCharCode(parseInt(code, 16)) : (sign ?? "\n"),
+    code ? String.fromCharCode(Number.parseInt(code, 16)) : (sign ?? "\n"),
   );
 }
