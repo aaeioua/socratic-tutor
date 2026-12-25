@@ -9,9 +9,10 @@ export default defineConfig({
   // The preset turns this off. It adds, among others, most of the rules for tests.
   categories: { correctness: "error" },
   rules: {
+    // How the code is written: a short branch stands on the line of its `if`.
+    curly: ["error", "multi-line"],
     // Off until each is looked at in a commit of its own.
     "@nkzw/no-instanceof": "off",
-    curly: "off",
     "import/consistent-type-specifier-style": "off",
     "import/no-namespace": "off",
     "jsx-a11y/no-autofocus": "off",
