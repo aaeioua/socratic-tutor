@@ -8,6 +8,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { contentsOf } from "./bookList";
 import { asSent, historyOf, sizeOf } from "./history";
 import type { History } from "./history";
+import { instructionsHad } from "./instructions";
 import { questionsWithdrawn, resultOf } from "./learnerModel";
 import { MOST_TOKENS } from "./model";
 import { askedIn } from "./replyFormat";
@@ -99,8 +100,11 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
     const pages = had && !messages.some(had.isWith) ? had : undefined;
     // Those asked in this Thread are in the list already.
     const asked = had?.record.asked.filter(({ question }) => !questions.some((one) => one.question === question));
+    // Those that held until now. If they have changed since, the message to answer says so.
+    const instructions = messages.some((message) => message.instructions) ? undefined : instructionsHad(history);
     const text = restartText({
       contents: messages.some(({ hasContents }) => hasContents) ? undefined : contents,
+      instructions,
       pages: pages && {
         concept: pages.concept.name,
         pages: pages.taught,
@@ -110,7 +114,7 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
       questions,
     });
     return {
-      restart: { from, text, wrote, questions, pagesOf: pages?.concept._id, given: pages?.given },
+      restart: { from, text, wrote, questions, pagesOf: pages?.concept._id, given: pages?.given, instructions },
       messages,
     };
   };

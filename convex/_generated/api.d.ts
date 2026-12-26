@@ -29,6 +29,7 @@ import type * as findConcepts from "../findConcepts.js";
 import type * as flags from "../flags.js";
 import type * as highlight from "../highlight.js";
 import type * as history from "../history.js";
+import type * as instructions from "../instructions.js";
 import type * as jobs from "../jobs.js";
 import type * as learnerModel from "../learnerModel.js";
 import type * as limits from "../limits.js";
@@ -92,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   flags: typeof flags;
   highlight: typeof highlight;
   history: typeof history;
+  instructions: typeof instructions;
   jobs: typeof jobs;
   learnerModel: typeof learnerModel;
   limits: typeof limits;

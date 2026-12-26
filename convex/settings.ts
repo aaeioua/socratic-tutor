@@ -1,8 +1,10 @@
 /** What holds for every Project of the Learner. */
+import type { WithoutSystemFields } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { requireOwner } from "./owner";
 import { dayIn } from "./reviewDates";
 
@@ -17,8 +19,7 @@ export const reportTimeZone = mutation({
     if (!isTimeZone(timeZone)) {
       throw new ConvexError({ code: "NO_TIME_ZONE", message: `"${timeZone}" isn't a time zone that the app knows.` });
     }
-    if (settings) await ctx.db.patch(settings._id, { timeZone });
-    else await ctx.db.insert("settings", { owner, timeZone });
+    await changeSettings(ctx, owner, { timeZone });
     // An answer may now have been given on another day.
     await ctx.scheduler.runAfter(0, internal.learnerModel.rebuild, {});
     return null;
@@ -30,6 +31,13 @@ export function settingsOf(db: QueryCtx["db"], owner: string) {
     .query("settings")
     .withIndex("by_owner", (q) => q.eq("owner", owner))
     .unique();
+}
+
+/** Changes some of them, and leaves the others. */
+export async function changeSettings({ db }: MutationCtx, owner: string, change: Partial<Omit<WithoutSystemFields<Doc<"settings">>, "owner">>) {
+  const settings = await settingsOf(db, owner);
+  if (settings) await db.patch(settings._id, change);
+  else await db.insert("settings", { owner, ...change });
 }
 
 /** The Learner's time zone. Until a browser has reported one, days are those of the server. */

@@ -16,7 +16,8 @@ import { useOpenProject } from "@/lib/use-open-project";
 
 /**
  * What stays on the page while the Learner goes from one Thread to another. A
- * Source's page and the settings take the whole width beside the left column instead.
+ * Source's page, the Instructions and the settings take the whole width beside the
+ * left column instead.
  */
 export default function ProjectLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -48,7 +49,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       </Page>
     );
   }
-  const besideThread = segment !== "sources" && segment !== "settings";
+  const besideThread = !["sources", "instructions", "settings"].includes(segment ?? "");
   const show = (next: Shown) => {
     setShown(next);
     setPanelOpen(true);

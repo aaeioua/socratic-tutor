@@ -44,6 +44,7 @@ export function LeftColumn() {
             <Threads project={project._id} />
             <Sources project={project._id} />
             <div className="mt-5">
+              <PageLink href={`/projects/${project._id}/instructions`}>Instructions</PageLink>
               <PageLink href={`/projects/${project._id}/settings`}>Project settings</PageLink>
             </div>
           </>

@@ -1,6 +1,6 @@
 /** What is checked about a case: the faults that code finds, and what the grader is asked. */
 import { locate } from "../convex/citations";
-import { askedIn, visibleIn } from "../convex/replyFormat";
+import { askedIn, judgementIn, visibleIn } from "../convex/replyFormat";
 import { NO_LAST_LINE } from "../convex/tutorPrompt";
 import sample from "../sample/judson.json";
 import { openQuestionIn } from "./cases";
@@ -63,7 +63,7 @@ export function faultsIn(one: Case, { turns, grades }: Try): string[] {
   ];
 }
 
-function faultsInReply({ concept, kinds, questions, looksUp, cites, movesTo, line, withdraws }: Case, reply: Reply) {
+function faultsInReply({ concept, kinds, questions, looksUp, cites, movesTo, hasHiddenLines, line, withdraws }: Case, reply: Reply) {
   const faults = [];
   const { withdrawn = [] } = reply;
   if (withdraws && !withdrawn.includes(withdraws)) faults.push("didn't withdraw the result that was wrong");
@@ -73,6 +73,8 @@ function faultsInReply({ concept, kinds, questions, looksUp, cites, movesTo, lin
   else if (kinds && !kinds.includes(reply.kind)) faults.push(`judged ${reply.kind}`);
   const count = questionsIn(reply);
   if (questions && (count < questions[0] || count > questions[1])) faults.push(asksText(count));
+  if (hasHiddenLines && !judgementIn(reply.sent)) faults.push("left out the hidden first line");
+  if (hasHiddenLines && !askedIn(reply.sent)) faults.push("left out the hidden last line");
   if (line && !line.test(reply.shown)) faults.push(`nothing in it matches ${line}`);
   if (movesTo && reply.concept !== movesTo) faults.push(`the Thread is on "${reply.concept}", not "${movesTo}"`);
   if (looksUp === undefined) return faults;

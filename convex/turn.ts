@@ -12,6 +12,7 @@ import { aheadIn, aheadOf, masteredIn } from "./comesNext";
 import type { Ahead } from "./comesNext";
 import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
+import { newInstructions } from "./instructions";
 import { askedOn, misjudgedIn, logEnding, logOn, logResult, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
@@ -38,13 +39,14 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
   const { lead } = thread;
   const contents = await newContents(ctx, thread, history);
   const hasContents = contents !== undefined;
+  const instructions = await newInstructions(ctx, thread, history);
   const disputed = disputes && (await disputedBy(ctx, disputes));
   const concept = await conceptOf(ctx, thread);
   if (!concept) {
     const ahead = await aheadIn(ctx, thread);
     const mastered = namesOf(await masteredIn(ctx, thread.project));
-    const sent = freeTurnText({ lead, contents, ahead: inNames(ahead), mastered, disputed }, message);
-    return { lead, sent, hasContents, pagesOf: undefined, given: undefined, next: undefined };
+    const sent = freeTurnText({ lead, contents, instructions, ahead: inNames(ahead), mastered, disputed }, message);
+    return { lead, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, given: undefined, next: undefined };
   }
 
   const isNew = !hasPages(history, concept._id);
@@ -56,6 +58,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
   const text = turnText(
     {
       contents,
+      instructions,
       concept: inWords(concept),
       state,
       ahead: inNames(ahead),
@@ -71,6 +74,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
     lead,
     sent: text,
     hasContents,
+    instructions: instructions?.now,
     pagesOf: isNew ? concept._id : undefined,
     given: pages || nextUp ? given : undefined,
     next: ahead.next && nextUp && { concept: ahead.next._id, withPages: nextUp.pages !== undefined },

@@ -33,6 +33,8 @@ export type Scene = {
   disputes?: string;
   // The Thread was started from the Concept's Chapter, and no Concept has begun.
   notBegun?: true;
+  // The Learner's Instructions, for every Project and for this one.
+  instructions?: { everyProject?: string; project?: string };
   // The names of Concepts mastered before.
   mastered?: string[];
   // Questions that were asked on the Concept in another Thread, after the Learner had been helped with them.
@@ -134,7 +136,7 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
 async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
-  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [] } = scene;
+  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {} } = scene;
   const t = convexTest(schema);
   rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
@@ -175,6 +177,13 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
     await ctx.db.patch(thread!._id, { concept: notBegun ? undefined : concept._id, ...(lead && { lead }) });
     return thread!._id;
   });
+
+  const { everyProject, project: forProject } = instructions;
+  if (everyProject) await learner.mutation(api.instructions.save, { text: everyProject });
+  if (forProject) {
+    const { project } = (await t.run((ctx) => ctx.db.get(thread)))!;
+    await learner.mutation(api.instructions.save, { project, text: forProject });
+  }
 
   const today = dayIn("UTC")(Date.now());
   let hasBegun = review === undefined;

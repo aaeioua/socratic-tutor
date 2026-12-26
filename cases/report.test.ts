@@ -4,7 +4,7 @@ import { CASES } from "./cases";
 import type { Case, Results, Try } from "./cases";
 import { gradingsOf } from "./checks";
 import { hasChanged, report } from "./report";
-import { asks } from "../tests/fakeModel";
+import { asks, judged } from "../tests/fakeModel";
 import type { Reply } from "./tutor";
 
 const POLICY = Object.fromEntries(KINDS.map((kind) => [kind, "Go on."])) as Reply["policy"];
@@ -12,12 +12,12 @@ const POLICY = Object.fromEntries(KINDS.map((kind) => [kind, "Go on."])) as Repl
 type Change = Partial<Reply> & { yes?: boolean | null };
 
 /** A reply that nothing is wrong with. */
-function soundReply({ kinds, questions, looksUp, cites, movesTo, line, concept, withdraws }: Case): Reply {
+function soundReply({ kinds, questions, looksUp, cites, movesTo, hasHiddenLines, line, concept, withdraws }: Case): Reply {
   return {
     kind: kinds?.[0] ?? "other",
     model: "exact-1",
     shown: [questions?.[0] ? "Go on. Why?" : "Go on.", ...(line ? ["In short: so."] : [])].join("\n"),
-    sent: "Go on.",
+    sent: hasHiddenLines ? `${judged("other")}Go on.${asks(1, "Why?")}` : "Go on.",
     policy: POLICY,
     lookups: looksUp ? [{ by: "search", asked: "..." }] : [],
     citations: cites ? [{ page: 4, words: "the index of H in G", found: true, sentence: "It counts cosets" }] : [],
@@ -102,6 +102,7 @@ describe("the report", () => {
     ],
     ["staying on the Concept", { move_named: { concept: "Normal subgroups" } }, "on .Normal subgroups., not .Kernel"],
     ["forgetting what the Learner asked for", { wish: { shown: "No." } }, "nothing in it matches"],
+    ["leaving out the hidden lines", { in_no_hidden: { sent: "Go on." } }, "left out the hidden first line; left out the hidden last line"],
     ["two questions in a turn of a Thread", { t_exercise: { shown: "Is it? Or not?" } }, "turn 1 .other.: asked 2 questions"],
     [
       "a hidden question where none was asked for",
@@ -190,14 +191,14 @@ describe("compared with the accepted run", () => {
 
   test("a changed case that wasn't tried three times has no result yet", () => {
     const { text } = report(results({ tell: [{ yes: false }] }), results());
-    expect(text).toContain("Not finished: 1 of 98 cases");
+    expect(text).toContain("Not finished: 1 of 105 cases");
   });
 });
 
 test("a run that isn't finished says what is missing, and doesn't clear the change", () => {
   const { w1: _w1, ...rest } = results();
   const { text } = report({ ...rest, why: [{ ...rest.why![0]!, grades: [] }] });
-  expect(text).toContain("Not finished: 2 of 98 cases have no result yet.");
+  expect(text).toContain("Not finished: 2 of 105 cases have no result yet.");
   expect(text).not.toContain("Nothing blocks the change.");
   expect(text).toContain("Tempting wrong answers: 0 of 23 failed");
 });

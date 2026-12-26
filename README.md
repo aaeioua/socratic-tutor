@@ -2,7 +2,7 @@
 
 A self-hosted AI tutor that teaches one person from their own material by asking before telling.
 
-It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It looks things up in your book and gives the page. It asks before it tells, one Concept at a time. When you start a Chapter, its Thread offers a Concept to begin with. Once you have mastered that, the tutor offers the next, or goes straight on to it if you let the tutor lead. If it has you wrong, "I know this" and "I don't know this" in a Concept's details put it right. Under each reply you can say that something is wrong with it. If it judged you wrongly, the tutor checks again, and withdraws the result if it agrees. You can edit your last message, and the tutor replies to the new version instead. When mastered Concepts are Due, a line above the Thread offers a Review of up to five fresh questions. At its end you can go on with five more, and the list of Projects shows which have something to review.
+It is at an early stage: you can add PDFs to Projects, read them, see their Chapters and the Concepts in them, and talk to Claude in Threads. It looks things up in your book and gives the page. It asks before it tells, one Concept at a time. When you start a Chapter, its Thread offers a Concept to begin with. Once you have mastered that, the tutor offers the next, or goes straight on to it if you let the tutor lead. If it has you wrong, "I know this" and "I don't know this" in a Concept's details put it right. Under each reply you can say that something is wrong with it. If it judged you wrongly, the tutor checks again, and withdraws the result if it agrees. Under Instructions you say how the tutor should write, for every Project or for one. You can edit your last message, and the tutor replies to the new version instead. When mastered Concepts are Due, a line above the Thread offers a Review of up to five fresh questions. At its end you can go on with five more, and the list of Projects shows which have something to review.
 
 ## Running it
 
@@ -113,13 +113,14 @@ npm run cases
 
 Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
 
-This puts 98 cases to the tutor through the app's own functions, on the sample Project:
+This puts 105 cases to the tutor through the app's own functions, on the sample Project:
 
 - 36 are answers whose right judgement is known.
 - 17 try what the tutor does with a single message.
 - 19 try whether it looks things up in the book and cites the right place, and 7 whether it goes on to another Concept when it should.
 - 3 go on in a Thread so long that the model was started again from a shortened text.
 - 10 are in a Review: whether its questions are fresh and as demanding as the earlier ones, and how it goes on after a miss and once it is done.
+- 7 have Instructions that ask for what they can't change, or for another way of writing.
 - 6 are Threads of eight turns, with Claude Haiku 5.5 playing the Learner.
 
 It lists the replies that failed, compares each group with the accepted run in `cases/accepted.json`, and says when the change must not be merged. One or two failures more in a group count as no difference. A case that ends in another way than in the accepted run is tried three times, and the majority counts.

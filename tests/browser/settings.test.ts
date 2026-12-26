@@ -60,6 +60,34 @@ test("a Project is deleted while a reply is being written, also for another tab 
   expect(problems).toEqual([]);
 });
 
+test("Instructions are saved while the Learner writes, and when they leave at once", async () => {
+  const boxes = () => page.$$eval("main textarea", (all) => all.map((box) => box.value));
+  await press("link", "Instructions");
+  await waitForText(page, "Saved as you write.");
+  await page.locator("textarea").click();
+  await page.keyboard.type("Write in Dutch. ");
+  await waitForText(page, "Saved. It holds from your next message, in every Thread of this Project.");
+  // What was saved doesn't take the space at the end away, or the cursor.
+  await page.keyboard.type("Keep it short.");
+  await press("link", "New Thread");
+  await page.locator("::-p-aria([role='textbox'][name='Your message'])").wait();
+
+  await press("link", "Instructions");
+  await expect.poll(boxes).toEqual(["Write in Dutch. Keep it short.", ""]);
+  await page.reload();
+  await expect.poll(boxes, { timeout: 5000 }).toEqual(["Write in Dutch. Keep it short.", ""]);
+
+  // One that is refused is still there after a look at the other tab.
+  await page.$eval("textarea", (box) => box.select());
+  // As if pasted. React doesn't hear of a text that Puppeteer fills in at once.
+  await page.evaluate((pasted) => document.execCommand("insertText", false, pasted), "x".repeat(10_001));
+  await waitForText(page, "This isn't saved. It has 10,001 characters");
+  await press("tab", "Every Project");
+  await press("tab", "To rename or delete");
+  await waitForText(page, "This isn't saved.");
+  expect((await boxes())[0]).toHaveLength(10_001);
+});
+
 test("Settings shows how tutoring is going, over every Project", async () => {
   /** The figure under "Questions ended with Just tell me". Other tests may have added to it. */
   const told = async () => {

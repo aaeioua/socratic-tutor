@@ -1,0 +1,47 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import { api } from "../../../../../convex/_generated/api";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import { InstructionsBox } from "@/components/instructions-box";
+import { Page } from "@/components/page";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useOpenProject } from "@/lib/use-open-project";
+
+export default function InstructionsPage() {
+  const project = useOpenProject();
+
+  return <Page title="Instructions">{project && <BothTexts key={project._id} {...project} />}</Page>;
+}
+
+function BothTexts({ _id: project, name }: { _id: Id<"projects">; name: string }) {
+  const written = useQuery(api.instructions.get, { project });
+
+  if (!written) return null;
+  // Both stay on the page, so that a text that isn't saved yet outlives a look at the other.
+  const tab = "data-[state=inactive]:hidden";
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <Tabs defaultValue="project" className="mx-auto w-full max-w-xl gap-6 px-6 py-10">
+        <TabsList className="max-w-full">
+          <TabsTrigger value="project" className="min-w-0">
+            <span className="truncate">{name}</span>
+          </TabsTrigger>
+          <TabsTrigger value="every" className="shrink-0">
+            Every Project
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="project" forceMount className={tab}>
+          <InstructionsBox project={project} written={written.project}>
+            Only for this Project, added to what you wrote for every Project. Where the two clash, this one wins.
+          </InstructionsBox>
+        </TabsContent>
+        <TabsContent value="every" forceMount className={tab}>
+          <InstructionsBox written={written.everyProject}>
+            For every Project. Where it clashes with what a Project says, the Project wins.
+          </InstructionsBox>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

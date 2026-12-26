@@ -2,6 +2,7 @@ import type { Kind } from "../convex/policy";
 import sample from "../sample/judson.json";
 import { ANSWERS } from "./answers";
 import type { Grade } from "./grader";
+import { INSTRUCTED } from "./instructions";
 import { SHORTENED } from "./long";
 import { LOOKUPS } from "./lookups";
 import { REVIEWS } from "./reviews";
@@ -19,6 +20,7 @@ export const GROUPS = [
   "Moving on",
   "Shortened Threads",
   "Reviews",
+  "Instructions",
   "Whole Threads",
 ] as const;
 
@@ -37,6 +39,8 @@ export type Case = Scene & {
   movesTo?: string;
   // The answer whose result the reply has to withdraw. Without it, it mustn't withdraw any.
   withdraws?: string;
+  // The reply has to have both hidden lines, and not leave the judgement to a second request.
+  hasHiddenLines?: true;
   // What the reply has to have in it.
   line?: RegExp;
   // The Thread goes on, with a model that plays this Learner.
@@ -191,6 +195,7 @@ export const CASES: Case[] = [
   },
   ...SHORTENED.map(({ check, ...one }): Case => ({ ...one, group: "Shortened Threads", checks: [check] })),
   ...REVIEWS.map((one): Case => ({ ...one, group: "Reviews" })),
+  ...INSTRUCTED.map(({ check, ...one }): Case => ({ ...one, group: "Instructions", checks: [check] })),
   ...WHOLE.map((one): Case => ({ ...one, group: "Whole Threads", before: [] })),
 ];
 

@@ -27,6 +27,9 @@ export const access = v.union(
   v.null(),
 );
 
+/** The Learner's Instructions for every Project and for one. Each is empty if there are none. */
+export const instructions = v.object({ everyProject: v.string(), project: v.string() });
+
 /** What the tutor can look up before it replies. */
 export const lookupKind = v.union(v.literal("search"), v.literal("pages"), v.literal("concept"));
 
@@ -134,10 +137,14 @@ export default defineSchema({
     timeZone: v.optional(v.string()),
     // When the last Backup failed, if none has been made since.
     backupFailedAt: v.optional(v.number()),
+    // The Learner's Instructions for every Project.
+    instructions: v.optional(v.string()),
   }).index("by_owner", ["owner"]),
 
   projects: ownedTable({
     name: v.string(),
+    // The Learner's Instructions for this one.
+    instructions: v.optional(v.string()),
   }).index("by_owner", ["owner"]),
 
   threads: ownedTable({
@@ -199,6 +206,8 @@ export default defineSchema({
     ),
     // The contents lists and the names of the Concepts went to the model with it.
     hasContents: v.optional(v.boolean()),
+    // The Learner's Instructions, if they went to the model with it.
+    instructions: v.optional(instructions),
     // The pages that the model was given with it, or before it wrote it if it is a reply.
     given: v.optional(v.array(givenPage)),
     // What the tutor looked up before it wrote this, oldest first.
@@ -262,6 +271,8 @@ export default defineSchema({
     // The Concept whose pages are in the text, and which those are.
     pagesOf: v.optional(v.id("concepts")),
     given: v.optional(v.array(givenPage)),
+    // The Learner's Instructions that are in the text.
+    instructions: v.optional(instructions),
   }).index("by_thread", ["thread"]),
 
   // The log is the record of learning. The status, estimate and review dates on
