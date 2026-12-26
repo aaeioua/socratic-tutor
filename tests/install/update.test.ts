@@ -6,12 +6,12 @@ import path from "node:path";
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { openBrowser, waitForText } from "../browser/app";
-import { appNamed, composeOn, remove } from "../browser/compose";
+import { composeOn, newApp, remove } from "../browser/compose";
 import type { App } from "../browser/compose";
 import { asks, judged } from "../fakeModel";
 import { answers, call, copiesOf, everythingIn, replies, run, send, threadsOf } from "./installs";
 
-const APP = appNamed("socratic-tutor-test-update", "http://localhost:3997");
+const APP = await newApp("update");
 const RESTORE = "::-p-aria([role='button'][name='Restore that backup'])";
 const LONG = 150_000;
 

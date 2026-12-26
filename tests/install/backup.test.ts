@@ -3,11 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { appNamed, composeOn, remove, SHARED as FULL } from "../browser/compose";
+import { SHARED as FULL } from "../browser/app";
+import { composeOn, newApp, remove } from "../browser/compose";
 import { asks, judged } from "../fakeModel";
 import { answers, copiesOf, everythingIn, replies, run, script, send, threadsOf, unzipped } from "./installs";
 
-const EMPTY = appNamed("socratic-tutor-test-empty", "http://localhost:3998");
+const EMPTY = await newApp("empty");
 
 const SIGN_IN = "planted-claude-sign-in";
 

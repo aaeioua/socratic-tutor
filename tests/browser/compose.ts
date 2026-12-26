@@ -1,9 +1,18 @@
 import { execFileSync } from "node:child_process";
 import type { StdioOptions } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { APP_URL } from "./app";
+
+// The same for every run in this checkout, so that a run can remove what a broken one left.
+const NAME = `socratic-tutor-test-${createHash("sha256").update(process.cwd()).digest("hex").slice(0, 8)}`;
+
+/** The build that the copies in this checkout run. */
+export const IMAGE = `localhost/${NAME.replace("-test-", ":test-")}`;
+
+const ENGINE = process.env.CONTAINER_ENGINE ?? "podman";
 
 const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.yaml"];
 
@@ -13,35 +22,63 @@ const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.y
  */
 export type App = { project: string; url: string; backups: string; version?: string };
 
-export const appNamed = (project: string, url: string): App => ({
-  project,
-  url,
-  backups: path.join(os.tmpdir(), `${project}-backups`),
-});
+const COPIES = ["shared", "empty", "update"] as const;
 
-/** The one that the tests share. */
-export const SHARED = appNamed("socratic-tutor-test", APP_URL);
+const projectOf = (copy: (typeof COPIES)[number]) => `${NAME}-${copy}`;
+
+const backupsOf = (project: string) => path.join(os.tmpdir(), `${project}-backups`);
+
+/** One of this checkout's copies, on a port that is free now. */
+export async function newApp(copy: (typeof COPIES)[number]): Promise<App> {
+  const project = projectOf(copy);
+  return { project, url: `http://localhost:${await freePort()}`, backups: backupsOf(project) };
+}
+
+function freePort() {
+  return new Promise<number>((resolve, reject) => {
+    const server = net.createServer().on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => {
+        if (address && typeof address === "object") resolve(address.port);
+        else reject(new Error("No free port."));
+      });
+    });
+  });
+}
 
 /** Removes a copy of the app with all its data. */
-export function remove(app: App) {
+export function remove(app: Pick<App, "project" | "backups">) {
   composeOn(app, ["down", "-v"]);
   fs.rmSync(app.backups, { recursive: true, force: true });
 }
 
-/** Runs Compose on the copy that the tests share. */
-export function compose(...args: string[]) {
-  composeOn(SHARED, args);
+/** Removes every copy of this checkout, also what a run that broke off has left. */
+export function removeAll() {
+  for (const project of COPIES.map(projectOf)) remove({ project, backups: backupsOf(project) });
+}
+
+/** Removes this checkout's build, over 1 GB, but not the layers that make the next one quick. */
+export function removeImage() {
+  const id = execFileSync(ENGINE, ["images", "-q", IMAGE], { encoding: "utf8" }).trim();
+  if (id) execFileSync(ENGINE, ["image", "rm", "--no-prune", IMAGE], { stdio: "inherit" });
 }
 
 /** Runs Compose on a copy of the app, and returns what it prints if that isn't shown. */
-export function composeOn(app: App, args: string[], stdio: StdioOptions = "inherit") {
+export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, args: string[], stdio: StdioOptions = "inherit") {
   // Or Docker would make it, and it would belong to root.
   fs.mkdirSync(app.backups, { recursive: true });
-  const engine = process.env.CONTAINER_ENGINE ?? "podman";
   const chosen = [...files, ...(app.version ? ["tests/install/version.yaml"] : [])].flatMap((file) => ["-f", file]);
-  return execFileSync(engine, ["compose", "-p", app.project, ...chosen, ...args], {
+  return execFileSync(ENGINE, ["compose", "-p", app.project, ...chosen, ...args], {
     stdio,
     encoding: "utf8",
-    env: { ...process.env, PORT: new URL(app.url).port, TEST_BACKUPS: app.backups, TEST_VERSION: app.version },
+    env: {
+      ...process.env,
+      // Not needed to remove a copy.
+      PORT: app.url && new URL(app.url).port,
+      TEST_IMAGE: IMAGE,
+      TEST_BACKUPS: app.backups,
+      TEST_VERSION: app.version,
+    },
   });
 }

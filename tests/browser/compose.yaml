@@ -2,7 +2,8 @@
 # install under names of its own, with the fake in place of Claude Code.
 services:
   app:
-    image: localhost/socratic-tutor:test
+    # One for each checkout, so that two can run the tests at once.
+    image: ${TEST_IMAGE:-localhost/socratic-tutor:test}
     volumes:
       - ./tests/fakeModel.ts:/app/server/claude.ts:ro,z
       # A folder that tests/browser/compose.ts names, or a volume.

@@ -8,7 +8,9 @@ import { inject } from "vitest";
 import type { Step } from "../fakeModel";
 import { makePdf, prose } from "../pdf";
 
-export const APP_URL = "http://localhost:3999";
+/** The copy of the app that the tests share. */
+export const SHARED = inject("app");
+export const APP_URL = SHARED.url;
 
 const MESSAGE_BOX = "::-p-aria([role='textbox'][name='Your message'])";
 

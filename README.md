@@ -103,7 +103,7 @@ Test the whole app in Firefox and Chrome, with a scripted model in place of Clau
 npm run test:browser
 ```
 
-This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It also makes a Backup and loads it into an empty third copy, on port 3998, and takes a fourth, on port 3997, through an update, a broken one, going back and missing data. It takes about nine minutes and also runs on GitHub after each push. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for Backups and updates alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
+This builds the app, starts a second copy of it with its own data, and removes that copy afterwards. It also makes a Backup and loads it into an empty third copy, and takes a fourth through an update, a broken one, going back and missing data. Each copy gets a free port, so separate checkouts can run the tests at the same time, but one checkout only once at a time. It takes about nine minutes and also runs on GitHub after each push. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for Backups and updates alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
 
 Check how the tutor teaches, with the real model:
 

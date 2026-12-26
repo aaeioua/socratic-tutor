@@ -1,14 +1,14 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asks, finds, judged } from "../fakeModel";
-import { APP_URL, latestReply, openBrowser, sendMessage, waitForText } from "./app";
-import { compose } from "./compose";
+import { APP_URL, latestReply, openBrowser, sendMessage, SHARED, waitForText } from "./app";
+import { composeOn } from "./compose";
 
 let browser: Browser;
 let page: Page;
 
 beforeAll(async () => {
-  compose("exec", "-T", "app", "load-sample");
+  composeOn(SHARED, ["exec", "-T", "app", "load-sample"]);
   browser = await openBrowser();
   page = await browser.newPage();
   page.setDefaultTimeout(5000);

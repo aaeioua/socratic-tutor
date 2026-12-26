@@ -7,12 +7,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Browser, install } from "@puppeteer/browsers";
 import { PUPPETEER_REVISIONS } from "puppeteer-core/internal/revisions.js";
 import type { TestProject } from "vitest/node";
-import { APP_URL } from "./app";
-import { compose, remove, SHARED } from "./compose";
+import { composeOn, newApp, removeAll, removeImage } from "./compose";
+import type { App } from "./compose";
 
 declare module "vitest" {
   interface ProvidedContext {
     browser: "firefox" | "chrome";
+    /** The copy of the app that the tests share. */
+    app: App;
     /** Where Chrome is. */
     chrome: string;
   }
@@ -20,12 +22,14 @@ declare module "vitest" {
 
 export async function setup(project: TestProject) {
   project.provide("chrome", await findChrome());
-  teardown();
-  compose("up", "-d", "--build");
+  removeAll();
+  const app = await newApp("shared");
+  project.provide("app", app);
+  composeOn(app, ["up", "-d", "--build"]);
   const giveUp = Date.now() + 2 * 60_000;
-  while (!(await answers())) {
+  while (!(await answers(app.url))) {
     if (Date.now() > giveUp) {
-      compose("logs");
+      composeOn(app, ["logs"]);
       throw new Error("The app didn't start within two minutes.");
     }
     await sleep(500);
@@ -33,7 +37,8 @@ export async function setup(project: TestProject) {
 }
 
 export function teardown() {
-  remove(SHARED);
+  removeAll();
+  removeImage();
 }
 
 /** The one that is installed, as on GitHub, or else a copy for tests, downloaded once. */
@@ -48,9 +53,9 @@ async function findChrome() {
   return executablePath;
 }
 
-async function answers() {
+async function answers(url: string) {
   try {
-    return (await fetch(APP_URL)).ok;
+    return (await fetch(url)).ok;
   } catch {
     return false;
   }

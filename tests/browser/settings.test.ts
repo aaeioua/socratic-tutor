@@ -1,8 +1,8 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { asks, judged } from "../fakeModel";
-import { APP_URL, createProject, latestReply, openBrowser, sendMessage, waitForText } from "./app";
-import { compose } from "./compose";
+import { APP_URL, createProject, latestReply, openBrowser, sendMessage, SHARED, waitForText } from "./app";
+import { composeOn } from "./compose";
 
 let browser: Browser;
 let page: Page;
@@ -69,7 +69,7 @@ test("Settings shows how tutoring is going, over every Project", async () => {
     return [Number(count ?? 0), Number(of ?? 0)] as const;
   };
   const [count, of] = await told();
-  compose("exec", "-T", "app", "load-sample");
+  composeOn(SHARED, ["exec", "-T", "app", "load-sample"]);
   await page.goto(APP_URL);
   await press("link", "Abstract Algebra (sample)");
   await waitForText(page, "9 new Concepts are on your map.");

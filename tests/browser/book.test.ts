@@ -2,8 +2,8 @@ import type { Browser, HTTPResponse, Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { makePdf } from "../pdf";
 import type { PdfPage } from "../pdf";
-import { APP_URL, chooseFile, firstLineDrawn, openBrowser, waitForText } from "./app";
-import { compose } from "./compose";
+import { APP_URL, chooseFile, firstLineDrawn, openBrowser, SHARED, waitForText } from "./app";
+import { composeOn } from "./compose";
 
 let browser: Browser;
 let page: Page;
@@ -125,7 +125,7 @@ test("a page that couldn't be fetched appears by itself once Convex is back", as
   await press("Read");
   await expect.poll(pageDrawn, SOON).toBe(1);
 
-  compose("kill", "convex");
+  composeOn(SHARED, ["kill", "convex"]);
   try {
     await press("Next page");
     await press("Next page");
@@ -134,7 +134,7 @@ test("a page that couldn't be fetched appears by itself once Convex is back", as
     await expect.poll(failed, SOON).toBe(true);
   } finally {
     // The tests after this one need it too.
-    compose("start", "convex");
+    composeOn(SHARED, ["start", "convex"]);
   }
 
   await expect.poll(pageDrawn, { timeout: 30_000 }).toBe(4);

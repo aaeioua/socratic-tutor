@@ -1,8 +1,8 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { makePdf, numberedWords, prose } from "../pdf";
-import { APP_URL, chooseFile, openBrowser, waitForText } from "./app";
-import { compose } from "./compose";
+import { APP_URL, chooseFile, openBrowser, SHARED, waitForText } from "./app";
+import { composeOn } from "./compose";
 
 let browser: Browser;
 let page: Page;
@@ -53,12 +53,12 @@ test("reading carries on by itself after Convex is stopped partway", async () =>
   await chooseFile(page, "Long.pdf", makePdf(book(2000)));
   await waitForText(page, " of 2000 pages");
 
-  compose("kill", "convex");
+  composeOn(SHARED, ["kill", "convex"]);
   try {
     expect(await listed()).toEqual(["Long: reading…"]);
   } finally {
     // The tests after this one need it too.
-    compose("start", "convex");
+    composeOn(SHARED, ["start", "convex"]);
   }
 
   await waitForText(page, "2000 pages, 50 Chapters", 60_000);
