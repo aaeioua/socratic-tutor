@@ -32,22 +32,36 @@ The book is under the [GNU Free Documentation License](sample/NOTICE.md).
 
 - **Stopping**: `podman compose stop`. Closing the browser tab leaves the app running. Start it again with `podman compose up -d`.
 - **Another port**: put `PORT=4000`, for example, in a file named `.env` in this folder, and run the command again.
-- **Updating**: get the new source, then run `podman compose up -d --build --force-recreate`. Without the last part, Podman keeps the old version running.
+- **Updating**: get the new source, then run `podman compose up -d --build --force-recreate`. Without the last part, Podman keeps the old version running. See [Updating and going back](#updating-and-going-back).
 - **After a reboot**: Docker starts the app again by itself. For Podman, run `systemctl --user enable podman-restart.service` and `loginctl enable-linger` once.
 - **If it doesn't open**: `podman compose logs app` says what it is doing.
 
-The app only answers on this computer, and has no password. Your data is in Podman's or Docker's own storage and survives a restart or an update. `podman compose down -v` deletes it.
+The app only answers on this computer, and has no password. Your data is in Podman's or Docker's own storage and survives a restart or an update. `podman compose down -v` deletes it, but not the `backups` folder.
+
+## Updating and going back
+
+When a new version finds data from an older one, it makes a Backup, converts the data and opens. That can take a few minutes with much data. You can stop it at any time: the next start carries on from there.
+
+If the app can't open, a page says why and what to do:
+
+- **The update didn't finish**: nothing is lost. Try again with `podman compose restart app`, or go back.
+- **This version is older than your data**: you went back to an older version. The page offers the last Backup that this version can open, usually the one from just before the update. Anything since then is lost to this version. A Backup of what you had is made first, and the newer version can restore that one if its own data goes missing.
+- **Your data is missing**: the app has had data, or there are Backups, but its storage is empty. The page offers the newest Backup.
+
+**Going back**: get the source of the version you had, run `podman compose up -d --build --force-recreate`, and press "Restore that backup".
+
+**Starting over** with an empty app: run `podman compose down -v`, which deletes all data and the Claude sign-in, and move the `backups` folder somewhere else. Then start the app again.
 
 ## Backups
 
-Once a day the app copies everything into the `backups` folder beside `compose.yaml`, and when it starts if the last copy is more than a day old. It keeps 7 daily and 4 weekly copies, which go back about a month. If a Backup fails, a line at the bottom of the left column says so, and the app tries again the next day.
+Once a day the app copies everything into the `backups` folder beside `compose.yaml`, and when it starts if the last copy is more than a day old. It keeps 7 daily and 4 weekly copies, which go back about a month, and the last one from before the last update. If a Backup fails, a line at the bottom of the left column says so, and the app tries again the next day.
 
 - **They are on the same disk** as the app's data, so a broken disk takes both. Copy the whole `backups` folder to another disk or computer now and then.
 - **They aren't encrypted.** Anyone who can read the folder can read your Threads and your books.
 - **What is in them**: all your data and your books, but no keys, no Claude sign-in and none of the app's own secrets.
 - **How they are stored**: each copy is a folder named after its date and time in UTC. The books are in `backups/files`, once for all copies, so a copy without that folder isn't whole. You can delete a copy's folder. The app removes the books that no copy needs after its next Backup.
 
-The app can't load a Backup back in by itself yet.
+The app offers to restore a Backup only when it can't open its data: see [Updating and going back](#updating-and-going-back). Restoring replaces everything.
 
 ## Working on the code
 
@@ -73,6 +87,8 @@ npm run codegen
 
 This starts an empty Convex in a container and removes it afterwards. For Docker, set `CONTAINER_ENGINE=docker`.
 
+A change to the tables that existing records don't fit needs a conversion: add one at the end of `convex/conversions.ts`, and never change or remove an earlier one. Try it on a copy of real data.
+
 Update the install on this computer to the code in this folder:
 
 ```
@@ -87,7 +103,7 @@ Test the whole app in Firefox and Chrome, with a scripted model in place of Clau
 npm run test:browser
 ```
 
-This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It also makes a Backup and loads it into an empty third copy, on port 3998. It takes about five minutes and also runs on GitHub after each push. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for the Backup alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
+This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It also makes a Backup and loads it into an empty third copy, on port 3998, and takes a fourth, on port 3997, through an update, a broken one, going back and missing data. It takes about nine minutes and also runs on GitHub after each push. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for Backups and updates alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
 
 Check how the tutor teaches, with the real model:
 

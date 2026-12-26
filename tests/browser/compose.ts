@@ -7,8 +7,11 @@ import { APP_URL } from "./app";
 
 const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.yaml"];
 
-/** A copy of the app for tests: its name in Compose, its address, and where it keeps its Backups. */
-export type App = { project: string; url: string; backups: string };
+/**
+ * A copy of the app for tests: its name in Compose, its address, where it keeps its Backups,
+ * and the folder with the tables and conversions of a later version, if it is one.
+ */
+export type App = { project: string; url: string; backups: string; version?: string };
 
 export const appNamed = (project: string, url: string): App => ({
   project,
@@ -35,10 +38,10 @@ export function composeOn(app: App, args: string[], stdio: StdioOptions = "inher
   // Or Docker would make it, and it would belong to root.
   fs.mkdirSync(app.backups, { recursive: true });
   const engine = process.env.CONTAINER_ENGINE ?? "podman";
-  const chosen = files.flatMap((file) => ["-f", file]);
+  const chosen = [...files, ...(app.version ? ["tests/install/version.yaml"] : [])].flatMap((file) => ["-f", file]);
   return execFileSync(engine, ["compose", "-p", app.project, ...chosen, ...args], {
     stdio,
     encoding: "utf8",
-    env: { ...process.env, PORT: new URL(app.url).port, TEST_BACKUPS: app.backups },
+    env: { ...process.env, PORT: new URL(app.url).port, TEST_BACKUPS: app.backups, TEST_VERSION: app.version },
   });
 }

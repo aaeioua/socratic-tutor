@@ -19,7 +19,8 @@ declare module "node:zlib" {
 
 /**
  * Replaces everything in the install with a copy from the backups folder, which stays as it
- * is. The functions must be loaded already. Nothing backs up what was there before.
+ * is. The functions must be loaded already, without the table check if the copy is older.
+ * Nothing backs up what was there before.
  */
 export async function loadBackup(folder: string, copy: string) {
   const temporary = fs.mkdtempSync("/tmp/load-backup-");

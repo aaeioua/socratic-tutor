@@ -1,0 +1,69 @@
+// @vitest-environment node
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { openDoor } from "./door";
+import { statusPage } from "./status";
+
+const COPY = "2026-12-26T07-15-00Z";
+const restore = vi.fn<(copy: string) => void>();
+let door: ReturnType<typeof openDoor>;
+let url: string;
+
+beforeEach(async () => {
+  restore.mockClear();
+  door = openDoor(0, { host: "127.0.0.1", port: 1 }, restore);
+  if (!door.server.listening) await once(door.server, "listening");
+  url = `http://127.0.0.1:${(door.server.address() as AddressInfo).port}`;
+});
+afterEach(() => void door.server.close());
+
+const press = (copy: string, headers = {}) =>
+  fetch(`${url}/restore/${copy}`, { method: "POST", redirect: "manual", headers });
+
+test("the button restores the Backup on the page, once, and leads back to the page", async () => {
+  door.show({ kind: "older", version: 1, needs: 2, copy: COPY });
+  expect(await (await fetch(url)).text()).toContain(`action="/restore/${COPY}"`);
+
+  const answer = await press(COPY);
+  await press(COPY);
+
+  expect(answer.status).toBe(303);
+  expect(answer.headers.get("location")).toBe("/");
+  expect(restore.mock.calls).toEqual([[COPY]]);
+  expect(await (await fetch(url)).text()).toContain("<h1>Restoring</h1>");
+});
+
+test("no other Backup, no other site and no other page can start it", async () => {
+  door.show({ kind: "missing", copy: COPY, newer: false });
+  await press("2026-12-25T07-15-00Z");
+  await press(COPY, { origin: "http://evil.example" });
+  await fetch(`${url}/restore/${COPY}`);
+  door.show({ kind: "update_failed", version: 2, copy: COPY, details: "" });
+  await press(COPY);
+
+  expect(restore).not.toHaveBeenCalled();
+});
+
+test("each page says what happened, that nothing is lost and what to do", () => {
+  const text = (status: Parameters<typeof statusPage>[0]) =>
+    statusPage(status).body.replace(/<style>.*<\/style>/s, "").replaceAll(/<[^>]*>/g, " ").replaceAll(/\s+/g, " ");
+
+  const failed = text({ kind: "update_failed", version: 3, copy: COPY, details: 'Object: {name: "<b>"}' });
+  expect(failed).toContain("The update to version 3 didn't finish. Nothing is lost: a backup was made just before it.");
+  expect(failed).toContain("26 December 2026, 07:15 UTC");
+  expect(failed).toContain('Object: {name: "&#60;b&#62;"}');
+  // Without the Backup, it doesn't speak of one.
+  expect(text({ kind: "update_failed", version: 3, copy: undefined, details: "" })).not.toContain("a backup was made");
+
+  expect(text({ kind: "not_backed_up", version: 3, details: "" })).toContain("Nothing is lost: your data is as it was.");
+  expect(text({ kind: "restore_failed", copy: COPY, details: "" })).toContain(`Move the folder ${COPY} out of`);
+
+  const older = text({ kind: "older", version: 1, needs: 2, copy: COPY });
+  expect(older).toContain("This version is older than your data");
+  expect(older).toContain("Restore that backup");
+  expect(older).toMatch(/since then is lost/);
+
+  expect(text({ kind: "missing", copy: COPY, newer: false })).toContain("Your data is missing");
+  expect(text({ kind: "missing", copy: undefined, newer: false })).not.toContain("Restore that backup");
+});

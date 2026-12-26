@@ -450,7 +450,8 @@ async function send(text, ...scripts) {
 }
 
 async function shows(page, text, wanted, seconds = 15) {
-  const found = (text, wanted) => document.body.innerText.includes(text) === wanted;
+  // There is no body for a moment while one page gives way to the next.
+  const found = (text, wanted) => document.body !== null && document.body.innerText.includes(text) === wanted;
   await page.waitForFunction(found, { timeout: Number(seconds) * 1000 }, text, wanted);
 }
 

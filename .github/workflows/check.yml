@@ -25,7 +25,7 @@ jobs:
   # in the Firefox and Chrome that GitHub has installed.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:

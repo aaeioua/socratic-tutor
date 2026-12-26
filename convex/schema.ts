@@ -2,6 +2,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import type { PropertyValidators } from "convex/values";
+import { tableCheck } from "./tableCheck";
 
 /** Every record has an owner, so every table is made with this. */
 function ownedTable<Fields extends PropertyValidators>(fields: Fields) {
@@ -459,11 +460,13 @@ export default defineSchema({
     .index("by_project", ["project"])
     .index("by_message", ["message"]),
 
+  // One record. server/install.ts reads it before any functions are loaded.
   version: ownedTable({
+    // The number of conversions that it has been through, and one.
     data: v.number(),
-    // How far a conversion has got.
+    // How far the next one has got: the table, and the ID of its last record that is done.
     conversion: v.optional(
       v.object({ to: v.number(), table: v.string(), cursor: v.union(v.string(), v.null()) }),
     ),
   }),
-});
+}, { schemaValidation: tableCheck });

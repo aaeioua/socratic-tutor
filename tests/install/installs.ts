@@ -1,0 +1,87 @@
+// What the tests with whole installs share.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { expect, vi } from "vitest";
+import { composeOn } from "../browser/compose";
+import type { App } from "../browser/compose";
+import type { Step } from "../fakeModel";
+
+/** Runs a command in one of the containers, and returns what it prints. */
+export const run = (app: App, ...command: string[]) =>
+  composeOn(app, ["exec", "-T", ...command], ["ignore", "pipe", "inherit"]).trim();
+
+/** Runs a script in the app's container, with the app's own modules. */
+export const script = (app: App, code: string) => run(app, "app", "node", "--input-type=module", "-e", code);
+
+/** Calls one of the app's functions as the Learner. */
+export function call(app: App, name: string, args: object) {
+  const command = ["run", "--identity", '{"subject":"learner"}', name, JSON.stringify(args)];
+  const code = `import { convex } from "./server/convex.ts"; console.log(await convex(${JSON.stringify(command)}));`;
+  // It prints nothing for null.
+  return JSON.parse(script(app, code) || "null") as unknown;
+}
+
+export const answers = (app: App) =>
+  vi.waitFor(async () => expect((await fetch(app.url)).ok).toBe(true), { timeout: 180_000, interval: 500 });
+
+export const copiesOf = (app: App) => fs.readdirSync(app.backups).filter((name) => /^\d{4}-.*Z$/.test(name)).toSorted();
+
+/** The Threads of the app's only Project, the last used first. */
+export function threadsOf(app: App) {
+  const [project] = call(app, "projects:list", {}) as { _id: string }[];
+  const threads = call(app, "threads:list", { project: project!._id }) as { _id: string }[];
+  return { project: project!._id, threads: threads.map(({ _id }) => _id) };
+}
+
+/** Sends a message that tells the fake how to answer it. */
+export function send(app: App, thread: string, text: string, steps: Step[]) {
+  call(app, "messages:send", { thread, text: `${text}\n\`\`\`script\n${JSON.stringify(steps)}\n\`\`\`` });
+}
+
+/** Waits until the last message in the Thread is a reply like this. */
+export const replies = (app: App, thread: string, reply: object, timeout = 20_000) =>
+  vi.waitFor(
+    () => {
+      const args = { thread, paginationOpts: { numItems: 1, cursor: null } };
+      const { page } = call(app, "messages:list", args) as { page: object[] };
+      expect(page[0]).toMatchObject({ role: "tutor", ...reply });
+    },
+    { timeout, interval: 500 },
+  );
+
+/** Everything in the install as Convex itself exports it: each table's records, and each stored file. */
+export function everythingIn(app: App) {
+  const name = `${app.project}.zip`;
+  const whole = `/backups/${name}`;
+  const command = ["export", "--include-file-storage", "--path", whole];
+  script(app, `import { convex } from "./server/convex.ts"; await convex(${JSON.stringify(command)});`);
+  const folder = unzipped(path.join(app.backups, name));
+  // Convex won't write over it the next time.
+  fs.rmSync(path.join(app.backups, name));
+  const tables: Record<string, string[]> = {};
+  const files: Record<string, string> = {};
+  for (const inside of fs.readdirSync(folder, { recursive: true, encoding: "utf8" })) {
+    const [table, file] = inside.split("/");
+    // The numbers that Convex gives the tables, which are its own affair.
+    if (!table || !file || table === "_tables" || file === "generated_schema.jsonl") continue;
+    const content = fs.readFileSync(path.join(folder, inside));
+    if (file !== "documents.jsonl") files[file] = content.toString("base64");
+    else {
+      const records = content.toString().split("\n").filter(Boolean);
+      // Where Convex keeps a stored file, which is new in each install.
+      tables[table] = records.map((line) => line.replace(/,"internalId":"[^"]*"/, "")).toSorted();
+    }
+  }
+  fs.rmSync(folder, { recursive: true });
+  return { tables, files };
+}
+
+/** Unpacks a zip into a new folder, which is the caller's to remove. */
+export function unzipped(zip: string) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "socratic-tutor-test-zip-"));
+  // Not with unzip, which fails over the dates that Convex leaves empty.
+  execFileSync("python3", ["-m", "zipfile", "-e", zip, folder]);
+  return folder;
+}

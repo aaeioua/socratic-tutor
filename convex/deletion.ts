@@ -10,6 +10,7 @@ import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { startOthers, stopJobs } from "./jobs";
+import { isHalfUsed } from "./limits";
 
 // Each takes a few calls to the database, and a function has a second for its own work.
 const MOST_AT_ONCE = 500;
@@ -18,10 +19,38 @@ const MOST_AT_ONCE = 500;
 export async function deleteProject(ctx: MutationCtx, project: Id<"projects">) {
   await ctx.db.delete(project);
   await stopJobs(ctx, project);
+  await clear(ctx, project);
+}
+
+async function clear(ctx: MutationCtx, project: Id<"projects">) {
   // On its own, because it looks at replies that may be changing many times a second.
   // Convex would have to repeat the deletion, and might give up.
   await ctx.scheduler.runAfter(0, internal.reply.drop, { project });
   await ctx.scheduler.runAfter(0, internal.deletion.clearJobs, { project });
+}
+
+/** Goes on with the deletions that lost their next step. */
+export async function carryOnDeleting(ctx: MutationCtx) {
+  for (const project of await halfDeleted(ctx)) await clear(ctx, project);
+}
+
+/** The Projects that are gone but have records left, found by going from one Project to the next in each table. */
+async function halfDeleted({ db }: QueryCtx) {
+  const gone = new Set<Id<"projects">>();
+  for (const table of ["jobs", "threads", "sources", "log", "links", "concepts", "flaggedReplies"] as const) {
+    let last: Id<"projects"> | undefined;
+    for (;;) {
+      const after = last;
+      const record = await db
+        .query(table)
+        .withIndex("by_project", (q) => (after === undefined ? q : q.gt("project", after)))
+        .first();
+      if (!record) break;
+      last = record.project;
+      if (!(await db.get(last))) gone.add(last);
+    }
+  }
+  return gone;
 }
 
 /** Its jobs go before the rest, because those of other Projects may be waiting behind them. */
@@ -81,10 +110,4 @@ async function deleteSome(ctx: MutationCtx, records: AsyncIterable<Doc<TableName
     if (count === MOST_AT_ONCE || (await isHalfUsed(ctx))) return true;
   }
   return false;
-}
-
-/** Whether half of what one function may read or write is used up. A record is a sixteenth of it at most. */
-async function isHalfUsed(ctx: MutationCtx) {
-  const { bytesRead, bytesWritten } = await ctx.meta.getTransactionMetrics();
-  return [bytesRead, bytesWritten].some(({ used, remaining }) => used > remaining);
 }

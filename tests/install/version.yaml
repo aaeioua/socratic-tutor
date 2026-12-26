@@ -1,0 +1,7 @@
+# Added last for a later version of the app: the same build with other tables, and the
+# conversions that these need. tests/install/update.test.ts writes both files.
+services:
+  app:
+    volumes:
+      - ${TEST_VERSION}/schema.ts:/app/convex/schema.ts:ro,z
+      - ${TEST_VERSION}/conversions.ts:/app/convex/conversions.ts:ro,z

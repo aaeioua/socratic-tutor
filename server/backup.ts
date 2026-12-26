@@ -2,6 +2,7 @@
 //
 //   2026-12-26T07-15-00Z/data.zip    Convex's own copy of the tables
 //   2026-12-26T07-15-00Z/files.json  the files that were stored then
+//   2026-12-26T07-15-00Z/needs.json  the oldest version of the app that can open it
 //   files/<SHA-256>                  each of those files, once for all copies
 //
 // Whatever is still being written has a name that ends in ".partial". Only a whole copy
@@ -35,8 +36,16 @@ export type StoredFile = {
 /** One that is in Convex now, with where to get it. */
 export type ListedFile = StoredFile & { url: string };
 
+/**
+ * The version of the data, and the oldest version of the app that can open it. That is
+ * one more once a conversion has begun.
+ */
+export type Found = { data: number; needs: number };
+
 /** What a Backup is made from. */
 export type Install = {
+  /** Null if there is nothing. */
+  look(): Promise<Found | null>;
   exportTables(to: string): Promise<void>;
   listFiles(): Promise<ListedFile[]>;
   download(file: ListedFile): Promise<AsyncIterable<Uint8Array>>;
@@ -101,11 +110,12 @@ export function pathOf(folder: string, { sha256 }: StoredFile) {
   return path.join(folder, "files", Buffer.from(sha256, "base64").toString("hex"));
 }
 
-/** Adds a copy, then removes the copies and files that are no longer needed. */
-export async function makeBackup(folder: string, install: Install) {
+/** Adds a copy, then removes the copies and files that are no longer needed, but not the one that is about to be restored. Returns its name. */
+export async function makeBackup(folder: string, install: Install, restoring?: string) {
   await clearPartial(folder);
   await fs.mkdir(path.join(folder, "files"), { recursive: true });
-  const copy = path.join(folder, nameAt(Date.now()));
+  const name = nameAt(Date.now());
+  const copy = path.join(folder, name);
   const partial = `${copy}${PARTIAL}`;
   try {
     await fs.mkdir(partial);
@@ -119,13 +129,16 @@ export async function makeBackup(folder: string, install: Install) {
     // Without the address, which is as good as a key to the file.
     const files = new Map([...before, ...after].map(({ url: _url, ...file }) => [file._id, file]));
     await fs.writeFile(path.join(partial, "files.json"), JSON.stringify([...files.values()]), { flush: true });
+    const { needs } = (await install.look()) ?? { needs: 1 };
+    await fs.writeFile(path.join(partial, "needs.json"), JSON.stringify(needs), { flush: true });
     await fs.rename(partial, copy);
   } catch (error) {
     await clearPartial(folder);
     throw error;
   }
   // The new copy is whole, whatever happens to the old ones.
-  await removeOld(folder).catch((error: unknown) => console.error("[backup] couldn't remove old copies:", error));
+  await removeOld(folder, restoring).catch((error: unknown) => console.error("[backup] couldn't remove old copies:", error));
+  return name;
 }
 
 /** Waits until it is on the disk, so that a power cut can't leave a whole name on half a copy. */
@@ -175,13 +188,14 @@ async function clearPartial(folder: string) {
   }
 }
 
-async function removeOld(folder: string) {
+async function removeOld(folder: string, restoring?: string) {
   const all = await copiesIn(folder);
   // One from the future, made while the clock was wrong, takes no other's place. It stays until its time comes.
   const now = Date.now();
   const ahead = all.filter((name) => timeOf(name) > now);
-  const kept = [...ahead, ...toKeep(all.slice(ahead.length))];
-  for (const name of all.filter((one) => !kept.includes(one))) {
+  const past = all.slice(ahead.length);
+  const kept = new Set([...ahead, ...toKeep(past), ...(await forOtherVersions(folder, past)), restoring]);
+  for (const name of all.filter((one) => !kept.has(one))) {
     const old = path.join(folder, name);
     await fs.rename(old, `${old}${PARTIAL}`);
   }
@@ -189,7 +203,7 @@ async function removeOld(folder: string) {
 
   // If one of the lists can't be read, this ends here, and every stored file stays.
   const used = new Set<string>();
-  for (const name of kept) {
+  for (const name of all.filter((one) => kept.has(one))) {
     for (const file of await filesOf(folder, name)) used.add(pathOf(folder, file));
   }
   for (const name of await fs.readdir(path.join(folder, "files"))) {
@@ -205,13 +219,37 @@ export async function filesOf(folder: string, copy: string) {
 }
 
 /** The names of the whole copies, newest first. One that somebody deleted half of isn't. */
-async function copiesIn(folder: string) {
+export async function copiesIn(folder: string) {
   const whole = [];
   for (const name of (await fs.readdir(folder)).filter((one) => COPY.test(one)).toSorted().toReversed()) {
     const inside = await fs.readdir(path.join(folder, name));
     if (inside.includes("data.zip") && inside.includes("files.json")) whole.push(name);
   }
   return whole;
+}
+
+/** The version of the app that a copy needs. Those from before there were conversions don't say. */
+export async function neededBy(folder: string, copy: string) {
+  const file = path.join(folder, copy, "needs.json");
+  try {
+    return Number(JSON.parse(await fs.readFile(file, "utf8")));
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return 1;
+    throw error;
+  }
+}
+
+/**
+ * The last copy that an older version can open, however old it is, because going back needs
+ * it, and the last that needs a newer version, which was made when the Learner went back.
+ */
+async function forOtherVersions(folder: string, [newest, ...others]: string[]) {
+  if (newest === undefined) return [];
+  const version = await neededBy(folder, newest);
+  const needs = await Promise.all(others.map(async (copy) => ({ copy, version: await neededBy(folder, copy) })));
+  const older = needs.find((one) => one.version < version);
+  const newer = needs.find((one) => one.version > version);
+  return [older, newer].flatMap((one) => (one ? [one.copy] : []));
 }
 
 /** The newest of each of the last 7 days that have one, and of the 4 weeks before those days. */
@@ -229,4 +267,4 @@ function firstOfEach(names: string[], groupOf: (name: string) => number) {
 /** Without colons, which Windows doesn't allow in a name. */
 const nameAt = (time: number) => new Date(time).toISOString().replace(/\.\d+/, "").replaceAll(":", "-");
 
-const timeOf = (name: string) => Date.parse(name.replace(/T(\d\d)-(\d\d)-/, "T$1:$2:"));
+export const timeOf = (name: string) => Date.parse(name.replace(/T(\d\d)-(\d\d)-/, "T$1:$2:"));

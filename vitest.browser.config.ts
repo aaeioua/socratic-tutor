@@ -11,8 +11,10 @@ export default defineConfig({
       {
         test: {
           name: "install",
+          provide: { browser: "firefox" as const },
           include: ["tests/install/**/*.test.ts"],
-          testTimeout: 5 * 60_000,
+          // An empty Convex can take more than a minute to load the tables.
+          testTimeout: 10 * 60_000,
           hookTimeout: 60_000,
           // Before the others, while nothing else changes the data. Vitest runs 0 last.
           sequence: { groupOrder: 1 },

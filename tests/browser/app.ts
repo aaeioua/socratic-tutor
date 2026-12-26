@@ -57,7 +57,8 @@ export async function chooseFile(page: Page, name: string, content: Uint8Array) 
 }
 
 export async function waitForText(page: Page, text: string, timeout = 10_000) {
-  const shows = (text: string) => document.body.innerText.includes(text);
+  // There is no body for a moment while one page gives way to the next.
+  const shows = (text: string) => (document.body as HTMLElement | null)?.innerText.includes(text) ?? false;
   await page.waitForFunction(shows, { timeout }, text);
 }
 

@@ -29,6 +29,8 @@ const START_AGAIN_AFTER_MS = 8000;
 const MAX_ATTEMPTS = 3;
 // Of the replies being written. Each can be long, and any others end when their Thread goes.
 const MOST_DROPPED = 10;
+// Of the same, when the app starts.
+const MOST_CARRIED_ON = 10;
 
 /** One try at a reply. A try that is over can't save anything any more. */
 const attempt = v.object({ reply: v.id("messages"), attempt: v.number() });
@@ -341,6 +343,32 @@ export const check = internalMutation({
   },
 });
 
+/**
+ * Has the replies written again whose writing is over without an end. They show as cut off
+ * until then. An update or a restore isn't their fault, so it doesn't count as one of their tries.
+ */
+export async function carryOnReplies(ctx: MutationCtx) {
+  for (const reply of await unfinishedReplies(ctx)) {
+    const { attempt, run } = sure(reply.writing);
+    if (!(await isAlive(ctx, run))) await writeAgainLater(ctx, reply, reply, attempt);
+  }
+}
+
+/** Gives the tries at replies a new number, so that an action that still writes one can save nothing more. */
+export async function endWriting(ctx: MutationCtx) {
+  for (const { _id, writing } of await unfinishedReplies(ctx)) {
+    const { attempt, ...rest } = sure(writing);
+    await ctx.db.patch(_id, { writing: { ...rest, attempt: attempt + 1 } });
+  }
+}
+
+function unfinishedReplies(ctx: QueryCtx) {
+  return ctx.db
+    .query("messages")
+    .withIndex("by_writing", (q) => q.gt("writing.attempt", undefined))
+    .take(MOST_CARRIED_ON);
+}
+
 export const startAgain = internalMutation({
   args: attempt,
   returns: v.null(),
@@ -367,6 +395,10 @@ async function cutOff(ctx: MutationCtx, reply: Doc<"messages">, seen: Seen) {
     await giveUp(ctx, reply, seen, { message: `The reply broke off ${MAX_ATTEMPTS} times.` });
     return;
   }
+  await writeAgainLater(ctx, reply, seen, attempt);
+}
+
+async function writeAgainLater(ctx: MutationCtx, reply: Doc<"messages">, seen: Seen, attempt: number) {
   const next = { reply: reply._id, attempt };
   const run = await ctx.scheduler.runAfter(START_AGAIN_AFTER_MS, internal.reply.startAgain, next);
   const { shown, citations } = seen.shown ? seen : reply;

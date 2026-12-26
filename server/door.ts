@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { Duplex } from "node:stream";
-import { statusPage } from "./status.ts";
+import { restorableCopy, statusPage } from "./status.ts";
 import type { Status } from "./status.ts";
 
 type Address = { host: string; port: number };
@@ -12,11 +12,15 @@ const LIVE = /^\/convex(\/api\/\d[\w.-]*\/sync)$/;
 const UPLOAD = /^\/upload(\?token=[^&]+)$/;
 const FILE = /^\/file(\/[\da-f-]{36})$/;
 
+// Where the button on a status page leads.
+const RESTORE = /^\/restore\/([\w-]+)$/;
+
 /**
  * The only way into the app. It answers from the first second: with a status
- * page until `openTo` is called, and with the app from then on.
+ * page until `openTo` is called, and with the app from then on. The button on that
+ * page calls `restore` with the Backup that the page names.
  */
-export function openDoor(port: number, convex: Address) {
+export function openDoor(port: number, convex: Address, restore: (copy: string) => void) {
   let status: Status = { kind: "starting" };
   let app: Address | undefined;
 
@@ -30,6 +34,14 @@ export function openDoor(port: number, convex: Address) {
       if (token) passOn(req, res, { ...convex, path: `/api/storage/upload${token}` });
       else if (file) passOn(req, res, { ...convex, path: `/api/storage${file}` }, AS_PDF);
       else passOn(req, res, { ...app, path: req.url });
+    } else if (req.method === "POST") {
+      const copy = RESTORE.exec(req.url ?? "")?.[1];
+      // Not from a page that is out of date, nor twice.
+      if (copy && restorableCopy(status) === copy) {
+        status = { kind: "restoring" };
+        restore(copy);
+      }
+      res.writeHead(303, { Location: "/" }).end();
     } else {
       const { headers, body } = statusPage(status);
       res.writeHead(503, headers).end(body);
@@ -48,6 +60,7 @@ export function openDoor(port: number, convex: Address) {
   server.listen(port);
 
   return {
+    server,
     show(next: Status) {
       status = next;
     },

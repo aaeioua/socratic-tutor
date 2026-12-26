@@ -7,6 +7,7 @@ import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { fieldsOf } from "../convex/checks.ts";
 import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/model.ts";
+import { ENGINE } from "./engine.ts";
 
 const JOBS = {
   tutoring: { model: "claude-sonnet-5-6", effort: "low" },
@@ -40,9 +41,6 @@ const ENVIRONMENT = {
   // The usual ten would leave the Learner waiting for minutes without a word.
   CLAUDE_CODE_MAX_RETRIES: "2",
 };
-
-// Podman puts this file in every container, and Docker doesn't.
-const ENGINE = fs.existsSync("/run/.containerenv") ? "podman" : "docker";
 
 const SIGNED_OUT: Problem = {
   message: "The app isn't signed in to Claude. In the app's folder, run:",

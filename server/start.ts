@@ -1,16 +1,17 @@
 // Runs on every start of the app's container: makes the app's secrets, opens the
-// model's address, waits for Convex, loads the functions into it, then serves,
+// model's address, gets the data in Convex ready for this version, then serves,
 // and makes a Backup every day.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import fs from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
+import { DATA_VERSION } from "../convex/conversions.ts";
 import { loadAuthKey } from "./authKey.ts";
 import { keepBackingUp } from "./backup.ts";
 import { openModelAddress } from "./claude.ts";
-import { ADMIN_KEY, convex, CONVEX, CONVEX_URL } from "./convex.ts";
+import { CONVEX } from "./convex.ts";
 import { openDoor } from "./door.ts";
-import { thisInstall } from "./install.ts";
+import { answers, openable, until } from "./install.ts";
+import { messageOf, openData, restoreData } from "./opening.ts";
+import type { Problem } from "./status.ts";
 
 const APP = { host: "127.0.0.1", port: 3001 };
 const APP_URL = `http://${APP.host}:${APP.port}`;
@@ -21,48 +22,34 @@ const began = Date.now();
 const log = (message: string) =>
   console.log(`[start +${((Date.now() - began) / 1000).toFixed(1)}s] ${message}`);
 
-const door = openDoor(3000, CONVEX);
+const door = openDoor(3000, CONVEX, (copy) => void openWith(() => restoreData(install(), place, copy)));
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
 
-try {
-  const authKey = loadAuthKey("/state/auth-key.json");
-  openModelAddress(MODEL.port, MODEL.secret);
-  await loadFunctions(authKey.publicKeys);
-  await startApp(authKey.privateKey);
-  door.openTo(APP);
-  log("serving");
-  void keepBackingUp("/backups", thisInstall);
-} catch (error) {
-  // Stays up to show what happened. Exiting would only start it over and over.
-  const details = error instanceof Error ? error.message : String(error);
-  log(`couldn't start: ${details}`);
-  door.show({ kind: "failed", details });
+const authKey = () => loadAuthKey("/state/auth-key.json");
+const install = () =>
+  openable({ AUTH_JWKS: authKey().publicKeys, MODEL_URL: MODEL.url, MODEL_SECRET: MODEL.secret });
+const place = { folder: "/backups", hadData: "/state/had-data", version: DATA_VERSION };
+
+openModelAddress(MODEL.port, MODEL.secret);
+await openWith(() => openData(install(), place));
+
+/** Opens the app once the data is ready. If that can't be, it stays up to show what happened. Exiting would only start it over and over. */
+async function openWith(getReady: () => Promise<Problem | null>) {
+  try {
+    const problem = await getReady();
+    if (problem) return show(problem);
+    await startApp(authKey().privateKey);
+    door.openTo(APP);
+    log("serving");
+    void keepBackingUp(place.folder, install());
+  } catch (error) {
+    show({ kind: "failed", details: messageOf(error) });
+  }
 }
 
-/** Tries three times, because Convex may restart in the middle of it. */
-async function loadFunctions(publicKeys: string) {
-  for (let attempt = 1; ; attempt++) {
-    await until("Convex", async () => {
-      return fs.existsSync(ADMIN_KEY) && (await answers(`${CONVEX_URL}/version`));
-    });
-    log("Convex is up");
-    try {
-      // Before the functions, because loading them reads it.
-      await convex(["env", "set", "--force"], {
-        AUTH_JWKS: publicKeys,
-        MODEL_URL: MODEL.url,
-        MODEL_SECRET: MODEL.secret,
-      });
-      await convex(["deploy", "--yes", "--typecheck=disable", "--codegen=disable"]);
-      log("functions loaded");
-      await convex(["run", "learnerModel:rebuild"]);
-      return;
-    } catch (error) {
-      if (attempt === 3) throw error;
-      log(`loading the functions failed, trying again: ${String(error)}`);
-      await sleep(2000);
-    }
-  }
+function show(problem: Problem) {
+  log(`not opening: ${JSON.stringify(problem)}`);
+  door.show(problem);
 }
 
 /** Starts Next.js where only this container can reach it. */
@@ -84,20 +71,4 @@ async function startApp(authPrivateKey: string) {
   });
   await Promise.race([until("Next.js", () => answers(APP_URL)), stopped]);
   serving = true;
-}
-
-async function until(name: string, isReady: () => Promise<boolean>) {
-  const giveUp = Date.now() + 5 * 60_000;
-  while (!(await isReady())) {
-    if (Date.now() > giveUp) throw new Error(`${name} didn't answer within five minutes.`);
-    await sleep(200);
-  }
-}
-
-async function answers(url: string) {
-  try {
-    return (await fetch(url, { signal: AbortSignal.timeout(5000) })).ok;
-  } catch {
-    return false;
-  }
 }

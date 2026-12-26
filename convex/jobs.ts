@@ -350,6 +350,28 @@ export async function startOthers(ctx: MutationCtx) {
   for (const kind of kinds) await startNext(ctx, kind);
 }
 
+/** Takes the running jobs back, so that an action that still runs can save nothing more. */
+export async function endTries(ctx: MutationCtx) {
+  const running = await ctx.db
+    .query("jobs")
+    .withIndex("by_status", (q) => q.eq("status", "running"))
+    .take(MAX_UNFINISHED);
+  for (const { _id } of running) await ctx.db.patch(_id, { status: "waiting" });
+}
+
+/** Has the jobs go on whose next step is lost, and gives the others their turn. */
+export async function carryOnJobs(ctx: MutationCtx) {
+  const withStatus = (status: Doc<"jobs">["status"]) =>
+    ctx.db.query("jobs").withIndex("by_status", (q) => q.eq("status", status)).take(MAX_UNFINISHED);
+  for (const { _id: job, attempts: attempt, run } of await withStatus("running")) {
+    if (!run || !(await isAlive(ctx, run))) await ctx.scheduler.runAfter(0, internal.jobs.check, { job, attempt });
+  }
+  for (const { _id: job, attempts: attempt, waitsFor } of await withStatus("paused")) {
+    await ctx.scheduler.runAt(Math.max(Date.now(), waitsFor?.until ?? 0), internal.jobs.resume, { job, attempt });
+  }
+  await startOthers(ctx);
+}
+
 async function startJob(ctx: MutationCtx, next: Doc<"jobs">) {
   // It is being deleted with its Project. The others get their turn right after that.
   if (!(await ctx.db.get(next.project))) return;

@@ -49,6 +49,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.
 - [Citations](citations.md): press a page number in a reply, and see the cited lines highlighted.
 - [Backups](backups.md): the daily copy in the backups folder, and the line that says one failed.
+- [When the app can't open](cannot-open.md): the pages for missing data and for a version older than the data, and restoring a Backup.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.
 - [Theme](theme.md): light, dark, or as the system is set.
 - [Claude sign-in](claude-sign-in.md): what the Learner sees before signing in. Needs `up --model claude`.

@@ -1,6 +1,7 @@
 // How the programs in this container reach the Convex container.
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { promisify } from "node:util";
 
 export const CONVEX = { host: "convex", port: 3210 };
@@ -19,10 +20,11 @@ const GIVE_UP_AFTER = 30 * 60_000;
 /**
  * Runs Convex's own command line tool against the Convex container, and returns
  * what it prints. Variables go in as its input, because other programs can see a
- * command's arguments.
+ * command's arguments. The functions it loads are those in the folder it runs in.
  */
-export async function convex(args: string[], variables: Record<string, string> = {}) {
-  const running = promisify(execFile)("node_modules/.bin/convex", args, {
+export async function convex(args: string[], variables: Record<string, string> = {}, folder = process.cwd()) {
+  const running = promisify(execFile)(path.resolve("node_modules/.bin/convex"), args, {
+    cwd: folder,
     timeout: GIVE_UP_AFTER,
     env: {
       PATH: process.env.PATH,

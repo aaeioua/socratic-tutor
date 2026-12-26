@@ -33,5 +33,6 @@ Preconditions:
 
 - `$V compose restart` with no name can leave the app stopped under Podman, which starts it only while Convex runs. Podman prints the error and exits 0.
 - While the app is starting, `$V doctor` fails several checks. Wait for the page first.
+- The other pages that show in place of the app are in [When the app can't open](cannot-open.md).
 - The page `The app couldn't start` shows after three failed tries at loading the functions, or five minutes without Convex. No step here reaches it.
 - `Connecting…` for more than a few seconds means the live connection is refused. Look at `$V compose logs app`.

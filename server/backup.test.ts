@@ -26,6 +26,7 @@ function fakeInstall() {
   const files = new Map<string, string>();
   const downloaded: string[] = [];
   const install: Install = {
+    look: async () => ({ data: 1, needs: 1 }),
     exportTables: async (to) => fs.writeFileSync(to, "all the tables"),
     listFiles: async () => [...files].map(([id, text]) => ({ ...stored(id, text), url: `http://convex/${id}` })),
     download: async ({ _id }) => {
@@ -124,6 +125,46 @@ test("7 daily and 4 weekly copies are kept, about a month in all", async () => {
     "2027-03-25",
     "2027-03-26",
   ]);
+});
+
+test("the last copy from before an update stays beside the others, until the next update", async () => {
+  const { install } = fakeInstall();
+  const days = async (count: number, needs: number) => {
+    install.look = async () => ({ data: needs, needs });
+    for (let i = 0; i < count; i++) {
+      vi.setSystemTime(Date.now() + DAY / 2);
+      await makeBackup(folder, install);
+    }
+    return copies().at(-1)!;
+  };
+  await days(3, 1);
+  const beforeSecond = await days(1, 1);
+  // On the same day as the first after it.
+  await days(1, 2);
+  expect(copies()).toContain(beforeSecond);
+
+  const beforeThird = await days(120, 2);
+  expect(copies()).toContain(beforeSecond);
+  expect(copies()).toHaveLength(12);
+
+  await days(120, 3);
+  expect(copies()).toContain(beforeThird);
+  expect(copies()).not.toContain(beforeSecond);
+});
+
+test("what a newer version had stays after going back, also through the next update", async () => {
+  const { install } = fakeInstall();
+  const backUpAt = async (needs: number) => {
+    install.look = async () => ({ data: needs, needs });
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    await makeBackup(folder, install);
+    return copies().at(-1)!;
+  };
+  await backUpAt(1);
+  const newer = await backUpAt(2);
+  const again = await backUpAt(1);
+
+  expect(copies()).toEqual([newer, again]);
 });
 
 test("a file goes with the last copy that uses it, and nothing else in the folder does", async () => {

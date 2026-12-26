@@ -17,7 +17,7 @@ $V down
 
 Each checkout has one instance, with its own Compose project (`socratic-tutor-verify-<hash of the checkout's path>`), port, image, volumes and browser. Worktrees can each run one at the same time. If `up` says there is one already, another agent may be using it: read the last lines of `transcript.log` in the folder `doctor` prints, and take it down only if it is yours or abandoned.
 
-The Compose project `socratic-tutor`, on port 3000, is the developer's own install, with their data and Claude sign-in. Drive only what `up` started. `npm run test:browser` is separate too: it uses ports 3998 and 3999, once at a time for the whole computer. It also runs in Chrome, which `verify.mjs` doesn't, and the developer uses Chromium. So run it for any change to `src/`.
+The Compose project `socratic-tutor`, on port 3000, is the developer's own install, with their data and Claude sign-in. Drive only what `up` started. `npm run test:browser` is separate too: it uses ports 3997 to 3999, once at a time for the whole computer. It also runs in Chrome, which `verify.mjs` doesn't, and the developer uses Chromium. So run it for any change to `src/`.
 
 ## Launch
 
