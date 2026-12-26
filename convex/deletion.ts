@@ -128,6 +128,8 @@ export const clearLostThreads = internalMutation({
 /** What a deleted Thread leaves. Its messages come last, because the rest is found by them. */
 async function* recordsOfThread({ db }: QueryCtx, thread: Id<"threads">) {
   yield* db.query("restarts").withIndex("by_thread", (q) => q.eq("thread", thread));
+  // Also those whose reply an edit replaced. The others below are from before the app kept their Thread.
+  yield* db.query("flaggedReplies").withIndex("by_thread", (q) => q.eq("thread", thread));
   for await (const message of db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread))) {
     yield* db.query("flaggedReplies").withIndex("by_message", (q) => q.eq("message", message._id));
     yield message;

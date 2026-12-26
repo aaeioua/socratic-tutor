@@ -83,6 +83,49 @@ export const flagReason = v.union(
   v.literal("not_helpful"),
 );
 
+/** Where a Thread stands in what it teaches. */
+const teaching = {
+  // The Concept being taught now.
+  concept: v.optional(v.id("concepts")),
+  // The one that the Learner chose since, which their next message begins.
+  chosen: v.optional(v.id("concepts")),
+  // The Learner chose the Concept being taught, and no reply has opened it yet.
+  opening: v.optional(v.literal(true)),
+  // The Concept was mastered already when the Thread came to it, so the Learner wants more of it.
+  stays: v.optional(v.literal(true)),
+  openQuestion: v.optional(
+    v.object({
+      part: partId,
+      // The question first asked, which a hint's smaller question must not replace.
+      root: v.string(),
+      question: v.string(),
+      // What a good answer must contain.
+      expects: v.string(),
+      // Failed replies so far.
+      tries: v.number(),
+      helped: v.boolean(),
+      // The reason has been asked for once.
+      askedWhy: v.boolean(),
+      // The right answer that the reason was asked for, until the reason comes or doesn't.
+      answered: v.optional(v.string()),
+      // Asked straight after an explanation of this Part.
+      justTaught: v.boolean(),
+      // Its one result is in the log already, because that of a wrong answer is logged at once.
+      missed: v.boolean(),
+      // The Learner edited a message after seeing the reply to it. policy.ts says what that does.
+      replySeen: v.optional(v.union(v.literal("to_aside"), v.literal("to_answer"))),
+    }),
+  ),
+  // The Learner asked why with no question open, and was asked for a first idea.
+  askedBack: v.optional(v.boolean()),
+  // The Part explained last, if no question has been asked since.
+  taught: v.optional(partId),
+  // The Parts that the tutor has explained here.
+  explained: v.optional(v.array(partId)),
+  // The result that the tutor admitted to be wrong in reply to a message that is edited now.
+  admitted: v.optional(v.id("log")),
+};
+
 export default defineSchema({
   settings: ownedTable({
     // The one that the browser last reported, by its IANA name.
@@ -101,41 +144,10 @@ export default defineSchema({
     lead: role,
     // The Chapter it was started from.
     chapter: v.optional(v.id("chapters")),
-    // The Concept being taught now.
-    concept: v.optional(v.id("concepts")),
-    // The one that the Learner chose since, which their next message begins.
-    chosen: v.optional(v.id("concepts")),
-    // The Learner chose the Concept being taught, and no reply has opened it yet.
-    opening: v.optional(v.literal(true)),
-    // The Concept was mastered already when the Thread came to it, so the Learner wants more of it.
-    stays: v.optional(v.literal(true)),
-    openQuestion: v.optional(
-      v.object({
-        part: partId,
-        // The question first asked, which a hint's smaller question must not replace.
-        root: v.string(),
-        question: v.string(),
-        // What a good answer must contain.
-        expects: v.string(),
-        // Failed replies so far.
-        tries: v.number(),
-        helped: v.boolean(),
-        // The reason has been asked for once.
-        askedWhy: v.boolean(),
-        // The right answer that the reason was asked for, until the reason comes or doesn't.
-        answered: v.optional(v.string()),
-        // Asked straight after an explanation of this Part.
-        justTaught: v.boolean(),
-        // Its one result is in the log already, because a miss is logged at once.
-        missed: v.boolean(),
-      }),
-    ),
-    // The Learner asked why with no question open, and was asked for a first idea.
-    askedBack: v.optional(v.boolean()),
-    // The Part explained last, if no question has been asked since.
-    taught: v.optional(partId),
-    // The Parts that the tutor has explained here.
-    explained: v.optional(v.array(partId)),
+    ...teaching,
+    // The same from before the Learner's last message, which an edit of it goes back to.
+    // Not there until a message is sent with a version of the app that keeps it.
+    before: v.optional(v.object(teaching)),
     // When the Learner last wrote in it.
     usedAt: v.number(),
   })
@@ -253,11 +265,15 @@ export default defineSchema({
         // been a hint before this answer. Not on one from before the app kept them.
         justTaught: v.optional(v.boolean()),
         helped: v.optional(v.boolean()),
+        // It counts for nothing, because the Learner edited an answer to the question after seeing the reply.
+        replySeen: v.optional(v.literal(true)),
       }),
-      // The tutor agreed that it had judged the answer wrongly, so its result counts for nothing.
+      // A result counts for nothing any more, because the tutor agreed that it had judged the answer wrongly.
       v.object({
         type: v.literal("withdrawal"),
         result: v.id("log"),
+        // Or because the Learner edited the message that it came from. The entry may then be an ending.
+        by: v.optional(v.literal("edit")),
       }),
       v.object({
         type: v.literal("correction"),
@@ -274,6 +290,8 @@ export default defineSchema({
         question: v.string(),
         // In the last two cases the tutor explained the Part in full.
         by: v.union(v.literal("answer"), v.literal("just_tell_me"), v.literal("limit")),
+        // The reply that ended it. Not on one from before the app kept it.
+        message: v.optional(v.id("messages")),
       }),
     ),
   })
@@ -281,9 +299,9 @@ export default defineSchema({
     .index("by_concept", ["concept", "at"])
     // Finds the corrections in a Project.
     .index("by_type", ["project", "entry.type", "at"])
-    // Finds the result that a reply gave.
+    // Finds what a reply logged.
     .index("by_message", ["entry.message"])
-    // Finds the withdrawal of a result.
+    // Finds the withdrawal of an entry.
     .index("by_withdrawn", ["entry.result"]),
 
   concepts: ownedTable({
@@ -466,7 +484,12 @@ export default defineSchema({
   // A copy of all that a checking case is made from, so it doesn't change with the Thread.
   flaggedReplies: ownedTable({
     project: v.id("projects"),
+    // Not on one from before the app kept it. Its message is still there.
+    thread: v.optional(v.id("threads")),
+    // An edit may have replaced it since.
     message: v.id("messages"),
+    // When it was begun. Not on one from before the app kept it.
+    repliedAt: v.optional(v.number()),
     reasons: v.array(flagReason),
     // The exact model. Not on a reply that was stopped before the app kept it.
     model: v.optional(v.string()),
@@ -486,6 +509,7 @@ export default defineSchema({
     }),
   })
     .index("by_project", ["project"])
+    .index("by_thread", ["thread"])
     .index("by_message", ["message"]),
 
   // One record. server/install.ts reads it before any functions are loaded.

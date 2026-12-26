@@ -41,6 +41,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page.
 - [Threads](threads.md): start, list, reopen, read back a long one, rename, and delete.
 - [Replies](replies.md): text that appears as it is written, a closed page, stopping, crashes, failures, maths, code and links.
+- [Edit the last message](edit-last-message.md): change it, and have the tutor reply again in place of the old reply.
 - [Tutoring](tutoring.md): the sample Project, a question and its answers, "Just tell me", and who leads.
 - [Mastery](mastery.md): the line under each judged answer, the bars above the Thread, each Concept's status, and the answers behind it.
 - [Corrections](corrections.md): "I know this" and "I don't know this", and what a later miss does.

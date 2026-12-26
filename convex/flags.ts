@@ -7,7 +7,7 @@ import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { asSent, historyOf, lookupsOf, messageFor } from "./history";
 import { requireMessage, sendMessage } from "./messages";
-import { requireOwner, requireThread } from "./owner";
+import { isInProject, requireOwner, requireThread } from "./owner";
 import schema, { flagReason } from "./schema";
 import { SYSTEM } from "./tutorPrompt";
 
@@ -36,7 +36,7 @@ export const flag = mutation({
     const reasons = [...flagged, args.reason];
     const record = await recordOf(ctx, reply._id);
     if (record) await ctx.db.patch(record._id, { reasons });
-    else await ctx.db.insert("flaggedReplies", { owner, project: thread.project, reasons, ...(await copyOf(ctx, reply)) });
+    else await ctx.db.insert("flaggedReplies", { owner, project: thread.project, thread: thread._id, reasons, ...(await copyOf(ctx, reply)) });
     await ctx.db.patch(reply._id, { flagged: reasons });
 
     if (args.reason === "judged_wrongly") {
@@ -57,9 +57,13 @@ export const exported = query({
   returns: v.object({ flaggedAt: v.number(), repliedAt: v.number(), reasons, model, turnsBefore, reply, request }),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
-    const { _id, _creationTime: repliedAt } = await requireMessage(ctx, owner, args.reply);
-    const record = await recordOf(ctx, _id);
-    if (!record) throw new ConvexError({ code: "NOT_FLAGGED", message: "This reply hasn't been reported." });
+    // The reply itself may be gone, because an edit replaced it.
+    const record = await recordOf(ctx, args.reply);
+    if (!record || !(await isInProject(ctx, owner, record))) {
+      await requireMessage(ctx, owner, args.reply);
+      throw new ConvexError({ code: "NOT_FLAGGED", message: "This reply hasn't been reported." });
+    }
+    const { repliedAt = (await requireMessage(ctx, owner, args.reply))._creationTime } = record;
     const { _creationTime: flaggedAt, reasons, model, turnsBefore, reply, request } = record;
     return { flaggedAt, repliedAt, reasons, model, turnsBefore, reply, request };
   },
@@ -95,7 +99,10 @@ export const someInThread = internalQuery({
       .withIndex("by_project", (q) => q.eq("project", project))
       .paginate({ numItems: LOOKED_AT_ONCE, maximumBytesRead: BYTES_AT_ONCE, cursor });
     const replies = [];
-    for (const { message } of page) if ((await ctx.db.get(message))?.thread === thread) replies.push(message);
+    for (const { message, thread: kept } of page) {
+      // One from before the app kept its Thread still has its message.
+      if ((kept ?? (await ctx.db.get(message))?.thread) === thread) replies.push(message);
+    }
     return { replies, next: isDone ? null : continueCursor };
   },
 });
@@ -120,6 +127,7 @@ async function copyOf(ctx: QueryCtx, reply: Doc<"messages">) {
   const { shown, sent, judged, citations, model } = reply;
   return {
     message: reply._id,
+    repliedAt: reply._creationTime,
     model,
     reply: { shown, sent, judged, citations },
     turnsBefore: history.messages.map(({ role, shown, judged }) => ({ role, shown, judged })),

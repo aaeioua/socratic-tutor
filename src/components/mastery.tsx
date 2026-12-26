@@ -192,11 +192,11 @@ function Part({ text, state, onWord, results }: PartDetails) {
   );
 }
 
-function Answer({ at, root, question, answer, kind, outcome, withdrawn }: Result) {
+function Answer({ at, root, question, answer, kind, outcome, replySeen, withdrawn, edited }: Result) {
   const { text, colour } = shownOutcome({ outcome, withdrawn });
   const why = withdrawn
-    ? "Withdrawn, because the tutor found that it had judged this wrongly."
-    : outcome === "not_counted" && whyNotCounted(kind);
+    ? `Withdrawn, because ${edited ? "you edited this message" : "the tutor found that it had judged this wrongly"}.`
+    : outcome === "not_counted" && whyNotCounted(kind, replySeen);
   return (
     <>
       <p className="text-sm text-muted-foreground">
@@ -216,7 +216,8 @@ function Answer({ at, root, question, answer, kind, outcome, withdrawn }: Result
   );
 }
 
-function whyNotCounted(kind: Result["kind"]) {
+function whyNotCounted(kind: Result["kind"], replySeen: Result["replySeen"]) {
+  if (replySeen) return "Not counted, because you edited a message about this question after seeing the reply.";
   switch (kind) {
     case "right":
       return "Not counted, because it came after a hint, an explanation or another reply that may have helped.";

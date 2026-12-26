@@ -1,8 +1,7 @@
 "use client";
 
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
-import { Fragment, memo, useState } from "react";
+import { Fragment, memo } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { JUST_TELL_ME } from "../../convex/policy";
@@ -12,6 +11,8 @@ import { Markdown } from "@/components/markdown";
 import { MessageBox } from "@/components/message-box";
 import { CurrentConcept, ResultLine } from "@/components/mastery";
 import { NextStep } from "@/components/next-step";
+import { SentMessage, WaitingMessage } from "@/components/own-message";
+import type { Message } from "@/components/own-message";
 import { ProblemText } from "@/components/problem";
 import { ReportReply } from "@/components/report-reply";
 import { StartedChapter } from "@/components/started-chapter";
@@ -22,8 +23,6 @@ import { sure } from "../../convex/checks";
 
 // Few, because all of these are sent again each time a reply grows.
 const SHOWN_AT_FIRST = 20;
-
-type Message = FunctionReturnType<typeof api.messages.list>["page"][number];
 
 export function Thread({ id }: { id: Id<"threads"> }) {
   const send = useMutation(api.messages.send);
@@ -123,7 +122,13 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
       className={cn(role === "learner" && "ml-auto w-fit max-w-[85%] rounded-lg bg-accent px-4 py-2")}
     >
       {status === "waiting" ? (
-        <WaitingMessage {...props.message} busy={props.busy} />
+        <WaitingMessage {...props.message} busy={props.busy}>
+          <MessageText text={shown} />
+        </WaitingMessage>
+      ) : role === "learner" ? (
+        <SentMessage {...props.message}>
+          <MessageText text={shown} />
+        </SentMessage>
       ) : (
         <div className={cn(status === "cut_off" && "opacity-50")}>
           <CitationsContext value={citations}>
@@ -150,47 +155,5 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
         <ReportReply reply={_id} flagged={props.message.flagged} isLatest={props.isLatest} busy={props.busy} />
       )}
     </li>
-  );
-}
-
-/** A message that got no reply. Nothing sends it again but the Learner. */
-function WaitingMessage({ _id, shown, problem, busy }: Message & { busy: boolean }) {
-  const sendAgain = useMutation(api.messages.sendAgain);
-  // What it is being changed to, while the Learner edits it.
-  const [draft, setDraft] = useState<string>();
-
-  return (
-    <>
-      {draft === undefined ? (
-        <MessageText text={shown} />
-      ) : (
-        <textarea
-          autoFocus
-          aria-label="Edit your message"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          className="field-sizing-content max-h-60 min-h-16 w-lg max-w-full resize-none rounded-md border border-input bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        />
-      )}
-      <p className="mt-2 text-sm text-destructive">
-        Not answered. {problem && <ProblemText {...problem} />}
-      </p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <ActionButton
-          act={() => sendAgain({ message: _id, text: draft ?? shown })}
-          otherwise="Your message couldn't be sent. Try again."
-          disabled={busy || draft?.trim() === ""}
-        >
-          Send again
-        </ActionButton>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setDraft(draft === undefined ? shown : undefined)}
-        >
-          {draft === undefined ? "Edit" : "Cancel"}
-        </Button>
-      </div>
-    </>
   );
 }

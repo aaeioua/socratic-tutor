@@ -12,10 +12,10 @@ import { aheadIn, aheadOf, masteredIn } from "./comesNext";
 import type { Ahead } from "./comesNext";
 import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
-import { askedOn, misjudgedIn, logEnding, logOn, logResult, partsCorrected, resultOf, standingOn, withdraw } from "./learnerModel";
+import { askedOn, misjudgedIn, logEnding, logOn, logResult, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
-import { after, JUST_TELL_ME, mayMoveOn } from "./policy";
+import { after, askedAgain, JUST_TELL_ME, mayMoveOn } from "./policy";
 import type { Asked, OpenQuestion, Result, State } from "./policy";
 import { askedIn, judgementIn } from "./replyFormat";
 import type { Judgement } from "./replyFormat";
@@ -118,9 +118,32 @@ function namesOf(concepts: Doc<"concepts">[]) {
 
 /** Has the Thread go by what the Learner corrected or chose since the last reply was begun, now that they send a message. */
 export async function beginTurn(ctx: MutationCtx, before: Doc<"threads">, { disputes }: Said): Promise<Doc<"threads">> {
+  await ctx.db.patch(before._id, { before: teachingIn(before) });
   const thread = await afterCorrections(ctx, before);
   // A dispute is about what came before, so what they chose waits for the message after it.
   return disputes ? thread : await beginChosen(ctx, thread);
+}
+
+/** Where a Thread stands in what it teaches, with what isn't there as undefined, so that a patch clears it. */
+function teachingIn({
+  concept, chosen, opening, stays, openQuestion, askedBack, taught, explained, admitted,
+}: NonNullable<Doc<"threads">["before"]>) {
+  return { concept, chosen, opening, stays, openQuestion, askedBack, taught, explained, admitted };
+}
+
+/**
+ * Takes back the last reply in a Thread with all that came of it, because the message
+ * it answers is being edited. A result that the tutor admitted to be wrong stays withdrawn.
+ */
+export async function goBack(ctx: MutationCtx, thread: Doc<"threads">, reply: Doc<"messages">): Promise<Doc<"threads">> {
+  const before = teachingIn(sure(thread.before));
+  // A result shows in the Thread, also if the reply was stopped before its first word.
+  const isSeen = reply.shown.trim() !== "" || (await resultOf(ctx, reply._id)) !== undefined;
+  if (before.openQuestion && isSeen) before.openQuestion = askedAgain(before.openQuestion, reply.judged?.kind);
+  await takeBack(ctx, reply._id);
+  await ctx.db.delete(reply._id);
+  await ctx.db.patch(thread._id, before);
+  return { ...thread, ...before };
 }
 
 /**
@@ -253,6 +276,7 @@ export async function recordTurn(
     openQuestion: open,
     askedBack,
     taught,
+    admitted: undefined,
     ...(explained && { explained: [...new Set([...(thread.explained ?? []), explained])] }),
   });
   if (turn.asked && !turn.stopped) {
@@ -262,7 +286,7 @@ export async function recordTurn(
   const at = reply._creationTime;
   if (result) await logResult(ctx, concept, at, { ...result, model: sure(judged).model, message: reply._id });
   // After its result, so that the next result on the Part is that of another question.
-  if (ending) await logEnding(ctx, concept, at, ending);
+  if (ending) await logEnding(ctx, concept, at, { ...ending, message: reply._id });
 }
 
 /**
@@ -270,14 +294,21 @@ export async function recordTurn(
  * the Learner disputes by the button, else of the answer that the tutor quotes, else
  * the last one. If that reply only held to an earlier judgement, the quote counts too.
  */
-async function withdrawMisjudged(ctx: MutationCtx, { thread, disputes }: Doc<"messages">, { misjudgedAnswer }: Judgement) {
+async function withdrawMisjudged(ctx: MutationCtx, { thread: id, disputes }: Doc<"messages">, { misjudgedAnswer }: Judgement) {
+  const thread = sure(await ctx.db.get(id));
+  // It admits again what it did before the edit, which it doesn't know of any more.
+  if (thread.admitted && !misjudgedAnswer && !disputes) return undefined;
   const disputed = disputes && (await ctx.db.get(disputes));
   const result =
     disputed && disputed.judged?.kind !== "pushback"
       ? await resultOf(ctx, disputed._id)
-      : await misjudgedIn(ctx, sure(await ctx.db.get(thread)), misjudgedAnswer);
+      : await misjudgedIn(ctx, thread, misjudgedAnswer);
   if (!result || result.withdrawn) return undefined;
   await withdraw(ctx, result);
+  // It stays withdrawn if this message is edited, so the question can give one again then too.
+  const { openQuestion: open, ...before } = thread.before ?? {};
+  const openQuestion = open && isAbout(result, open) ? { ...open, missed: false } : open;
+  if (thread.before) await ctx.db.patch(id, { before: { ...before, openQuestion, admitted: result._id } });
   return result;
 }
 

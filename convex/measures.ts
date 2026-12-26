@@ -16,9 +16,9 @@ const { part, by } = ending.fields;
 
 /** What the measures need of an entry in the log. */
 const noted = v.union(
-  v.object({ type: v.literal("result"), _id: v.id("log"), part, isPassed: v.boolean() }),
-  v.object({ type: v.literal("withdrawal"), result: v.id("log") }),
-  v.object({ type: v.literal("ending"), part, by }),
+  v.object({ type: v.literal("result"), _id: v.id("log"), part, isPassed: v.boolean(), replySeen: v.boolean() }),
+  v.object({ type: v.literal("withdrawal"), result: v.id("log"), isEdit: v.boolean() }),
+  v.object({ type: v.literal("ending"), _id: v.id("log"), part, by }),
 );
 type Noted = Infer<typeof noted>;
 
@@ -69,11 +69,19 @@ export const someOfLog = internalQuery({
       switch (entry.type) {
         case "result":
           // Straight after an explanation, a right answer doesn't count for the Concept, but it is one.
-          return [{ type: entry.type, _id, part: entry.part, isPassed: entry.kind === "right" && entry.helped === false }];
+          return [
+            {
+              type: entry.type,
+              _id,
+              part: entry.part,
+              isPassed: entry.kind === "right" && entry.helped === false,
+              replySeen: entry.replySeen === true,
+            },
+          ];
         case "withdrawal":
-          return [{ type: entry.type, result: entry.result }];
+          return [{ type: entry.type, result: entry.result, isEdit: entry.by === "edit" }];
         case "ending":
-          return [{ type: entry.type, part: entry.part, by: entry.by }];
+          return [{ type: entry.type, _id, part: entry.part, by: entry.by }];
         default:
           return [];
       }
@@ -83,8 +91,13 @@ export const someOfLog = internalQuery({
 });
 
 /** Works them out from a log that has each Project's entries in the order of time. */
-function measuresFrom(log: Noted[]): Infer<typeof measures> {
-  const withdrawn = new Set<Id<"log">>(log.flatMap((entry) => (entry.type === "withdrawal" ? [entry.result] : [])));
+function measuresFrom(all: Noted[]): Infer<typeof measures> {
+  const withdrawnBy = (isEdit: boolean) =>
+    new Set<Id<"log">>(all.flatMap((entry) => (entry.type === "withdrawal" && entry.isEdit === isEdit ? [entry.result] : [])));
+  // What came of a message that was edited is as if it had never been.
+  const edited = withdrawnBy(true);
+  const log = all.filter((entry) => entry.type === "withdrawal" || !edited.has(entry._id));
+  const withdrawn = withdrawnBy(false);
   const results = log.flatMap((entry) => (entry.type === "result" ? [entry] : []));
   const endings = log.flatMap((entry) => (entry.type === "ending" ? [entry.by] : []));
   const endedBy = (by: Infer<typeof ending>["by"]) => ({ count: endings.filter((one) => one === by).length, of: endings.length });
@@ -94,7 +107,7 @@ function measuresFrom(log: Noted[]): Infer<typeof measures> {
   const explained = new Set<string>();
   for (const entry of log) {
     if (entry.type === "ending" && entry.by !== "answer") explained.add(entry.part);
-    if (entry.type === "result" && !withdrawn.has(entry._id) && explained.delete(entry.part)) passedAfter.push(entry.isPassed);
+    if (entry.type === "result" && !withdrawn.has(entry._id) && !entry.replySeen && explained.delete(entry.part)) passedAfter.push(entry.isPassed);
   }
   return {
     passedAfterExplanation: { count: passedAfter.filter(Boolean).length, of: passedAfter.length },

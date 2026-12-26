@@ -26,7 +26,7 @@ export async function requireProject(ctx: QueryCtx, owner: string, id: Id<"proje
 }
 
 /** Whether a record is in one of the owner's Projects. While a deleted one is cleared, some of its records are still there. */
-async function isInProject(ctx: QueryCtx, owner: string, record: { owner: string; project: Id<"projects"> } | null) {
+export async function isInProject(ctx: QueryCtx, owner: string, record: { owner: string; project: Id<"projects"> } | null) {
   return record?.owner === owner && (await ctx.db.get(record.project)) !== null;
 }
 

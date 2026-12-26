@@ -63,7 +63,7 @@ async function learnerWithProject(script: Step[] | ((request: ModelRequest) => S
     async read(thread: Id<"threads">) {
       const paginationOpts = { numItems: 100, cursor: null };
       const { page } = await learner.query(api.messages.list, { thread, paginationOpts });
-      return page.toReversed().map(({ _id, lead: _lead, ...message }) => message);
+      return page.toReversed().map(({ _id, lead: _lead, canEdit: _canEdit, ...message }) => message);
     },
     async replyEnds() {
       for (let waited = 0; waited < 60; waited += 0.2) {

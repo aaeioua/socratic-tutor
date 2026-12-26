@@ -58,6 +58,37 @@ test("the line under an answer opens the Concept, with the answers behind each P
   expect(await panel()).toMatch(/because you asked to be told\.[^]*H itself\.[^]*Estimate: 58%/);
 });
 
+test("the last message can be edited, which replaces its reply and withdraws its result", async () => {
+  const EDIT = "::-p-aria([role='button'][name='Edit'])";
+  await sendMessage(page, "One more", [judged("other"), "Well?", asks(3, "What is $1+H$?")]);
+  await page.locator(JUST_TELL_ME).wait();
+  await sendMessage(page, "It is H.", [judged("wrong"), "Not so."]);
+  await waitForText(page, "Missed: ");
+  await page.locator(EDIT).wait();
+  expect(await page.$$(EDIT)).toHaveLength(1);
+
+  await page.locator(EDIT).click();
+  await waitForText(page, "The tutor will reply again");
+  const script = JSON.stringify([judged("right"), "Yes, that is it."]);
+  const text = ["It is 1+H.", "```script", script, "```"].join("\n");
+  const box = await page.locator("::-p-aria([role='textbox'][name='Edit your message'])").waitHandle();
+  await box.focus();
+  // As if pasted over it, because React doesn't notice the value that Puppeteer sets for a long text.
+  await page.evaluate((pasted) => {
+    document.execCommand("selectAll");
+    document.execCommand("insertText", false, pasted);
+  }, text);
+  await page.locator("::-p-aria([role='button'][name='Replace'])").click();
+
+  await vi.waitFor(async () => expect(await latestReply(page)).toBe("Yes, that is it."), 5000);
+  await page.locator(EDIT).wait();
+  const items = await page.$$eval("main ol li", (all) => all.map(({ innerText }) => innerText.trim().split("\n")[0]));
+  expect(items.slice(-3)).toEqual(["It is 1+H.", expect.stringMatching(/^Not counted: /), "Yes, that is it."]);
+  expect(items).not.toContain("Not so.");
+  const panel = () => page.$eval(PANEL, (aside) => aside.textContent);
+  await vi.waitFor(async () => expect(await panel()).toContain("Withdrawn, because you edited this message."), 5000);
+});
+
 test("the tutor looks in the book, and shows only the page number of what it cites", async () => {
   await sendMessage(
     page,

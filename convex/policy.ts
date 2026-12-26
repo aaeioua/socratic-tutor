@@ -52,8 +52,12 @@ export type OpenQuestion = {
   answered?: string;
   // Asked straight after an explanation of this Part.
   justTaught: boolean;
-  // It has given its one result already, because a miss is logged at once.
+  // It has given its one result already, because that of a wrong answer is logged at once.
   missed: boolean;
+  // The Learner edited a message after seeing the reply to it. If that was an answer to this
+  // question, or got help with it, no answer to it counts any more. If it was an aside, only
+  // an answer written in place of that aside doesn't count.
+  replySeen?: "to_aside" | "to_answer";
 };
 
 /** The Thread, with where the Concept being taught stands. */
@@ -125,6 +129,8 @@ export type Result = {
   justTaught: boolean;
   // There had been a hint before this answer.
   helped: boolean;
+  // It doesn't count, because the Learner had seen the reply to what they edited.
+  replySeen?: true;
 };
 
 /** How a question ended, also one that had given its result before. */
@@ -257,8 +263,27 @@ type Left = Pick<State, "open" | "askedBack"> & {
 /** What a message and the reply to it leave behind. */
 export function after(state: State, turn: Turn): Left & Pick<State, "taught"> & { ending?: Ending } {
   const left = leftBy(state, turn);
-  // A new question uses it up, whichever Part that is on.
-  return { ...left, ending: endingOf(state, turn.kind), taught: left.open ? undefined : (left.explained ?? state.taught) };
+  return {
+    ...left,
+    open: left.open && sinceEdit(left.open, turn.kind),
+    ending: endingOf(state, turn.kind),
+    // A new question uses it up, whichever Part that is on.
+    taught: left.open ? undefined : (left.explained ?? state.taught),
+  };
+}
+
+// These neither answer the open question nor get help with it.
+const ASIDES = new Set<Kind | undefined>(["asks_fact", "pushback", "other"]);
+
+/** The open question again, now that the Learner edits a message of this kind whose reply they have seen. */
+export function askedAgain(open: OpenQuestion, kind?: Kind): OpenQuestion {
+  return { ...open, replySeen: open.replySeen === "to_answer" || !ASIDES.has(kind) ? "to_answer" : "to_aside" };
+}
+
+/** What still holds of an edited aside once the message in its place, of this kind, has its reply. */
+function sinceEdit(open: OpenQuestion, kind?: Kind): OpenQuestion {
+  if (open.replySeen !== "to_aside") return open;
+  return { ...open, replySeen: ASIDES.has(kind) ? undefined : "to_answer" };
 }
 
 function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: Turn): Left {
@@ -293,7 +318,7 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "expose_flaw":
     case "hint": {
       const tries = (open?.tries ?? 0) + 1;
-      const missed = open !== undefined && (open.missed || result?.outcome === "miss");
+      const missed = open !== undefined && (open.missed || result !== undefined);
       const step = { tries, helped: true, missed, answered: undefined };
       if (open) return { askedBack: false, open: { ...open, ...inWords(newAsked), ...step }, result };
       return { askedBack: false, open: askAnew(step) };
@@ -349,6 +374,7 @@ function resultOf(open: OpenQuestion, kind: Kind, answer: string, { does }: Move
     outcome,
     justTaught: open.justTaught,
     helped: open.helped,
+    ...(open.replySeen && { replySeen: true }),
   };
 }
 
@@ -359,9 +385,11 @@ function endingOf(state: State, judged?: Kind): Ending | undefined {
   return by && { part: open.part, question: open.root, by };
 }
 
-/** A miss counts at once, and anything else only when it closes the question. */
+/** A wrong answer is logged at once, and anything else only when it closes the question. */
 function outcomeOf(open: OpenQuestion, kind: Kind, does: Move["does"]): Outcome | undefined {
-  if (kind === "wrong" || kind === "right_bad_reason" || kind === "dont_know") return "miss";
+  if (kind === "wrong" || kind === "right_bad_reason" || kind === "dont_know") {
+    return open.replySeen ? "not_counted" : "miss";
+  }
   if (isPass(kind, open)) return "pass";
   return ENDS[does] ? "not_counted" : undefined;
 }
@@ -375,8 +403,8 @@ const ENDS: Partial<Record<Move["does"], Ending["by"]>> = {
   tell: "just_tell_me",
 };
 
-function isPass(kind: Kind, { helped, justTaught }: OpenQuestion) {
-  return kind === "right" && !helped && !justTaught;
+function isPass(kind: Kind, { helped, justTaught, replySeen }: OpenQuestion) {
+  return kind === "right" && !helped && !justTaught && !replySeen;
 }
 
 /** The start of a question that the reply asks, on the Part it names, else the one that was meant. */
