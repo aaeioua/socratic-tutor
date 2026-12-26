@@ -121,6 +121,19 @@ export type Result = {
   answer: string;
   kind: Kind;
   outcome: Outcome;
+  // Asked straight after an explanation of its Part.
+  justTaught: boolean;
+  // There had been a hint before this answer.
+  helped: boolean;
+};
+
+/** How a question ended, also one that had given its result before. */
+export type Ending = {
+  part: PartId;
+  // The one first asked.
+  question: string;
+  // In the last two cases the tutor explained the Part in full.
+  by: "answer" | "just_tell_me" | "limit";
 };
 
 /** What the tutor does with a message of this kind. */
@@ -242,10 +255,10 @@ type Left = Pick<State, "open" | "askedBack"> & {
 };
 
 /** What a message and the reply to it leave behind. */
-export function after(state: State, turn: Turn): Left & Pick<State, "taught"> {
+export function after(state: State, turn: Turn): Left & Pick<State, "taught"> & { ending?: Ending } {
   const left = leftBy(state, turn);
   // A new question uses it up, whichever Part that is on.
-  return { ...left, taught: left.open ? undefined : (left.explained ?? state.taught) };
+  return { ...left, ending: endingOf(state, turn.kind), taught: left.open ? undefined : (left.explained ?? state.taught) };
 }
 
 function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: Turn): Left {
@@ -334,18 +347,33 @@ function resultOf(open: OpenQuestion, kind: Kind, answer: string, { does }: Move
     answer: open.answered === undefined ? answer : `${open.answered}\n\n${answer}`,
     kind,
     outcome,
+    justTaught: open.justTaught,
+    helped: open.helped,
   };
+}
+
+/** How this message ends the open question, if it does. */
+function endingOf(state: State, judged?: Kind): Ending | undefined {
+  const { open } = state;
+  const by = open && judged && ENDS[moveFor(state, judged).does];
+  return by && { part: open.part, question: open.root, by };
 }
 
 /** A miss counts at once, and anything else only when it closes the question. */
 function outcomeOf(open: OpenQuestion, kind: Kind, does: Move["does"]): Outcome | undefined {
   if (kind === "wrong" || kind === "right_bad_reason" || kind === "dont_know") return "miss";
   if (isPass(kind, open)) return "pass";
-  return CLOSING.has(does) ? "not_counted" : undefined;
+  return ENDS[does] ? "not_counted" : undefined;
 }
 
-// What the tutor does when it is done with the open question.
-const CLOSING = new Set<Move["does"]>(["confirm", "ask_afresh", "give_reason", "explain_in_full", "tell"]);
+// What the tutor does when it is done with the open question, and what ended that.
+const ENDS: Partial<Record<Move["does"], Ending["by"]>> = {
+  confirm: "answer",
+  ask_afresh: "answer",
+  give_reason: "answer",
+  explain_in_full: "limit",
+  tell: "just_tell_me",
+};
 
 function isPass(kind: Kind, { helped, justTaught }: OpenQuestion) {
   return kind === "right" && !helped && !justTaught;

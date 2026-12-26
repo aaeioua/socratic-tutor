@@ -238,6 +238,10 @@ export default defineSchema({
         model: v.string(),
         // The reply that judged it.
         message: v.optional(v.id("messages")),
+        // Whether the question came straight after an explanation of its Part, and whether there had
+        // been a hint before this answer. Not on one from before the app kept them.
+        justTaught: v.optional(v.boolean()),
+        helped: v.optional(v.boolean()),
       }),
       // The tutor agreed that it had judged the answer wrongly, so its result counts for nothing.
       v.object({
@@ -249,6 +253,16 @@ export default defineSchema({
         says: v.union(v.literal("i_know_this"), v.literal("i_dont_know_this")),
         // The Parts the Concept had then.
         parts: v.array(partId),
+      }),
+      // A question was done with, whether or not it had given its result before. It changes nothing
+      // about the Concept. There are none from before the app kept them.
+      v.object({
+        type: v.literal("ending"),
+        part: partId,
+        // The question first asked.
+        question: v.string(),
+        // In the last two cases the tutor explained the Part in full.
+        by: v.union(v.literal("answer"), v.literal("just_tell_me"), v.literal("limit")),
       }),
     ),
   })

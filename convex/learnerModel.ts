@@ -9,11 +9,13 @@ import { isTaught } from "./bookList";
 import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
 import { requireConcept, requireOwner } from "./owner";
+import type { Ending } from "./policy";
 import schema from "./schema";
 import type { AskedBefore } from "./tutorPrompt";
 
-// A Concept gets a few for each of its Parts, and corrections are made by hand, so this is only a limit on the work.
-const MAX_ENTRIES = 1000;
+// A Concept gets a few for each of its Parts, up to two a question, and corrections are made by hand, so this is
+// only a limit on the work.
+const MAX_ENTRIES = 2000;
 // Few enough that their results fit into one transaction.
 const REBUILT_AT_ONCE = 50;
 // The last questions on a Concept that the tutor is told of.
@@ -235,7 +237,9 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
 
 export function standingOn({ parts }: Doc<"concepts">, log: Doc<"log">[]) {
   const isWithdrawn = withdrawnIn(log);
-  const counting = log.flatMap(({ _id, entry }) => (entry.type === "withdrawal" || isWithdrawn.has(_id) ? [] : [entry]));
+  const counting = log.flatMap(({ _id, entry }) =>
+    entry.type === "withdrawal" || entry.type === "ending" || isWithdrawn.has(_id) ? [] : [entry],
+  );
   return standingFrom(parts.map(({ id }) => id), counting);
 }
 
@@ -274,6 +278,11 @@ export async function logResult(
   result: Omit<Infer<typeof resultEntry>, "type">,
 ) {
   await addToLog(ctx, concept, at, { type: "result", ...result });
+}
+
+/** Notes how a question ended. It says nothing about the Concept, so where that stands isn't saved again. */
+export async function logEnding(ctx: MutationCtx, { _id, owner, project }: Doc<"concepts">, at: number, ending: Ending) {
+  await ctx.db.insert("log", { owner, project, concept: _id, at, entry: { type: "ending", ...ending } });
 }
 
 /** Has a result count for nothing. It stays in the log. */

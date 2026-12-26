@@ -40,13 +40,20 @@ export function LeftColumn() {
           <>
             <Threads project={project._id} />
             <Sources project={project._id} />
-            <SettingsLink project={project._id} />
+            <div className="mt-5">
+              <PageLink href={`/projects/${project._id}/settings`}>Project settings</PageLink>
+            </div>
           </>
         )}
       </nav>
-      <div className="mt-auto p-4">
-        <FailedBackup />
-        <Choice name="Theme" options={THEMES} chosen={theme} onChoose={chooseTheme} />
+      <div className="mt-auto p-2">
+        <div className="p-2">
+          <FailedBackup />
+          <Choice name="Theme" options={THEMES} chosen={theme} onChoose={chooseTheme} />
+        </div>
+        <nav aria-label="App" className="mt-2 text-sm">
+          <PageLink href="/settings">Settings</PageLink>
+        </nav>
       </div>
     </div>
   );
@@ -167,13 +174,12 @@ function Sources({ project }: { project: Id<"projects"> }) {
   );
 }
 
-function SettingsLink({ project }: { project: Id<"projects"> }) {
-  const address = `/projects/${project}/settings`;
-  const isOpen = usePathname() === address;
+function PageLink({ href, children }: { href: string; children: string }) {
+  const isOpen = usePathname() === href;
 
   return (
-    <Link href={address} aria-current={isOpen ? "page" : undefined} className={cn(row, "mt-5")}>
-      Project settings
+    <Link href={href} aria-current={isOpen ? "page" : undefined} className={row}>
+      {children}
     </Link>
   );
 }

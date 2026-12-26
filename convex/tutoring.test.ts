@@ -87,6 +87,8 @@ test("a result can be read without its Thread", async () => {
       answer: "Three.",
       kind: "wrong",
       outcome: "miss",
+      justTaught: false,
+      helped: true,
       model: "claude-exact-1",
       message: (await app.read()).at(-1)!._id,
     },

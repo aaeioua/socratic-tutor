@@ -12,7 +12,7 @@ import { aheadIn, aheadOf, masteredIn } from "./comesNext";
 import type { Ahead } from "./comesNext";
 import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
-import { askedOn, misjudgedIn, logOn, logResult, partsCorrected, resultOf, standingOn, withdraw } from "./learnerModel";
+import { askedOn, misjudgedIn, logEnding, logOn, logResult, partsCorrected, resultOf, standingOn, withdraw } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { after, JUST_TELL_ME, mayMoveOn } from "./policy";
@@ -240,7 +240,7 @@ export async function recordTurn(
   const state = await stateOf(ctx, thread, concept, then);
   // Without its result, the open question can give one again.
   const before = state.open && withdrawn && isAbout(withdrawn, state.open) ? { ...state.open, missed: false } : state.open;
-  const { open, askedBack, taught, explained, result, movesOn } = after({ ...state, open: before }, {
+  const { open, askedBack, taught, explained, result, ending, movesOn } = after({ ...state, open: before }, {
     ...turn,
     kind: judged?.kind,
     answer: message.shown,
@@ -258,9 +258,11 @@ export async function recordTurn(
   if (turn.asked && !turn.stopped) {
     await ctx.db.patch(reply._id, { asked: { concept: on, question: turn.asked.question } });
   }
-  if (!result) return;
   // The answer came before the reply to it was begun, which a correction may have come after.
-  await logResult(ctx, concept, reply._creationTime, { ...result, model: sure(judged).model, message: reply._id });
+  const at = reply._creationTime;
+  if (result) await logResult(ctx, concept, at, { ...result, model: sure(judged).model, message: reply._id });
+  // After its result, so that the next result on the Part is that of another question.
+  if (ending) await logEnding(ctx, concept, at, ending);
 }
 
 /**

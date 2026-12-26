@@ -27,7 +27,7 @@ Preconditions:
 - **Hidden.** The script judged the message "As expected." and expects "The right answer.". Run `$V eval '[...document.querySelectorAll("li[aria-label=Tutor]")].some((item) => /As expected|The right answer/.test(item.innerText))'`. Prints `false`.
 - **Wrong answer.** Run `$V send "Two." "$($V turn wrong 'Not so. How many are there?' 'How many left cosets has H in G?')"`, `$V finished` and `$V rows log`. Prints `"outcome": "miss"` and `"question": "What is a left coset of H in G?"`. Run `$V look`. Prints `button "Just tell me"`.
 - **Tutor leads.** Run `$V click text "Tutor leads"`, `$V wait "The tutor leads from here"` and `$V proof tutoring-lead`. The picture shows the line under the last reply.
-- **Just tell me.** Run `$V click button "Just tell me"`, `$V reply "Go on."`, `$V finished`, `$V proof tutoring-told` and `$V look`. Prints `The tutor leads from here`, `Just tell me` and `Go on.`. Prints no `button "Just tell me"`. Run `$V rows log | grep -c "What is a left coset of H in G?"`. Prints `1`, because a question gives one result.
+- **Just tell me.** Run `$V click button "Just tell me"`, `$V reply "Go on."`, `$V finished`, `$V proof tutoring-told` and `$V look`. Prints `The tutor leads from here`, `Just tell me` and `Go on.`. Prints no `button "Just tell me"`. Run `$V rows log | grep -c "What is a left coset of H in G?"`. Prints `2`, because a question gives one result, and an entry for how it ended.
 - **Stopped.** Run `$V send "Next" "$($V turn other 'Another one?' 'What is the index of H in G?')"`, `$V reply "Another one?"`, `$V click button "Stop"`, `$V wait "Stopped."` and `$V look`. Prints no `button "Just tell me"`. Run `$V rows messages`. Prints `"judged":` and `"status": "stopped"`.
 
 ## Gotchas

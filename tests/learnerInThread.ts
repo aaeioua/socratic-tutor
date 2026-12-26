@@ -174,11 +174,11 @@ export async function learnerInThread({
         }
       }),
     setLead: (lead: Lead) => learner.mutation(api.threads.setLead, { thread, lead }),
-    /** The log as it is saved, with what no page shows. */
+    /** The log as it is saved, with what no page shows. How questions ended is left to the measures. */
     log: () =>
       t.run(async (ctx) => {
         const all = await ctx.db.query("log").collect();
-        return all.map(({ entry }) => entry as Extract<Doc<"log">["entry"], { type: "result" }>);
+        return all.filter(({ entry }) => entry.type !== "ending").map(({ entry }) => entry as Extract<Doc<"log">["entry"], { type: "result" }>);
       }),
     outcomes: async () => (await app.log()).map(({ kind, outcome }) => [kind, outcome]),
   };

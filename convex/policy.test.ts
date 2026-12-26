@@ -45,7 +45,10 @@ describe.each(leads)("with the %s leading", (lead) => {
         answer: "Yes, its index is 2.",
         kind: "right",
         outcome: "pass",
+        justTaught: false,
+        helped: false,
       },
+      ending: { part: "a", question: "Is N normal?", by: "answer" },
     });
   });
 
@@ -187,7 +190,10 @@ describe.each(leads)("with the %s leading", (lead) => {
         answer: "Just tell me",
         kind: "wants_answer",
         outcome: "not_counted",
+        justTaught: false,
+        helped: false,
       },
+      ending: { part: "a", question: "Is N normal?", by: "just_tell_me" },
     });
   });
 
@@ -323,6 +329,8 @@ describe("what a question gives", () => {
       answer: "Three.",
       kind: "wrong",
       outcome: "miss",
+      justTaught: false,
+      helped: true,
     });
   });
 });

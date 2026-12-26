@@ -1,6 +1,8 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { asks, judged } from "../fakeModel";
 import { APP_URL, createProject, latestReply, openBrowser, sendMessage, waitForText } from "./app";
+import { compose } from "./compose";
 
 let browser: Browser;
 let page: Page;
@@ -56,4 +58,26 @@ test("a Project is deleted while a reply is being written, also for another tab 
   await page.goto(address);
   await waitForText(page, "There is no Project at this address.");
   expect(problems).toEqual([]);
+});
+
+test("Settings shows how tutoring is going, over every Project", async () => {
+  /** The figure under "Questions ended with Just tell me". Other tests may have added to it. */
+  const told = async () => {
+    await press("link", "Settings");
+    await waitForText(page, "Results withdrawn");
+    const [, count, of] = /“Just tell me”\s+(?:(\d+) of (\d+)|Nothing to count yet)/.exec(await page.$eval("main", (main) => main.innerText))!;
+    return [Number(count ?? 0), Number(of ?? 0)] as const;
+  };
+  const [count, of] = await told();
+  compose("exec", "-T", "app", "load-sample");
+  await page.goto(APP_URL);
+  await press("link", "Abstract Algebra (sample)");
+  await waitForText(page, "9 new Concepts are on your map.");
+  await sendMessage(page, "Hi", [judged("other"), "What is a coset?", asks(1, "What is a left coset?")]);
+  await press("button", "Just tell me");
+  await vi.waitFor(async () => expect(await latestReply(page)).toBe("Go on."), 5000);
+  await waitForText(page, "Not counted: ");
+
+  expect(await told()).toEqual([count + 1, of + 1]);
+  expect(await page.$$eval("button[role='tab']", (tabs) => tabs.map(({ innerText }) => innerText))).toEqual(["How it's going"]);
 });

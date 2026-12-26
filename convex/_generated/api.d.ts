@@ -35,6 +35,7 @@ import type * as limits from "../limits.js";
 import type * as lookups from "../lookups.js";
 import type * as markers from "../markers.js";
 import type * as mastery from "../mastery.js";
+import type * as measures from "../measures.js";
 import type * as messages from "../messages.js";
 import type * as model from "../model.js";
 import type * as owner from "../owner.js";
@@ -93,6 +94,7 @@ declare const fullApi: ApiFromModules<{
   lookups: typeof lookups;
   markers: typeof markers;
   mastery: typeof mastery;
+  measures: typeof measures;
   messages: typeof messages;
   model: typeof model;
   owner: typeof owner;
