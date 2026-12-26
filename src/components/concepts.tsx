@@ -5,10 +5,12 @@ import type { FunctionReturnType } from "convex/server";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { ConceptRecord, StatusText } from "@/components/mastery";
+import { nextReview } from "../../convex/reviewDates";
+import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
 import { WorkOnThis } from "@/components/next-step";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
+import { useToday } from "@/lib/calendar";
 import type { ChapterShown } from "@/lib/reader";
 
 type Concept = FunctionReturnType<typeof api.concepts.list>[number];
@@ -138,10 +140,11 @@ function ChapterList(props: {
 }
 
 function ConceptList({ concepts, onChoose }: Pick<Parameters<typeof ChapterList>[0], "concepts" | "onChoose">) {
+  const today = useToday();
   if (concepts.length === 0) return null;
   return (
     <ul className="mt-2">
-      {concepts.map(({ _id, name, status }) => (
+      {concepts.map(({ _id, name, status, reviewDates }) => (
         <li key={_id} className="flex items-baseline gap-3">
           <button
             type="button"
@@ -150,7 +153,7 @@ function ConceptList({ concepts, onChoose }: Pick<Parameters<typeof ChapterList>
           >
             {name}
           </button>
-          <StatusText status={status} />
+          <StatusText status={status} isDue={nextReview(reviewDates, today) === "due"} />
         </li>
       ))}
     </ul>
@@ -164,7 +167,8 @@ function Details(
     onChoose: (concept?: Id<"concepts">) => void;
   },
 ) {
-  const { _id, name, can, status, parts, needs, needsAhead, leadsTo, concepts, backTo, onChoose } = props;
+  const { _id, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose } = props;
+  const next = nextReview(reviewDates, useToday());
   const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
 
   return (
@@ -172,8 +176,9 @@ function Details(
       <BackButton to={backTo} onClick={() => onChoose()} />
       <h2 className="text-lg font-semibold">{name}</h2>
       <p>
-        <StatusText status={status} />
+        <StatusText status={status} isDue={next === "due"} />
       </p>
+      <NextReview next={next} />
       <p className="mt-3">{can}</p>
       {parts.length > 0 && <WorkOnThis concept={_id} />}
 

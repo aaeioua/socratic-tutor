@@ -1,0 +1,134 @@
+import { expect, test } from "vitest";
+import { dayIn, reviewDatesFrom, startOfDay } from "./reviewDates";
+import type { Dated } from "./reviewDates";
+
+const pass = (part: string, at: string): Dated => ({ part, kind: "right", outcome: "pass", at: Date.parse(at) });
+
+const miss = (part: string, at: string): Dated => ({ part, kind: "wrong", outcome: "miss", at: Date.parse(at) });
+const uncounted = (part: string, at: string): Dated => ({ part, kind: "partial", outcome: "not_counted", at: Date.parse(at) });
+const says = (says: "i_know_this" | "i_dont_know_this", at: string): Dated => ({ says, parts: ["a", "b"], at: Date.parse(at) });
+
+/** The dates of a Concept with Parts a and b, as the calendar says them. */
+function dates(log: Dated[], timeZone = "UTC") {
+  const all = reviewDatesFrom(["a", "b"], log, timeZone);
+  return Object.fromEntries(
+    all.map(({ part, on }) => [part, on === undefined ? "missed" : new Date(startOfDay(on)).toISOString().slice(0, 10)]),
+  );
+}
+
+// Three passes are the fewest that master it.
+const MASTERED = [pass("a", "2027-01-01T12:00Z"), pass("b", "2027-01-03T12:00Z"), pass("a", "2027-01-04T12:00Z")];
+
+test("dates begin when the Concept is first mastered, 7 days after the last pass on each Part", () => {
+  expect(dates(MASTERED.slice(0, 2))).toEqual({});
+  expect(dates(MASTERED)).toEqual({ a: "2027-01-11", b: "2027-01-10" });
+});
+
+test("a day is the one on the Learner's calendar", () => {
+  const at = Date.parse("2027-01-01T23:30Z");
+  expect(dayIn("UTC")(at)).toBe(20_819);
+  expect(dayIn("Europe/Berlin")(at)).toBe(20_820);
+  expect(dayIn("America/New_York")(at)).toBe(20_819);
+});
+
+test("a pass when Due moves the Part to the next gap, up to 180 days", () => {
+  const log = [...MASTERED, pass("a", "2027-01-11T12:00Z")];
+  expect(dates(log)).toEqual({ a: "2027-02-10", b: "2027-01-10" });
+  log.push(pass("a", "2027-02-10T12:00Z"));
+  expect(dates(log).a).toBe("2027-05-11");
+  log.push(pass("a", "2027-05-11T12:00Z"));
+  expect(dates(log).a).toBe("2027-11-07");
+  log.push(pass("a", "2027-11-07T12:00Z"));
+  expect(dates(log).a).toBe("2028-05-05");
+});
+
+test("a pass moves the Part to the next gap however late it is, and no further", () => {
+  expect(dates([...MASTERED, pass("a", "2027-12-01T12:00Z")]).a).toBe("2027-12-31");
+});
+
+test("an early pass begins the same gap again from that day", () => {
+  expect(dates([...MASTERED, pass("a", "2027-01-10T12:00Z")]).a).toBe("2027-01-17");
+  expect(dates([...MASTERED, pass("a", "2027-01-11T12:00Z"), pass("a", "2027-01-20T12:00Z")]).a).toBe("2027-02-19");
+});
+
+test("a pass before the Concept was mastered moves no Part to another gap", () => {
+  const log = [pass("a", "2027-01-01T12:00Z"), pass("a", "2027-02-01T12:00Z"), pass("b", "2027-03-01T12:00Z")];
+  expect(dates(log)).toEqual({ a: "2027-02-08", b: "2027-03-08" });
+});
+
+test("a miss leaves the Part without a date until it is passed, which begins 7 days again", () => {
+  const log = [...MASTERED, pass("a", "2027-01-11T12:00Z"), miss("a", "2027-02-10T12:00Z")];
+  expect(dates(log)).toEqual({ a: "missed", b: "2027-01-10" });
+  log.push(uncounted("a", "2027-02-11T12:00Z"));
+  expect(dates(log).a).toBe("missed");
+  log.push(pass("a", "2027-02-20T12:00Z"));
+  expect(dates(log)).toEqual({ a: "2027-02-27", b: "2027-01-10" });
+  log.push(pass("a", "2027-02-27T12:00Z"));
+  expect(dates(log).a).toBe("2027-03-29");
+});
+
+test("the other Part goes on by its own dates while the Concept is learning", () => {
+  const log = [...MASTERED, miss("a", "2027-01-09T12:00Z"), pass("b", "2027-01-10T12:00Z")];
+  expect(dates(log)).toEqual({ a: "missed", b: "2027-02-09" });
+});
+
+test("a result that isn't counted changes no date", () => {
+  expect(dates([...MASTERED, uncounted("a", "2027-01-11T12:00Z")])).toEqual(dates(MASTERED));
+});
+
+test("I know this sets every Part to 90 days from that day, unless its date is later", () => {
+  expect(dates([says("i_know_this", "2027-01-01T12:00Z")])).toEqual({ a: "2027-04-01", b: "2027-04-01" });
+
+  const late = [
+    ...MASTERED,
+    pass("a", "2027-01-11T12:00Z"),
+    pass("a", "2027-02-10T12:00Z"),
+    pass("a", "2027-05-11T12:00Z"),
+    miss("b", "2027-05-12T12:00Z"),
+    says("i_know_this", "2027-05-20T12:00Z"),
+  ];
+  expect(dates(late)).toEqual({ a: "2027-11-07", b: "2027-08-18" });
+  // What each goes on to shows which gap it had.
+  late.push(pass("a", "2027-11-07T12:00Z"), pass("b", "2027-11-07T12:00Z"));
+  expect(dates(late)).toEqual({ a: "2028-05-05", b: "2028-05-05" });
+});
+
+test("I don't know this clears the dates until the Concept is mastered again", () => {
+  const log = [...MASTERED, pass("a", "2027-01-11T12:00Z"), says("i_dont_know_this", "2027-01-12T12:00Z")];
+  expect(dates(log)).toEqual({});
+  log.push(pass("a", "2027-02-15T12:00Z"), pass("b", "2027-02-15T12:00Z"));
+  expect(dates(log)).toEqual({});
+  log.push(pass("a", "2027-02-16T12:00Z"));
+  expect(dates(log)).toEqual({ a: "2027-02-23", b: "2027-02-22" });
+});
+
+test("in another time zone, the same answers can fall on other days", () => {
+  const log = [
+    pass("a", "2027-01-01T02:00Z"),
+    pass("b", "2027-01-02T02:00Z"),
+    pass("a", "2027-01-04T02:00Z"),
+    pass("a", "2027-01-10T12:00Z"),
+  ];
+  // The last pass is a day early in London. In Auckland it is the 11th already, when the Part is Due.
+  expect(dates(log, "Europe/London").a).toBe("2027-01-17");
+  expect(dates(log, "Pacific/Auckland").a).toBe("2027-02-10");
+});
+
+test("a day counts as one when summer time begins or ends in between", () => {
+  // Berlin's clocks go forward on 28 March 2027 and back on 31 October.
+  const spring = [says("i_know_this", "2026-12-01T12:00Z"), miss("a", "2027-03-20T12:00Z"), pass("a", "2027-03-22T22:30Z")];
+  expect(dates(spring, "Europe/Berlin").a).toBe("2027-03-29");
+  // Half past midnight on the 29th, although less than 7 times 24 hours have gone by since.
+  expect(dates([...spring, pass("a", "2027-03-28T22:30Z")], "Europe/Berlin").a).toBe("2027-04-28");
+  const autumn = [says("i_know_this", "2027-07-01T12:00Z"), miss("a", "2027-10-20T12:00Z"), pass("a", "2027-10-25T22:30Z")];
+  expect(dates(autumn, "Europe/Berlin").a).toBe("2027-11-02");
+  // A quarter to midnight on the 1st, although 7 times 24 hours have gone by.
+  expect(dates([...autumn, pass("a", "2027-11-01T22:45Z")], "Europe/Berlin").a).toBe("2027-11-08");
+});
+
+test("the same log always gives the same dates", () => {
+  const log = [...MASTERED, miss("b", "2027-01-10T12:00Z"), says("i_know_this", "2027-01-11T12:00Z"), pass("b", "2027-01-12T12:00Z")];
+  const before = structuredClone(log);
+  expect(dates(log)).toEqual(dates(log));
+  expect(log).toEqual(before);
+});

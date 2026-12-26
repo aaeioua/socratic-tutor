@@ -1,8 +1,8 @@
 // What the Learner hears of the Backups that server/backup.ts makes.
 import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
 import { LEARNER, requireOwner } from "./owner";
+import { settingsOf } from "./settings";
 
 /** Keeps when a Backup failed, or null once one was made. */
 export const setFailedAt = internalMutation({
@@ -26,10 +26,3 @@ export const failedAt = query({
     return settings?.backupFailedAt ?? null;
   },
 });
-
-function settingsOf(db: QueryCtx["db"], owner: string) {
-  return db
-    .query("settings")
-    .withIndex("by_owner", (q) => q.eq("owner", owner))
-    .unique();
-}

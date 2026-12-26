@@ -10,7 +10,10 @@ import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
 import { requireConcept, requireOwner } from "./owner";
 import type { Ending } from "./policy";
+import { reviewDatesFrom } from "./reviewDates";
+import type { ReviewDate } from "./reviewDates";
 import schema from "./schema";
+import { settingsOf } from "./settings";
 import type { AskedBefore } from "./tutorPrompt";
 
 // A Concept gets a few for each of its Parts, up to two a question, and corrections are made by hand, so this is
@@ -100,8 +103,7 @@ export const correct = mutation({
     if (!isTaught(concept)) {
       throw new ConvexError({ code: "NOT_READY", message: "This Concept can't be corrected yet." });
     }
-    const parts = concept.parts.map(({ id }) => id);
-    await addToLog(ctx, concept, Date.now(), { type: "correction", says: args.says, parts });
+    await addToLog(ctx, concept, Date.now(), { type: "correction", says: args.says, parts: partIds(concept) });
     return null;
   },
 });
@@ -235,12 +237,20 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
   return [...went].slice(-MAX_ASKED).map(([question, went]) => ({ question, went }));
 }
 
-export function standingOn({ parts }: Doc<"concepts">, log: Doc<"log">[]) {
+export function standingOn(concept: Doc<"concepts">, log: Doc<"log">[]) {
+  return standingFrom(partIds(concept), countingIn(log));
+}
+
+function partIds({ parts }: Doc<"concepts">) {
+  return parts.map(({ id }) => id);
+}
+
+/** The results and corrections that a Concept goes by, with their times. */
+function countingIn(log: Doc<"log">[]) {
   const isWithdrawn = withdrawnIn(log);
-  const counting = log.flatMap(({ _id, entry }) =>
-    entry.type === "withdrawal" || entry.type === "ending" || isWithdrawn.has(_id) ? [] : [entry],
+  return log.flatMap(({ _id, at, entry }) =>
+    entry.type === "withdrawal" || entry.type === "ending" || isWithdrawn.has(_id) ? [] : [{ ...entry, at }],
   );
-  return standingFrom(parts.map(({ id }) => id), counting);
 }
 
 /** A Concept's Parts in its order, each with its state. */
@@ -255,7 +265,8 @@ export function partsShown({ parts }: Doc<"concepts">, standing: Standing): Infe
 
 /**
  * Saves again where every Concept stands, a few at a time. It runs on each start
- * of the app, because an older version may have logged results without doing so.
+ * of the app, because an older version may have logged results without doing so,
+ * and when the Learner's time zone changes, because review dates go by it.
  */
 export const rebuild = internalMutation({
   args: { cursor: v.optional(v.string()) },
@@ -299,7 +310,19 @@ async function addToLog(ctx: MutationCtx, concept: Doc<"concepts">, at: number, 
 }
 
 async function saveStanding(ctx: MutationCtx, concept: Doc<"concepts">) {
-  const { status, estimate } = standingOn(concept, await logOn(ctx, concept));
-  if (status === concept.status && estimate === concept.estimate) return;
-  await ctx.db.patch(concept._id, { status, estimate });
+  const log = await logOn(ctx, concept);
+  const { status, estimate } = standingOn(concept, log);
+  // Until a browser has reported one, days are those of the server.
+  const timeZone = (await settingsOf(ctx.db, concept.owner))?.timeZone ?? "UTC";
+  const reviewDates = reviewDatesFrom(partIds(concept), countingIn(log), timeZone);
+  if (
+    status === concept.status &&
+    estimate === concept.estimate &&
+    isSame(reviewDates, concept.reviewDates ?? [])
+  ) return;
+  await ctx.db.patch(concept._id, { status, estimate, reviewDates });
+}
+
+function isSame(some: ReviewDate[], others: ReviewDate[]) {
+  return some.length === others.length && some.every(({ part, on }, i) => part === others[i]?.part && on === others[i].on);
 }

@@ -75,6 +75,7 @@ export const flagReason = v.union(
 
 export default defineSchema({
   settings: ownedTable({
+    // The one that the browser last reported, by its IANA name.
     timeZone: v.optional(v.string()),
     // When the last Backup failed, if none has been made since.
     backupFailedAt: v.optional(v.number()),
@@ -217,8 +218,8 @@ export default defineSchema({
     given: v.optional(v.array(givenPage)),
   }).index("by_thread", ["thread"]),
 
-  // The log is the record of learning. The status and estimate on a Concept are
-  // a copy that can be rebuilt from it.
+  // The log is the record of learning. The status, estimate and review dates on
+  // a Concept are a copy that can be rebuilt from it.
   log: ownedTable({
     project: v.id("projects"),
     concept: v.id("concepts"),
@@ -295,6 +296,9 @@ export default defineSchema({
     taughtFrom: v.id("sources"),
     status: v.union(v.literal("not_started"), v.literal("learning"), v.literal("mastered")),
     estimate: v.number(),
+    // Since it was first mastered, the day from which each Part is Due, in days from 1 January 1970
+    // on the Learner's calendar. Without a day, the Part was missed and not passed since.
+    reviewDates: v.optional(v.array(v.object({ part: partId, on: v.optional(v.number()) }))),
   }).index("by_project", ["project"]),
 
   links: ownedTable({

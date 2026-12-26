@@ -52,6 +52,7 @@ const commands = {
     return act(() => undefined);
   },
   look: () => act(async (page) => console.log(await outline(page))),
+  later: (days) => act((page) => letDaysPass(page, Number(days))),
   eval: (code) => act(async (page) => console.log(JSON.stringify(await page.evaluate(code)))),
   proof,
   rows,
@@ -317,6 +318,15 @@ async function withPage(action) {
   } finally {
     await browser.disconnect();
   }
+}
+
+/** Moves the open page's clock on, until the page is loaded again. The app's own stays. */
+async function letDaysPass(page, days) {
+  if (!(days > 0)) throw new Error("Give a number of days.");
+  await page.evaluate((time) => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + time;
+  }, days * 24 * 60 * 60 * 1000);
 }
 
 function aria(role, name) {

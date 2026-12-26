@@ -35,17 +35,24 @@ export type Standing = {
 
 /** Where a Concept with these Parts stands after its log, oldest entry first. */
 export function standingFrom(parts: PartId[], log: (Logged | Correction)[]): Standing {
-  const start: Standing = {
+  return log.reduce(withEntry, startOf(parts));
+}
+
+/** Where it stands before anything is known of it. */
+export function startOf(parts: PartId[]): Standing {
+  return {
     status: "not_started",
     estimate: PRIOR,
     parts: parts.map((id) => ({ id, state: "untouched" })),
     asked: [],
     onWord: [],
   };
-  return log.reduce((before, entry) => {
-    if (!("says" in entry)) return withResult(before, entry);
-    return entry.says === "i_know_this" ? withWord(before, entry.parts) : start;
-  }, start);
+}
+
+/** Where it stands after one more entry in its log. */
+export function withEntry(before: Standing, entry: Logged | Correction): Standing {
+  if (!("says" in entry)) return withResult(before, entry);
+  return entry.says === "i_know_this" ? withWord(before, entry.parts) : startOf(before.parts.map(({ id }) => id));
 }
 
 /** Where it stands once the Learner has said that they know these Parts, whatever came before. */

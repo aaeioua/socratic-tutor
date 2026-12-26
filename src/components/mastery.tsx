@@ -5,6 +5,8 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { GUESS, LEARN, MASTERED_FROM, PRIOR, SLIP } from "../../convex/mastery";
+import { startOfDay } from "../../convex/reviewDates";
+import type { nextReview } from "../../convex/reviewDates";
 import { ActionButton } from "@/components/action-button";
 import { Markdown } from "@/components/markdown";
 import { counted } from "@/lib/counted";
@@ -48,9 +50,27 @@ function shownOutcome({ outcome, withdrawn }: Pick<Result, "outcome" | "withdraw
   return withdrawn ? WITHDRAWN : OUTCOME[outcome];
 }
 
-export function StatusText({ status }: { status: ConceptDetails["status"] }) {
+/** Where a Concept stands, with a mark if it is Due. That takes nothing away from its status. */
+export function StatusText({ status, isDue }: { status: ConceptDetails["status"]; isDue: boolean }) {
   const { text, colour } = STATUS[status];
-  return <span className={cn("shrink-0 text-sm", colour)}>{text}</span>;
+  return (
+    <span className={cn("shrink-0 text-sm", colour)}>
+      {text}
+      {isDue && <> <span className="rounded-full border px-1.5 text-xs text-foreground">Due</span></>}
+    </span>
+  );
+}
+
+/** When a Concept is next to be reviewed, if it has been mastered. */
+export function NextReview({ next }: { next: ReturnType<typeof nextReview> }) {
+  if (next === undefined) return null;
+  return <p className="text-sm text-muted-foreground">{reviewText(next)}</p>;
+}
+
+function reviewText(next: NonNullable<ReturnType<typeof nextReview>>) {
+  if (next === "due") return "Due for Review now";
+  if (next === "missed") return "You missed a Part, so it can be reviewed at any time";
+  return `Next Review: ${dateOf(startOfDay(next), "UTC")}`;
 }
 
 /** Above a Thread: the Concept being taught, with a bar for each Part. */
@@ -142,8 +162,8 @@ function OwnWord({ concept, status, ownWord, corrections }: { concept: Id<"conce
   );
 }
 
-function dateOf(at: number) {
-  return new Date(at).toLocaleDateString("en-GB", { dateStyle: "medium" });
+function dateOf(at: number, timeZone?: string) {
+  return new Date(at).toLocaleDateString("en-GB", { dateStyle: "medium", timeZone });
 }
 
 function Part({ text, state, onWord, results }: PartDetails) {

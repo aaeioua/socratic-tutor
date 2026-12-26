@@ -66,6 +66,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `finished` | Waits until no reply is being written, however the last one ended. |
 | `wait <text> [seconds]`, `gone <text> [seconds]` | Waits until the text is somewhere on the page, or nowhere on it. Give 60 seconds after stopping Convex, or for a long book. |
 | `resize <width> <height>` | 1400 by 900 at first. |
+| `later <days>` | Moves the open page's clock on, as if it had been left open. Loading a page puts it right again. The app's own clock stays. |
 | `eval <expression>` | Prints a value from the page. For reading only. |
 | `rows <table>` | Prints the last 100 rows of a table in `convex/schema.ts`, read by Convex's own tool. |
 | `compose <args>` | Runs Compose on this instance: `compose logs app`, `compose restart app`. `exec` needs `-T`. Read its output, because it can fail and still exit 0. |

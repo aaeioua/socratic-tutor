@@ -26,7 +26,7 @@ import schema, { problem } from "./schema";
 const MAX_CONCEPTS = 2000;
 const MAX_LINKS = 8000;
 
-const { name, can, status, parts } = schema.tables.concepts.validator.fields;
+const { name, can, status, parts, reviewDates } = schema.tables.concepts.validator.fields;
 const { title, kind, firstPage, lastPage } = schema.tables.chapters.validator.fields;
 
 /** What a Concept needs that isn't on the map yet: an idea from a section of the book. */
@@ -46,6 +46,7 @@ export const list = query({
       can,
       status,
       parts,
+      reviewDates,
       needs: v.array(v.id("concepts")),
       needsAhead: v.array(ahead),
       leadsTo: v.array(v.id("concepts")),
@@ -55,7 +56,7 @@ export const list = query({
     const owner = await requireOwner(ctx);
     await requireProject(ctx, owner, project);
     const links = await linksOf(ctx, project);
-    return (await inBookOrder(ctx, project)).map(({ _id, name, can, status, parts, quotes }) => {
+    return (await inBookOrder(ctx, project)).map(({ _id, name, can, status, parts, reviewDates, quotes }) => {
       const needed = links.filter(({ concept }) => concept === _id).map((link) => link.prerequisite);
       const [chapter, ...alsoIn] = new Set(quotes.map((quote) => quote.chapter));
       return {
@@ -66,6 +67,7 @@ export const list = query({
         can,
         status,
         parts,
+        reviewDates,
         needs: needed.flatMap((one) => ("concept" in one ? [one.concept] : [])),
         needsAhead: needed.flatMap((one) =>
           "section" in one ? [{ idea: one.idea, section: one.section }] : [],

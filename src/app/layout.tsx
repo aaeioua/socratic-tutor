@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AccessNotice } from "@/components/access-notice";
 import { Connection } from "@/components/connection";
 import { LeftColumn } from "@/components/left-column";
+import { TimeZone } from "@/components/time-zone";
 import "./globals.css";
 
 // The page policy needs a new nonce for each page, so none is built ahead.
@@ -39,6 +40,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <Connection>
+          <TimeZone />
           <div className="flex h-dvh flex-col">
             <AccessNotice />
             <div className="flex min-h-0 flex-1">
