@@ -17,6 +17,7 @@ import { sure } from "./checks";
 import { requireChapter, requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
 import schema, { problem } from "./schema";
+import { leadForNew } from "./teachingSettings";
 
 const PAGES_AT_ONCE = 100;
 // Of one page.
@@ -124,7 +125,7 @@ export const start = mutation({
       owner,
       project,
       title,
-      lead: "learner",
+      lead: await leadForNew(ctx, { owner, project }),
       chapter,
       usedAt: Date.now(),
     });

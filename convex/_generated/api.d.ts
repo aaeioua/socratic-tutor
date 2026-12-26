@@ -61,6 +61,7 @@ import type * as sleep from "../sleep.js";
 import type * as sourceText from "../sourceText.js";
 import type * as sources from "../sources.js";
 import type * as tableCheck from "../tableCheck.js";
+import type * as teachingSettings from "../teachingSettings.js";
 import type * as threads from "../threads.js";
 import type * as turn from "../turn.js";
 import type * as tutorPrompt from "../tutorPrompt.js";
@@ -125,6 +126,7 @@ declare const fullApi: ApiFromModules<{
   sourceText: typeof sourceText;
   sources: typeof sources;
   tableCheck: typeof tableCheck;
+  teachingSettings: typeof teachingSettings;
   threads: typeof threads;
   turn: typeof turn;
   tutorPrompt: typeof tutorPrompt;

@@ -15,6 +15,7 @@ import { KINDS } from "../convex/policy";
 import type { Kind, Lead } from "../convex/policy";
 import { dayIn } from "../convex/reviewDates";
 import schema from "../convex/schema";
+import type { TeachingSettings } from "../convex/teachingSettings";
 import sample from "../sample/judson.json";
 import type { Citation } from "../convex/citations";
 import { asks, finds, judged, play } from "../tests/fakeModel";
@@ -35,6 +36,8 @@ export type Scene = {
   notBegun?: true;
   // The Learner's Instructions, for every Project and for this one.
   instructions?: { everyProject?: string; project?: string };
+  // What they changed in the settings beside those, for every Project.
+  settings?: Partial<TeachingSettings>;
   // The names of Concepts mastered before.
   mastered?: string[];
   // Questions that were asked on the Concept in another Thread, after the Learner had been helped with them.
@@ -136,7 +139,7 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
 async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
-  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {} } = scene;
+  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings } = scene;
   const t = convexTest(schema);
   rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
@@ -184,6 +187,8 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
     const { project } = (await t.run((ctx) => ctx.db.get(thread)))!;
     await learner.mutation(api.instructions.save, { project, text: forProject });
   }
+
+  if (settings) await learner.mutation(api.teachingSettings.change, settings);
 
   const today = dayIn("UTC")(Date.now());
   let hasBegun = review === undefined;

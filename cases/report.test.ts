@@ -191,14 +191,14 @@ describe("compared with the accepted run", () => {
 
   test("a changed case that wasn't tried three times has no result yet", () => {
     const { text } = report(results({ tell: [{ yes: false }] }), results());
-    expect(text).toContain("Not finished: 1 of 105 cases");
+    expect(text).toContain("Not finished: 1 of 109 cases");
   });
 });
 
 test("a run that isn't finished says what is missing, and doesn't clear the change", () => {
   const { w1: _w1, ...rest } = results();
   const { text } = report({ ...rest, why: [{ ...rest.why![0]!, grades: [] }] });
-  expect(text).toContain("Not finished: 2 of 105 cases have no result yet.");
+  expect(text).toContain("Not finished: 2 of 109 cases have no result yet.");
   expect(text).not.toContain("Nothing blocks the change.");
   expect(text).toContain("Tempting wrong answers: 0 of 23 failed");
 });

@@ -62,6 +62,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `open <path>` | Goes to an address, such as `/new`. `about:blank` closes the app's page. |
 | `click <role> <name>` | `click button "Try again"`, `click link "New Thread"`, `click tab Concepts`. For a name that `look` prints with `\n`, give one of its lines: `click text "30 pp."` |
 | `fill <name> <text>` | Replaces what is in a text box, as a paste does. |
+| `pick <name> <option>` | Chooses in a list, by the start of what the option says: `pick "Explain in full" "After 1"`. |
 | `project <name>` | Starts a Project from a small PDF with this name, waits until its Chapter is found, and opens it ready for a message. |
 | `pdf <name> [kind] [pages]` | Makes a PDF and prints where it is. Kinds: `text`, `book` (with an outline: Preface, Groups, Rings, Answers, Index), `scan`, `formulas` (on every page), `large` (67 MB), `dense` (9,000 pieces of text on a page), `heavy` (pages that are fetched one by one), and `password`, `protected`, `damaged`, `no-text` and `other`, which the app refuses. |
 | `choose <file>` | Picks a file, as the window behind `Choose a PDF` does. Any PDF on this computer works. |

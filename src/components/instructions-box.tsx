@@ -76,7 +76,8 @@ export function InstructionsBox(props: { project?: Id<"projects">; written: stri
       </div>
       <div id={`${id}-about`} className="mt-4 space-y-4 text-sm">
         <p>
-          This changes how the tutor writes: its language, tone, length, level, examples, notation and emphasis.
+          This changes how the tutor writes: its language, tone, length, level, examples, notation and emphasis. When it explains in
+          full, whether it asks for reasons and who leads are set below.
         </p>
         <div>
           <p>Nothing you write here changes these:</p>

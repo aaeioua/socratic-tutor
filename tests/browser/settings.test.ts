@@ -88,6 +88,37 @@ test("Instructions are saved while the Learner writes, and when they leave at on
   expect((await boxes())[0]).toHaveLength(10_001);
 });
 
+test("a Project's settings follow those for every Project until they are changed, and can again", async () => {
+  /** What the three show, on the tab that is open. */
+  const chosen = () =>
+    page.$$eval("main select", (all) => all.filter((one) => one.checkVisibility()).map((one) => one.selectedOptions[0]!.text));
+  const pick = async (title: string, value: string) => {
+    const box = await page.locator(`::-p-aria([role='combobox'][name='${title}'])`).waitHandle();
+    await box.select(value);
+  };
+  // Both browsers share the install, so those for every Project stay as they are.
+  const followed = ["Same as every Project: after 3 failed replies", "Same as every Project: on", "Same as every Project: you"];
+  await press("link", "Instructions");
+  await expect.poll(chosen).toEqual(followed);
+
+  await pick("Explain in full", "asked");
+  await pick("Who leads a new Thread", "tutor");
+  const own = ["Only when I ask", followed[1], "The tutor"];
+  await expect.poll(chosen).toEqual(own);
+  await press("tab", "Every Project");
+  await expect.poll(chosen).toEqual(["After 3 failed replies", "On", "You"]);
+
+  await press("link", "New Thread");
+  await sendMessage(page, "Hi", ["Hello."]);
+  const leader = () => page.$eval("[role='radiogroup'][aria-label='Who leads'] label:has(:checked)", (label) => label.innerText);
+  await vi.waitFor(async () => expect(await leader()).toBe("Tutor leads"), 5000);
+
+  await press("link", "Instructions");
+  await expect.poll(chosen).toEqual(own);
+  await pick("Explain in full", "same");
+  await expect.poll(chosen).toEqual([followed[0], followed[1], "The tutor"]);
+});
+
 test("Settings shows how tutoring is going, over every Project", async () => {
   /** The figure under "Questions ended with Just tell me". Other tests may have added to it. */
   const told = async () => {

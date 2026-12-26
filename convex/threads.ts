@@ -10,6 +10,7 @@ import { requireConcept, requireOwner, requireProject, requireThread } from "./o
 import { checkedName } from "./projects";
 import { progressOf } from "./reviewPlace";
 import schema from "./schema";
+import { leadForNew } from "./teachingSettings";
 
 const MAX_TITLE_LENGTH = 60;
 const MAX_LISTED = 1000;
@@ -31,7 +32,7 @@ export const start = mutation({
       owner,
       project: args.project,
       title: titleFrom(text),
-      lead: "learner",
+      lead: await leadForNew(ctx, { owner, project: args.project }),
       usedAt: Date.now(),
     });
     await sendMessage(ctx, sure(await ctx.db.get(thread)), { text });
@@ -77,7 +78,8 @@ export const workOn = mutation({
     }
     const thread = args.thread && (await requireThread(ctx, owner, args.thread));
     if (!thread || thread.review) {
-      return await ctx.db.insert("threads", { owner, project, title: name, lead: "learner", chosen, usedAt: Date.now() });
+      const lead = await leadForNew(ctx, { owner, project });
+      return await ctx.db.insert("threads", { owner, project, title: name, lead, chosen, usedAt: Date.now() });
     }
     if (thread.project !== project) {
       throw new ConvexError({ code: "OTHER_PROJECT", message: "This Concept is in another Project." });

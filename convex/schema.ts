@@ -30,14 +30,21 @@ export const access = v.union(
 /** The Learner's Instructions for every Project and for one. Each is empty if there are none. */
 export const instructions = v.object({ everyProject: v.string(), project: v.string() });
 
+const role = v.union(v.literal("learner"), v.literal("tutor"));
+
+/** What the Learner can set about how the tutor teaches. policy.ts says what the first two do. */
+export const teachingSettings = v.object({
+  explainAfter: v.union(v.literal(1), v.literal(2), v.literal(3), v.literal(4), v.literal(5), v.literal("asked")),
+  asksReasons: v.boolean(),
+  leadsNewThread: role,
+});
+
 /** What the tutor can look up before it replies. */
 export const lookupKind = v.union(v.literal("search"), v.literal("pages"), v.literal("concept"));
 
 const outcome = v.union(v.literal("pass"), v.literal("miss"), v.literal("not_counted"));
 
 const givenPage = v.object({ source: v.id("sources"), page: v.number() });
-
-const role = v.union(v.literal("learner"), v.literal("tutor"));
 
 // The log refers to a Part by its ID, so the ID is made once with
 // crypto.randomUUID() and never changed or used again. A Concept's is its _id.
@@ -139,12 +146,16 @@ export default defineSchema({
     backupFailedAt: v.optional(v.number()),
     // The Learner's Instructions for every Project.
     instructions: v.optional(v.string()),
+    // Those that the Learner changed for every Project.
+    ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
 
   projects: ownedTable({
     name: v.string(),
     // The Learner's Instructions for this one.
     instructions: v.optional(v.string()),
+    // Those that it has of its own. In the others it follows every Project.
+    ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
 
   threads: ownedTable({
@@ -189,6 +200,8 @@ export default defineSchema({
     sent: v.string(),
     // Who led when the Learner sent it.
     lead: v.optional(role),
+    // How the settings for the steps stood then. Not on one from before there were any.
+    steps: v.optional(teachingSettings.omit("leadsNewThread")),
     // The Concept whose pages went to the model with it: the first message on it that was answered,
     // or the reply that moved the Thread to it.
     pagesOf: v.optional(v.id("concepts")),

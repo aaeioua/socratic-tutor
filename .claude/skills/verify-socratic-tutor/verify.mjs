@@ -35,6 +35,7 @@ const commands = {
   open: (address) => act((page) => page.goto(new URL(address, page.app).href)),
   click: (role, name) => act((page) => page.locator(aria(role, name)).click()),
   fill: (name, text) => act((page) => fill(page, name, text)),
+  pick: (name, option) => act((page) => pick(page, name, option)),
   pdf: (name, kind, pages) => console.log(pdf(name, kind, pages)),
   choose: (file) => act((page) => choose(page, file)),
   drop: (...files) => act((page) => drop(page, files)),
@@ -366,6 +367,14 @@ async function fill(page, name, text) {
   }, text);
 }
 
+/** Chooses in a list, by the start of what the option says. */
+async function pick(page, name, option) {
+  const list = await page.locator(aria("combobox", name)).waitHandle();
+  const value = await list.evaluate((element, text) => [...element.options].find((one) => one.text.startsWith(text))?.value, option);
+  if (value === undefined) throw new Error(`"${name}" has no option that starts with "${option}".`);
+  await list.select(value);
+}
+
 /** Makes a PDF of the given kind to add, and returns where it is. */
 function pdf(name, kind = "text", pages = "3") {
   // Page numbers at the top, starting at 5, as if from the middle of a book.
@@ -507,12 +516,12 @@ async function finished(page) {
 /** The visible text, then everything that can be pressed or filled in. */
 async function outline(page) {
   const { text, controls } = await page.evaluate(() => {
-    const visible = [...document.querySelectorAll("a, button, input, textarea, [role=tab]")]
+    const visible = [...document.querySelectorAll("a, button, input, textarea, select, [role=tab]")]
       .filter((element) => element.checkVisibility());
     return {
       text: document.body.innerText,
       controls: visible.map((element) => {
-        const roles = { A: "link", BUTTON: "button", INPUT: "textbox", TEXTAREA: "textbox" };
+        const roles = { A: "link", BUTTON: "button", INPUT: "textbox", TEXTAREA: "textbox", SELECT: "combobox" };
         const isRadio = element.type === "radio";
         const role = element.getAttribute("role") ?? (isRadio ? "radio" : roles[element.tagName]);
         const label = element.ariaLabel ?? element.labels?.[0]?.innerText ?? element.innerText;
@@ -521,7 +530,7 @@ async function outline(page) {
           .map((name) => `${name}=${element.getAttribute(name)}`);
         if (element.disabled) states.push("disabled");
         if (isRadio && element.checked) states.push("checked");
-        if (element.value && !isRadio) states.push(`value=${JSON.stringify(element.value)}`);
+        if (element.value && !isRadio) states.push(`value=${JSON.stringify(element.selectedOptions?.[0].text ?? element.value)}`);
         return [role, JSON.stringify(label.trim()), ...states].join(" ");
       }),
     };

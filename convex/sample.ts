@@ -8,6 +8,7 @@ import { PRIOR } from "./mastery";
 import { LEARNER } from "./owner";
 import schema from "./schema";
 import { savePassages } from "./sourceText";
+import { leadForNew } from "./teachingSettings";
 
 const { printed, text } = schema.tables.pages.validator.fields;
 const { title, kind, firstPage, lastPage } = schema.tables.chapters.validator.fields;
@@ -80,6 +81,7 @@ export const load = internalMutation({
     }
 
     const now = Date.now();
+    const lead = await leadForNew(ctx, { owner, project });
     const numbered = pages.map((page, i) => ({ n: i + 1, ...page }));
     for (const [n, { concepts, links = [], ...about }] of withSections(chapters, [], numbered).entries()) {
       const { title, firstPage, lastPage } = about;
@@ -121,7 +123,7 @@ export const load = internalMutation({
       // The first Chapter's comes first in the list, where the last used does.
       const usedAt = now - n;
       const [concept] = ids;
-      await ctx.db.insert("threads", { owner, project, title, lead: "learner", chapter, concept, usedAt });
+      await ctx.db.insert("threads", { owner, project, title, lead, chapter, concept, usedAt });
     }
     return source;
   },

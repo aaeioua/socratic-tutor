@@ -16,11 +16,12 @@ import { newInstructions } from "./instructions";
 import { askedOn, misjudgedIn, logEnding, logOn, logResult, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
-import { after, askedAgain, JUST_TELL_ME, mayMoveOn } from "./policy";
-import type { Asked, OpenQuestion, Result, State } from "./policy";
+import { after, askedAgain, DEFAULT_STEPS, JUST_TELL_ME, mayMoveOn } from "./policy";
+import type { Asked, OpenQuestion, Result, State, Steps } from "./policy";
 import { askedIn, judgementIn } from "./replyFormat";
 import type { Judgement } from "./replyFormat";
 import { leftInReview, nextInReview, reviewedPart } from "./reviewPlace";
+import { stepsFor } from "./teachingSettings";
 import { freeTurnText, holdsConceptPages, judgeText, movedText, noConceptText, SAME_CONCEPT, STAYS_IN_REVIEW, turnText } from "./tutorPrompt";
 import type { AheadInNames, Disputed, LearnerRecord, NextUp, TaughtPage } from "./tutorPrompt";
 
@@ -37,6 +38,7 @@ export type Said = { text: string; disputes?: Id<"messages">; beginsReview?: tru
 /** What to save with the Learner's message when it is sent. */
 export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: message, disputes, beginsReview }: Said, history: History) {
   const { lead } = thread;
+  const steps = await stepsFor(ctx, thread);
   const contents = await newContents(ctx, thread, history);
   const hasContents = contents !== undefined;
   const instructions = await newInstructions(ctx, thread, history);
@@ -46,13 +48,13 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
     const ahead = await aheadIn(ctx, thread);
     const mastered = namesOf(await masteredIn(ctx, thread.project));
     const sent = freeTurnText({ lead, contents, instructions, ahead: inNames(ahead), mastered, disputed }, message);
-    return { lead, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, given: undefined, next: undefined };
+    return { lead, steps, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, given: undefined, next: undefined };
   }
 
   const isNew = !hasPages(history, concept._id);
   const opening = isNew || thread.opening === true;
   const ahead = thread.review ? { next: await nextInReview(ctx, thread), missing: [] } : await aheadOf(ctx, concept);
-  const state = await stateOf(ctx, thread, concept, { lead, opening, next: ahead.next });
+  const state = await stateOf(ctx, thread, concept, { lead, ...steps, opening, next: ahead.next });
   const pages = isNew ? await conceptPages(ctx, concept) : undefined;
   const nextUp = ahead.next && mayMoveOn(state) ? await nextUpFor(ctx, thread, ahead.next, history) : undefined;
   const text = turnText(
@@ -72,6 +74,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
   const given = [...(pages?.given ?? []), ...(nextUp?.given ?? [])];
   return {
     lead,
+    steps,
     sent: text,
     hasContents,
     instructions: instructions?.now,
@@ -234,9 +237,9 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
   if (!concept) return { answer: noConceptText(name, concepts.map((one) => one.name)), given: [] };
   if (concept._id === thread.concept) return { answer: SAME_CONCEPT, given: [] };
 
-  const lead = message.lead ?? thread.lead;
+  const { lead, ...steps } = settingsThen(thread, message);
   const ahead = await aheadOf(ctx, concept);
-  const state = await stateOf(ctx, { ...thread, ...NOT_KEPT }, concept, { lead, opening: true });
+  const state = await stateOf(ctx, { ...thread, ...NOT_KEPT }, concept, { lead, ...steps, opening: true });
   const pages = hasPages(await historyOf(ctx, thread._id), concept._id) ? undefined : await conceptPages(ctx, concept);
   return {
     answer: movedText({
@@ -369,15 +372,21 @@ export async function threadFor(ctx: QueryCtx, { thread: id, pagesOf }: Doc<"mes
   return pagesOf ? { ...thread, ...NOT_KEPT, concept: pagesOf } : thread;
 }
 
+/** Who led when a message was sent, and how the settings for the steps stood. */
+function settingsThen({ lead }: Doc<"threads">, message: Doc<"messages">) {
+  return { lead: message.lead ?? lead, ...(message.steps ?? DEFAULT_STEPS) };
+}
+
 /**
  * What held when a message was sent, which is what the reply went by. The Learner
- * may have changed who leads since, or answered in another Thread on the Concept.
+ * may have changed who leads or how the tutor teaches since, or answered in another Thread on the Concept.
  */
-function stateThen({ lead, concept, opening }: Doc<"threads">, message: Doc<"messages">, reply: Doc<"messages">) {
+function stateThen(thread: Doc<"threads">, message: Doc<"messages">, reply: Doc<"messages">) {
+  const { concept, opening } = thread;
   return {
     // The empty reply was made in the same moment.
     until: reply._creationTime,
-    lead: message.lead ?? lead,
+    ...settingsThen(thread, message),
     opening: opening === true || (concept !== undefined && [message.pagesOf, reply.pagesOf].includes(concept)),
   };
 }
@@ -386,7 +395,7 @@ async function stateOf(
   ctx: QueryCtx,
   thread: Doc<"threads">,
   concept: Doc<"concepts">,
-  { until = Infinity, next, ...then }: Pick<State, "lead" | "opening"> & { until?: number; next?: Doc<"concepts"> },
+  { until = Infinity, next, ...then }: Pick<State, "lead" | "opening" | keyof Steps> & { until?: number; next?: Doc<"concepts"> },
 ): Promise<State> {
   const { openQuestion, askedBack = false, taught, explained = [], stays } = thread;
   const standingThen = async (one: Doc<"concepts">) =>

@@ -34,7 +34,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Open the app](open-the-app.md): the first page, the page shown while it starts, restarts, and refused addresses.
 - [Projects](projects.md): start one from a PDF, list and switch.
 - [Project settings](project-settings.md): rename a Project, and delete it with everything in it.
-- [Instructions](instructions.md): say how the tutor should write, for one Project or for every one.
+- [Instructions](instructions.md): say how the tutor should write, and set what it does, for one Project or for every one.
 - [Sources](sources.md): add a PDF, follow its reading, files that are refused, and a restart partway.
 - [Chapters](chapters.md): see a book's Chapters, with the rest folded away, and what shows while no model can answer.
 - [Concepts](concepts.md): start a Chapter, follow the wait in its Thread, and see its Concepts, those it shares with the map, and their details.

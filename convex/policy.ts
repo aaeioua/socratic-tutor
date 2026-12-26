@@ -8,8 +8,14 @@ import { sure } from "./checks";
 import { withResult } from "./mastery";
 import type { Standing } from "./mastery";
 
-// How many failed replies to a question it takes to have it explained in full.
-const MAX_TRIES = 3;
+/** What the Learner can choose about the steps, in the settings beside their Instructions. */
+export type Steps = {
+  // How many failed replies to a question it takes to have it explained in full, or only when they ask.
+  explainAfter: 1 | 2 | 3 | 4 | 5 | "asked";
+  // Has the tutor ask for the reason after a right answer. Otherwise it gives the reason itself.
+  asksReasons: boolean;
+};
+export const DEFAULT_STEPS: Steps = { explainAfter: 3, asksReasons: true };
 
 /** What the button sends. Typed, it does the same. */
 export const JUST_TELL_ME = "Just tell me";
@@ -61,7 +67,7 @@ export type OpenQuestion = {
 };
 
 /** The Thread, with where the Concept being taught stands. */
-export type State = Standing & {
+export type State = Standing & Steps & {
   lead: Lead;
   open?: OpenQuestion;
   // The Learner asked why with no question open, and was asked for a first idea.
@@ -109,9 +115,10 @@ export type Move =
   | { does: "ask_reason" }
   // And finishes the question first asked, if the answer was only a step towards it.
   | { does: "give_reason"; unfinished?: string; next: Next }
-  | { does: "expose_flaw" }
+  // Here and in a hint, `again` is there once there have been two failed replies or more.
+  | { does: "expose_flaw"; again?: true }
   // For an answer with something missing, there is nothing wrong to point out.
-  | { does: "hint"; strength: 1 | 2; missing: boolean }
+  | { does: "hint"; strength: 1 | 2; missing: boolean; again?: true }
   // Then a question on the same Part, or in a Review what comes next in it.
   | { does: "explain_in_full"; part: number; next?: Next }
   // Then the open question again, if there is one.
@@ -161,7 +168,7 @@ export type Ending = {
 
 /** What the tutor does with a message of this kind. */
 export function moveFor(state: State, judged: Kind): Move {
-  const { lead, parts, open, askedBack, opening, review } = state;
+  const { lead, parts, open, askedBack, opening, review, explainAfter, asksReasons } = state;
   const kind = settled(judged, open);
   if (review && !open) return withNoneOpen(review, state, kind);
   // What a Review asks about was mastered once.
@@ -178,7 +185,7 @@ export function moveFor(state: State, judged: Kind): Move {
         ...(review && { inReview: true }),
       };
     case "right_no_reason":
-      if (open && !open.askedWhy) return { does: "ask_reason" };
+      if (open && !open.askedWhy && asksReasons) return { does: "ask_reason" };
       return { does: "give_reason", ...unfinishedIn(open), next: onward(state, kind) };
     case "right_bad_reason":
     case "partial":
@@ -189,11 +196,12 @@ export function moveFor(state: State, judged: Kind): Move {
         return { does: "explain_first", part: placeOf(open.part, parts), again: true };
       }
       const tries = (open?.tries ?? 0) + 1;
-      if (open && tries >= MAX_TRIES) {
+      if (open && explainAfter !== "asked" && tries >= explainAfter) {
         return { does: "explain_in_full", part: placeOf(open.part, parts), ...(review && { next: onward(state, kind) }) };
       }
-      if (kind === "right_bad_reason") return { does: "expose_flaw" };
-      return { does: "hint", strength: tries === 1 ? 1 : 2, missing: kind === "partial" };
+      const again = tries > 2 && { again: true as const };
+      if (kind === "right_bad_reason") return { does: "expose_flaw", ...again };
+      return { does: "hint", strength: tries === 1 ? 1 : 2, missing: kind === "partial", ...again };
     }
     case "asks_fact":
       return { does: "give_fact", back: open !== undefined };

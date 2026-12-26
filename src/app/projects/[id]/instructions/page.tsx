@@ -5,6 +5,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { InstructionsBox } from "@/components/instructions-box";
 import { Page } from "@/components/page";
+import { TeachingSettings } from "@/components/teaching-settings";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOpenProject } from "@/lib/use-open-project";
 
@@ -16,8 +17,9 @@ export default function InstructionsPage() {
 
 function BothTexts({ _id: project, name }: { _id: Id<"projects">; name: string }) {
   const written = useQuery(api.instructions.get, { project });
+  const settings = useQuery(api.teachingSettings.get, { project });
 
-  if (!written) return null;
+  if (!written || !settings) return null;
   // Both stay on the page, so that a text that isn't saved yet outlives a look at the other.
   const tab = "data-[state=inactive]:hidden";
   return (
@@ -35,11 +37,13 @@ function BothTexts({ _id: project, name }: { _id: Id<"projects">; name: string }
           <InstructionsBox project={project} written={written.project}>
             Only for this Project, added to what you wrote for every Project. Where the two clash, this one wins.
           </InstructionsBox>
+          <TeachingSettings project={project} settings={settings} />
         </TabsContent>
         <TabsContent value="every" forceMount className={tab}>
           <InstructionsBox written={written.everyProject}>
             For every Project. Where it clashes with what a Project says, the Project wins.
           </InstructionsBox>
+          <TeachingSettings settings={settings} />
         </TabsContent>
       </Tabs>
     </div>

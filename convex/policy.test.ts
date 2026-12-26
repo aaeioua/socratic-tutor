@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { withResult } from "./mastery";
-import { after, KINDS, moveFor, nextPart } from "./policy";
+import { after, DEFAULT_STEPS, KINDS, moveFor, nextPart } from "./policy";
 import type { Asked, Kind, Lead, OpenQuestion, PartState, State } from "./policy";
 
 const leads: Lead[] = ["learner", "tutor"];
@@ -10,7 +10,7 @@ const failed: Kind[] = ["wrong", "partial", "right_bad_reason", "dont_know"];
 function concept(lead: Lead, ...states: PartState[]): State {
   const parts = states.map((state, i) => ({ id: "abcd"[i]!, state }));
   const asked = parts.flatMap(({ id, state }) => (state === "untouched" ? [] : [id]));
-  return { lead, status: "learning", estimate: 0.2, parts, asked, onWord: [], askedBack: false, opening: false };
+  return { ...DEFAULT_STEPS, lead, status: "learning", estimate: 0.2, parts, asked, onWord: [], askedBack: false, opening: false };
 }
 
 const first: OpenQuestion = {
@@ -224,6 +224,74 @@ describe.each(leads)("with the %s leading", (lead) => {
       explained: "a",
       open: { part: "a", root: another.question, tries: 0, helped: false, justTaught: true, missed: false },
     });
+  });
+});
+
+describe("when the tutor explains in full", () => {
+  const known = concept("learner", "shaky", "passed");
+  const does = (explainAfter: State["explainAfter"], tries: number, kind: Kind) =>
+    moveFor({ ...withOpen(known, { tries }), explainAfter }, kind).does;
+
+  test.each([1, 2, 3, 4, 5] as const)("after %i failed replies, and not before", (n) => {
+    for (const kind of failed) {
+      for (let tries = 0; tries < n - 1; tries++) expect(does(n, tries, kind)).not.toBe("explain_in_full");
+      expect(does(n, n - 1, kind)).toBe("explain_in_full");
+    }
+  });
+
+  test("a lower number counts the failed replies there were", () => {
+    expect(does(2, 3, "wrong")).toBe("explain_in_full");
+  });
+
+  test("only when asked: the second hint repeats, and says that it does", () => {
+    const hint = { does: "hint", strength: 2, missing: false };
+    const at = (tries: number) => moveFor({ ...withOpen(known, { tries }), explainAfter: "asked" }, "wrong");
+    expect(at(1)).toEqual(hint);
+    expect(at(2)).toEqual({ ...hint, again: true });
+    expect(at(20)).toEqual({ ...hint, again: true });
+    const flaw = moveFor({ ...withOpen(known, { tries: 2 }), explainAfter: "asked" }, "right_bad_reason");
+    expect(flaw).toEqual({ does: "expose_flaw", again: true });
+    expect(does("asked", 20, "wants_answer")).toBe("tell");
+  });
+
+  test.each([1, 5, "asked"] as const)("with %s, something new is still explained first when it isn't known", (explainAfter) => {
+    const state = { ...withOpen(concept("learner", "untouched", "untouched")), explainAfter };
+    expect(moveFor(state, "dont_know")).toEqual({ does: "explain_first", part: 0, again: true });
+  });
+
+  test("something wrong that answers no question gets a hint, also with one failed reply", () => {
+    const state: State = { ...concept("learner", "passed", "untouched"), explainAfter: 1 };
+    expect(moveFor(state, "wrong")).toEqual({ does: "hint", strength: 1, missing: false });
+  });
+
+  test("in a Review, one failed reply is then enough to go on", () => {
+    const review = { part: 0, next: 1 };
+    const state: State = { ...withOpen(concept("tutor", "passed")), review, explainAfter: 1 };
+    expect(moveFor(state, "wrong")).toEqual({ does: "explain_in_full", part: 0, next: { to: "next_in_review", part: 1 } });
+  });
+});
+
+describe("without asking for reasons", () => {
+  const start: State = { ...withOpen(concept("tutor", "untouched", "untouched")), asksReasons: false };
+
+  test("the tutor gives the reason at once and goes on, and the answer isn't counted", () => {
+    expect(moveFor(start, "right_no_reason")).toEqual({ does: "give_reason", next: { to: "ask", part: 1 } });
+    expect(after(start, { kind: "right_no_reason", answer: "Yes.", asked: { ...another, part: 1 } })).toMatchObject({
+      explained: "a",
+      result: { part: "a", answer: "Yes.", outcome: "not_counted" },
+      ending: { by: "answer" },
+      open: { part: "b", justTaught: false },
+    });
+  });
+
+  test("an answer that has its reason is a pass", () => {
+    expect(after(start, { kind: "right", answer: "Yes, index 2." }).result?.outcome).toBe("pass");
+  });
+
+  test("a reason that was asked for before the change still makes a pass", () => {
+    const waiting = withOpen(start, { askedWhy: true, answered: "Yes." });
+    expect(after(waiting, { kind: "right", answer: "It has index 2." }).result?.outcome).toBe("pass");
+    expect(moveFor(waiting, "dont_know").does).toBe("give_reason");
   });
 });
 
