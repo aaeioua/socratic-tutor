@@ -8,7 +8,7 @@ import { makePdf, numberedWords, prose } from "../tests/pdf";
 import type { PdfPage } from "../tests/pdf";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import type { ModelRequest, Problem } from "./model";
+import type { Access, ModelRequest } from "./model";
 import schema from "./schema";
 
 // Reading a PDF takes real time, however fast the tests turn the clock.
@@ -27,12 +27,12 @@ afterEach(() => {
 
 type Script = Step[] | ((request: ModelRequest) => Step[]);
 
-function learnerApp(script: Script, signIn: Problem | null = null) {
-  const answerWith = (script: Script, signIn: Problem | null = null) => {
+function learnerApp(script: Script, access: Access = null) {
+  const answerWith = (script: Script, access: Access = null) => {
     const scriptFor = typeof script === "function" ? script : () => script;
-    vi.stubGlobal("fetch", vi.fn(fakeFetch(scriptFor, signIn)));
+    vi.stubGlobal("fetch", vi.fn(fakeFetch(scriptFor, access)));
   };
-  answerWith(script, signIn);
+  answerWith(script, access);
   const t = convexTest(schema);
   const learner = t.withIdentity({ subject: "learner" });
 
@@ -335,15 +335,18 @@ test("with the allowance used up, the outline's top level serves until it return
 
 test("signed out, the request runs as soon as the app sees that the Learner has signed in", async () => {
   const signedOut = { message: "The app isn't signed in. Run:", command: "podman compose exec" };
-  const app = learnerApp([signedOut], signedOut);
+  const app = learnerApp([signedOut], { problem: signedOut });
   const { source } = await app.add(makePdf(book, { outline }));
   expect(await app.until(source, "waiting")).toMatchObject({ problem: signedOut });
   // Still signed out.
-  await app.learner.action(api.access.check, {});
+  await app.learner.action(api.access.check, { resume: true });
   expect((await app.chapters(source)).state).toBe("waiting");
 
   app.answerWith(sorted);
-  await app.learner.action(api.access.check, {});
+  // A look by the clock alone starts nothing. The sign-in may only seem to be in order.
+  await app.learner.action(api.access.check, { resume: false });
+  expect((await app.chapters(source)).state).toBe("waiting");
+  await app.learner.action(api.access.check, { resume: true });
 
   expect((await app.chapters(source)).state).toBe("finding");
   await app.until(source, "found");

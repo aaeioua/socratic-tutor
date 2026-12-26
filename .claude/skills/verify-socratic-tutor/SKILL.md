@@ -27,8 +27,8 @@ You need `npm ci` done, Firefox at `/usr/bin/firefox`, and Podman with `podman-c
 
 For a Project whose Chapters are ready to be taught, run `$V compose exec -T app load-sample` once it is up.
 
-- `$V up` puts the scripted model in place of `server/claude.ts`. Every feature but one uses this.
-- `$V up --model claude` runs the real `server/claude.ts`, signed out. See [claude-sign-in](features/claude-sign-in.md).
+- `$V up` puts the scripted model in place of `server/claude.ts`. Every feature but two uses this.
+- `$V up --model claude` runs the real `server/claude.ts`, signed out. See [sign-in-ends](features/sign-in-ends.md) and [claude-sign-in](features/claude-sign-in.md).
 
 A change to the code needs `$V down` and `$V up` again. If `up` fails, read what it printed, run `$V compose logs`, then `$V down`.
 
@@ -69,6 +69,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `later <days>` | Moves the open page's clock on, as if it had been left open. Loading a page puts it right again. The app's own clock stays. |
 | `eval <expression>` | Prints a value from the page. For reading only. |
 | `rows <table>` | Prints the last 100 rows of a table in `convex/schema.ts`, read by Convex's own tool. |
+| `signin <days>` | Signs in with a made-up sign-in that ends in so many days, or ended if below 0. Needs `up --model claude` and an empty database. |
 | `compose <args>` | Runs Compose on this instance: `compose logs app`, `compose restart app`. `exec` needs `-T`. Read its output, because it can fail and still exit 0. |
 
 ### Scripting a reply

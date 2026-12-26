@@ -54,4 +54,5 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.
 - [How it's going](how-its-going.md): Settings, with the measures of the tutoring.
 - [Theme](theme.md): light, dark, or as the system is set.
+- [The sign-in ends](sign-in-ends.md): the line in the last three days of a Claude sign-in. Needs `up --model claude`.
 - [Claude sign-in](claude-sign-in.md): what the Learner sees before signing in. Needs `up --model claude`.

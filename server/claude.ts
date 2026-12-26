@@ -6,7 +6,7 @@ import fs from "node:fs";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { fieldsOf } from "../convex/checks.ts";
-import type { ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/model.ts";
+import type { Access, ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/model.ts";
 import { ENGINE } from "./engine.ts";
 
 const JOBS = {
@@ -42,10 +42,15 @@ const ENVIRONMENT = {
   CLAUDE_CODE_MAX_RETRIES: "2",
 };
 
+const SIGN_IN_COMMAND = `${ENGINE} compose exec app claude-login`;
+
 const SIGNED_OUT: Problem = {
   message: "The app isn't signed in to Claude. In the app's folder, run:",
-  command: `${ENGINE} compose exec app claude-login`,
+  command: SIGN_IN_COMMAND,
 };
+
+// Using a sign-in doesn't extend it, so the Learner hears of its end this long before.
+const WARN_BEFORE_MS = 3 * 24 * 60 * 60_000;
 
 const THREAD_FORMAT = `The Thread so far comes in one message: each turn you were given is in <turn> tags, and each reply you gave is in <reply> tags. Answer only the last <turn>, and don't put <reply> tags around it.`;
 
@@ -89,12 +94,18 @@ async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
 }
 
 async function checkSignIn(res: http.ServerResponse) {
-  const problem = (await isSignedIn()) ? null : SIGNED_OUT;
-  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(problem));
+  const { loggedIn, loginExpiresAt } = await signInStatus();
+  // Without a date this is NaN, and no comparison with it holds.
+  const endsAt = typeof loginExpiresAt === "string" ? Date.parse(loginExpiresAt) : Number.NaN;
+  let access: Access = null;
+  // After the end, Claude Code still says `loggedIn`.
+  if (loggedIn !== true || endsAt <= Date.now()) access = { problem: SIGNED_OUT };
+  else if (endsAt - Date.now() <= WARN_BEFORE_MS) access = { endsAt, command: SIGN_IN_COMMAND };
+  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(access));
 }
 
 /** Asks Claude Code, which answers from what it has saved, without using the network. */
-async function isSignedIn() {
+async function signInStatus() {
   const claude = import.meta.resolve(
     `@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`,
   );
@@ -107,10 +118,7 @@ async function isSignedIn() {
       else reject(error ?? new Error("Claude Code didn't say who is signed in."));
     });
   });
-  const { loggedIn, loginExpiresAt } = fieldsOf(JSON.parse(answer));
-  // It still says `loggedIn` after this.
-  const hasExpired = typeof loginExpiresAt === "string" && Date.parse(loginExpiresAt) < Date.now();
-  return loggedIn === true && !hasExpired;
+  return fieldsOf(JSON.parse(answer));
 }
 
 type ClaudeRequest = Pick<ModelRequest, "system" | "messages"> & {

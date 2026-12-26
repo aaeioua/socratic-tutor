@@ -1,18 +1,23 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action } from "./_generated/server";
-import { accessProblem } from "./model";
+import { currentAccess } from "./model";
 import { requireOwner } from "./owner";
-import { problem } from "./schema";
+import { access } from "./schema";
 
-/** Says before the Learner writes anything why it couldn't be answered, or null. */
+/** Says before the Learner writes anything why it couldn't be answered, or that it soon can't be. */
 export const check = action({
-  args: {},
-  returns: v.union(problem, v.null()),
-  handler: async (ctx) => {
+  args: {
+    // Whether jobs that waited for the Learner to sign in go on if they can. A sign-in can be refused
+    // though it seems in order, so a page that asks again and again by itself mustn't start them each time.
+    resume: v.boolean(),
+  },
+  returns: access,
+  handler: async (ctx, { resume }) => {
     const owner = await requireOwner(ctx);
-    const problem = await accessProblem();
-    if (!problem) await ctx.runMutation(internal.jobs.resumeSignedIn, { owner });
-    return problem;
+    const found = await currentAccess();
+    const canAnswer = !found || !("problem" in found);
+    if (resume && canAnswer) await ctx.runMutation(internal.jobs.resumeSignedIn, { owner });
+    return found;
   },
 });

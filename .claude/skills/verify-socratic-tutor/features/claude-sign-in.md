@@ -1,6 +1,6 @@
 # Claude sign-in
 
-Replies come from the Learner's own Claude subscription. Until they sign in, a line at the top of every page says how to, and so does each message that wasn't answered. This is the only file that runs the real `server/claude.ts`.
+Replies come from the Learner's own Claude subscription. Until they sign in, a line at the top of every page says how to, and so does each message that wasn't answered. This file and [The sign-in ends](sign-in-ends.md) are the only ones that run the real `server/claude.ts`.
 
 ## Sub-features
 

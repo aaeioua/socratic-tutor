@@ -20,7 +20,7 @@ The replies come from your own Claude subscription. Sign in once, which takes ab
 podman compose exec app claude-login
 ```
 
-It prints an address to open in your browser, then asks for the code you get there. The sign-in survives an update and ends after about four weeks; the same command renews it.
+It prints an address to open in your browser, then asks for the code you get there. The sign-in survives an update and ends after about four weeks. From three days before, a line at the bottom of the left column says when; the same command renews it.
 
 To see how it teaches, add a sample Project, made from three chapters of Judson's *Abstract Algebra*, and write anything in one of its Threads:
 

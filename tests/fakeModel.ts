@@ -1,7 +1,8 @@
 // The scripted fake: stands in for server/claude.ts, at the same address and in
 // the same form. It isn't in the app's image, so an install can't choose it.
+import fs from "node:fs";
 import http from "node:http";
-import type { ModelEvent, ModelRequest, Problem } from "../convex/model.ts";
+import type { Access, ModelEvent, ModelRequest, Problem } from "../convex/model.ts";
 
 /**
  * Text to write, a wait in milliseconds, or starting the text over. Or how it
@@ -60,25 +61,29 @@ export function play(script: Step[], signal?: AbortSignal | null): Response {
 
 /**
  * A stand-in for `fetch` that answers each request with the script made for it,
- * and says whether the app is signed in.
+ * and says how the app's sign-in stands.
  */
 export function fakeFetch(
   scriptFor: (request: ModelRequest) => Step[],
-  signIn: Problem | null = null,
+  access: Access = null,
 ): typeof fetch {
   return async (_url, init) => {
-    if (init?.method !== "POST") return Response.json(signIn);
+    if (init?.method !== "POST") return Response.json(access);
     return play(scriptFor(JSON.parse(init.body as string) as ModelRequest), init.signal);
   };
 }
+
+/** In the app's container. A test writes an Access here, and without it all is well. */
+export const ACCESS_FILE = "/tmp/access.json";
 
 /** Same as in server/claude.ts, which tests/browser/compose.yaml puts this file in place of. */
 export function openModelAddress(port: number, secret: string) {
   const server = http.createServer((req, res) => {
     void (async () => {
       if (req.headers.authorization !== `Bearer ${secret}`) return res.writeHead(401).end();
-      // Always signed in.
-      if (req.method !== "POST") return res.end("null");
+      if (req.method !== "POST") {
+        return res.end(fs.existsSync(ACCESS_FILE) ? fs.readFileSync(ACCESS_FILE) : "null");
+      }
       const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
       const reply = play(scriptIn(request) ?? usual(request));
       for await (const line of reply.body!) res.write(line);

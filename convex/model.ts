@@ -1,6 +1,6 @@
 import type { Infer } from "convex/values";
 import { sure } from "./checks";
-import type { problem } from "./schema";
+import type { access, problem } from "./schema";
 
 /**
  * The one way the app asks a model for anything. Nothing outside this file and
@@ -27,6 +27,9 @@ export type ModelMessage = {
 type Image = { type: "image/png" | "image/jpeg" | "image/webp"; base64: string };
 
 export type Problem = Infer<typeof problem>;
+
+/** What the address answers when it is asked for nothing else. */
+export type Access = Infer<typeof access>;
 
 /** What the address sends back, one JSON object a line. The last says how it ended. */
 export type ModelEvent =
@@ -144,16 +147,11 @@ export async function askForWhole(
   }
 }
 
-/** Why no model can answer until the Learner does something, or null if none is known. */
-export async function accessProblem(): Promise<Problem | null> {
-  try {
-    const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) });
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
-    return (await response.json()) as Problem | null;
-  } catch (error) {
-    console.error("The model's address failed:", error);
-    return null;
-  }
+/** Asks no model. Fails if the address can't be reached, which says nothing about the access. */
+export async function currentAccess() {
+  const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
+  return (await response.json()) as Access;
 }
 
 async function call(init: RequestInit) {

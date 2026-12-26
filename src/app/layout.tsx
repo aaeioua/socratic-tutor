@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
-import { AccessNotice } from "@/components/access-notice";
+import { AccessCheck, AccessNotice } from "@/components/access";
 import { Connection } from "@/components/connection";
 import { LeftColumn } from "@/components/left-column";
 import { TimeZone } from "@/components/time-zone";
@@ -41,15 +41,17 @@ export default async function Layout({ children }: { children: ReactNode }) {
       <body>
         <Connection>
           <TimeZone />
-          <div className="flex h-dvh flex-col">
-            <AccessNotice />
-            <div className="flex min-h-0 flex-1">
-              <aside className="hidden w-64 shrink-0 overflow-y-auto border-r bg-muted wide:block">
-                <LeftColumn />
-              </aside>
-              {children}
+          <AccessCheck>
+            <div className="flex h-dvh flex-col">
+              <AccessNotice />
+              <div className="flex min-h-0 flex-1">
+                <aside className="hidden w-64 shrink-0 overflow-y-auto border-r bg-muted wide:block">
+                  <LeftColumn />
+                </aside>
+                {children}
+              </div>
             </div>
-          </div>
+          </AccessCheck>
         </Connection>
       </body>
     </html>

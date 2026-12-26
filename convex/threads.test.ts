@@ -607,18 +607,19 @@ test("another owner can neither read nor write in a Project or Thread", async ()
 });
 
 test.each([
-  ["signed out", { message: "The app isn't signed in. Run:", command: "podman compose exec" }],
+  ["signed out", { problem: { message: "The app isn't signed in. Run:", command: "podman compose exec" } }],
+  ["about to end", { endsAt: Date.UTC(2026, 11, 29), command: "podman compose exec" }],
   ["signed in", null],
-])("the page can ask whether the app is signed in: %s", async (_name, problem) => {
+])("the page can ask how the app's sign-in stands: %s", async (_name, access) => {
   const app = await learnerWithProject([]);
-  vi.stubGlobal("fetch", fakeFetch(() => [], problem));
+  vi.stubGlobal("fetch", fakeFetch(() => [], access));
 
-  expect(await app.learner.action(api.access.check, {})).toEqual(problem);
+  expect(await app.learner.action(api.access.check, { resume: false })).toEqual(access);
 });
 
-test("an address that can't be reached isn't taken for being signed out", async () => {
+test("an address that can't be reached says nothing about the sign-in", async () => {
   const app = await learnerWithProject([]);
   vi.stubGlobal("fetch", () => Promise.reject(new Error("refused")));
 
-  expect(await app.learner.action(api.access.check, {})).toBeNull();
+  await expect(app.learner.action(api.access.check, { resume: true })).rejects.toThrow("refused");
 });

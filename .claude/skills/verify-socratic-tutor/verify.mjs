@@ -56,6 +56,7 @@ const commands = {
   eval: (code) => act(async (page) => console.log(JSON.stringify(await page.evaluate(code)))),
   proof,
   rows,
+  signin: madeUpSignIn,
   // Straight to the terminal, because Compose can fail and still exit 0.
   compose: (...args) => void compose(args, load(), { stdio: "inherit" }),
 };
@@ -321,6 +322,25 @@ async function withPage(action) {
 }
 
 /** Moves the open page's clock on, until the page is loaded again. The app's own stays. */
+/** Signs the app in with a sign-in that Claude Code takes for a real one until it is used. */
+function madeUpSignIn(days) {
+  if (load().model !== "claude") throw new Error("It needs `up --model claude`.");
+  if (!Number(days)) throw new Error("Give the days until it ends, below 0 for one that has ended.");
+  const now = Date.now();
+  const claudeAiOauth = {
+    accessToken: "made-up",
+    refreshToken: "made-up",
+    expiresAt: now + 60 * 60 * 1000,
+    refreshTokenExpiresAt: now + Number(days) * 24 * 60 * 60 * 1000,
+    scopes: ["user:inference"],
+    subscriptionType: "pro",
+  };
+  const write = 'cat > "$0" && chmod 644 "$0"';
+  compose(["exec", "-T", "app", "sh", "-c", write, "/claude/.credentials.json"], load(), {
+    input: JSON.stringify({ claudeAiOauth }),
+  });
+}
+
 async function letDaysPass(page, days) {
   if (!(days > 0)) throw new Error("Give a number of days.");
   await page.evaluate((time) => {

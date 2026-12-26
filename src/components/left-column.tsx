@@ -7,6 +7,7 @@ import { useParams, usePathname } from "next/navigation";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { SignInEnds } from "@/components/access";
 import { Choice } from "@/components/choice";
 import { ThreadList } from "@/components/thread-list";
 import { useTheme } from "@/lib/theme";
@@ -49,6 +50,7 @@ export function LeftColumn() {
       </nav>
       <div className="mt-auto p-2">
         <div className="p-2">
+          <SignInEnds />
           <FailedBackup />
           <Choice name="Theme" options={THEMES} chosen={theme} onChoose={chooseTheme} />
         </div>

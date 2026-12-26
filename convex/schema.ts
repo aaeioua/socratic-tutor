@@ -17,6 +17,16 @@ export const problem = v.object({
   until: v.optional(v.number()),
 });
 
+/**
+ * What the Learner should know before writing anything: why no model can answer, or
+ * when the sign-in ends and what to run in the app's folder before then.
+ */
+export const access = v.union(
+  v.object({ problem }),
+  v.object({ endsAt: v.number(), command: v.string() }),
+  v.null(),
+);
+
 /** What the tutor can look up before it replies. */
 export const lookupKind = v.union(v.literal("search"), v.literal("pages"), v.literal("concept"));
 
