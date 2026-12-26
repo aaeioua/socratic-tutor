@@ -4,11 +4,21 @@ import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
+import { ENOUGH_PASSED, ENOUGH_REVIEWS, FIRST_GAP } from "../../convex/reviewDates";
 import { messageOf } from "@/lib/message-of";
+import { cn } from "@/lib/utils";
 
 type Measures = FunctionReturnType<typeof api.measures.get>;
 
-const MEASURES: { of: keyof Measures; name: string; means: string }[] = [
+type Count = { count: number; of: number };
+
+const VERDICTS: Record<Measures["firstReviews"]["verdict"], string> = {
+  too_early: `It is too early to tell. That takes ${ENOUGH_REVIEWS} first Reviews.`,
+  too_few: `That is under ${ENOUGH_PASSED * 100}%, so mastery may be too easy, or the first gap of ${FIRST_GAP} days too long.`,
+  enough: `Under ${ENOUGH_PASSED * 100}% would suggest that mastery is too easy, or the first gap of ${FIRST_GAP} days too long.`,
+};
+
+const MEASURES: { of: Exclude<keyof Measures, "firstReviews" | "laterReviews">; name: string; means: string }[] = [
   {
     of: "passedAfterExplanation",
     name: "Next question passed after a full explanation",
@@ -63,7 +73,37 @@ export function HowItsGoing() {
       )}
       {measures && (
         <>
-          <dl className="mt-6 divide-y border-y">
+          <section aria-labelledby="first-reviews" className="mt-8">
+            <h2 id="first-reviews" className="font-semibold">
+              First Reviews passed
+            </h2>
+            <Share {...measures.firstReviews} isLeading />
+            <p className="mt-2">{VERDICTS[measures.firstReviews.verdict]}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              How often you still knew a Part of a mastered Concept when it was first Due, about {FIRST_GAP} days after you passed
+              it. It is the best sign of whether mastered means mastered.
+            </p>
+          </section>
+          <section aria-labelledby="later-reviews" className="mt-8">
+            <h2 id="later-reviews" className="font-semibold">
+              Later Reviews passed
+            </h2>
+            <dl className="mt-2 grid grid-cols-3 gap-4">
+              {measures.laterReviews.map(({ gap, ...share }) => (
+                <div key={gap}>
+                  <dt className="text-sm text-muted-foreground">After {gap} days</dt>
+                  <dd className="mt-1">
+                    <Share {...share} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Each pass when a Part is Due makes the time to its next Review longer, up to 180 days. After “I know this”, the first one
+              comes after 90 days.
+            </p>
+          </section>
+          <dl className="mt-8 divide-y border-y">
             {MEASURES.map(({ of, name, means }) => (
               <div key={of} className="py-5">
                 <dt className="font-semibold">{name}</dt>
@@ -75,9 +115,10 @@ export function HowItsGoing() {
             ))}
           </dl>
           <p className="mt-6 text-sm text-muted-foreground">
-            The first three count from the version of the app that brought this page, because older ones didn&apos;t
-            record enough. The second and third are out of all questions that ended, not those you left open. The last one
-            covers all your answers.
+            Every pass or miss on a Part that was Due counts here as a Review, also in ordinary tutoring. Those{" "}
+            {FIRST_GAP} days after a miss are left out. The figures on full explanations, “Just tell me” and the explanation limit only count from the version of
+            the app that began to record them. The last two of these are out of all questions that ended, not those you
+            left open.
           </p>
         </>
       )}
@@ -85,10 +126,10 @@ export function HowItsGoing() {
   );
 }
 
-function Share({ count, of }: Measures[keyof Measures]) {
+function Share({ count, of, isLeading = false }: Count & { isLeading?: boolean }) {
   if (of === 0) return <p className="text-muted-foreground">Nothing to count yet</p>;
   return (
-    <p className="text-2xl font-semibold tabular-nums">
+    <p className={cn("font-semibold tabular-nums", isLeading ? "text-5xl" : "text-2xl")}>
       {count} of {of}
     </p>
   );

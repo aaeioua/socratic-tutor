@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dayIn, reviewDatesFrom, startOfDay, toReview } from "./reviewDates";
+import { dayIn, reviewDatesFrom, reviewsFrom, startOfDay, toReview, verdictOn } from "./reviewDates";
 import type { Dated } from "./reviewDates";
 
 const pass = (part: string, at: string): Dated => ({ part, kind: "right", outcome: "pass", at: Date.parse(at) });
@@ -137,4 +137,77 @@ test("a Review takes missed Parts first, then the longest Due, and none that isn
   const dates = [{ part: "due", on: 10 }, { part: "later", on: 11 }, { part: "longer", on: 3 }, { part: "missed" }];
   expect(toReview(dates, 10).map(({ part }) => part)).toEqual(["missed", "longer", "due"]);
   expect(toReview(undefined, 10)).toEqual([]);
+});
+
+/** The gap and the outcome of each answer that was a Review, for a Concept with Parts a and b. */
+const reviews = (log: Dated[], timeZone = "UTC") =>
+  reviewsFrom(["a", "b"], log, timeZone).map(({ gap, isPassed }) => [gap, isPassed ? "pass" : "miss"]);
+
+test("the first pass or miss on each Part once it is Due is its first Review", () => {
+  expect(reviews(MASTERED)).toEqual([]);
+  const log = [...MASTERED, pass("a", "2027-01-11T12:00Z"), miss("b", "2027-01-20T12:00Z")];
+  expect(reviews(log)).toEqual([[7, "pass"], [7, "miss"]]);
+});
+
+test("an early pass is no Review, and the answer after the gap it began again is the first", () => {
+  const log = [...MASTERED, pass("a", "2027-01-10T12:00Z"), pass("a", "2027-01-16T12:00Z")];
+  expect(reviews(log)).toEqual([]);
+  expect(reviews([...log, miss("a", "2027-01-23T12:00Z")])).toEqual([[7, "miss"]]);
+});
+
+test("a result that isn't counted is no Review, and the next pass or miss decides", () => {
+  const log = [...MASTERED, uncounted("a", "2027-01-11T12:00Z")];
+  expect(reviews(log)).toEqual([]);
+  expect(reviews([...log, pass("a", "2027-01-11T12:05Z")])).toEqual([[7, "pass"]]);
+});
+
+test("the 7 days after a miss are left out, also after an early pass, and the gaps after them count", () => {
+  const log = [...MASTERED, miss("a", "2027-01-11T12:00Z"), pass("a", "2027-01-11T12:05Z")];
+  log.push(pass("a", "2027-01-12T12:00Z"), pass("a", "2027-01-19T12:00Z"));
+  expect(reviews(log)).toEqual([[7, "miss"]]);
+  log.push(pass("a", "2027-02-18T12:00Z"));
+  expect(reviews(log)).toEqual([[7, "miss"], [30, "pass"]]);
+});
+
+test("a Part missed early has no first Review", () => {
+  const log = [...MASTERED, miss("a", "2027-01-09T12:00Z"), pass("a", "2027-01-09T12:05Z"), pass("a", "2027-01-16T12:00Z")];
+  expect(reviews(log)).toEqual([]);
+});
+
+test("a miss before the Concept was mastered leaves the first gap as it is", () => {
+  const log = [miss("a", "2027-01-01T09:00Z"), ...MASTERED, pass("a", "2027-01-05T12:00Z"), pass("a", "2027-01-12T12:00Z")];
+  expect(reviews(log)).toEqual([[7, "pass"]]);
+});
+
+test("each later gap counts by its length, and 180 days every time", () => {
+  const log = [...MASTERED];
+  for (const day of ["2027-01-11", "2027-02-10", "2027-05-11", "2027-11-07"]) log.push(pass("a", `${day}T12:00Z`));
+  log.push(miss("a", "2028-05-05T12:00Z"));
+  expect(reviews(log)).toEqual([[7, "pass"], [30, "pass"], [90, "pass"], [180, "pass"], [180, "miss"]]);
+});
+
+test("after I know this, the first Review is one of the 90-day gap", () => {
+  const log = [says("i_know_this", "2027-01-01T12:00Z"), pass("a", "2027-03-31T12:00Z"), miss("b", "2027-04-01T12:00Z")];
+  expect(reviews(log)).toEqual([[90, "miss"]]);
+});
+
+test("I don't know this keeps the Reviews before it, and the Parts have a first one again once mastered again", () => {
+  const log = [...MASTERED, miss("a", "2027-01-11T12:00Z"), says("i_dont_know_this", "2027-01-12T12:00Z")];
+  log.push(pass("a", "2027-02-15T12:00Z"), pass("b", "2027-02-15T12:00Z"), pass("a", "2027-02-16T12:00Z"));
+  expect(reviews(log)).toEqual([[7, "miss"]]);
+  expect(reviews([...log, pass("a", "2027-02-23T12:00Z")])).toEqual([[7, "miss"], [7, "pass"]]);
+});
+
+test("whether an answer was early goes by the Learner's calendar", () => {
+  const log = [...MASTERED, pass("a", "2027-01-05T02:00Z"), pass("a", "2027-01-11T12:00Z")];
+  expect(reviews(log, "Europe/London")).toEqual([]);
+  expect(reviews(log, "Pacific/Auckland")).toEqual([[7, "pass"]]);
+});
+
+test("first Reviews say something from 30 on, and under 80% is too few", () => {
+  expect(verdictOn({ count: 0, of: 0 })).toBe("too_early");
+  expect(verdictOn({ count: 0, of: 29 })).toBe("too_early");
+  expect(verdictOn({ count: 23, of: 30 })).toBe("too_few");
+  expect(verdictOn({ count: 24, of: 30 })).toBe("enough");
+  expect(verdictOn({ count: 79, of: 100 })).toBe("too_few");
 });

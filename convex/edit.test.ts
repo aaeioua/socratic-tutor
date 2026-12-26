@@ -354,7 +354,7 @@ test("the measures count neither the withdrawal by an edit nor what the old mess
   await edits(app, "Yes.", reply("right"));
 
   const none = { count: 0, of: 0 };
-  expect(await measures(app)).toEqual({
+  expect(await measures(app)).toMatchObject({
     passedAfterExplanation: none,
     justTellMe: { count: 0, of: 1 },
     limitReached: { count: 0, of: 1 },

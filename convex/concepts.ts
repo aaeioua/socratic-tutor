@@ -95,7 +95,7 @@ export async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
   return [...Map.groupBy(concepts, place)].sort(([a], [b]) => a - b).flatMap(([, some]) => some);
 }
 
-function conceptsOf(ctx: QueryCtx, project: Id<"projects">) {
+export function conceptsOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("concepts")
     .withIndex("by_project", (q) => q.eq("project", project))

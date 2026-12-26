@@ -4,6 +4,7 @@ import type { Step } from "../tests/fakeModel";
 import { learnerInThread, learnerWithQuestion } from "../tests/learnerInThread";
 import { api, internal } from "./_generated/api";
 import type { Kind } from "./policy";
+import { dayIn } from "./reviewDates";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
@@ -20,9 +21,15 @@ const reply = (kind: Kind, asked = ""): Step[] => [judged(kind), "The reply.", a
 type App = Awaited<ReturnType<typeof learnerInThread>>;
 const measures = ({ learner }: App) => learner.action(api.measures.get);
 
+const none = { count: 0, of: 0 };
+const NO_REVIEWS = {
+  firstReviews: { ...none, verdict: "too_early" },
+  laterReviews: [{ gap: 30, ...none }, { gap: 90, ...none }, { gap: 180, ...none }],
+};
+
 test("before anything is answered, there is nothing to count", async () => {
-  const none = { count: 0, of: 0 };
   expect(await measures(await learnerWithQuestion())).toEqual({
+    ...NO_REVIEWS,
     passedAfterExplanation: none,
     justTellMe: none,
     limitReached: none,
@@ -164,8 +171,8 @@ test("answers from before this version count only as results", async () => {
     }
   });
 
-  const none = { count: 0, of: 0 };
   expect(await measures(app)).toEqual({
+    ...NO_REVIEWS,
     passedAfterExplanation: none,
     justTellMe: none,
     limitReached: none,
@@ -189,4 +196,86 @@ test("a log too long to read at once is counted whole", async () => {
     for (let i = 0; i < 1200; i++) await db.insert("log", ending);
   });
   expect((await measures(app)).justTellMe).toEqual({ count: 1201, of: 1201 });
+});
+
+const comesOn = (day: string) => vi.setSystemTime(new Date(`${day}T12:00Z`));
+const first = async (app: App) => {
+  const { count, of } = (await measures(app)).firstReviews;
+  return [count, of];
+};
+const later = async (app: App) => (await measures(app)).laterReviews.map(({ gap, count, of }) => [gap, count, of]);
+
+/** A Learner who mastered a Concept on 1 January, with a question on its first Part open. Both Parts are Due on the 8th. */
+async function learnerWhoMastered() {
+  comesOn("2027-01-01");
+  const app = await learnerWithQuestion();
+  await app.says("Yes.", reply("right", ON_SECOND));
+  await app.says("Always.", reply("right", ON_FIRST));
+  await app.says("Yes.", reply("right", ON_FIRST));
+  expect((await app.details()).status).toBe("mastered");
+  return app;
+}
+
+test("an answer in ordinary tutoring is a first Review once the Part is Due, and then one of the later gaps", async () => {
+  const app = await learnerWhoMastered();
+  comesOn("2027-01-07");
+  await app.says("Yes.", reply("right", ON_SECOND));
+  expect(await first(app)).toEqual([0, 0]);
+
+  comesOn("2027-01-08");
+  await app.says("Always.", reply("right", ON_FIRST));
+  expect(await first(app)).toEqual([1, 1]);
+  // The early answer began the gap of the first Part again.
+  comesOn("2027-01-14");
+  await app.says("Yes.", reply("right", ON_SECOND));
+  expect(await first(app)).toEqual([2, 2]);
+  expect(await later(app)).toEqual([[30, 0, 0], [90, 0, 0], [180, 0, 0]]);
+
+  comesOn("2027-02-07");
+  await app.says("Always.", reply("right", ON_SECOND));
+  comesOn("2027-05-08");
+  await app.says("Never.", reply("wrong"));
+  expect(await first(app)).toEqual([2, 2]);
+  expect(await later(app)).toEqual([[30, 1, 1], [90, 0, 1], [180, 0, 0]]);
+});
+
+test("an answer in a Review counts the same, also once its Thread is deleted", async () => {
+  const app = await learnerWhoMastered();
+  comesOn("2027-01-08");
+  const { learner, project } = app;
+  app.willAnswer(reply("other", ON_FIRST));
+  const thread = await learner.mutation(api.reviews.begin, { project, today: dayIn("UTC")(Date.now()) });
+  app.thread = thread;
+  await app.replyEnds();
+  await app.says("Yes, its index is 2.", reply("right"));
+  expect(await first(app)).toEqual([1, 1]);
+
+  await learner.mutation(api.threads.remove, { thread });
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(await first(app)).toEqual([1, 1]);
+});
+
+test("a result withdrawn as misjudged is no first Review, and neither is one that isn't counted", async () => {
+  const app = await learnerWhoMastered();
+  comesOn("2027-01-08");
+  await app.says("Yes, as its index is 2.", reply("wrong", SMALLER));
+  expect(await first(app)).toEqual([0, 1]);
+  await app.says("But that is right!", [judged("pushback", { misjudged: true }), "You are right."]);
+  expect(await first(app)).toEqual([0, 0]);
+
+  await app.says("Another", reply("other", ON_SECOND));
+  await app.says("Mostly.", reply("partial", asks(2, "What does a kernel hold?", "What goes to e.")));
+  await app.says("What goes to e.", reply("right"));
+  expect((await app.outcomes()).at(-1)).toEqual(["right", "not_counted"]);
+  expect(await first(app)).toEqual([0, 0]);
+});
+
+test("an answer is early or not by the Learner's calendar", async () => {
+  const app = await learnerWhoMastered();
+  vi.setSystemTime(new Date("2027-01-08T05:00Z"));
+  await app.says("Yes.", reply("right"));
+  expect(await first(app)).toEqual([1, 1]);
+  // In Auckland, the Concept was mastered on the 2nd, so the Part is Due on the 9th.
+  await app.learner.mutation(api.settings.reportTimeZone, { timeZone: "Pacific/Auckland" });
+  expect(await first(app)).toEqual([0, 0]);
 });

@@ -13,7 +13,7 @@ import type { PartId } from "./policy";
 import { reviewDatesFrom } from "./reviewDates";
 import type { ReviewDate } from "./reviewDates";
 import schema from "./schema";
-import { settingsOf } from "./settings";
+import { timeZoneOf } from "./settings";
 import type { AskedBefore } from "./tutorPrompt";
 
 // A Concept gets a few for each of its Parts, up to two a question, and corrections are made by hand, so this is
@@ -347,8 +347,7 @@ async function addToLog(ctx: MutationCtx, concept: Doc<"concepts">, at: number, 
 async function saveStanding(ctx: MutationCtx, concept: Doc<"concepts">) {
   const log = await logOn(ctx, concept);
   const { status, estimate } = standingOn(concept, log);
-  // Until a browser has reported one, days are those of the server.
-  const timeZone = (await settingsOf(ctx.db, concept.owner))?.timeZone ?? "UTC";
+  const timeZone = await timeZoneOf(ctx.db, concept.owner);
   const reviewDates = reviewDatesFrom(partIds(concept), countingIn(log), timeZone);
   if (
     status === concept.status &&

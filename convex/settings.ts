@@ -32,6 +32,11 @@ export function settingsOf(db: QueryCtx["db"], owner: string) {
     .unique();
 }
 
+/** The Learner's time zone. Until a browser has reported one, days are those of the server. */
+export async function timeZoneOf(db: QueryCtx["db"], owner: string) {
+  return (await settingsOf(db, owner))?.timeZone ?? "UTC";
+}
+
 function isTimeZone(name: string) {
   try {
     dayIn(name);

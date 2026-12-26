@@ -4,19 +4,37 @@ import type { Infer } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, internalQuery } from "./_generated/server";
+import { conceptsOf } from "./concepts";
 import { requireOwner } from "./owner";
+import { FIRST_GAP, LATER_GAPS, reviewsFrom, verdictOn } from "./reviewDates";
+import type { Dated, Reviewed } from "./reviewDates";
 import schema from "./schema";
+import { timeZoneOf } from "./settings";
 
 const READ_AT_ONCE = 1000;
 // Convex allows 16 MiB, and a record has 1 MiB at most.
 const BYTES_AT_ONCE = 8 * 1024 * 1024;
 
-const ending = schema.tables.log.validator.fields.entry.members[3];
-const { part, by } = ending.fields;
+const { concept, at, entry } = schema.tables.log.validator.fields;
+const [result, , correction, ending] = entry.members;
+const { part, kind, outcome } = result.fields;
+const { says, parts } = correction.fields;
+const { by } = ending.fields;
 
 /** What the measures need of an entry in the log. */
 const noted = v.union(
-  v.object({ type: v.literal("result"), _id: v.id("log"), part, isPassed: v.boolean(), replySeen: v.boolean() }),
+  v.object({
+    type: v.literal("result"),
+    _id: v.id("log"),
+    concept,
+    at,
+    part,
+    kind,
+    outcome,
+    isRightUnaided: v.boolean(),
+    replySeen: v.boolean(),
+  }),
+  v.object({ type: v.literal("correction"), _id: v.id("log"), concept, at, says, parts }),
   v.object({ type: v.literal("withdrawal"), result: v.id("log"), isEdit: v.boolean() }),
   v.object({ type: v.literal("ending"), _id: v.id("log"), part, by }),
 );
@@ -24,6 +42,13 @@ type Noted = Infer<typeof noted>;
 
 const share = v.object({ count: v.number(), of: v.number() });
 const measures = v.object({
+  // Of the answers on a Part that was Due 7 days after it was passed, but not after a miss.
+  firstReviews: v.object({
+    ...share.fields,
+    verdict: v.union(v.literal("too_early"), v.literal("too_few"), v.literal("enough")),
+  }),
+  // The same after each of the longer gaps, in days.
+  laterReviews: v.array(v.object({ gap: v.number(), ...share.fields })),
   // Of the next questions on a Part that gave a result after it was explained in full.
   passedAfterExplanation: share,
   // Both of the questions that ended.
@@ -40,15 +65,40 @@ export const get = action({
   handler: async (ctx) => {
     await requireOwner(ctx);
     const log: Noted[] = [];
+    const reviews: Reviewed[] = [];
     for (const { _id: project } of await ctx.runQuery(api.projects.list)) {
+      const ofProject: Noted[] = [];
       let cursor: string | null = null;
       do {
         const some: Some = await ctx.runQuery(internal.measures.someOfLog, { project, cursor });
-        log.push(...some.entries);
+        ofProject.push(...some.entries);
         cursor = some.next;
       } while (cursor !== null);
+      const { timeZone, concepts }: Needed = await ctx.runQuery(internal.measures.neededForReviews, { project });
+      const counting = Map.groupBy(countingIn(ofProject), (one) => one.concept);
+      for (const { _id, parts } of concepts) reviews.push(...reviewsFrom(parts, counting.get(_id) ?? [], timeZone));
+      for (const one of ofProject) log.push(one);
     }
-    return measuresFrom(log);
+    return { ...reviewMeasuresFrom(reviews), ...measuresFrom(log) };
+  },
+});
+
+const needed = v.object({ timeZone: v.string(), concepts: v.array(v.object({ _id: concept, parts })) });
+type Needed = Infer<typeof needed>;
+
+/** What the dates of a Project's Reviews go by, besides the log: its Concepts with their Parts, and the Learner's time zone. */
+export const neededForReviews = internalQuery({
+  args: { project: v.id("projects") },
+  returns: needed,
+  handler: async (ctx, { project }) => {
+    const owner = (await ctx.db.get(project))?.owner;
+    // It has been deleted since the count began.
+    if (owner === undefined) return { timeZone: "UTC", concepts: [] };
+    const concepts = await conceptsOf(ctx, project);
+    return {
+      timeZone: await timeZoneOf(ctx.db, owner),
+      concepts: concepts.map(({ _id, parts }) => ({ _id, parts: parts.map(({ id }) => id) })),
+    };
   },
 });
 
@@ -65,7 +115,7 @@ export const someOfLog = internalQuery({
       .query("log")
       .withIndex("by_project", (q) => q.eq("project", project))
       .paginate({ numItems: READ_AT_ONCE, maximumBytesRead: BYTES_AT_ONCE, cursor });
-    const entries = page.flatMap(({ _id, entry }): Noted[] => {
+    const entries = page.flatMap(({ _id, concept, at, entry }): Noted[] => {
       switch (entry.type) {
         case "result":
           // Straight after an explanation, a right answer doesn't count for the Concept, but it is one.
@@ -73,8 +123,12 @@ export const someOfLog = internalQuery({
             {
               type: entry.type,
               _id,
+              concept,
+              at,
               part: entry.part,
-              isPassed: entry.kind === "right" && entry.helped === false,
+              kind: entry.kind,
+              outcome: entry.outcome,
+              isRightUnaided: entry.kind === "right" && entry.helped === false,
               replySeen: entry.replySeen === true,
             },
           ];
@@ -82,6 +136,8 @@ export const someOfLog = internalQuery({
           return [{ type: entry.type, result: entry.result, isEdit: entry.by === "edit" }];
         case "ending":
           return [{ type: entry.type, _id, part: entry.part, by: entry.by }];
+        case "correction":
+          return [{ type: entry.type, _id, concept, at, says: entry.says, parts: entry.parts }];
         default:
           return [];
       }
@@ -90,8 +146,28 @@ export const someOfLog = internalQuery({
   },
 });
 
-/** Works them out from a log that has each Project's entries in the order of time. */
-function measuresFrom(all: Noted[]): Infer<typeof measures> {
+/** The results and corrections that the Concepts go by. */
+function countingIn(log: Noted[]): (Dated & { concept: Id<"concepts"> })[] {
+  const withdrawn = new Set(log.flatMap((entry) => (entry.type === "withdrawal" ? [entry.result] : [])));
+  return log.flatMap((entry) =>
+    (entry.type === "result" || entry.type === "correction") && !withdrawn.has(entry._id) ? [entry] : [],
+  );
+}
+
+function reviewMeasuresFrom(reviews: Reviewed[]) {
+  const after = (gap: Reviewed["gap"]) => {
+    const some = reviews.filter((one) => one.gap === gap);
+    return { count: some.filter(({ isPassed }) => isPassed).length, of: some.length };
+  };
+  const first = after(FIRST_GAP);
+  return {
+    firstReviews: { ...first, verdict: verdictOn(first) },
+    laterReviews: LATER_GAPS.map((gap) => ({ gap, ...after(gap) })),
+  };
+}
+
+/** Works out the others from a log that has each Project's entries in the order of time. */
+function measuresFrom(all: Noted[]) {
   const withdrawnBy = (isEdit: boolean) =>
     new Set<Id<"log">>(all.flatMap((entry) => (entry.type === "withdrawal" && entry.isEdit === isEdit ? [entry.result] : [])));
   // What came of a message that was edited is as if it had never been.
@@ -107,7 +183,7 @@ function measuresFrom(all: Noted[]): Infer<typeof measures> {
   const explained = new Set<string>();
   for (const entry of log) {
     if (entry.type === "ending" && entry.by !== "answer") explained.add(entry.part);
-    if (entry.type === "result" && !withdrawn.has(entry._id) && !entry.replySeen && explained.delete(entry.part)) passedAfter.push(entry.isPassed);
+    if (entry.type === "result" && !withdrawn.has(entry._id) && !entry.replySeen && explained.delete(entry.part)) passedAfter.push(entry.isRightUnaided);
   }
   return {
     passedAfterExplanation: { count: passedAfter.filter(Boolean).length, of: passedAfter.length },
