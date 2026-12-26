@@ -16,9 +16,8 @@ import {
 } from "./bookContents";
 import type { BookPage, OutlineEntry } from "./bookContents";
 import { sure } from "./checks";
-import { attempt } from "./jobs";
+import { askForJob, attempt } from "./jobs";
 import type { Attempt } from "./jobs";
-import { askForWhole } from "./model";
 import type { NoReply } from "./model";
 
 // A page has a few passages, or some dozens at most.
@@ -41,7 +40,7 @@ export const run = internalAction({
     };
 
     const request = contentsRequest(outline, pages);
-    const answer = await askForWhole("concept_map", { system: SYSTEM, text: request.text });
+    const answer = await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: request.text });
     if ("problem" in answer) return await makeDo(answer);
 
     const starts = request.read(answer.reply);

@@ -22,9 +22,14 @@ export async function requireProject(ctx: QueryCtx, owner: string, id: Id<"proje
   }
 }
 
+/** Whether a record is in one of the owner's Projects. While a deleted one is cleared, some of its records are still there. */
+async function isInProject(ctx: QueryCtx, owner: string, record: { owner: string; project: Id<"projects"> } | null) {
+  return record?.owner === owner && (await ctx.db.get(record.project)) !== null;
+}
+
 export async function requireThread(ctx: QueryCtx, owner: string, id: Id<"threads">) {
   const thread = await ctx.db.get(id);
-  if (thread?.owner !== owner) {
+  if (!thread || !(await isInProject(ctx, owner, thread))) {
     throw new ConvexError({ code: "NO_THREAD", message: "This Thread doesn't exist." });
   }
   return thread;
@@ -32,7 +37,7 @@ export async function requireThread(ctx: QueryCtx, owner: string, id: Id<"thread
 
 export async function requireChapter(ctx: QueryCtx, owner: string, id: Id<"chapters">) {
   const chapter = await ctx.db.get(id);
-  if (chapter?.owner !== owner) {
+  if (!chapter || !(await isInProject(ctx, owner, await ctx.db.get(chapter.source)))) {
     throw new ConvexError({ code: "NO_CHAPTER", message: "This Chapter doesn't exist." });
   }
   return chapter;
@@ -40,7 +45,7 @@ export async function requireChapter(ctx: QueryCtx, owner: string, id: Id<"chapt
 
 export async function requireConcept(ctx: QueryCtx, owner: string, id: Id<"concepts">) {
   const concept = await ctx.db.get(id);
-  if (concept?.owner !== owner) {
+  if (!concept || !(await isInProject(ctx, owner, concept))) {
     throw new ConvexError({ code: "NO_CONCEPT", message: "This Concept doesn't exist." });
   }
   return concept;
@@ -48,7 +53,7 @@ export async function requireConcept(ctx: QueryCtx, owner: string, id: Id<"conce
 
 export async function requireSource(ctx: QueryCtx, owner: string, id: Id<"sources">) {
   const source = await ctx.db.get(id);
-  if (source?.owner !== owner) {
+  if (!source || !(await isInProject(ctx, owner, source))) {
     throw new ConvexError({ code: "NO_SOURCE", message: "This Source doesn't exist." });
   }
   return source;

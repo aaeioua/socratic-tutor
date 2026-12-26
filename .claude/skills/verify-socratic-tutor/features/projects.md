@@ -33,5 +33,5 @@ Preconditions:
 
 - On the Projects page and on New Project, the left column's list is open already, so its button is named `Projects`. In a Project the button has the Project's name and the list starts closed.
 - `click link "Topology"` on `/` finds two links with the same address, one in the left column and one in the list.
-- The app can't rename or delete a Project yet.
+- Renaming and deleting are in [Project settings](project-settings.md).
 - Files that are refused, and what the Source's page shows, are in [Sources](sources.md).

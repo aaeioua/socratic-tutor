@@ -3,7 +3,7 @@
 import { PanelRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Page } from "@/components/page";
@@ -16,7 +16,7 @@ import { useOpenProject } from "@/lib/use-open-project";
 
 /**
  * What stays on the page while the Learner goes from one Thread to another. A
- * Source's page takes the whole width beside the left column instead.
+ * Source's page and the settings take the whole width beside the left column instead.
  */
 export default function ProjectLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -27,8 +27,15 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 768);
   const [shown, setShown] = useState<Shown>({ tab: "book" });
   const [cited, setCited] = useState<Cited>();
+  const [wasOpen, setWasOpen] = useState(false);
+  if (project && !wasOpen) setWasOpen(true);
+  const wasDeleted = project === null && wasOpen;
 
-  if (project === undefined) return null;
+  useEffect(() => {
+    if (wasDeleted) router.replace("/");
+  }, [router, wasDeleted]);
+
+  if (project === undefined || wasDeleted) return null;
   if (project === null) {
     return (
       <Page title="Not found">
@@ -41,7 +48,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       </Page>
     );
   }
-  const besideThread = segment !== "sources";
+  const besideThread = segment !== "sources" && segment !== "settings";
   const show = (next: Shown) => {
     setShown(next);
     setPanelOpen(true);

@@ -19,6 +19,7 @@ import type * as clearText from "../clearText.js";
 import type * as comesNext from "../comesNext.js";
 import type * as conceptPrompt from "../conceptPrompt.js";
 import type * as concepts from "../concepts.js";
+import type * as deletion from "../deletion.js";
 import type * as findChapters from "../findChapters.js";
 import type * as findConcepts from "../findConcepts.js";
 import type * as flags from "../flags.js";
@@ -69,6 +70,7 @@ declare const fullApi: ApiFromModules<{
   comesNext: typeof comesNext;
   conceptPrompt: typeof conceptPrompt;
   concepts: typeof concepts;
+  deletion: typeof deletion;
   findChapters: typeof findChapters;
   findConcepts: typeof findConcepts;
   flags: typeof flags;

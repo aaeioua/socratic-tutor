@@ -1,0 +1,20 @@
+"use client";
+
+import { DeleteProject } from "@/components/delete-project";
+import { Page } from "@/components/page";
+import { ProjectName } from "@/components/project-name";
+import { useOpenProject } from "@/lib/use-open-project";
+
+export default function ProjectSettingsPage() {
+  const project = useOpenProject();
+
+  if (!project) return null;
+  return (
+    <Page title="Project settings">
+      <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-6 py-10">
+        <ProjectName {...project} />
+        <DeleteProject {...project} />
+      </div>
+    </Page>
+  );
+}

@@ -428,6 +428,7 @@ export default defineSchema({
     openedAt: v.optional(v.number()),
   })
     .index("by_status", ["status", "task.kind", "openedAt"])
+    .index("by_project", ["project"])
     .index("by_chapter", ["task.chapter", "task.kind"])
     .index("by_source", ["source", "task.kind", "task.page"]),
 

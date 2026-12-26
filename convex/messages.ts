@@ -196,5 +196,6 @@ export async function requireMessage(ctx: QueryCtx, owner: string, id: Id<"messa
   if (message?.owner !== owner) {
     throw new ConvexError({ code: "NO_MESSAGE", message: "This message doesn't exist." });
   }
+  await requireThread(ctx, owner, message.thread);
   return message;
 }

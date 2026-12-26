@@ -7,7 +7,7 @@ import { addJob } from "./jobs";
 import { requireOwner, requireProject, requireSource } from "./owner";
 import schema from "./schema";
 
-const MAX_NAME_LENGTH = 200;
+export const MAX_NAME_LENGTH = 200;
 const MAX_LISTED = 1000;
 
 const { name, status, problem, pageCount, pagesRead } = schema.tables.sources.validator.fields;

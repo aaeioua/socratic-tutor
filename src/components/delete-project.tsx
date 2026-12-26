@@ -1,0 +1,95 @@
+"use client";
+
+import { useAction, useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { useState } from "react";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { counted } from "@/lib/counted";
+import { messageOf } from "@/lib/message-of";
+
+type Contents = FunctionReturnType<typeof api.projects.contents>;
+
+/** Deletes the Project, once the Learner has read what goes with it. The layout then opens the list of Projects. */
+export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; name: string }) {
+  const count = useAction(api.projects.contents);
+  const remove = useMutation(api.projects.remove);
+  const [contents, setContents] = useState<Contents>();
+  const [deleting, setDeleting] = useState(false);
+  const [problem, setProblem] = useState<string>();
+
+  async function ask() {
+    setContents(undefined);
+    setProblem(undefined);
+    try {
+      setContents(await count({ project }));
+    } catch (error) {
+      setProblem(messageOf(error, "The app couldn't look up what is in this Project. Close this and try again."));
+    }
+  }
+
+  async function confirm() {
+    setDeleting(true);
+    setProblem(undefined);
+    try {
+      await remove({ project });
+    } catch (error) {
+      setProblem(messageOf(error, "The Project couldn't be deleted. Try again."));
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <section className="mt-10 border-t pt-6">
+      <h2 className="mb-2 font-semibold">Delete this Project</h2>
+      <p className="mb-4 text-muted-foreground">You see what goes with it before anything is deleted.</p>
+      <AlertDialog onOpenChange={(isOpen) => isOpen && void ask()}>
+        <AlertDialogTrigger asChild>
+          <Button variant="outline" className="text-destructive">
+            Delete Project…
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete &ldquo;{name}&rdquo;?</AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="mt-3 space-y-2">{contents ? <WhatGoes {...contents} /> : !problem && <p>Counting what is in it…</p>}</div>
+          </AlertDialogDescription>
+          {problem && (
+            <p role="alert" className="mt-3 text-sm text-destructive">
+              {problem}
+            </p>
+          )}
+          <div className="mt-6 flex flex-wrap justify-end gap-2">
+            <AlertDialogCancel asChild>
+              <Button variant="outline">Cancel</Button>
+            </AlertDialogCancel>
+            <Button variant="destructive" disabled={!contents || deleting} onClick={() => void confirm()}>
+              Delete Project
+            </Button>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+}
+
+function WhatGoes({ threads, sources, concepts, results }: Contents) {
+  return (
+    <>
+      <p>
+        This deletes {counted(threads, "Thread")}, {counted(sources, "Source")}, {counted(concepts, "Concept")} and{" "}
+        {counted(results, "result")}, with the files of its Sources and the replies you reported.
+      </p>
+      <p>It can&apos;t be undone. Copies stay in older Backups for about a month.</p>
+    </>
+  );
+}

@@ -1,0 +1,90 @@
+/**
+ * Takes away what was in a deleted Project. Its own record is gone by then, and
+ * nothing can be opened without that, so the Learner never sees half of it. The
+ * rest goes in steps, because a whole book is too much for one. Convex keeps the
+ * appointment for the next step through a restart.
+ */
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id, TableNames } from "./_generated/dataModel";
+import { internalMutation } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { startOthers, stopJobs } from "./jobs";
+
+// Each takes a few calls to the database, and a function has a second for its own work.
+const MOST_AT_ONCE = 500;
+
+/** Deletes a Project, and ends all work for it at once. */
+export async function deleteProject(ctx: MutationCtx, project: Id<"projects">) {
+  await ctx.db.delete(project);
+  await stopJobs(ctx, project);
+  // On its own, because it looks at replies that may be changing many times a second.
+  // Convex would have to repeat the deletion, and might give up.
+  await ctx.scheduler.runAfter(0, internal.reply.drop, { project });
+  await ctx.scheduler.runAfter(0, internal.deletion.clearJobs, { project });
+}
+
+/** Its jobs go before the rest, because those of other Projects may be waiting behind them. */
+export const clearJobs = internalMutation({
+  args: { project: v.id("projects") },
+  returns: v.null(),
+  handler: async (ctx, { project }) => {
+    const jobs = ctx.db.query("jobs").withIndex("by_project", (q) => q.eq("project", project));
+    if (await deleteSome(ctx, jobs)) {
+      await ctx.scheduler.runAfter(0, internal.deletion.clearJobs, { project });
+    } else {
+      await startOthers(ctx);
+      await ctx.scheduler.runAfter(0, internal.deletion.clearRest, { project });
+    }
+    return null;
+  },
+});
+
+export const clearRest = internalMutation({
+  args: { project: v.id("projects") },
+  returns: v.null(),
+  handler: async (ctx, { project }) => {
+    if (await deleteSome(ctx, recordsOf(ctx, project))) {
+      await ctx.scheduler.runAfter(0, internal.deletion.clearRest, { project });
+    }
+    return null;
+  },
+});
+
+/** Everything in a Project but its jobs. What others are found by comes after them. */
+async function* recordsOf({ db }: QueryCtx, project: Id<"projects">) {
+  for await (const thread of db.query("threads").withIndex("by_project", (q) => q.eq("project", project))) {
+    yield* db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread._id));
+    yield* db.query("restarts").withIndex("by_thread", (q) => q.eq("thread", thread._id));
+    yield thread;
+  }
+  for await (const source of db.query("sources").withIndex("by_project", (q) => q.eq("project", project))) {
+    yield* db.query("pages").withIndex("by_source", (q) => q.eq("source", source._id));
+    yield* db.query("positions").withIndex("by_source", (q) => q.eq("source", source._id));
+    yield* db.query("passages").withIndex("by_source", (q) => q.eq("source", source._id));
+    yield* db.query("chapters").withIndex("by_source", (q) => q.eq("source", source._id));
+    yield source;
+  }
+  yield* db.query("log").withIndex("by_project", (q) => q.eq("project", project));
+  yield* db.query("links").withIndex("by_project", (q) => q.eq("project", project));
+  yield* db.query("concepts").withIndex("by_project", (q) => q.eq("project", project));
+  yield* db.query("flaggedReplies").withIndex("by_project", (q) => q.eq("project", project));
+}
+
+/** Deletes the first of these records with their files, and says if there may be more. */
+async function deleteSome(ctx: MutationCtx, records: AsyncIterable<Doc<TableNames>>) {
+  let count = 0;
+  for await (const record of records) {
+    if ("file" in record) await ctx.storage.delete(record.file);
+    await ctx.db.delete(record._id);
+    count++;
+    if (count === MOST_AT_ONCE || (await isHalfUsed(ctx))) return true;
+  }
+  return false;
+}
+
+/** Whether half of what one function may read or write is used up. A record is a sixteenth of it at most. */
+async function isHalfUsed(ctx: MutationCtx) {
+  const { bytesRead, bytesWritten } = await ctx.meta.getTransactionMetrics();
+  return [bytesRead, bytesWritten].some(({ used, remaining }) => used > remaining);
+}

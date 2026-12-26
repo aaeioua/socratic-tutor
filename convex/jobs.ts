@@ -3,10 +3,13 @@ import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { sure } from "./checks";
-import type { NoReply, Problem } from "./model";
-import { internalMutation } from "./_generated/server";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { askForWhole } from "./model";
+import type { NoReply, Problem, WholeRequest } from "./model";
+import { internalMutation, internalQuery } from "./_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
+import schema from "./schema";
+import { sleep } from "./sleep";
 
 /**
  * The app's own list of long work, because Convex doesn't repeat an action that
@@ -16,13 +19,15 @@ import { clearSomeText } from "./clearText";
  */
 
 const CHECK_EVERY_MS = 3000;
+// How soon a request to a model finds out that its try is over.
+const LOOK_EVERY_MS = 2000;
 // A file that brings Convex down must not do so for ever.
 const MAX_BROKEN = 3;
 // A paused job is tried again after this long, then after four times as long each time.
 const FIRST_PAUSE_MS = 15_000;
 const LONGEST_PAUSE_MS = 6 * 60 * 60_000;
 const RESUMED_AT_ONCE = 100;
-// Of one kind and status.
+// Of one kind and status, or of all that are running.
 const MAX_UNFINISHED = 1000;
 // A page takes a model about 10 seconds. Each runs a Claude Code of its own.
 const PAGES_AT_ONCE = 5;
@@ -88,6 +93,32 @@ export async function requireAttempt(ctx: QueryCtx, { job: id, attempt }: Attemp
   const job = await ctx.db.get(id);
   if (!job || !isRunning(job, attempt)) throw new Error("Another try has taken this one's place.");
   return job;
+}
+
+/** Whether this try goes on. */
+export const goesOn = internalQuery({
+  args: attempt,
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const job = await ctx.db.get(args.job);
+    return job !== null && isRunning(job, args.attempt);
+  },
+});
+
+/** Asks a model for a job, and breaks the request off once this try is over, because each costs the Learner something. */
+export async function askForJob(
+  ctx: ActionCtx,
+  attempt: Attempt,
+  job: "concept_map" | "reading",
+  request: WholeRequest,
+) {
+  const stop = new AbortController();
+  const answer = askForWhole(job, request, stop.signal);
+  for (;;) {
+    const end = await Promise.race([answer, sleep(LOOK_EVERY_MS)]);
+    if (end) return end;
+    if (!(await ctx.runQuery(internal.jobs.goesOn, attempt))) stop.abort();
+  }
 }
 
 /** Ends a job, with the reason if it failed, and starts the next of its kind. */
@@ -300,7 +331,28 @@ async function isReplying(ctx: QueryCtx) {
   return reply !== null;
 }
 
+/** Ends the work that is going on for a deleted Project. What it still has to say is refused. */
+export async function stopJobs(ctx: MutationCtx, project: Id<"projects">) {
+  const running = await ctx.db
+    .query("jobs")
+    .withIndex("by_status", (q) => q.eq("status", "running"))
+    .take(MAX_UNFINISHED);
+  for (const job of running) {
+    if (job.project !== project) continue;
+    if (job.run) await cancelRun(ctx, job.run);
+    await ctx.db.delete(job._id);
+  }
+}
+
+/** Gives the next job of every kind its turn, once those of a deleted Project are out of the way. */
+export async function startOthers(ctx: MutationCtx) {
+  const kinds = schema.tables.jobs.validator.fields.task.members.map(({ fields }) => fields.kind.value);
+  for (const kind of kinds) await startNext(ctx, kind);
+}
+
 async function startJob(ctx: MutationCtx, next: Doc<"jobs">) {
+  // It is being deleted with its Project. The others get their turn right after that.
+  if (!(await ctx.db.get(next.project))) return;
   const { kind } = next.task;
   const attempt = { job: next._id, attempt: next.attempts + 1 };
   const run = await ctx.scheduler.runAfter(0, actionFor(kind), attempt);
@@ -357,6 +409,11 @@ function isRunning(job: Doc<"jobs">, attempt: number) {
 export async function isAlive(ctx: QueryCtx, id: Id<"_scheduled_functions">) {
   const run = await ctx.db.system.get(id);
   return run?.state.kind === "pending" || run?.state.kind === "inProgress";
+}
+
+/** Keeps an action from starting. One that runs already goes on until it finds out that its try is over. */
+export async function cancelRun(ctx: MutationCtx, id: Id<"_scheduled_functions">) {
+  if (await isAlive(ctx, id)) await ctx.scheduler.cancel(id);
 }
 
 /**

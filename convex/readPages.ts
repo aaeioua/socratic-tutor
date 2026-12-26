@@ -5,8 +5,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { sure } from "./checks";
-import { attempt } from "./jobs";
-import { askForWhole } from "./model";
+import { askForJob, attempt } from "./jobs";
 import { needsVision, PROMPT, SYSTEM, transcriptIn } from "./pageReading";
 
 // Enough for small subscripts. Models make anything larger smaller again.
@@ -49,7 +48,7 @@ export const read = internalAction({
     const base64 = (await pictureOf(bytes, page)).toString("base64");
 
     const images = [{ type: "image/png" as const, base64 }];
-    const answer = await askForWhole("reading", { system: SYSTEM, text: PROMPT, images });
+    const answer = await askForJob(ctx, attempt, "reading", { system: SYSTEM, text: PROMPT, images });
     if ("problem" in answer) {
       // If the fault is with this page, it counts as read badly.
       const { problem, broken } = answer;

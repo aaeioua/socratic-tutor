@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
 // Time stands still, so the Sources are never read. sources.test.ts does that.
@@ -16,6 +17,7 @@ function owners() {
         const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF-"])));
         return await owner.mutation(api.projects.create, { file, fileName });
       },
+      rename: (project: Id<"projects">, name: string) => owner.mutation(api.projects.rename, { project, name }),
       async names() {
         return (await owner.query(api.projects.list, {})).map(({ name }) => name);
       },
@@ -72,4 +74,36 @@ test("a file that never arrived starts no Project", async () => {
 
   await expect(create).rejects.toMatchObject({ data: { code: "NO_FILE" } });
   expect(await learner.names()).toEqual([]);
+});
+
+test("a Project gets a new name, and its old one back", async () => {
+  const { learner } = owners();
+  await learner.create("Topology.pdf");
+  const { project } = await learner.create("Algebra.pdf");
+
+  await learner.rename(project, "  Abstract Algebra ");
+  expect(await learner.names()).toEqual(["Abstract Algebra", "Topology"]);
+
+  await learner.rename(project, "Algebra");
+  expect(await learner.names()).toEqual(["Algebra", "Topology"]);
+});
+
+test.each([
+  ["", "NAME_EMPTY"],
+  [" \n ", "NAME_EMPTY"],
+  ["a".repeat(201), "NAME_TOO_LONG"],
+])("the name %j is refused", async (name, code) => {
+  const { learner } = owners();
+  const { project } = await learner.create("Algebra.pdf");
+
+  await expect(learner.rename(project, name)).rejects.toMatchObject({ data: { code } });
+  expect(await learner.names()).toEqual(["Algebra"]);
+});
+
+test("another owner can't rename a Project", async () => {
+  const { learner, other } = owners();
+  const { project } = await learner.create("Algebra.pdf");
+
+  await expect(other.rename(project, "Mine")).rejects.toMatchObject({ data: { code: "NO_PROJECT" } });
+  expect(await learner.names()).toEqual(["Algebra"]);
 });

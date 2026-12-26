@@ -116,11 +116,13 @@ export type NoReply = { problem: Problem; broken: boolean };
 /** A reply that is all there, the exact model that wrote it, and why other work should wait if it should. */
 type WholeReply = { reply: string; model: string; nearLimit?: Problem };
 
+export type WholeRequest = { system: string; text: string; images?: Image[] };
+
 /** Asks for a reply that is only of use when it is whole. */
 export async function askForWhole(
   job: "judging" | "concept_map" | "reading",
-  request: { system: string; text: string; images?: Image[] },
-  signal: AbortSignal = new AbortController().signal,
+  request: WholeRequest,
+  signal: AbortSignal,
 ): Promise<WholeReply | NoReply> {
   const { system, ...message } = request;
   let reply = "";

@@ -49,3 +49,18 @@ test("the sample is a Project whose Chapters are ready to be taught", async () =
   // Taught from its own pages, under the numbers printed on them.
   expect(requests[0]!.messages[0]!.text).toMatch(/<page n="74">\n# Cosets and Lagrange's Theorem/);
 });
+
+test("nothing is added to a sample that was deleted while it was being loaded", async () => {
+  const t = convexTest(schema);
+  const learner = t.withIdentity({ subject: "learner" });
+  const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
+  const data = sample as Omit<FunctionArgs<typeof internal.sample.load>, "file">;
+  const source = await t.mutation(internal.sample.load, { file, ...data });
+  const [project] = await learner.query(api.projects.list, {});
+  await learner.mutation(api.projects.remove, { project: project!._id });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  await t.mutation(internal.sample.savePositions, { source, pages: [{ n: 1, positions: [[]] }] });
+
+  expect(await t.run((ctx) => ctx.db.query("positions").collect())).toEqual([]);
+});

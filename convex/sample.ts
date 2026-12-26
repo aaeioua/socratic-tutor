@@ -137,6 +137,8 @@ export const savePositions = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, { source, pages }) => {
+    // The sample may have been deleted meanwhile.
+    if (!(await ctx.db.get(source))) return null;
     for (const { n: page, positions } of pages) {
       for (const items of positions) await ctx.db.insert("positions", { owner: OWNER, source, page, items });
     }

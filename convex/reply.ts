@@ -8,12 +8,13 @@ import { citationReader } from "./citations";
 import type { Citation } from "./citations";
 import { sure } from "./checks";
 import { asSent, historyOf, lookupsOf, messageFor, sizeOf } from "./history";
-import { goOnWithPages, isAlive } from "./jobs";
+import { cancelRun, goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
 import type { Problem } from "./model";
 import { lookUp as find } from "./lookups";
 import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, untilFind, visibleIn } from "./replyFormat";
 import schema, { lookupKind, problem } from "./schema";
+import { sleep } from "./sleep";
 import { judgementOf, judgeRequestFor, pagesGiven, recordTurn, threadFor } from "./turn";
 import { goOnText, JUDGE_SYSTEM, SYSTEM } from "./tutorPrompt";
 
@@ -26,6 +27,8 @@ const CHECK_EVERY_MS = 2000;
 // Gives an app that crashed the time to come back.
 const START_AGAIN_AFTER_MS = 8000;
 const MAX_ATTEMPTS = 3;
+// Of the replies being written. Each can be long, and any others end when their Thread goes.
+const MOST_DROPPED = 10;
 
 /** One try at a reply. A try that is over can't save anything any more. */
 const attempt = v.object({ reply: v.id("messages"), attempt: v.number() });
@@ -77,6 +80,24 @@ export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
   }
   await goOnWithPages(ctx);
 }
+
+/** Ends the replies that are being written in a deleted Project. Nothing of them counts any more. */
+export const drop = internalMutation({
+  args: { project: v.id("projects") },
+  returns: v.null(),
+  handler: async (ctx, { project }) => {
+    const unfinished = await ctx.db
+      .query("messages")
+      .withIndex("by_writing", (q) => q.gt("writing.attempt", undefined))
+      .take(MOST_DROPPED);
+    for (const { _id, thread, writing } of unfinished) {
+      if ((await ctx.db.get(thread))?.project !== project) continue;
+      await cancelRun(ctx, sure(writing).run);
+      await ctx.db.delete(_id);
+    }
+    return null;
+  },
+});
 
 /** What there is of a reply so far: as the model wrote it, and as the Learner sees it. */
 type Written = { text: string; shown: string; citations: Citation[]; model?: string };
@@ -383,8 +404,4 @@ function endingFrom(error: unknown): Infer<typeof ending> {
   if (error instanceof ModelError) return { problem: error.problem };
   console.error("Writing a reply failed:", error);
   return { problem: { message: "Something went wrong in the app." } };
-}
-
-function sleep(ms: number) {
-  return new Promise<undefined>((resolve) => void setTimeout(() => resolve(undefined), ms));
 }

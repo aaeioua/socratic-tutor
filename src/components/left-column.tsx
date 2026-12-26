@@ -3,7 +3,7 @@
 import { useQuery } from "convex/react";
 import { ChevronDown, Plus } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
@@ -40,6 +40,7 @@ export function LeftColumn() {
           <>
             <Threads project={project._id} />
             <Sources project={project._id} />
+            <SettingsLink project={project._id} />
           </>
         )}
       </nav>
@@ -151,6 +152,17 @@ function Sources({ project }: { project: Id<"projects"> }) {
         </li>
       </ul>
     </section>
+  );
+}
+
+function SettingsLink({ project }: { project: Id<"projects"> }) {
+  const address = `/projects/${project}/settings`;
+  const isOpen = usePathname() === address;
+
+  return (
+    <Link href={address} aria-current={isOpen ? "page" : undefined} className={cn(row, "mt-5")}>
+      Project settings
+    </Link>
   );
 }
 
