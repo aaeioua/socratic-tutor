@@ -41,7 +41,12 @@ export type Scene = {
   notStarted?: string;
   // The Thread is a Review of these, in this order. The first message begins it, whatever it says here.
   review?: Reviewed[];
+  // Due only once the Review is done. A message that is GOES_ON then goes on with these.
+  later?: Reviewed[];
 };
+
+/** Stands for the message that the app sends when the Learner presses "Five more", which has no words. */
+export const GOES_ON = "(The Learner pressed the button that goes on with a Review.)";
 
 /** What a Review asks about, with the number of the Part from 1, and the questions that were passed on it before. */
 export type Reviewed = { concept: string; part: number; asked: string[] };
@@ -129,17 +134,18 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
 async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
-  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review } = scene;
+  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [] } = scene;
   const t = convexTest(schema);
   rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
   const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
   const data = sample as Omit<FunctionArgs<typeof internal.sample.load>, "file">;
   await t.mutation(internal.sample.load, { file, ...data });
-  if (review) {
-    await t.run((ctx) => makeDue(ctx, review));
+  const nowDue = async (reviewed: Reviewed[]) => {
+    await t.run((ctx) => makeDue(ctx, reviewed));
     await t.mutation(internal.learnerModel.rebuild, {});
-  }
+  };
+  if (review) await nowDue(review);
   let thread = await t.run(async (ctx) => {
     const concepts = await ctx.db.query("concepts").collect();
     const named = (name: string) => {
@@ -170,6 +176,7 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
     return thread!._id;
   });
 
+  const today = dayIn("UTC")(Date.now());
   let hasBegun = review === undefined;
   return {
     /** Sends a message and waits for the whole reply. */
@@ -177,7 +184,12 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
       if (!hasBegun) {
         hasBegun = true;
         const { project } = (await t.run((ctx) => ctx.db.get(thread)))!;
-        thread = await learner.mutation(api.reviews.begin, { project, today: dayIn("UTC")(Date.now()) });
+        thread = await learner.mutation(api.reviews.begin, { project, today });
+        return await nextReply();
+      }
+      if (text === GOES_ON) {
+        await nowDue(later);
+        await learner.mutation(api.reviews.goOn, { thread, today });
         return await nextReply();
       }
       await learner.mutation(api.messages.send, { thread, text });

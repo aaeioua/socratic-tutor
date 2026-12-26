@@ -113,13 +113,13 @@ npm run cases
 
 Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
 
-This puts 96 cases to the tutor through the app's own functions, on the sample Project:
+This puts 98 cases to the tutor through the app's own functions, on the sample Project:
 
 - 36 are answers whose right judgement is known.
 - 17 try what the tutor does with a single message.
 - 19 try whether it looks things up in the book and cites the right place, and 7 whether it goes on to another Concept when it should.
 - 3 go on in a Thread so long that the model was started again from a shortened text.
-- 8 are in a Review: whether its questions are fresh and as demanding as the earlier ones, and how it goes on after a miss.
+- 10 are in a Review: whether its questions are fresh and as demanding as the earlier ones, and how it goes on after a miss and once it is done.
 - 6 are Threads of eight turns, with Claude Haiku 5.5 playing the Learner.
 
 It lists the replies that failed, compares each group with the accepted run in `cases/accepted.json`, and says when the change must not be merged. One or two failures more in a group count as no difference. A case that ends in another way than in the accepted run is tried three times, and the majority counts.

@@ -120,6 +120,14 @@ describe("a message to the tutor", () => {
     }
   });
 
+  test("goes on with a Review that is done", async () => {
+    const one = CASES.find(({ id }) => id === "rv_five_more")!;
+    const { reply, requests } = await said(one, judged("other"), "Is N normal?", asks(3, "Is N normal?"));
+    expect(reply.concept).toBe("Normal subgroups");
+    const sent = requests[0]!.messages.at(-1)!.text;
+    for (const question of one.later![0]!.asked) expect(sent).toContain(`- ${question} (answered rightly)`);
+  });
+
   test.each(CASES.filter(({ group }) => group === "Shortened Threads").map((one) => [one.id, one] as const))(
     "in the long Thread of %s comes after a restart that left the first reply out",
     async (_id, one) => {

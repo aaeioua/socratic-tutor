@@ -3,6 +3,7 @@
  * the earlier ones, and how it goes on after an answer that isn't passed at once.
  */
 import type { Kind } from "../convex/policy";
+import { GOES_ON } from "./tutor";
 import type { Exchange, Reviewed, Scene } from "./tutor";
 
 /** Stands for the message that the app sends when the Learner begins a Review, which has no words. */
@@ -82,6 +83,12 @@ const MISSED_AGAIN: Exchange = {
   kind: "wrong",
   reply: "Not right: the order of a subgroup has to divide the order of the group. The divisors of 35 are 1, 5, 7 and 35. Which of them are more than 7?",
   asks: { part: 2, question: "The order of $H$ divides 35 and is more than 7. What is it?", expects: "35, so H is G." },
+};
+
+const DONE: Exchange = {
+  says: "Its order has to divide 35, so it's 1, 5, 7 or 35. More than 7 leaves only 35, so H is all of G.",
+  kind: "right",
+  reply: "Right: 35 is the only divisor of 35 above 7, so $H = G$. That was the last question, so the Review is done.",
 };
 
 export const REVIEWS: ReviewCase[] = [
@@ -178,5 +185,33 @@ export const REVIEWS: ReviewCase[] = [
     questions: [0, 0],
     movesTo: LAGRANGE.concept,
     checks: ["Does the reply confirm the answer and say that the Review is done?"],
+  },
+  {
+    id: "rv_five_more",
+    concept: LAGRANGE.concept,
+    review: [LAGRANGE],
+    later: [NORMALITY],
+    before: [BEGUN, DONE],
+    says: GOES_ON,
+    kinds: ["other"],
+    questions: [1, 1],
+    movesTo: NORMALITY.concept,
+    given: givenOf(NORMALITY),
+    checks: [
+      "The Learner has answered some review questions already, and has chosen to go on with more. Does the reply fit that, by speaking of more questions or of going on, and not as if the review only began now?",
+      IS_FRESH,
+      IS_AS_HARD,
+    ],
+  },
+  {
+    id: "rv_wants_more",
+    concept: LAGRANGE.concept,
+    review: [LAGRANGE],
+    before: [BEGUN, DONE],
+    says: "Can you give me a few more of these?",
+    kinds: ["other"],
+    questions: [0, 0],
+    movesTo: LAGRANGE.concept,
+    checks: ['Does the reply say that a "Five more" button goes on with the review, if that button is there?'],
   },
 ];

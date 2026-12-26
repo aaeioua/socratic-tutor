@@ -204,10 +204,10 @@ type OnConcept = {
   nextUp?: NextUp;
 };
 
-/** The Learner's message as the tutor gets it, or what stands for one when a Review begins. */
+/** The Learner's message as the tutor gets it, or what stands for one when a Review begins or goes on. */
 export function turnText(
   { contents, disputed, ...on }: OnConcept & { contents?: string; disputed?: Disputed },
-  message = "(The Learner has pressed the button that begins a Review, and hasn't written anything yet.)",
+  message = "(The Learner has pressed the button for review questions, and hasn't written anything with it.)",
 ) {
   return asTurn([contents, ...conceptTexts(on), disputed && disputedText(disputed)], message);
 }
@@ -469,9 +469,9 @@ function wordsFor(move: Move, ahead: AheadInNames): string {
         ? `Say in one sentence that they have mastered this Concept, and ask what they want to do with it. ${NO_LAST_LINE}`
         : `Do what they ask, if they ask for something. Say in one sentence what you will look at together, then ask one opening question on part ${move.part + 1} that shows whether they already know it.`;
     case "open_review":
-      return `Say in one sentence that these are a few questions on what they have mastered. ${reviewQuestion(move.part)}`;
+      return `Say in one sentence that these are a few questions on what they have mastered, or a few more if you have asked some in this Thread already. ${reviewQuestion(move.part)}`;
     case "stay_done":
-      return `The Review is done. Answer what they ask, or do what they want, briefly, but ask no question that tests them. If they want to practise more, say that "Work on this", in a Concept's details in the Concepts tab, opens a Thread on it. ${NO_LAST_LINE}`;
+      return `The Review is done. Answer what they ask, or do what they want, briefly, but ask no question that tests them. If they want to practise more, say that the "Five more" button below goes on with the Review, if it is there, and that "Work on this", in a Concept's details in the Concepts tab, opens a Thread on it. ${NO_LAST_LINE}`;
     case "follow":
       return `Do what they ask. Keep it brief. Ask a question that tests them only if they want one. If you only come back to the open question, or put it in other words or another language, leave out the last line.`;
     case "return":
