@@ -4,9 +4,9 @@ import { ConvexError } from "convex/values";
 import { convexTest } from "convex-test";
 import type { TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { fakeFetch } from "../tests/fakeModel";
+import { asks, fakeFetch, judged } from "../tests/fakeModel";
 import { makePdf, prose } from "../tests/pdf";
-import { learnerInThread, seconds } from "../tests/learnerInThread";
+import { learnerInThread, learnerWithQuestion, seconds } from "../tests/learnerInThread";
 import { api } from "./_generated/api";
 import type { Id, TableNames } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -270,4 +270,137 @@ test("work for a deleted Project ends, and what waited behind it goes on", async
   expect(sources).toMatchObject([{ project: other.project }]);
   expect(new Set(jobs!.map((job) => "project" in job && job.project))).toEqual(new Set([other.project]));
   expect(files).toHaveLength(1);
+});
+
+const removeThread = (t: Test, thread: Id<"threads">, subject = owner) => as(t, subject).mutation(api.threads.remove, { thread });
+
+test("deleting a Thread keeps its results, and nothing but the log still refers to it", async () => {
+  const app = await learnerWithQuestion();
+  await app.says("All of G.", [judged("wrong"), "Not so. Which are?", asks(1, "Which are?")]);
+  await app.learner.mutation(api.flags.flag, { reply: (await app.read()).at(-1)!._id, reason: "not_helpful" });
+  await app.t.run(({ db }) => db.insert("restarts", { owner, thread: app.thread, from: 1, text: "", wrote: [], questions: [] }));
+  const { _id: concept } = await app.concept();
+  const learned = async () => ({
+    details: await app.learner.query(api.learnerModel.get, { concept }),
+    map: await app.learner.query(api.concepts.list, { project: app.project }),
+  });
+  const before = await learned();
+  expect(before.details.parts[0]!.results).toMatchObject([{ answer: "All of G.", outcome: "miss" }]);
+  const ids: string[] = [app.thread, ...(await app.read()).map(({ _id }) => _id)];
+  const referring = async () =>
+    Object.entries(await everything(app.t)).flatMap(([table, rows]) =>
+      rows.some((row) => ids.some((id) => JSON.stringify(row).includes(id))) ? [table] : [],
+    );
+  // Or a table that nobody thought of would pass.
+  expect(new Set(await referring())).toEqual(new Set(["threads", "messages", "restarts", "log", "flaggedReplies"]));
+  const other = await app.t.run((ctx) => fill(ctx, "Topology"));
+
+  await removeThread(app.t, app.thread);
+  await settle(app.t);
+
+  expect(await referring()).toEqual(["log"]);
+  expect(await learned()).toEqual(before);
+  const { threads, messages, restarts, flaggedReplies } = await everything(app.t);
+  expect(threads).toMatchObject([{ _id: other.thread }]);
+  expect([messages, restarts, flaggedReplies].map((rows) => rows!.length)).toEqual([2, 1, 1]);
+});
+
+test("nothing of a deleted Thread can be opened or changed, however far its deletion has got", async () => {
+  const t = convexTest(schema);
+  const { project, concept, thread, message } = await t.run((ctx) => fill(ctx, "Algebra"));
+  const learner = as(t);
+  const paginationOpts = { numItems: 10, cursor: null };
+  const uses = [
+    () => learner.query(api.threads.get, { thread }),
+    () => learner.query(api.concepts.progress, { thread }),
+    () => learner.query(api.messages.list, { thread, paginationOpts }),
+    () => learner.query(api.flags.exported, { reply: message }),
+    () => learner.action(api.flags.inThread, { thread }),
+    () => learner.mutation(api.messages.send, { thread, text: "Hi" }),
+    () => learner.mutation(api.flags.flag, { reply: message, reason: "not_helpful" }),
+    () => learner.mutation(api.threads.workOn, { concept, thread }),
+    () => learner.mutation(api.threads.rename, { thread, title: "Algebra" }),
+    () => removeThread(t, thread),
+  ];
+  const areRefused = async () => {
+    for (const attempt of uses) {
+      await expect(attempt()).rejects.toMatchObject({ data: { code: expect.stringMatching(/^NO_(THREAD|MESSAGE)$/) as string } });
+    }
+    expect(await learner.query(api.threads.list, { project })).toEqual([]);
+  };
+
+  await removeThread(t, thread);
+
+  await areRefused();
+  while (vi.getTimerCount() > 0) {
+    await vi.advanceTimersToNextTimerAsync();
+    await areRefused();
+  }
+});
+
+test("another owner can't delete a Thread", async () => {
+  const t = convexTest(schema);
+  const { thread } = await t.run((ctx) => fill(ctx, "Algebra"));
+  const before = await everything(t);
+
+  await expect(removeThread(t, thread, "other")).rejects.toMatchObject({ data: { code: "NO_THREAD" } });
+
+  await settle(t);
+  expect(await everything(t)).toEqual(before);
+});
+
+test("a long Thread is deleted within the limits of Convex", async () => {
+  const t = convexTest({ schema, transactionLimits: true });
+  const { project, thread } = await t.run((ctx) => fill(ctx, "Algebra"));
+  // More than one function may read, by size and by number.
+  const long = "x".repeat(900_000);
+  const said = { owner, thread, role: "tutor", shown: "Hi", status: "complete" } as const;
+  for (let n = 3; n < 23; n++) {
+    await t.run(async ({ db }) => {
+      const message = await db.insert("messages", { ...said, n, sent: long });
+      const copy = { reply: { shown: "Hi", sent: long }, turnsBefore: [], request: { system: "", messages: [] } };
+      await db.insert("flaggedReplies", { owner, project, message, reasons: ["not_helpful"], ...copy });
+    });
+  }
+  await t.run(async ({ db }) => {
+    for (let n = 23; n < 1223; n++) await db.insert("messages", { ...said, n, sent: "Hi" });
+  });
+  expect(await as(t).action(api.flags.inThread, { thread })).toHaveLength(21);
+
+  await removeThread(t, thread);
+  await settle(t);
+
+  const { messages, restarts, flaggedReplies } = await everything(t);
+  expect([messages, restarts, flaggedReplies]).toEqual([[], [], []]);
+});
+
+test("a reply being written in a deleted Thread is stopped, and logs nothing", async () => {
+  const app = await learnerWithQuestion();
+  app.willAnswer([judged("wrong"), "Not ", 5000, "so.", 5000, asks(1, "Which are?")]);
+  await app.send("All of G.");
+  await seconds(1);
+  expect((await app.read()).at(-1)).toMatchObject({ shown: "Not ", status: "writing" });
+  const { signal } = vi.mocked(fetch).mock.lastCall![1]!;
+
+  await removeThread(app.t, app.thread);
+  await seconds(1);
+
+  expect(signal!.aborted).toBe(true);
+  await seconds(120);
+  expect(await app.log()).toEqual([]);
+  expect((await everything(app.t)).messages).toEqual([]);
+});
+
+test("a reply is over as soon as its Thread is gone, also before its messages are", async () => {
+  const app = await learnerWithQuestion();
+  app.willAnswer([judged("wrong"), "Not ", 300, "so.", asks(1, "Which are?")]);
+  await app.send("All of G.");
+  await seconds(0.2);
+
+  // The first step of the deletion, with the others still to come.
+  await app.t.run(({ db }) => db.delete(app.thread));
+  await seconds(30);
+
+  expect(await app.log()).toEqual([]);
+  expect((await everything(app.t)).messages!.at(-1)).toMatchObject({ shown: "Not ", status: "writing" });
 });

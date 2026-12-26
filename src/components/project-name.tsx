@@ -1,34 +1,15 @@
 "use client";
 
 import { useMutation } from "convex/react";
-import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { ActionButton } from "@/components/action-button";
-import { messageOf } from "@/lib/message-of";
+import { RenameOutcome } from "@/components/rename-outcome";
+import { useRename } from "@/lib/use-rename";
 
 /** The Project's name, which is saved as soon as the Learner leaves the box or presses Enter. */
 export function ProjectName({ _id: project, name }: { _id: Id<"projects">; name: string }) {
   const rename = useMutation(api.projects.rename);
-  // What the Learner is changing it to, until that is saved.
-  const [draft, setDraft] = useState<string>();
-  const [before, setBefore] = useState<string>();
-  const [problem, setProblem] = useState<string>();
-
-  async function save() {
-    if (draft === undefined) return;
-    setProblem(undefined);
-    try {
-      if (draft.trim() !== name) {
-        await rename({ project, name: draft });
-        setBefore(name);
-      }
-      // Unless they have gone on typing.
-      setDraft((now) => (now === draft ? undefined : now));
-    } catch (error) {
-      setProblem(messageOf(error, "The name couldn't be saved. Try again."));
-    }
-  }
+  const { draft, setDraft, save, problem, before, undo } = useRename(name, (name) => rename({ project, name }));
 
   return (
     <>
@@ -52,27 +33,7 @@ export function ProjectName({ _id: project, name }: { _id: Id<"projects">; name:
         />
       </form>
       <div className="mt-2 flex min-h-8 flex-wrap items-center gap-2 text-sm">
-        {problem && (
-          <p role="alert" className="text-destructive">
-            {problem}
-          </p>
-        )}
-        {before !== undefined && draft === undefined && (
-          <>
-            <p role="status" className="min-w-0 wrap-anywhere text-muted-foreground">
-              Saved. It was &ldquo;{before}&rdquo;.
-            </p>
-            <ActionButton
-              act={async () => {
-                await rename({ project, name: before });
-                setBefore(undefined);
-              }}
-              otherwise="The old name couldn't be saved. Try again."
-            >
-              Undo
-            </ActionButton>
-          </>
-        )}
+        <RenameOutcome problem={problem} before={before} undo={undo} />
       </div>
     </>
   );

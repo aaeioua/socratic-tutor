@@ -510,6 +510,23 @@ test("a message that the Learner sends goes ahead of the pages", async () => {
   await app.inProgress(3, 4, 5, 6, 7);
 });
 
+test("reading goes on once the Thread of the reply it waits for is deleted", async () => {
+  const app = learnerApp();
+  const { project, source, groups } = await app.withBook();
+  app.answerWith(well, ({ job }) => (job === "tutoring" ? [100_000, "Go on."] : noConcepts()));
+  app.hold();
+  await app.start(groups);
+  await app.inProgress(1, 2, 3, 4, 5);
+  const thread = await app.learner.mutation(api.threads.start, { project, text: "What is a coset?" });
+  app.answer(1, 2);
+  await app.inProgress(3, 4, 5);
+
+  await app.learner.mutation(api.threads.remove, { thread });
+
+  await app.inProgress(3, 4, 5, 6, 7);
+  expect(await app.reading(source)).toMatchObject({ progress: { read: 2, of: 9 } });
+});
+
 test("reading goes on once a reply has ended by itself, well or badly", async () => {
   const app = learnerApp();
   const { project, groups } = await app.withBook();

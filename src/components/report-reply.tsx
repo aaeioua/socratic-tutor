@@ -8,6 +8,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
+import { exportReply } from "@/lib/export-replies";
 
 type Reason = FunctionArgs<typeof api.flags.flag>["reason"];
 
@@ -73,30 +74,13 @@ function Reported({ reply, flagged }: { reply: Id<"messages">; flagged: Reason[]
   const convex = useConvex();
   const names = REASONS.filter(([reason]) => flagged.includes(reason)).map(([, name]) => name.toLowerCase());
 
-  async function save() {
-    const record = await convex.query(api.flags.exported, { reply });
-    const day = new Date(record.repliedAt).toISOString().slice(0, 10);
-    saveFile(`flagged-reply-${day}-${reply.slice(-6)}.json`, JSON.stringify(record, null, 2));
-  }
-
   return (
     <>
       <p className="w-full">You reported: {names.join(", ")}. This is kept in the app and sent nowhere.</p>
-      <ActionButton act={save} otherwise="The file couldn't be made. Try again.">
+      <ActionButton act={() => exportReply(convex, reply)} otherwise="The file couldn't be made. Try again.">
         Export
       </ActionButton>
       <p>The file may quote your book.</p>
     </>
   );
-}
-
-/** Has the browser save a text as a file. */
-function saveFile(name: string, text: string) {
-  const address = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = address;
-  link.download = name;
-  link.click();
-  // Not at once, because the browser may not have begun to read it.
-  setTimeout(() => URL.revokeObjectURL(address), 60_000);
 }

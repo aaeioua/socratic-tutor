@@ -379,10 +379,11 @@ export const startAgain = internalMutation({
   },
 });
 
-/** The reply, or null if this try at it is over. */
+/** The reply, or null if this try at it is over, as it also is once the Thread has been deleted. */
 async function beingWritten(ctx: QueryCtx, { reply: id, attempt }: Attempt) {
   const reply = await ctx.db.get(id);
-  return reply?.writing?.attempt === attempt ? reply : null;
+  if (reply?.writing?.attempt !== attempt) return null;
+  return (await ctx.db.get(reply.thread)) ? reply : null;
 }
 
 /** What the Learner sees of a reply. */

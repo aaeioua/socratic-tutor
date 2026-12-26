@@ -3,9 +3,11 @@ import { mutation, query } from "./_generated/server";
 import { isTaught } from "./bookList";
 import { sure } from "./checks";
 import { aheadIn } from "./comesNext";
+import { deleteThread } from "./deletion";
 import { logOn, partShown, partsShown, standingOn } from "./learnerModel";
 import { checkedText, sendMessage } from "./messages";
 import { requireConcept, requireOwner, requireProject, requireThread } from "./owner";
+import { checkedName } from "./projects";
 import schema from "./schema";
 
 const MAX_TITLE_LENGTH = 60;
@@ -130,6 +132,29 @@ export const setLead = mutation({
     const owner = await requireOwner(ctx);
     await requireThread(ctx, owner, thread);
     await ctx.db.patch(thread, { lead });
+    return null;
+  },
+});
+
+export const rename = mutation({
+  args: { thread: v.id("threads"), title: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { thread, title }) => {
+    const owner = await requireOwner(ctx);
+    await requireThread(ctx, owner, thread);
+    await ctx.db.patch(thread, { title: checkedName(title, "Thread") });
+    return null;
+  },
+});
+
+/** Deletes a Thread with its messages and flagged replies. What the log got from it stays. */
+export const remove = mutation({
+  args: { thread: v.id("threads") },
+  returns: v.null(),
+  handler: async (ctx, { thread }) => {
+    const owner = await requireOwner(ctx);
+    await requireThread(ctx, owner, thread);
+    await deleteThread(ctx, thread);
     return null;
   },
 });

@@ -1,15 +1,15 @@
 /**
- * Takes away what was in a deleted Project. Its own record is gone by then, and
- * nothing can be opened without that, so the Learner never sees half of it. The
- * rest goes in steps, because a whole book is too much for one. Convex keeps the
- * appointment for the next step through a restart.
+ * Takes away what was in a deleted Project or Thread. Its own record is gone by
+ * then, and nothing can be opened without that, so the Learner never sees half of
+ * it. The rest goes in steps, because a whole book is too much for one, and a
+ * Thread may be. Convex keeps the appointment for the next step through a restart.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { startOthers, stopJobs } from "./jobs";
+import { goOnWithPages, startOthers, stopJobs } from "./jobs";
 import { isHalfUsed } from "./limits";
 
 // Each takes a few calls to the database, and a function has a second for its own work.
@@ -29,9 +29,19 @@ async function clear(ctx: MutationCtx, project: Id<"projects">) {
   await ctx.scheduler.runAfter(0, internal.deletion.clearJobs, { project });
 }
 
+/**
+ * Deletes a Thread. Its results are in the log, which stays. A reply that is being
+ * written ends by itself, because it is for nothing without the Thread.
+ */
+export async function deleteThread(ctx: MutationCtx, thread: Id<"threads">) {
+  await ctx.db.delete(thread);
+  await ctx.scheduler.runAfter(0, internal.deletion.clearThread, { thread });
+}
+
 /** Goes on with the deletions that lost their next step. */
 export async function carryOnDeleting(ctx: MutationCtx) {
   for (const project of await halfDeleted(ctx)) await clear(ctx, project);
+  await ctx.scheduler.runAfter(0, internal.deletion.clearLostThreads, {});
 }
 
 /** The Projects that are gone but have records left, found by going from one Project to the next in each table. */
@@ -79,6 +89,50 @@ export const clearRest = internalMutation({
     return null;
   },
 });
+
+export const clearThread = internalMutation({
+  args: { thread: v.id("threads") },
+  returns: v.null(),
+  handler: async (ctx, { thread }) => {
+    if (await deleteSome(ctx, recordsOfThread(ctx, thread))) {
+      await ctx.scheduler.runAfter(0, internal.deletion.clearThread, { thread });
+    } else {
+      // They wait for a reply that is being written, and there may have been one.
+      await goOnWithPages(ctx);
+    }
+    return null;
+  },
+});
+
+/** Clears the Threads that are gone but have messages left. It goes from one Thread to the next, some at a time. */
+export const clearLostThreads = internalMutation({
+  args: { after: v.optional(v.id("threads")) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    let last = args.after;
+    for (let count = 0; count < MOST_AT_ONCE && !(await isHalfUsed(ctx)); count++) {
+      const after = last;
+      const message = await ctx.db
+        .query("messages")
+        .withIndex("by_thread", (q) => (after === undefined ? q : q.gt("thread", after)))
+        .first();
+      if (!message) return null;
+      last = message.thread;
+      if (!(await ctx.db.get(last))) await ctx.scheduler.runAfter(0, internal.deletion.clearThread, { thread: last });
+    }
+    await ctx.scheduler.runAfter(0, internal.deletion.clearLostThreads, { after: last });
+    return null;
+  },
+});
+
+/** What a deleted Thread leaves. Its messages come last, because the rest is found by them. */
+async function* recordsOfThread({ db }: QueryCtx, thread: Id<"threads">) {
+  yield* db.query("restarts").withIndex("by_thread", (q) => q.eq("thread", thread));
+  for await (const message of db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread))) {
+    yield* db.query("flaggedReplies").withIndex("by_message", (q) => q.eq("message", message._id));
+    yield message;
+  }
+}
 
 /** Everything in a Project but its jobs. What others are found by comes after them. */
 async function* recordsOf({ db }: QueryCtx, project: Id<"projects">) {

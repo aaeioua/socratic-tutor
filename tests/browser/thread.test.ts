@@ -107,3 +107,28 @@ test("a Project lists its Threads and opens on the last one", async () => {
   await page.locator("::-p-aria([role='link'][name='Groups'])").click();
   await vi.waitFor(async () => expect(await latestReply(page)).toBe("About groups."), 5000);
 });
+
+test("a Thread gets a new name in the list, which Undo takes back and Escape gives up", async () => {
+  await sendMessage(page, "Groups");
+  await vi.waitFor(async () => expect(await latestReply(page)).toBe("Go on."), 5000);
+  const press = (role: string, name: string) => page.locator(`::-p-aria([role='${role}'][name='${name}'])`).click();
+  const titles = () => page.$$eval("aside a[href*='/threads/']", (links) => links.map((link) => (link as HTMLElement).innerText));
+  const type = async (name: string) => {
+    await press("button", "Rename or delete Groups");
+    await press("menuitem", "Rename");
+    // Its text is chosen by then, so typing replaces it.
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Name of the Thread");
+    await page.keyboard.type(name);
+  };
+
+  await type("Group theory");
+  await page.keyboard.press("Enter");
+  await expect.poll(titles).toEqual(["Group theory"]);
+  await press("button", "Undo");
+  await expect.poll(titles).toEqual(["Groups"]);
+
+  await type("Not this");
+  await page.keyboard.press("Escape");
+  await expect.poll(titles).toEqual(["Groups"]);
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Rename or delete Groups");
+});

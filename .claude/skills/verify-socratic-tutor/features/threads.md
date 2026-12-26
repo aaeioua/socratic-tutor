@@ -1,6 +1,6 @@
 # Threads
 
-A Thread is one conversation in a Project. The Learner's first message starts it and becomes its title. The left column lists the Project's Threads with the last used first, and opening a Project shows that one.
+A Thread is one conversation in a Project. The Learner's first message starts it and becomes its title. The left column lists the Project's Threads with the last used first, and opening a Project shows that one. The menu beside a title renames or deletes the Thread. A new name can be undone. Before a Thread is deleted, a confirmation says what goes and what stays, and offers to export the replies that were reported in it.
 
 ## Sub-features
 
@@ -10,6 +10,8 @@ A Thread is one conversation in a Project. The Learner's first message starts it
 - `thread-earlier` shows a long Thread from its end, with older messages on request.
 - `thread-compose` handles Enter, Shift and Enter, and messages that are too long.
 - `thread-missing` explains an address with no Thread.
+- `thread-rename` saves a new name, and takes it back with Undo.
+- `thread-delete` says what goes and what stays, and deletes the Thread if confirmed.
 
 ## How to get to it (user POV)
 
@@ -17,6 +19,7 @@ A Thread is one conversation in a Project. The Learner's first message starts it
 - Choose `New Thread` in the left column and write a message.
 - Choose a Thread's title in the left column.
 - Open a Project, which opens its last Thread.
+- Press the three dots beside a Thread's title, and choose `Rename` or `Delete…`.
 
 ## Driving it with verify.mjs
 
@@ -35,9 +38,19 @@ Preconditions:
 - **Earlier messages.** Run `$V click button "Show earlier messages"`, `$V gone "Show earlier messages"` and `$V eval 'document.querySelector("main ol li").innerText'`. Prints `"Limits"`, the first message.
 - **Missing Thread.** Run `$V eval 'location.assign(location.pathname.replace(/[^/]+$/, "nope"))'`, `$V wait "There is no Thread at this address."` and `$V look`. Prints `link "Limits"`, still in the left column.
 - **Proof of what is saved.** Run `$V rows threads`. Prints `"title": "Series"` and `"title": "Limits"`.
+- **The menu.** Run `$V click button "Rename or delete Series"`, `$V proof thread-menu` and `$V look`. Prints `Rename` and `Delete…`. The picture shows the menu under the three dots beside Series.
+- **Rename.** Run `$V click menuitem "Rename"`, `$V fill "Name of the Thread" "Infinite series"`, `$V press Enter`, `$V wait "Saved. It was “Series”."`, `$V proof thread-renamed` and `$V look`. Prints `link "Infinite series"` and `button "Undo"`. The picture shows the new name in the left column, with Undo under it.
+- **Undo.** Run `$V click button "Undo"`, `$V gone "Saved. It was"` and `$V look`. Prints `link "Series"`. Prints no `Infinite series`.
+- **An empty name.** Run `$V click button "Rename or delete Series"`, `$V click menuitem "Rename"`, `$V fill "Name of the Thread" " "`, `$V press Enter`, `$V wait "A Thread needs a name."`, `$V proof thread-name-refused`, `$V click textbox "Name of the Thread"`, `$V press Escape`, `$V gone "A Thread needs a name."` and `$V look`. Prints `link "Series"`. The picture shows the reason under the box.
+- **Cancel.** Run `$V click link "Limits"`, `$V reply "Answer 9."`, `$V click text "Something's wrong with this reply"`, `$V click button "Not helpful"`, `$V wait "You reported: not helpful."`, `$V click button "Rename or delete Limits"`, `$V click menuitem "Delete…"`, `$V wait "You reported 1 reply in it."`, `$V wait "Copies stay in older Backups for about a month."`, `$V proof thread-confirm`, `$V click button "Cancel"`, `$V gone "Your results stay"` and `$V look`. Prints `link "Limits"`. The picture shows what goes, what stays and an offer to export the reply, with Cancel and a red Delete Thread.
+- **Delete the open one, while a reply is being written.** Run `$V send "And now?" '["Now ", 60000, "then."]'`, `$V reply "Now"`, `$V click button "Rename or delete Limits"`, `$V click menuitem "Delete…"`, `$V wait "You reported 1 reply in it."`, `$V click button "Delete Thread"`, `$V reply "About series."`, `$V proof thread-deleted` and `$V look`. Prints `link "Series"`. Prints no `link "Limits"`. The picture shows the other Thread, and only that one in the left column.
+- **Nothing is left of it.** Run `$V rows messages`. Prints `About series.`. Prints no `Answer 9.`. Run `$V rows flaggedReplies`. Prints no `not_helpful`.
+- **In a narrow window.** The right panel covers the Thread there. Run `$V resize 390 800`, `$V click button "Close the panel"`, `$V click button "Open the menu"`, `$V click button "Rename or delete Series"`, `$V click menuitem "Delete…"`, `$V wait "Your results stay"`, `$V proof thread-narrow`, `$V click button "Delete Thread"`, `$V wait "Write a message to start a Thread."` and `$V resize 1400 900`. The picture shows the confirmation over the menu.
 
 ## Gotchas
 
 - A title is the message's first line, cut at a word near 60 characters. With a script, that is still only the text before it.
 - `Send` is disabled while the box is empty or a reply is being written, so a `click` on it then runs out of time.
 - `Show earlier messages` appears only above 20 messages, and a Thread gets two for each one the Learner sends.
+- Export saves a file through the browser, which `run` doesn't check.
+- This Project has no Concepts. That a deleted Thread's results stay is tested by `npm run test:browser` and `convex/deletion.test.ts`.

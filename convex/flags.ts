@@ -1,6 +1,8 @@
 /** What the Learner says is wrong with a reply. It is kept here, to become a checking case, and sent nowhere. */
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import type { Infer } from "convex/values";
+import { internal } from "./_generated/api";
+import { action, internalQuery, mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { asSent, historyOf, lookupsOf, messageFor } from "./history";
@@ -11,6 +13,9 @@ import { SYSTEM } from "./tutorPrompt";
 
 // Of the message that was judged, in characters.
 const MAX_QUOTED = 200;
+const LOOKED_AT_ONCE = 100;
+// Convex allows 16 MiB, and the message of each is read too.
+const BYTES_AT_ONCE = 4 * 1024 * 1024;
 
 const { reasons, model, reply, turnsBefore, request } = schema.tables.flaggedReplies.validator.fields;
 
@@ -57,6 +62,41 @@ export const exported = query({
     if (!record) throw new ConvexError({ code: "NOT_FLAGGED", message: "This reply hasn't been reported." });
     const { _creationTime: flaggedAt, reasons, model, turnsBefore, reply, request } = record;
     return { flaggedAt, repliedAt, reasons, model, turnsBefore, reply, request };
+  },
+});
+
+/** The replies in a Thread that were flagged, oldest flag first. It is an action, because one query can't read them all. */
+export const inThread = action({
+  args: { thread: v.id("threads") },
+  returns: v.array(v.id("messages")),
+  handler: async (ctx, { thread }) => {
+    const owner = await requireOwner(ctx);
+    const replies: Id<"messages">[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: FlaggedPage = await ctx.runQuery(internal.flags.someInThread, { owner, thread, cursor });
+      replies.push(...page.replies);
+      cursor = page.next;
+    } while (cursor !== null);
+    return replies;
+  },
+});
+
+const flaggedPage = v.object({ replies: v.array(v.id("messages")), next: v.union(v.string(), v.null()) });
+type FlaggedPage = Infer<typeof flaggedPage>;
+
+export const someInThread = internalQuery({
+  args: { owner: v.string(), thread: v.id("threads"), cursor: v.union(v.string(), v.null()) },
+  returns: flaggedPage,
+  handler: async (ctx, { owner, thread, cursor }) => {
+    const { project } = await requireThread(ctx, owner, thread);
+    const { page, isDone, continueCursor } = await ctx.db
+      .query("flaggedReplies")
+      .withIndex("by_project", (q) => q.eq("project", project))
+      .paginate({ numItems: LOOKED_AT_ONCE, maximumBytesRead: BYTES_AT_ONCE, cursor });
+    const replies = [];
+    for (const { message } of page) if ((await ctx.db.get(message))?.thread === thread) replies.push(message);
+    return { replies, next: isDone ? null : continueCursor };
   },
 });
 

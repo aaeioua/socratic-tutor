@@ -8,6 +8,7 @@ import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { Choice } from "@/components/choice";
+import { ThreadList } from "@/components/thread-list";
 import { useTheme } from "@/lib/theme";
 import type { Theme } from "@/lib/theme";
 import { useOpenProject } from "@/lib/use-open-project";
@@ -111,24 +112,11 @@ function ProjectSwitcher(props: { current?: string; title: string; startsOpen: b
 }
 
 function Threads({ project }: { project: Id<"projects"> }) {
-  const threads = useQuery(api.threads.list, { project });
-  const { thread: current } = useParams<{ thread?: string }>();
-
   return (
     <section className="mt-5">
       <h2 className={heading}>Threads</h2>
       <ul>
-        {threads?.map(({ _id, title }) => (
-          <li key={_id}>
-            <Link
-              href={`/projects/${project}/threads/${_id}`}
-              aria-current={_id === current ? "page" : undefined}
-              className={row}
-            >
-              <span className="truncate">{title}</span>
-            </Link>
-          </li>
-        ))}
+        <ThreadList project={project} row={row} />
         <li>
           <Link href={`/projects/${project}/new`} className={cn(row, "font-medium text-primary")}>
             <Plus className="size-4" />

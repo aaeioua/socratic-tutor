@@ -38,11 +38,14 @@ export function NextStep({ thread, chosen, offer }: { thread: Id<"threads"> } & 
 
 /** Chooses a Concept for the open Thread, or for a new one if none is open. */
 export function WorkOnThis({ concept }: { concept: Id<"concepts"> }) {
-  const { id: project, thread } = useParams<{ id: string; thread?: Id<"threads"> }>();
+  const { id: project, thread: address } = useParams<{ id: Id<"projects">; thread?: string }>();
   const router = useRouter();
   const workOn = useMutation(api.threads.workOn);
+  // This stays on the page when the open Thread is deleted, and that one can't be asked for any more.
+  const threads = useQuery(api.threads.list, { project });
+  const thread = threads?.find(({ _id }) => _id === address)?._id;
   const open = useQuery(api.threads.get, thread ? { thread } : "skip");
-  if (thread && !open) return null;
+  if (!threads || (thread && !open)) return null;
 
   // A choice made since takes the place of the one being taught.
   const current = open?.chosen ?? open?.concept;

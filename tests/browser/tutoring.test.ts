@@ -70,3 +70,45 @@ test("the tutor looks in the book, and shows only the page number of what it cit
   // The words are on another page than the tutor said.
   await vi.waitFor(async () => expect(await latestReply(page)).toBe("Its cosets agree (p. 125)."), 10_000);
 });
+
+test("a Thread is deleted while a reply is being written, also for another tab, and its results stay", async () => {
+  const press = (tab: Page, role: string, name: string) => tab.locator(`::-p-aria([role='${role}'][name='${name}'])`).click();
+  const address = page.url();
+  const other = await browser.newPage();
+  await other.goto(address);
+  const problems: unknown[] = [];
+  for (const tab of [page, other]) {
+    tab.setDefaultTimeout(5000);
+    tab.on("pageerror", (error) => problems.push(error));
+    // Nothing can be clicked in a tab behind another.
+    await tab.bringToFront();
+    // Beside the Thread, the Concept's details ask for it too.
+    await tab.locator("::-p-text(Passed: )").click();
+    await waitForText(tab, "This Thread is on it.");
+  }
+  const [thread] = /\/projects\/.*/.exec(address)!;
+  await page.bringToFront();
+  const title = await page.$eval(`aside a[href='${thread}']`, (link) => (link as HTMLElement).innerText);
+  await sendMessage(page, "More", [judged("other"), ...Array.from({ length: 400 }, () => [50, "and more "]).flat()]);
+  await vi.waitFor(async () => expect(await latestReply(page)).toContain("and more and more"), 5000);
+
+  await press(page, "button", `Rename or delete ${title}`);
+  await press(page, "menuitem", "Delete…");
+  await waitForText(page, "Your results stay");
+  await press(page, "button", "Cancel");
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  await expect.poll(focused).toBe(`Rename or delete ${title}`);
+  await page.keyboard.press("Enter");
+  await press(page, "menuitem", "Delete…");
+  await press(page, "button", "Delete Thread");
+
+  for (const tab of [page, other]) {
+    await tab.bringToFront();
+    await vi.waitFor(() => expect(tab.url()).not.toBe(address), 5000);
+    await tab.waitForFunction((link) => !document.querySelector(`a[href='${link}']`), {}, thread);
+    await waitForText(tab, "Work on this");
+    // Also if it is folded away.
+    expect(await tab.$eval(PANEL, (aside) => aside.textContent)).toContain("H itself.");
+  }
+  expect(problems).toEqual([]);
+});

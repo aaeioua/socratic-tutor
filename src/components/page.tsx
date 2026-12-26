@@ -41,6 +41,8 @@ function MenuButton() {
       <SheetContent
         side="left"
         aria-describedby={undefined}
+        // In a box, Escape gives up what is being written there, not the menu.
+        onEscapeKeyDown={(event) => event.target instanceof HTMLInputElement && event.preventDefault()}
         // Without the fade, a change of theme shows at once here too.
         className="w-72 overflow-y-auto bg-muted pt-10 transition-none wide:hidden"
       >

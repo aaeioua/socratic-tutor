@@ -108,6 +108,33 @@ test("the deletion of a Project that was half done goes on to its end", async ()
   expect(left).toEqual({ threads: [kept], sources: [], pages: [] });
 });
 
+test("the deletion of a Thread that was half done goes on to its end, and nothing of it is written again", async () => {
+  const { t, gone, project, learner } = await restored();
+  const kept = await t.run(async ({ db }) => {
+    const said = { owner, role: "learner", shown: "Hi", sent: "Hi", status: "complete" } as const;
+    const threads = [];
+    for (let i = 0; i < 4; i++) {
+      const thread = await db.insert("threads", { owner, project, title: "Hi", lead: "learner", usedAt: 0 });
+      await db.insert("messages", { ...said, thread, n: 1 });
+      const half = { ...said, role: "tutor", status: "writing", writing: { attempt: 1, run: gone } } as const;
+      if (i % 2 === 0) threads.push(thread);
+      else {
+        await db.insert("messages", { ...half, thread, n: 2 });
+        await db.delete(thread);
+      }
+    }
+    return threads;
+  });
+  expect(await learner.query(api.threads.list, { project })).toHaveLength(2);
+
+  await t.mutation(internal.carryOn.start);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  const left = await t.run(({ db }) => db.query("messages").collect());
+  expect(left.map(({ thread }) => thread)).toEqual(kept);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 test("what runs already can save nothing more once all is halted, and is done again afterwards", async () => {
   const { t, project, source } = await restored();
   const job = await t.run(async (ctx) => {

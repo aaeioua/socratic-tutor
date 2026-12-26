@@ -557,6 +557,25 @@ test.each([
   expect(await app.threads()).toEqual([]);
 });
 
+test("a Thread gets a new name, and keeps its place in the list", async () => {
+  const app = await learnerWithProject(["Go on."]);
+  const groups = await app.start("Groups");
+  await app.replyEnds();
+  await app.start("Rings");
+  await app.replyEnds();
+  const rename = (title: string, by = app.learner) => by.mutation(api.threads.rename, { thread: groups, title });
+  const titles = async () => (await app.threads()).map(({ title }) => title);
+
+  await rename("  Group theory ");
+  expect(await titles()).toEqual(["Rings", "Group theory"]);
+
+  await expect(rename(" \n ")).rejects.toMatchObject({ data: { code: "NAME_EMPTY", message: "A Thread needs a name." } });
+  await expect(rename("a".repeat(201))).rejects.toMatchObject({ data: { code: "NAME_TOO_LONG" } });
+  const other = app.t.withIdentity({ subject: "other" });
+  await expect(rename("Mine", other)).rejects.toMatchObject({ data: { code: "NO_THREAD" } });
+  expect(await titles()).toEqual(["Rings", "Group theory"]);
+});
+
 test("another owner can neither read nor write in a Project or Thread", async () => {
   const app = await learnerWithProject(["Go on."]);
   const thread = await app.start("Groups");

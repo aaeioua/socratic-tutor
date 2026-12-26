@@ -116,6 +116,18 @@ describe("a flagged reply", () => {
     expect(await exported(app, "Go on")).toMatchObject({ model: "fake-1", reply: { shown: "So " } });
   });
 
+  test("is found by its Thread, and by no other", async () => {
+    const app = await learnerWithQuestion();
+    await app.says("Where is it?", reply("asks_fact"));
+    await flags(app, "Hi", "not_helpful");
+    const other = await app.learner.mutation(api.threads.workOn, { concept: (await app.concept())._id });
+    const inThread = (thread: typeof other, by = app.learner) => by.action(api.flags.inThread, { thread });
+
+    expect(await inThread(app.thread)).toEqual([(await replyTo(app, "Hi"))._id]);
+    expect(await inThread(other)).toEqual([]);
+    await expect(inThread(app.thread, app.t.withIdentity({ subject: "other" }))).rejects.toThrow("doesn't exist");
+  });
+
   test("is nobody else's to flag or export, and a message of the Learner's can't be flagged", async () => {
     const app = await learnerWithQuestion();
     const [message, first] = await app.read();
