@@ -129,6 +129,8 @@ export const list = query({
       // It has no text: the app sent it to have the tutor begin a Review, and it got no reply.
       beginsReview,
       citations,
+      // It is a reply to that message, not to anything that the Learner wrote.
+      judgesNothing: v.optional(v.literal(true)),
       // What the Learner reported about it.
       flagged,
       // It is the Learner's last message, and they can edit it.
@@ -139,7 +141,8 @@ export const list = query({
   ),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
-    const last = await lastExchange(ctx, await requireThread(ctx, owner, args.thread));
+    const thread = await requireThread(ctx, owner, args.thread);
+    const last = await lastExchange(ctx, thread);
     const latest = await lastMessage(ctx, args.thread);
     const result = await ctx.db
       .query("messages")
@@ -148,6 +151,8 @@ export const list = query({
       .paginate(args.paginationOpts);
     const asListed = async (message: Doc<"messages">) => ({
       ...(await asShown(ctx, message)),
+      judgesNothing:
+        thread.review && message.role === "tutor" && (await messageFor(ctx, message)).beginsReview ? (true as const) : undefined,
       canEdit: message._id === last?.message._id ? (true as const) : undefined,
     });
     // Nothing is left to do about one that got its reply, or once the Learner has written since.

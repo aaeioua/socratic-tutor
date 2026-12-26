@@ -77,7 +77,7 @@ export type State = Standing & {
   review?: ReviewPlace;
 };
 
-/** Where a Review has got to. It asks about one Part of each of its Concepts, given by its place. */
+/** Where a Review has got to. It asks about one Part of a Concept at a time, given by its place. */
 export type ReviewPlace = {
   // Of the Concept being asked about. Not there once the Review is done.
   part?: number;

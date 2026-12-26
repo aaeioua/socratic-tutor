@@ -89,7 +89,7 @@ const teaching = {
   concept: v.optional(v.id("concepts")),
   // The one that the Learner chose since, which their next message begins.
   chosen: v.optional(v.id("concepts")),
-  // The Learner chose the Concept being taught, and no reply has opened it yet.
+  // The Learner chose the Concept being taught or a Review went on to it, and no reply has opened it yet.
   opening: v.optional(v.literal(true)),
   // The Concept was mastered already when the Thread came to it, so the Learner wants more of it.
   stays: v.optional(v.literal(true)),
@@ -166,7 +166,7 @@ export default defineSchema({
   })
     .index("by_project", ["project", "usedAt"])
     .index("by_chapter", ["project", "chapter"])
-    .index("by_review", ["project", "review.begunAt"]),
+    .index("by_review", ["project", "reviewDone", "review.begunAt"]),
 
   messages: ownedTable({
     thread: v.id("threads"),
@@ -175,7 +175,7 @@ export default defineSchema({
     role,
     // The text as the Learner sees it.
     shown: v.string(),
-    // The app sent it to have the tutor begin a Review. It shows nothing, and the Learner only sees that it is there
+    // The app sent it to have the tutor begin a Review or go on with one that was done. It shows nothing, and the Learner only sees that it is there
     // if it got no reply.
     beginsReview: v.optional(v.literal(true)),
     // The text as the model gets it or gave it, with the hidden lines.

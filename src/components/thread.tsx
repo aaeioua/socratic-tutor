@@ -72,7 +72,6 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
                   message={message}
                   isLatest={message === latest}
                   busy={unfinished}
-                  judgesNothing={thread?.review !== undefined && beginsQuestions(message, results, status === "Exhausted")}
                 />
               </Fragment>
             ))}
@@ -117,16 +116,10 @@ function changesLead(message: Message, messages: Message[]) {
   return message.lead !== undefined && before !== undefined && message.lead !== before.lead;
 }
 
-/** Whether a message of a Review is a reply to nothing: the first one, or the first after "Five more". The newest comes first. */
-function beginsQuestions(message: Message, messages: Message[], areAll: boolean) {
-  const before = messages[messages.indexOf(message) + 1];
-  return before ? message.role === "tutor" && before.role === "tutor" : areAll;
-}
-
 // Memoised by its text, so that a growing reply doesn't typeset the others again.
 const MessageText = memo(Markdown);
 
-function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean; judgesNothing: boolean }) {
+function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean }) {
   const { _id, role, shown, status, problem, startsAgain, citations, beginsReview } = props.message;
   const writeAgain = useMutation(api.messages.writeAgain);
   if (beginsReview) {
@@ -178,7 +171,7 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
           flagged={props.message.flagged}
           isLatest={props.isLatest}
           busy={props.busy}
-          judgesNothing={props.judgesNothing}
+          judgesNothing={props.message.judgesNothing === true}
         />
       )}
     </li>

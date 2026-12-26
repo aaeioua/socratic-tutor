@@ -29,7 +29,7 @@ const WANTS_ANSWER = new RegExp(`^${JUST_TELL_ME}[.!]*$`, "i");
 
 /**
  * What the Learner says, and the reply that they dispute with it if they pressed the button for that.
- * Or it has no text, and is the app's own message that begins a Review.
+ * Or it has no text, and is the app's own message that begins a Review or has it go on.
  */
 export type Said = { text: string; disputes?: Id<"messages">; beginsReview?: true };
 

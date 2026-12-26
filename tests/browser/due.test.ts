@@ -1,6 +1,7 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { APP_URL, openBrowser, SHARED, waitForText } from "./app";
+import { asks, judged } from "../fakeModel";
+import { APP_URL, latestReply, openBrowser, sendMessage, SHARED, waitForText } from "./app";
 import { composeOn } from "./compose";
 
 let browser: Browser;
@@ -91,4 +92,32 @@ test("past Reviews fold into one row, except the open one, and the list of Proje
     const projects = await page.$eval("ul[aria-label='Projects']", (list) => list.innerText);
     expect(projects).toMatch(/Abstract Algebra \(sample\)\s+1 to review/);
   });
+});
+
+test("a Review goes on with five more, and the page of Projects follows what is left to review", async () => {
+  const projects = await browser.newPage();
+  await projects.emulateTimezone("Pacific/Honolulu");
+  await projects.evaluateOnNewDocument((time) => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + time;
+  }, 90 * 24 * 60 * 60 * 1000);
+  await projects.goto(APP_URL);
+  await waitForText(projects, "1 to review");
+
+  await page.bringToFront();
+  await press("Go on with your Review");
+  await waitForText(page, "Review, question 1 of 1");
+  await sendMessage(page, "Ready", [judged("other"), "What is 2+H?", asks(1, "What is 2+H?")]);
+  await vi.waitFor(async () => expect(await latestReply(page)).toBe("What is 2+H?"), 5000);
+  await press("Just tell me");
+  await waitForText(page, "Review, done");
+  await press("Five more");
+  await waitForText(page, "Review, question 2 of 2");
+  expect(await page.$("::-p-aria([role='button'][name='Five more'])")).toBeNull();
+
+  await press("Open the book and Concepts");
+  await page.locator("aside[aria-label='Book and Concepts'] ::-p-text(Left and right cosets)").click();
+  await press("I don't know this");
+  await vi.waitFor(async () => expect(await projects.$eval("main", (main) => main.innerText)).not.toContain("to review"), 5000);
+  await projects.close();
 });

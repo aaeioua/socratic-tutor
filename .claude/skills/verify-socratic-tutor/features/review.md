@@ -1,6 +1,6 @@
 # Review
 
-When mastered Concepts are Due, or a Part of one was missed, a line above the Thread says how many there are to review, never more than five. "Start" opens a Thread of its own, in which the tutor begins by itself and asks one question on each Concept. After the last it is done. If the Learner leaves in between, the line has them go on where they were. If the first question couldn't be written, or was stopped before its first word, the Thread says that the Review hasn't begun, with a Begin button. If there is more to review at the end, "Five more" goes on in the same Thread, without asking about the same Part again. Past Reviews fold into one "Reviews" row under the other Threads, and the list of Projects shows how many there are to review beside each.
+When mastered Concepts are Due, or a Part of one was missed, a line above the Thread says how many there are to review, never more than five. "Start" opens a Thread of its own, in which the tutor begins by itself and asks one question on each Concept. After the last it is done. If the Learner leaves in between, the line has them go on where they were. If the first question, or the first of five more, couldn't be written, or was stopped before its first word, the Thread says that the Review hasn't begun, with a Begin button. If there is more to review at the end, "Five more" goes on in the same Thread, without asking about the same Part again. Past Reviews fold into one "Reviews" row under the other Threads, and the list of Projects shows how many there are to review beside each.
 
 ## Sub-features
 
@@ -35,8 +35,8 @@ Preconditions:
 - **The open Review.** Run `$V proof review-open` and `$V look`. Prints `button "Reviews"` and `link "Review, `. The picture shows the open Review under the folded "Reviews" row.
 - **Folded.** Run `$V click link "New Thread"`, `$V wait "2 to review"` and `$V look`. Prints `button "Reviews"`. Prints no `link "Review, `.
 - **The list of Reviews.** Run `$V click button "Reviews"`, `$V proof review-list` and `$V look`. Prints `link "Review, `. The picture shows the Review by its date under the "Reviews" row.
-- **The list of Projects.** Run `$V click button "Abstract Algebra (sample)"`, `$V proof review-projects` and `$V look`. Prints `2 to review` beside the Project.
-- **Saved.** Run `$V rows threads`. Prints `"review"` with four `items`.
+- **The list of Projects.** Run `$V click button "Abstract Algebra (sample)"`, `$V proof review-projects` and `$V look`. Prints `link "Abstract Algebra (sample)\n2 to review"`. The picture shows "2 to review" beside the Project in the open list.
+- **Saved.** Run `$V rows threads`. Prints `"begunAt"`. Prints no `"reviewDone": true`.
 
 ## Gotchas
 

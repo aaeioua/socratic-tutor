@@ -1,10 +1,10 @@
 /**
- * The Reviews that a Project offers, and beginning one. How far one has got is in
+ * The Reviews that a Project offers, beginning one, and going on with one that is done. How far one has got is in
  * reviewPlace.ts, what the tutor does in one in policy.ts, and when a Part is Due in
  * reviewDates.ts.
  */
 import { ConvexError, v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { taughtConcepts } from "./bookList";
@@ -68,9 +68,9 @@ export const hasMore = query({
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
-    const { project, review, reviewDone } = await requireThread(ctx, owner, args.thread);
-    if (!review || !reviewDone) return false;
-    return (await itemsFor(ctx, project, args.today, review.items)).length > 0;
+    const thread = await requireThread(ctx, owner, args.thread);
+    if (!thread.reviewDone) return false;
+    return (await itemsFor(ctx, thread.project, args.today, await askedIn(ctx, thread))).length > 0;
   },
 });
 
@@ -85,7 +85,7 @@ export const goOn = mutation({
     // It has gone on already, for example in another tab.
     if (!thread.reviewDone) return null;
     const { items } = thread.review;
-    const more = await itemsFor(ctx, thread.project, today, items);
+    const more = await itemsFor(ctx, thread.project, today, await askedIn(ctx, thread));
     if (!more[0]) throw new ConvexError({ code: "NOTHING_DUE", message: "There is nothing more to review now." });
     await ctx.db.patch(id, {
       ...NOT_KEPT,
@@ -121,15 +121,31 @@ async function itemsFor(ctx: QueryCtx, project: Id<"projects">, today: Day, aske
     .map(({ concept, date }) => ({ concept, part: date.part }));
 }
 
-/** The Review in a Project that was begun or gone on with last, if it isn't finished, with how many of its questions there still are to answer. */
+/** What a Review has asked about, without what it skipped because that was answered in another Thread. */
+async function askedIn(ctx: QueryCtx, { _id: thread, review }: Doc<"threads">) {
+  const { items } = sure(review);
+  const isAsked = await Promise.all(
+    items.map(({ concept, part }) =>
+      ctx.db
+        .query("messages")
+        .withIndex("by_asked", (q) => q.eq("asked.concept", concept))
+        .filter((q) => q.and(q.eq(q.field("thread"), thread), q.eq(q.field("asked.part"), part)))
+        .first(),
+    ),
+  );
+  return items.filter((_, i) => isAsked[i]);
+}
+
+/** Of a Project's Reviews that aren't finished, the one begun or gone on with last, with how many of its questions there still are to answer. */
 async function unfinishedReview(ctx: QueryCtx, project: Id<"projects">) {
-  const last = await ctx.db
+  const unfinished = ctx.db
     .query("threads")
-    .withIndex("by_review", (q) => q.eq("project", project).gt("review.begunAt", undefined))
-    .order("desc")
-    .first();
-  if (!last?.review || last.reviewDone) return undefined;
-  const left = await leftInReview(ctx, last);
-  // The rest may have been answered in other Threads since.
-  return left.length > 0 ? { thread: last._id, left: left.length } : undefined;
+    .withIndex("by_review", (q) => q.eq("project", project).eq("reviewDone", undefined).gt("review.begunAt", undefined))
+    .order("desc");
+  for await (const review of unfinished) {
+    const left = await leftInReview(ctx, review);
+    // The rest may have been answered in other Threads since.
+    if (left.length > 0) return { thread: review._id, left: left.length };
+  }
+  return undefined;
 }
