@@ -5,11 +5,9 @@ import { internalMutation } from "./_generated/server";
 import { withSections } from "./bookContents";
 import { sure } from "./checks";
 import { PRIOR } from "./mastery";
+import { LEARNER } from "./owner";
 import schema from "./schema";
 import { savePassages } from "./sourceText";
-
-// The Learner of this install. See src/app/auth/token/route.ts.
-const OWNER = "learner";
 
 const { printed, text } = schema.tables.pages.validator.fields;
 const { title, kind, firstPage, lastPage } = schema.tables.chapters.validator.fields;
@@ -63,7 +61,7 @@ export const load = internalMutation({
   },
   returns: v.id("sources"),
   handler: async (ctx, { file, name, source: sourceName, pages, chapters }) => {
-    const owner = OWNER;
+    const owner = LEARNER;
     const project = await ctx.db.insert("projects", { owner, name });
     const source = await ctx.db.insert("sources", {
       owner,
@@ -140,7 +138,7 @@ export const savePositions = internalMutation({
     // The sample may have been deleted meanwhile.
     if (!(await ctx.db.get(source))) return null;
     for (const { n: page, positions } of pages) {
-      for (const items of positions) await ctx.db.insert("positions", { owner: OWNER, source, page, items });
+      for (const items of positions) await ctx.db.insert("positions", { owner: LEARNER, source, page, items });
     }
     return null;
   },

@@ -1,13 +1,16 @@
 // Runs on every start of the app's container: makes the app's secrets, opens the
-// model's address, waits for Convex, loads the functions into it, then serves.
+// model's address, waits for Convex, loads the functions into it, then serves,
+// and makes a Backup every day.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loadAuthKey } from "./authKey.ts";
+import { keepBackingUp } from "./backup.ts";
 import { openModelAddress } from "./claude.ts";
 import { ADMIN_KEY, convex, CONVEX, CONVEX_URL } from "./convex.ts";
 import { openDoor } from "./door.ts";
+import { thisInstall } from "./install.ts";
 
 const APP = { host: "127.0.0.1", port: 3001 };
 const APP_URL = `http://${APP.host}:${APP.port}`;
@@ -28,6 +31,7 @@ try {
   await startApp(authKey.privateKey);
   door.openTo(APP);
   log("serving");
+  void keepBackingUp("/backups", thisInstall);
 } catch (error) {
   // Stays up to show what happened. Exiting would only start it over and over.
   const details = error instanceof Error ? error.message : String(error);

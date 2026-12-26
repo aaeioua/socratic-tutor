@@ -8,7 +8,7 @@ import { Browser, install } from "@puppeteer/browsers";
 import { PUPPETEER_REVISIONS } from "puppeteer-core/internal/revisions.js";
 import type { TestProject } from "vitest/node";
 import { APP_URL } from "./app";
-import { compose } from "./compose";
+import { compose, remove, SHARED } from "./compose";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -20,7 +20,7 @@ declare module "vitest" {
 
 export async function setup(project: TestProject) {
   project.provide("chrome", await findChrome());
-  compose("down", "-v");
+  teardown();
   compose("up", "-d", "--build");
   const giveUp = Date.now() + 2 * 60_000;
   while (!(await answers())) {
@@ -33,7 +33,7 @@ export async function setup(project: TestProject) {
 }
 
 export function teardown() {
-  compose("down", "-v");
+  remove(SHARED);
 }
 
 /** The one that is installed, as on GitHub, or else a copy for tests, downloaded once. */

@@ -1,0 +1,232 @@
+// Copies everything in the install into the backups folder once a day:
+//
+//   2026-12-26T07-15-00Z/data.zip    Convex's own copy of the tables
+//   2026-12-26T07-15-00Z/files.json  the files that were stored then
+//   files/<SHA-256>                  each of those files, once for all copies
+//
+// Whatever is still being written has a name that ends in ".partial". Only a whole copy
+// gets its own name, so half of one never counts.
+import { createHash } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { pipeline } from "node:stream/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const DAILY = 7;
+const WEEKLY = 4;
+
+const PARTIAL = ".partial";
+const COPY = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ$/;
+const STORED = /^[\da-f]{64}$/;
+
+/** A file in Convex, with the names Convex gives its details. */
+export type StoredFile = {
+  _id: string;
+  _creationTime: number;
+  // In Base64.
+  sha256: string;
+  size: number;
+  contentType?: string;
+};
+
+/** One that is in Convex now, with where to get it. */
+export type ListedFile = StoredFile & { url: string };
+
+/** What a Backup is made from. */
+export type Install = {
+  exportTables(to: string): Promise<void>;
+  listFiles(): Promise<ListedFile[]>;
+  download(file: ListedFile): Promise<AsyncIterable<Uint8Array>>;
+  /** Tells the Learner when a Backup failed, or with null that none has since. */
+  setFailedAt(at: number | null): Promise<void>;
+};
+
+/**
+ * Makes a Backup now if the last one is more than a day old, and then every day for as
+ * long as the app runs. It looks at the clock every few minutes, because a timer stands
+ * still while the computer sleeps.
+ */
+export async function keepBackingUp(folder: string, install: Install, wait: (time: number) => Promise<unknown> = sleep) {
+  const now = Date.now();
+  // Not one from the future, made while the clock was wrong. A folder that can't be read
+  // fails below, where the Learner is told.
+  const last = (await copiesIn(folder).catch(() => [])).map(timeOf).find((time) => time <= now);
+  let next = last === undefined ? now : last + DAY;
+  let failedAt: number | null = null;
+  // Also on start, because what failed before may have been made up for.
+  let isTold = false;
+  for (;;) {
+    // Further off than a day, the clock has been put back since.
+    if (Date.now() >= next || next - Date.now() > DAY) {
+      next = Date.now() + DAY;
+      failedAt = (await succeeds()) ? null : Date.now();
+      isTold = false;
+    }
+    isTold ||= await tell(failedAt);
+    await wait(isTold ? 5 * MINUTE : MINUTE);
+  }
+
+  /** Tries twice, because Convex may just be restarting. */
+  async function succeeds() {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (attempt > 1) await wait(MINUTE);
+      try {
+        await makeBackup(folder, install);
+        console.log("[backup] made");
+        return true;
+      } catch (error) {
+        console.error("[backup] failed:", error);
+      }
+    }
+    return false;
+  }
+
+  async function tell(at: number | null) {
+    try {
+      await install.setFailedAt(at);
+      return true;
+    } catch (error) {
+      console.error("[backup] couldn't tell the Learner:", error);
+      return false;
+    }
+  }
+}
+
+/** Where a stored file is in the backups folder. */
+export function pathOf(folder: string, { sha256 }: StoredFile) {
+  // In hex, because some disks take "a" and "A" for the same name.
+  return path.join(folder, "files", Buffer.from(sha256, "base64").toString("hex"));
+}
+
+/** Adds a copy, then removes the copies and files that are no longer needed. */
+export async function makeBackup(folder: string, install: Install) {
+  await clearPartial(folder);
+  await fs.mkdir(path.join(folder, "files"), { recursive: true });
+  const copy = path.join(folder, nameAt(Date.now()));
+  const partial = `${copy}${PARTIAL}`;
+  try {
+    await fs.mkdir(partial);
+    // Before the tables, so that a file deleted meanwhile is there for the records that have
+    // it, and again after them, for the files added meanwhile.
+    const before = await saveFiles(folder, install);
+    const tables = path.join(partial, "data.zip");
+    await install.exportTables(tables);
+    await flush(tables);
+    const after = await saveFiles(folder, install);
+    // Without the address, which is as good as a key to the file.
+    const files = new Map([...before, ...after].map(({ url: _url, ...file }) => [file._id, file]));
+    await fs.writeFile(path.join(partial, "files.json"), JSON.stringify([...files.values()]), { flush: true });
+    await fs.rename(partial, copy);
+  } catch (error) {
+    await clearPartial(folder);
+    throw error;
+  }
+  // The new copy is whole, whatever happens to the old ones.
+  await removeOld(folder).catch((error: unknown) => console.error("[backup] couldn't remove old copies:", error));
+}
+
+/** Waits until it is on the disk, so that a power cut can't leave a whole name on half a copy. */
+async function flush(file: string) {
+  const open = await fs.open(file, "r+");
+  try {
+    await open.sync();
+  } finally {
+    await open.close();
+  }
+}
+
+async function saveFiles(folder: string, install: Install) {
+  const files = await install.listFiles();
+  for (const file of files) {
+    const saved = pathOf(folder, file);
+    const found = await fs.stat(saved).catch(() => undefined);
+    if (found?.size === file.size) continue;
+
+    const partial = `${saved}${PARTIAL}`;
+    const hash = createHash("sha256");
+    await pipeline(
+      await install.download(file),
+      async function* hashed(chunks: AsyncIterable<Uint8Array>) {
+        for await (const chunk of chunks) {
+          hash.update(chunk);
+          yield chunk;
+        }
+      },
+      createWriteStream(partial, { flush: true }),
+    );
+    if (hash.digest("base64") !== file.sha256) throw new Error(`The file ${file._id} didn't arrive whole.`);
+    await fs.rename(partial, saved);
+  }
+  return files;
+}
+
+async function clearPartial(folder: string) {
+  for (const inside of [folder, path.join(folder, "files")]) {
+    const names = await fs.readdir(inside).catch(() => []);
+    for (const name of names) {
+      const whole = name.slice(0, -PARTIAL.length);
+      if (name.endsWith(PARTIAL) && (COPY.test(whole) || STORED.test(whole))) {
+        await fs.rm(path.join(inside, name), { recursive: true });
+      }
+    }
+  }
+}
+
+async function removeOld(folder: string) {
+  const all = await copiesIn(folder);
+  // One from the future, made while the clock was wrong, takes no other's place. It stays until its time comes.
+  const now = Date.now();
+  const ahead = all.filter((name) => timeOf(name) > now);
+  const kept = [...ahead, ...toKeep(all.slice(ahead.length))];
+  for (const name of all.filter((one) => !kept.includes(one))) {
+    const old = path.join(folder, name);
+    await fs.rename(old, `${old}${PARTIAL}`);
+  }
+  await clearPartial(folder);
+
+  // If one of the lists can't be read, this ends here, and every stored file stays.
+  const used = new Set<string>();
+  for (const name of kept) {
+    for (const file of await filesOf(folder, name)) used.add(pathOf(folder, file));
+  }
+  for (const name of await fs.readdir(path.join(folder, "files"))) {
+    const file = path.join(folder, "files", name);
+    if (STORED.test(name) && !used.has(file)) await fs.rm(file);
+  }
+}
+
+/** The files that a copy needs. */
+export async function filesOf(folder: string, copy: string) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Written by makeBackup.
+  return JSON.parse(await fs.readFile(path.join(folder, copy, "files.json"), "utf8")) as StoredFile[];
+}
+
+/** The names of the whole copies, newest first. One that somebody deleted half of isn't. */
+async function copiesIn(folder: string) {
+  const whole = [];
+  for (const name of (await fs.readdir(folder)).filter((one) => COPY.test(one)).toSorted().toReversed()) {
+    const inside = await fs.readdir(path.join(folder, name));
+    if (inside.includes("data.zip") && inside.includes("files.json")) whole.push(name);
+  }
+  return whole;
+}
+
+/** The newest of each of the last 7 days that have one, and of the 4 weeks before those days. */
+function toKeep(newestFirst: string[]) {
+  const days = firstOfEach(newestFirst, (name) => Math.floor(timeOf(name) / DAY));
+  // 1 January 1970 was a Thursday, and a week starts on Monday.
+  const weeks = firstOfEach(days.slice(DAILY), (name) => Math.floor((timeOf(name) / DAY + 3) / 7));
+  return [...days.slice(0, DAILY), ...weeks.slice(0, WEEKLY)];
+}
+
+function firstOfEach(names: string[], groupOf: (name: string) => number) {
+  return names.filter((name, i) => i === 0 || groupOf(name) !== groupOf(names[i - 1] ?? ""));
+}
+
+/** Without colons, which Windows doesn't allow in a name. */
+const nameAt = (time: number) => new Date(time).toISOString().replace(/\.\d+/, "").replaceAll(":", "-");
+
+const timeOf = (name: string) => Date.parse(name.replace(/T(\d\d)-(\d\d)-/, "T$1:$2:"));

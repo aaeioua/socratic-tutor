@@ -45,9 +45,21 @@ export function LeftColumn() {
         )}
       </nav>
       <div className="mt-auto p-4">
+        <FailedBackup />
         <Choice name="Theme" options={THEMES} chosen={theme} onChoose={chooseTheme} />
       </div>
     </div>
+  );
+}
+
+/** There only if the last Backup failed. */
+function FailedBackup() {
+  const failedAt = useQuery(api.backups.failedAt);
+  if (!failedAt) return null;
+  return (
+    <p role="status" className="mb-4 text-xs text-destructive">
+      The Backup of {new Date(failedAt).toLocaleString()} failed. The app tries again the next day.
+    </p>
   );
 }
 

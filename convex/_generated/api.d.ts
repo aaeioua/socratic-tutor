@@ -9,6 +9,7 @@
  */
 
 import type * as access from "../access.js";
+import type * as backups from "../backups.js";
 import type * as bookContents from "../bookContents.js";
 import type * as bookList from "../bookList.js";
 import type * as chapterConcepts from "../chapterConcepts.js";
@@ -46,6 +47,7 @@ import type * as reply from "../reply.js";
 import type * as replyFormat from "../replyFormat.js";
 import type * as restart from "../restart.js";
 import type * as sample from "../sample.js";
+import type * as sleep from "../sleep.js";
 import type * as sourceText from "../sourceText.js";
 import type * as sources from "../sources.js";
 import type * as threads from "../threads.js";
@@ -60,6 +62,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  backups: typeof backups;
   bookContents: typeof bookContents;
   bookList: typeof bookList;
   chapterConcepts: typeof chapterConcepts;
@@ -97,6 +100,7 @@ declare const fullApi: ApiFromModules<{
   replyFormat: typeof replyFormat;
   restart: typeof restart;
   sample: typeof sample;
+  sleep: typeof sleep;
   sourceText: typeof sourceText;
   sources: typeof sources;
   threads: typeof threads;

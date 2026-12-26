@@ -75,6 +75,8 @@ export const flagReason = v.union(
 export default defineSchema({
   settings: ownedTable({
     timeZone: v.optional(v.string()),
+    // When the last Backup failed, if none has been made since.
+    backupFailedAt: v.optional(v.number()),
   }).index("by_owner", ["owner"]),
 
   projects: ownedTable({

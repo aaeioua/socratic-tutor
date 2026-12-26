@@ -3,6 +3,9 @@ import { ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 
+/** The owner ID of this install's Learner. See src/app/auth/token/route.ts. */
+export const LEARNER = "learner";
+
 /** Returns the caller's owner ID. Every public function calls this first. */
 export async function requireOwner(ctx: { auth: Auth }): Promise<string> {
   const identity = await ctx.auth.getUserIdentity();

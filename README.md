@@ -38,6 +38,17 @@ The book is under the [GNU Free Documentation License](sample/NOTICE.md).
 
 The app only answers on this computer, and has no password. Your data is in Podman's or Docker's own storage and survives a restart or an update. `podman compose down -v` deletes it.
 
+## Backups
+
+Once a day the app copies everything into the `backups` folder beside `compose.yaml`, and when it starts if the last copy is more than a day old. It keeps 7 daily and 4 weekly copies, which go back about a month. If a Backup fails, a line at the bottom of the left column says so, and the app tries again the next day.
+
+- **They are on the same disk** as the app's data, so a broken disk takes both. Copy the whole `backups` folder to another disk or computer now and then.
+- **They aren't encrypted.** Anyone who can read the folder can read your Threads and your books.
+- **What is in them**: all your data and your books, but no keys, no Claude sign-in and none of the app's own secrets.
+- **How they are stored**: each copy is a folder named after its date and time in UTC. The books are in `backups/files`, once for all copies, so a copy without that folder isn't whole. You can delete a copy's folder. The app removes the books that no copy needs after its next Backup.
+
+The app can't load a Backup back in by itself yet.
+
 ## Working on the code
 
 You need Node 22.12 or newer (odd-numbered versions such as 23 and 25 aren't supported). Install everything, including the commit hook:
@@ -76,7 +87,7 @@ Test the whole app in Firefox and Chrome, with a scripted model in place of Clau
 npm run test:browser
 ```
 
-This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It takes about four minutes and also runs on GitHub after each push. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`. For Docker, set `CONTAINER_ENGINE=docker`.
+This builds the app, starts a second copy of it on port 3999 with its own data, and removes that copy afterwards. It also makes a Backup and loads it into an empty third copy, on port 3998. It takes about five minutes and also runs on GitHub after each push. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for the Backup alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
 
 Check how the tutor teaches, with the real model:
 

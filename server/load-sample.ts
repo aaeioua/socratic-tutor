@@ -3,13 +3,12 @@
 // Each time it runs, it adds another one.
 import fs from "node:fs";
 import { fieldsOf } from "../convex/checks.ts";
-import { convex, CONVEX_URL } from "./convex.ts";
+import { convex, fromHere } from "./convex.ts";
 
 process.chdir(`${import.meta.dirname}/..`);
 
-// Convex gives its own address for itself, which only it can use.
-const { pathname, search } = new URL(String(JSON.parse(await convex(["run", "sample:uploadUrl"]))));
-const sent = await fetch(`${CONVEX_URL}${pathname}${search}`, {
+const address = String(JSON.parse(await convex(["run", "sample:uploadUrl"])));
+const sent = await fetch(fromHere(address), {
   method: "POST",
   headers: { "Content-Type": "application/pdf" },
   body: fs.readFileSync("sample/judson.pdf"),

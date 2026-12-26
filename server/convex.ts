@@ -7,6 +7,15 @@ export const CONVEX = { host: "convex", port: 3210 };
 export const CONVEX_URL = `http://${CONVEX.host}:${CONVEX.port}`;
 export const ADMIN_KEY = "/keys/admin_key";
 
+/** The address of a stored file, or for sending one. Convex gives its own for itself, which only it can use. */
+export function fromHere(address: string) {
+  const { pathname, search } = new URL(address);
+  return `${CONVEX_URL}${pathname}${search}`;
+}
+
+// Longer than anything should take, also on a slow disk.
+const GIVE_UP_AFTER = 30 * 60_000;
+
 /**
  * Runs Convex's own command line tool against the Convex container, and returns
  * what it prints. Variables go in as its input, because other programs can see a
@@ -14,6 +23,7 @@ export const ADMIN_KEY = "/keys/admin_key";
  */
 export async function convex(args: string[], variables: Record<string, string> = {}) {
   const running = promisify(execFile)("node_modules/.bin/convex", args, {
+    timeout: GIVE_UP_AFTER,
     env: {
       PATH: process.env.PATH,
       HOME: "/tmp",
