@@ -12,6 +12,13 @@
   }
 }
 
+/* On a phone, and wherever else a finger does the pressing. */
+@custom-variant thumb {
+  @media (width < 48rem), (pointer: coarse) {
+    @slot;
+  }
+}
+
 :root {
   color-scheme: light dark;
   --background: light-dark(#fff, #12181f);
@@ -68,11 +75,16 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground max-md:wrap-break-word;
   }
 
   button {
     @apply cursor-pointer;
+  }
+
+  /* iPhones zoom in on a box with smaller letters. */
+  :is(input, textarea, select) {
+    @apply thumb:text-base!;
   }
 }
 
@@ -83,6 +95,11 @@
     > * + *,
     li > * + * {
       @apply mt-3;
+    }
+
+    /* What is too wide for a phone, such as a formula in a sentence, scrolls by itself. */
+    > * {
+      @apply max-md:overflow-x-auto max-md:overflow-y-hidden;
     }
 
     /* The Learner's own line breaks count. */

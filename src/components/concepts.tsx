@@ -149,7 +149,7 @@ function ConceptList({ concepts, onChoose }: Pick<Parameters<typeof ChapterList>
           <button
             type="button"
             onClick={() => onChoose(_id)}
-            className="min-w-0 flex-1 rounded-md px-2.5 py-1.5 text-left hover:bg-secondary"
+            className="min-w-0 flex-1 rounded-md px-2.5 py-1.5 thumb:min-h-11 text-left hover:bg-secondary"
           >
             {name}
           </button>

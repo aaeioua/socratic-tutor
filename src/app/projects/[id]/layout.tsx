@@ -6,12 +6,15 @@ import { useRouter, useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { closeLayers } from "@/components/back-closes";
 import { Page } from "@/components/page";
 import { RightPanel } from "@/components/right-panel";
 import type { Shown } from "@/components/right-panel";
 import { Button } from "@/components/ui/button";
+import { isNarrow } from "@/lib/phone";
 import { PanelProvider, usePlace } from "@/lib/reader";
 import type { ChapterShown, Cited } from "@/lib/reader";
+import { useLastThread } from "@/lib/use-last-thread";
 import { useOpenProject } from "@/lib/use-open-project";
 
 /**
@@ -22,10 +25,11 @@ import { useOpenProject } from "@/lib/use-open-project";
 export default function ProjectLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const project = useOpenProject();
+  const lastThread = useLastThread(project?._id);
   const place = usePlace();
   const segment = useSelectedLayoutSegment();
-  // Narrower than Tailwind's `md`, the panel covers the Thread, so it starts closed.
-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 768);
+  // In a narrow window the panel covers the Thread, so it starts closed.
+  const [panelOpen, setPanelOpen] = useState(() => !isNarrow());
   const [shown, setShown] = useState<Shown>({ tab: "book" });
   const [cited, setCited] = useState<Cited>();
   const [wasOpen, setWasOpen] = useState(false);
@@ -33,7 +37,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   const wasDeleted = project === null && wasOpen;
 
   useEffect(() => {
-    if (wasDeleted) router.replace("/");
+    if (wasDeleted) void closeLayers().then(() => router.replace("/"));
   }, [router, wasDeleted]);
 
   if (project === undefined || wasDeleted) return null;
@@ -53,7 +57,9 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   const show = (next: Shown) => {
     setShown(next);
     setPanelOpen(true);
-    if (!besideThread) router.push(`/projects/${project._id}`);
+    if (besideThread) return;
+    // Straight there: going on from the Project's own address would close the panel on a phone.
+    router.push(`/projects/${project._id}${lastThread ? `/threads/${lastThread}` : ""}`);
   };
   const panel = {
     openBook: (source: Id<"sources">, page?: number) => {

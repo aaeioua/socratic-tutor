@@ -120,7 +120,7 @@ function ThreadItem(props: Listed & { href: string; row: string; wasRenamedLast:
                 cancel();
               }}
               aria-invalid={problem !== undefined}
-              className="w-full rounded-md border border-input bg-background px-2 py-1 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
+              className="w-full rounded-md border border-input bg-background px-2 py-1 thumb:h-11 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive"
             />
           </form>
         )}

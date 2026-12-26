@@ -24,7 +24,7 @@ function BothTexts({ _id: project, name }: { _id: Id<"projects">; name: string }
   const tab = "data-[state=inactive]:hidden";
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <Tabs defaultValue="project" className="mx-auto w-full max-w-xl gap-6 px-6 py-10">
+      <Tabs defaultValue="project" className="mx-auto w-full max-w-xl gap-6 px-6 py-10 max-md:px-4 max-md:py-6">
         <TabsList className="max-w-full">
           <TabsTrigger value="project" className="min-w-0">
             <span className="truncate">{name}</span>

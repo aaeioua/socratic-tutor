@@ -207,7 +207,7 @@ function PageDrawing(props: {
 
   return (
     // Always with its scroll bar. Coming and going, it would change the width.
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-scroll p-4">
+    <div ref={scroller} className="min-h-0 flex-1 overflow-y-scroll p-4 max-md:p-2">
       {drawn === undefined && (
         <p role="status" className="text-muted-foreground">
           Opening the book…
@@ -296,7 +296,7 @@ function PageNumber({ source, page, onTurn }: Pick<BookProps, "source" | "page" 
           value={typed ?? shown}
           onChange={(event) => setTyped(event.target.value)}
           onFocus={(event) => event.target.select()}
-          className="h-8 w-16 rounded-md border border-input bg-background text-center text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="h-8 w-16 thumb:h-11 rounded-md border border-input bg-background text-center text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
         />
       </form>
       {refusal && (

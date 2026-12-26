@@ -33,6 +33,8 @@ const commands = {
   run,
   down,
   open: (address) => act((page) => page.goto(new URL(address, page.app).href)),
+  // As the browser's own button does. `page.goBack` would wait for a page to load.
+  back: () => act((page) => page.evaluate(() => history.back())),
   click: (role, name) => act((page) => page.locator(aria(role, name)).click()),
   fill: (name, text) => act((page) => fill(page, name, text)),
   pick: (name, option) => act((page) => pick(page, name, option)),

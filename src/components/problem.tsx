@@ -9,7 +9,7 @@ export function ProblemText({ message, command, until }: Infer<typeof problem>) 
       {command && (
         <>
           {" "}
-          <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground select-all">
+          <code className="rounded bg-muted px-1 py-0.5 font-mono wrap-anywhere text-foreground select-all">
             {command}
           </code>
         </>

@@ -7,6 +7,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
 import {
   AlertDialog,
+  AlertDialogButtons,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -51,7 +52,7 @@ export function DeleteThread(props: {
 
   return (
     <AlertDialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <AlertDialogContent onClose={onClose} onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogTitle>Delete &ldquo;{title}&rdquo;?</AlertDialogTitle>
         <AlertDialogDescription asChild>
           <div className="mt-3 space-y-2">
@@ -79,14 +80,14 @@ export function DeleteThread(props: {
             {problem}
           </p>
         )}
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <AlertDialogButtons>
           <AlertDialogCancel asChild>
             <Button variant="outline">Cancel</Button>
           </AlertDialogCancel>
           <Button variant="destructive" disabled={!flagged || deleting} onClick={() => void confirm()}>
             Delete Thread
           </Button>
-        </div>
+        </AlertDialogButtons>
       </AlertDialogContent>
     </AlertDialog>
   );

@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { BackCloses, uncoverPage } from "@/components/back-closes";
 import { Book } from "@/components/book";
 import { Concepts } from "@/components/concepts";
 import { Button } from "@/components/ui/button";
@@ -35,8 +36,10 @@ export function RightPanel(props: {
   return (
     <aside
       aria-label="Book and Concepts"
+      onClickCapture={(event) => uncoverPage(event, props.onClose)}
       className="fixed inset-0 z-10 bg-muted md:static md:w-[46%] md:max-w-3xl md:shrink-0 md:border-l"
     >
+      <BackCloses onClose={props.onClose} />
       <Tabs
         value={shown.tab}
         onValueChange={(tab) => onShow({ ...shown, tab: tab === "concepts" ? "concepts" : "book" })}
@@ -70,7 +73,7 @@ export function RightPanel(props: {
             </p>
           )}
         </TabsContent>
-        <TabsContent value="concepts" className="min-h-0 overflow-y-auto bg-background p-6">
+        <TabsContent value="concepts" className="min-h-0 overflow-y-auto bg-background p-6 max-md:p-4">
           {readable && (
             <Concepts
               project={props.project}

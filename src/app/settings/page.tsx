@@ -9,7 +9,7 @@ export default function SettingsPage() {
   return (
     <Page title="Settings">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Tabs defaultValue="going" className="mx-auto w-full max-w-xl gap-8 px-6 py-10">
+        <Tabs defaultValue="going" className="mx-auto w-full max-w-xl gap-8 px-6 py-10 max-md:px-4 max-md:py-6">
           <TabsList>
             <TabsTrigger value="going">How it&apos;s going</TabsTrigger>
           </TabsList>

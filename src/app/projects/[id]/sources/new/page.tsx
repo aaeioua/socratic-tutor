@@ -15,7 +15,7 @@ export default function AddSourcePage() {
   if (!project) return null;
   return (
     <Page title="Add a Source">
-      <div className="mx-auto w-full max-w-xl px-6 py-10">
+      <div className="mx-auto w-full max-w-xl px-6 py-10 max-md:px-4 max-md:py-6">
         <PdfDrop
           onSent={async (sent) => {
             const source = await add({ project: project._id, ...sent });

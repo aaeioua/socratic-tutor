@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { AccessCheck, AccessNotice } from "@/components/access";
+import { BackButton } from "@/components/back-closes";
 import { Connection } from "@/components/connection";
+import { KeyboardRoom } from "@/components/keyboard-room";
 import { LeftColumn } from "@/components/left-column";
 import { TimeZone } from "@/components/time-zone";
 import "./globals.css";
@@ -11,7 +13,12 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Socratic Tutor" };
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  // The page gets lower for the keyboard of a phone, so that the message box stays in view.
+  interactiveWidget: "resizes-content",
+};
 
 // Puts the chosen theme on the page before it is drawn, and again when it changes
 // here or in another tab. Without `data-theme`, the page follows the system.
@@ -41,8 +48,10 @@ export default async function Layout({ children }: { children: ReactNode }) {
       <body>
         <Connection>
           <TimeZone />
+          <BackButton />
+          <KeyboardRoom />
           <AccessCheck>
-            <div className="flex h-dvh flex-col">
+            <div className="flex h-(--app-height,100dvh) flex-col">
               <AccessNotice />
               <div className="flex min-h-0 flex-1">
                 <aside className="hidden w-64 shrink-0 overflow-y-auto border-r bg-muted wide:block">

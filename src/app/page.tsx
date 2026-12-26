@@ -15,7 +15,7 @@ export default function ProjectsPage() {
   if (projects.length === 0) return <NewProject />;
   return (
     <Page title="Projects">
-      <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-6 py-10">
+      <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-6 py-10 max-md:px-4 max-md:py-6">
         <ul className="divide-y rounded-lg border">
           {projects.map(({ _id, name }) => (
             <li key={_id}>

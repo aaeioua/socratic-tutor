@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
+import { useTouch } from "@/lib/phone";
 
 /**
  * Keeps what the Learner wrote until it is safely sent. While a reply is being
@@ -15,6 +16,7 @@ export function MessageBox(props: {
   /** What stands above it. */
   children?: ReactNode;
 }) {
+  const isTouch = useTouch();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -45,6 +47,8 @@ export function MessageBox(props: {
   }
 
   function sendOnEnter(event: KeyboardEvent) {
+    // On a touch keyboard, Enter is the only way to a new line.
+    if (isTouch) return;
     // While a word is being composed, for example in Japanese, Enter only accepts it.
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) void send(event);
   }
@@ -60,10 +64,11 @@ export function MessageBox(props: {
         )}
         <div className="flex items-end gap-2">
           <textarea
-            autoFocus
+            // On a touch screen it would bring up the keyboard, over what there is to read.
+            autoFocus={!isTouch}
             rows={2}
             aria-label="Your message"
-            placeholder="Write a message. Shift and Enter start a new line."
+            placeholder={isTouch ? "Write a message." : "Write a message. Shift and Enter start a new line."}
             value={text}
             readOnly={sending}
             onChange={(event) => setText(event.target.value)}

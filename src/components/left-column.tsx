@@ -16,7 +16,7 @@ import type { Theme } from "@/lib/theme";
 import { useOpenProject } from "@/lib/use-open-project";
 import { cn } from "@/lib/utils";
 
-const row = "flex items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-secondary aria-[current]:bg-accent";
+const row = "flex items-center gap-2 rounded-md px-2.5 py-1.5 thumb:min-h-11 hover:bg-secondary aria-[current]:bg-accent";
 const heading = "px-2.5 text-xs font-semibold text-muted-foreground";
 
 const THEMES: [Theme, string][] = [

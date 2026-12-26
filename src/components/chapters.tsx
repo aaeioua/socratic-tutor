@@ -36,7 +36,7 @@ export function Chapters({ source, state, problem, chapters }: Found & { source:
       )}
       {others.length > 0 && (
         <details className="mt-6 text-muted-foreground">
-          <summary className="cursor-pointer font-medium">Contents, answers, index and other pages</summary>
+          <summary className="cursor-pointer font-medium thumb:py-3">Contents, answers, index and other pages</summary>
           <EntryList entries={others} />
         </details>
       )}

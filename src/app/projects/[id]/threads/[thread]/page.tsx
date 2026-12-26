@@ -4,6 +4,7 @@ import { useQuery } from "convex/react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "../../../../../../convex/_generated/api";
+import { closeLayers } from "@/components/back-closes";
 import { Thread } from "@/components/thread";
 import { useOpenProject } from "@/lib/use-open-project";
 
@@ -19,7 +20,7 @@ export default function ThreadPage() {
   const deletedFrom = project && threads && !thread && opened === id ? project._id : undefined;
 
   useEffect(() => {
-    if (deletedFrom) router.replace(`/projects/${deletedFrom}`);
+    if (deletedFrom) void closeLayers().then(() => router.replace(`/projects/${deletedFrom}`));
   }, [router, deletedFrom]);
 
   if (!project || !threads || deletedFrom) return null;

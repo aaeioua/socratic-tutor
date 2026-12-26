@@ -25,7 +25,7 @@ export function Source(source: SourceProps) {
   const working = source.status !== "ready" || (found?.state === "finding" && count === 0);
 
   return (
-    <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-6 py-10">
+    <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-6 py-10 max-md:px-4 max-md:py-6">
       <div className="mb-4 flex min-h-9 items-center justify-between gap-4">
         <p className="text-muted-foreground">
           PDF

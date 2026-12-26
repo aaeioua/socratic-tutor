@@ -14,22 +14,27 @@ export const APP_URL = SHARED.url;
 
 const MESSAGE_BOX = "::-p-aria([role='textbox'][name='Your message'])";
 
-/** The browser this run is in, on a system that is set to light or dark. */
-export function openBrowser(system: "light" | "dark" = "light") {
-  // Wide enough for all three columns.
-  const defaultViewport = { width: 1400, height: 900 };
+/** The browser this run is in, on a system that is set to light or dark. A phone is narrow and has a touch screen. */
+export function openBrowser(system: "light" | "dark" = "light", device: "computer" | "phone" = "computer") {
+  const isPhone = device === "phone";
+  // A computer's is wide enough for all three columns.
+  const defaultViewport = isPhone ? { width: 390, height: 844 } : { width: 1400, height: 900 };
   if (inject("browser") === "chrome") {
     return puppeteer.launch({
       executablePath: inject("chrome"),
       args: [`--blink-settings=preferredColorScheme=${system === "dark" ? 0 : 1}`],
-      defaultViewport,
+      defaultViewport: { ...defaultViewport, isMobile: isPhone, hasTouch: isPhone },
     });
   }
   return puppeteer.launch({
     browser: "firefox",
     executablePath: "/usr/bin/firefox",
     // Puppeteer can't change it later in Firefox.
-    extraPrefsFirefox: { "layout.css.prefers-color-scheme.content-override": system === "dark" ? 0 : 1 },
+    extraPrefsFirefox: {
+      "layout.css.prefers-color-scheme.content-override": system === "dark" ? 0 : 1,
+      // 1 is a finger. Without these it is the computer's own mouse.
+      ...(isPhone && { "ui.primaryPointerCapabilities": 1, "ui.allPointerCapabilities": 1 }),
+    },
     defaultViewport,
   });
 }
@@ -39,6 +44,8 @@ export async function createProject(page: Page, name: string) {
   page.setDefaultTimeout(5000);
   await page.goto(`${APP_URL}/new`);
   await chooseFile(page, `${name}.pdf`, makePdf([prose(["A", "group", "is", "a", "set."])]));
+  // On a phone, the left column is in the menu.
+  if (page.viewport()!.width < 768) await page.locator("::-p-aria([role='button'][name='Open the menu'])").click();
   await page.locator("::-p-aria([role='link'][name='New Thread'])").click();
   await page.locator(MESSAGE_BOX).wait();
 }

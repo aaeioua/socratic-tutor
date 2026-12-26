@@ -1,8 +1,10 @@
 "use client";
 
-import { Menu } from "lucide-react";
+import { Menu as MenuIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import type { ReactNode } from "react";
+import { BackCloses, uncoverPage } from "@/components/back-closes";
 import { LeftColumn } from "@/components/left-column";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -24,10 +26,16 @@ export function Page(props: { title: string; actions?: ReactNode; children: Reac
 /** Holds the left column while the window is too narrow for it. */
 function MenuButton() {
   const path = usePathname();
+  // Remade for each page, so that following a link closes it.
+  return <Menu key={path} />;
+}
+
+function Menu() {
+  const [isOpen, setIsOpen] = useState(false);
+  const close = () => setIsOpen(false);
 
   return (
-    // Remade for each page, so that following a link closes it.
-    <Sheet key={path}>
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
       <SheetTrigger asChild>
         <Button
           variant="ghost"
@@ -35,7 +43,7 @@ function MenuButton() {
           aria-label="Open the menu"
           className="-ml-2 wide:hidden"
         >
-          <Menu />
+          <MenuIcon />
         </Button>
       </SheetTrigger>
       <SheetContent
@@ -43,9 +51,11 @@ function MenuButton() {
         aria-describedby={undefined}
         // In a box, Escape gives up what is being written there, not the menu.
         onEscapeKeyDown={(event) => event.target instanceof HTMLInputElement && event.preventDefault()}
+        onClickCapture={(event) => uncoverPage(event, close)}
         // Without the fade, a change of theme shows at once here too.
-        className="w-72 overflow-y-auto bg-muted pt-10 transition-none wide:hidden"
+        className="max-h-(--app-height,100%) w-72 overflow-y-auto bg-muted pt-10 transition-none wide:hidden"
       >
+        <BackCloses onClose={close} />
         <SheetTitle className="sr-only">Menu</SheetTitle>
         <LeftColumn />
       </SheetContent>

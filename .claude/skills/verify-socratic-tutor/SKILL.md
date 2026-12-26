@@ -60,6 +60,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | --- | --- |
 | `look` | Prints the address, the visible text, and every control with its role, name and state. Start here. |
 | `open <path>` | Goes to an address, such as `/new`. `about:blank` closes the app's page. |
+| `back` | Goes back, as the browser's or the phone's Back button does. |
 | `click <role> <name>` | `click button "Try again"`, `click link "New Thread"`, `click tab Concepts`. For a name that `look` prints with `\n`, give one of its lines: `click text "30 pp."` |
 | `fill <name> <text>` | Replaces what is in a text box, as a paste does. |
 | `pick <name> <option>` | Chooses in a list, by the start of what the option says: `pick "Explain in full" "After 1"`. |

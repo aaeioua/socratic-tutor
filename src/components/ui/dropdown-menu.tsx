@@ -28,7 +28,7 @@ function DropdownMenuItem({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item>) {
   return (
     <DropdownMenuPrimitive.Item
-      className={cn("cursor-default rounded-sm px-2 py-1.5 outline-none select-none focus:bg-accent", className)}
+      className={cn("cursor-default rounded-sm px-2 py-1.5 outline-none thumb:px-3 thumb:py-3 select-none focus:bg-accent", className)}
       {...props}
     />
   );

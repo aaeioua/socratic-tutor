@@ -59,7 +59,7 @@ export function ReportReply(props: {
       ) : (
         left.length > 0 &&
         (isLatest && flagged.length === 0 ? (
-          <button type="button" className="rounded-md hover:underline" onClick={() => setIsOpen(true)}>
+          <button type="button" className="rounded-md hover:underline thumb:min-h-11" onClick={() => setIsOpen(true)}>
             {SOMETHING_WRONG}
           </button>
         ) : (

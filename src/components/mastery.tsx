@@ -83,7 +83,7 @@ export function CurrentConcept({ _id, name, parts }: Taught) {
     <button
       type="button"
       onClick={() => openConcept(_id)}
-      className="flex shrink-0 items-center gap-3 border-b px-4 py-2 text-left text-sm hover:bg-secondary"
+      className="flex shrink-0 items-center gap-3 border-b px-4 py-2 thumb:min-h-11 text-left text-sm hover:bg-secondary"
     >
       <span className="min-w-0 truncate font-medium">{name}</span>
       <span role="img" aria-label={label} className="flex shrink-0 gap-1">
@@ -103,7 +103,7 @@ export function ResultLine({ concept, part, ...result }: ResultShown) {
     <button
       type="button"
       onClick={() => openConcept(concept)}
-      className="rounded-md text-right text-sm text-muted-foreground hover:underline"
+      className="rounded-md thumb:min-h-11 text-right text-sm text-muted-foreground hover:underline"
     >
       <span className={colour}>{text}:</span> {part}
     </button>
@@ -127,7 +127,7 @@ export function ConceptRecord({ concept }: { concept: Id<"concepts"> }) {
         ))}
       </ul>
       <details className="mt-4 text-sm">
-        <summary className="cursor-pointer">How this is worked out</summary>
+        <summary className="cursor-pointer thumb:py-3">How this is worked out</summary>
         <HowWorkedOut {...record} />
       </details>
     </>
@@ -177,7 +177,7 @@ function Part({ text, state, onWord, results }: PartDetails) {
   if (results.length === 0) return <div className="flex items-baseline gap-3">{heading}</div>;
   return (
     <details>
-      <summary className="cursor-pointer">
+      <summary className="cursor-pointer thumb:py-2.5">
         {/* A summary that is a flex box has no arrow. */}
         <span className="inline-flex w-[calc(100%-1.25rem)] items-baseline gap-3 align-top">{heading}</span>
       </summary>

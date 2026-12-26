@@ -7,6 +7,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import {
   AlertDialog,
+  AlertDialogButtons,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -23,6 +24,7 @@ type Contents = FunctionReturnType<typeof api.projects.contents>;
 export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; name: string }) {
   const count = useAction(api.projects.contents);
   const remove = useMutation(api.projects.remove);
+  const [isOpen, setIsOpen] = useState(false);
   const [contents, setContents] = useState<Contents>();
   const [deleting, setDeleting] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -52,13 +54,19 @@ export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; nam
     <section className="mt-10 border-t pt-6">
       <h2 className="mb-2 font-semibold">Delete this Project</h2>
       <p className="mb-4 text-muted-foreground">You see what goes with it before anything is deleted.</p>
-      <AlertDialog onOpenChange={(isOpen) => isOpen && void ask()}>
+      <AlertDialog
+        open={isOpen}
+        onOpenChange={(isOpen) => {
+          setIsOpen(isOpen);
+          if (isOpen) void ask();
+        }}
+      >
         <AlertDialogTrigger asChild>
           <Button variant="outline" className="text-destructive">
             Delete Project…
           </Button>
         </AlertDialogTrigger>
-        <AlertDialogContent>
+        <AlertDialogContent onClose={() => setIsOpen(false)}>
           <AlertDialogTitle>Delete &ldquo;{name}&rdquo;?</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="mt-3 space-y-2">{contents ? <WhatGoes {...contents} /> : !problem && <p>Counting what is in it…</p>}</div>
@@ -68,14 +76,14 @@ export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; nam
               {problem}
             </p>
           )}
-          <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <AlertDialogButtons>
             <AlertDialogCancel asChild>
               <Button variant="outline">Cancel</Button>
             </AlertDialogCancel>
             <Button variant="destructive" disabled={!contents || deleting} onClick={() => void confirm()}>
               Delete Project
             </Button>
-          </div>
+          </AlertDialogButtons>
         </AlertDialogContent>
       </AlertDialog>
     </section>
