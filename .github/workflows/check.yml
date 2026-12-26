@@ -22,8 +22,14 @@ jobs:
       - run: npm run check
 
   # Starts the whole app from its Compose files, with a scripted model, and tests it
-  # in the Firefox and Chrome that GitHub has installed.
+  # in the Firefox and Chrome that GitHub has installed. Each part has a computer of its
+  # own, because the tests in one share a copy of the app and can't run side by side.
   browser:
+    strategy:
+      # A failure in one browser doesn't hide how the other did.
+      fail-fast: false
+      matrix:
+        project: [install, firefox, chrome]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -35,6 +41,6 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npm run test:browser
+      - run: npm run test:browser -- --project ${{ matrix.project }}
         env:
           CONTAINER_ENGINE: docker

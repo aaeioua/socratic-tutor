@@ -17,7 +17,15 @@ $V down
 
 Each checkout has one instance, with its own Compose project (`socratic-tutor-verify-<hash of the checkout's path>`), port, image, volumes and browser. Worktrees can each run one at the same time. If `up` says there is one already, another agent may be using it: read the last lines of `transcript.log` in the folder `doctor` prints, and take it down only if it is yours or abandoned.
 
-The Compose project `socratic-tutor`, on port 3000, is the developer's own install, with their data and Claude sign-in. Drive only what `up` started. `npm run test:browser` is separate too: it starts copies of its own, on free ports. Worktrees can each run it at the same time, but one checkout only once at a time, because a run starts by removing what the last one left. It also runs in Chrome, which `verify.mjs` doesn't, and the developer uses Chromium. So run it for any change to `src/`.
+The Compose project `socratic-tutor`, on port 3000, is the developer's own install, with their data and Claude sign-in. Drive only what `up` started. `npm run test:browser` is separate too: it starts copies of its own, on free ports. Worktrees can each run it at the same time, but one checkout only once at a time, because a run starts by removing what the last one left. It also runs in Chrome, which `verify.mjs` doesn't, and the developer uses Chromium.
+
+For a change to `src/`, run the files in `tests/browser/` that cover what you changed, in both browsers:
+
+```
+npm run test:browser -- --project firefox --project chrome tests/browser/thread.test.ts
+```
+
+For a change to Backups, updates or how the app starts, run `npm run test:browser -- --project install`. Leave the whole suite to GitHub, which runs it on every pushed branch: here it takes about ten minutes, and tests time out when several checkouts run it. Before a merge to `main`, every GitHub job must be green on the branch's last commit. If it isn't pushed yet, ask the developer.
 
 ## Launch
 
