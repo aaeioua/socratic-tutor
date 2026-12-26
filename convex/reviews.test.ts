@@ -40,6 +40,13 @@ async function learnerWhoKnows(...names: string[]) {
       app.thread = await learner.mutation(api.reviews.begin, { project, today: today() });
       await app.replyEnds();
     },
+    hasMore: () => learner.query(api.reviews.hasMore, { thread: app.thread, today: today() }),
+    /** Presses "Five more", and waits for the next question. */
+    async goOn(...answers: Step[][]) {
+      app.willAnswer(...answers);
+      await learner.mutation(api.reviews.goOn, { thread: app.thread, today: today() });
+      await app.replyEnds();
+    },
     /** How far the Review has got. */
     place: async () => (await learner.query(api.threads.get, { thread: app.thread })).review,
     /** What came of the answers. */
@@ -379,12 +386,23 @@ test("the tutor gets the pages of the Concept, and the questions on the Part fro
   expect(otherwise).toContain("What is A for?");
 });
 
-test("the list of Threads says which are Reviews", async () => {
-  const app = await learnerInReview("A");
+test("the list of Threads has the Reviews after the others, the last one begun first", async () => {
+  const app = await learnerInReview("A", "B");
+  await app.says("Just tell me", reply("wants_answer", question("B")));
+  await app.says("Just tell me", reply("wants_answer"));
+  const first = app.thread;
+  comesOn("2027-05-02");
+  await app.begin(reply("other", question("A")));
+  // Writing in a Review or going on with it doesn't change its place.
+  comesOn("2027-05-03");
+  app.thread = first;
+  await app.says("Thanks", reply("other"));
+  await app.goOn(reply("other", question("A")));
   const threads = await app.learner.query(api.threads.list, { project: app.project });
   expect(threads.map(({ title, isReview }) => [title, isReview])).toEqual([
-    ["Review, 1 May 2027", true],
     ["Normal Subgroups", undefined],
+    ["Review, 2 May 2027", true],
+    ["Review, 1 May 2027", true],
   ]);
 });
 
@@ -457,4 +475,115 @@ test("a first reply that is stopped before its first word can be begun again", a
   await app.learner.mutation(api.messages.sendAgain, { message: waiting!._id, text: "" });
   await app.replyEnds();
   expect((await app.read()).map(({ shown }) => shown)).toEqual(["What of A?"]);
+});
+
+const NAMES = ["A", "B", "C", "D", "E", "F", "G"];
+
+/** The same Learner once they have passed the first five of these seven Concepts. */
+async function learnerAfterFive() {
+  const app = await learnerInReview(...NAMES);
+  for (const name of ["B", "C", "D", "E"]) await app.says("Because.", reply("right", question(name)));
+  expect(await app.hasMore()).toBe(false);
+  await app.says("Because.", reply("right"));
+  return app;
+}
+
+test("a Review that is done goes on in the same Thread with five more, in the same order", async () => {
+  const app = await learnerAfterFive();
+  const review = app.thread;
+  expect(await app.hasMore()).toBe(true);
+  // F and G are Due as long as the second Parts of A, B and C, which come first in the book.
+  await app.goOn(reply("other", question("A"), "What else of A?"));
+
+  expect((await app.read()).at(-1)).toMatchObject({ role: "tutor", shown: "What else of A?" });
+  expect(await app.concept()).toMatchObject({ name: "A" });
+  expect(rowFor(app, "other")).toMatch(/fresh question on part 2/);
+  expect(await app.place()).toEqual({ n: 6, of: 10, isDone: false });
+  expect(await app.hasMore()).toBe(false);
+  expect(await app.offer()).toEqual({ count: 5, unfinished: true });
+  for (const [i, name] of ["B", "C", "D", "E"].entries()) {
+    await app.says("Because.", reply("right", asks(2, `What else of ${name}?`)));
+    expect(await app.concept()).toMatchObject({ name });
+    expect(await app.place()).toMatchObject({ n: i + 7, of: 10 });
+  }
+  await app.says("Because.", reply("right"));
+  expect(await app.place()).toMatchObject({ isDone: true });
+
+  // It can be taken once more, for as many as there are.
+  await app.goOn(reply("other", question("F")));
+  expect(app.thread).toBe(review);
+  expect(await app.concept()).toMatchObject({ name: "F" });
+  expect(await app.place()).toEqual({ n: 11, of: 12, isDone: false });
+  await app.says("Because.", reply("right", question("G")));
+  await app.says("Because.", reply("right"));
+  expect(await app.place()).toMatchObject({ isDone: true });
+});
+
+test("a Part that was asked about isn't asked again in the same Review, but is at the next visit", async () => {
+  const app = await learnerInReview("A");
+  await app.says("Just tell me", reply("wants_answer"));
+  expect(await app.hasMore()).toBe(true);
+  await app.goOn(reply("other", asks(2, "What else of A?")));
+  expect(rowFor(app, "other")).toMatch(/fresh question on part 2/);
+  await app.says("Just tell me", reply("wants_answer"));
+  expect(await app.place()).toMatchObject({ isDone: true });
+
+  expect(await app.hasMore()).toBe(false);
+  await expect(app.goOn()).rejects.toThrow("nothing more to review");
+  expect(await app.offer()).toEqual({ count: 1 });
+});
+
+test("a Review can go on when the Learner comes back to it on a later day, with what is Due by then", async () => {
+  const app = await learnerWhoKnows("A", "B");
+  // Of B, nothing is Due yet.
+  comesOn("2027-04-01");
+  await app.begin(reply("other", question("A")));
+  await app.says("Because.", reply("right"));
+  comesOn("2027-04-02");
+  await app.goOn(reply("other", asks(2, "What else of A?")));
+  await app.says("Because.", reply("right", question("B")));
+  expect(await app.concept()).toMatchObject({ name: "B" });
+  await app.says("Because.", reply("right"));
+  expect(await app.place()).toEqual({ n: 3, of: 3, isDone: true });
+});
+
+test("\"Five more\" pressed twice asks once, and only a Review has it", async () => {
+  const app = await learnerInReview("A");
+  await app.says("Because.", reply("right"));
+  app.willAnswer(reply("other", asks(2, "What else of A?")));
+  const review = { thread: app.thread, today: today() };
+  await app.learner.mutation(api.reviews.goOn, review);
+  await app.learner.mutation(api.reviews.goOn, review);
+  await app.replyEnds();
+  expect(await app.place()).toEqual({ n: 2, of: 2, isDone: false });
+
+  app.thread = await app.learner.mutation(api.threads.workOn, { concept: app.ids["A"]! });
+  expect(await app.hasMore()).toBe(false);
+  await expect(app.goOn()).rejects.toThrow("isn't a Review");
+});
+
+test("a Review that went on without getting its question can be begun again there", async () => {
+  const app = await learnerInReview("A");
+  await app.says("Because.", reply("right"));
+  await app.goOn([{ message: "The model is busy." }]);
+  const waiting = (await app.read()).at(-1)!;
+  expect(waiting).toMatchObject({ beginsReview: true, status: "waiting" });
+  app.willAnswer(reply("other", asks(2, "What else of A?"), "What else of A?"));
+  await app.learner.mutation(api.messages.sendAgain, { message: waiting._id, text: "" });
+  await app.replyEnds();
+  expect(await app.isAsking()).toBe(true);
+  await app.says("Because.", reply("right"));
+  expect(await app.place()).toMatchObject({ isDone: true });
+});
+
+test("an answer that is edited after \"Five more\" goes back only to its own question", async () => {
+  const app = await learnerInReview("A");
+  await app.says("Because.", reply("right"));
+  await app.goOn(reply("other", asks(2, "What else of A?")));
+  await app.says("Becuase.", reply("right"));
+  app.willAnswer(reply("wrong", asks(2, "And here?")));
+  const message = (await app.read()).findLast(({ role }) => role === "learner")!._id;
+  await app.learner.mutation(api.messages.edit, { message, text: "Never." });
+  await app.replyEnds();
+  expect(await app.place()).toEqual({ n: 2, of: 2, isDone: false });
 });

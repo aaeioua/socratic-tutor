@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api } from "../../convex/_generated/api";
 import { NewProject } from "@/components/new-project";
 import { Page } from "@/components/page";
+import { ToReview } from "@/components/review";
 import { Button } from "@/components/ui/button";
 
 export default function ProjectsPage() {
@@ -20,9 +21,10 @@ export default function ProjectsPage() {
             <li key={_id}>
               <Link
                 href={`/projects/${_id}`}
-                className="block px-4 py-3 font-medium wrap-anywhere hover:bg-accent"
+                className="flex items-baseline gap-3 px-4 py-3 font-medium hover:bg-accent"
               >
-                {name}
+                <span className="min-w-0 wrap-anywhere">{name}</span>
+                <ToReview project={_id} />
               </Link>
             </li>
           ))}

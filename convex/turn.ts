@@ -248,7 +248,7 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
 }
 
 /** What a Thread doesn't keep when it goes on to another Concept. */
-const NOT_KEPT = { openQuestion: undefined, askedBack: undefined, taught: undefined, opening: undefined, stays: undefined };
+export const NOT_KEPT = { openQuestion: undefined, askedBack: undefined, taught: undefined, opening: undefined, stays: undefined };
 
 /** A Concept's name as a model may write it from memory. */
 function plain(name: string) {

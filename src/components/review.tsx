@@ -39,6 +39,37 @@ export function ReviewOffer({ project }: { project: Id<"projects"> }) {
   );
 }
 
+/** Beside a Project in a list: how much there is to review, the same as in the line above its Threads. */
+export function ToReview({ project }: { project: Id<"projects"> }) {
+  const offer = useQuery(api.reviews.offer, { project, today: useToday() });
+  if (!offer) return null;
+  return <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">{offer.count} to review</span>;
+}
+
+/** At the end of a Review that is done, if there is more to review. It doesn't say how much. */
+export function FiveMore({ thread }: { thread: Id<"threads"> }) {
+  const { closePanel } = usePanel();
+  const today = useToday();
+  const hasMore = useQuery(api.reviews.hasMore, { thread, today });
+  const goOn = useMutation(api.reviews.goOn);
+  if (!hasMore) return null;
+
+  return (
+    <div className="mt-6 flex flex-wrap items-center gap-2">
+      <ActionButton
+        act={async () => {
+          await goOn({ thread, today });
+          // Its pages have the answers.
+          closePanel();
+        }}
+        otherwise="The Review couldn't go on. Try again."
+      >
+        Five more
+      </ActionButton>
+    </div>
+  );
+}
+
 type Progress = NonNullable<FunctionReturnType<typeof api.threads.get>["review"]>;
 
 /** Above a Review: how far it has got. */
@@ -50,7 +81,7 @@ export function ReviewProgress({ n, of, isDone }: Progress) {
   );
 }
 
-/** In place of the first question, if the tutor couldn't ask it or was stopped before. */
+/** In place of the first question, or the first of five more, if the tutor couldn't ask it or was stopped before. */
 export function ReviewNotBegun({ _id, problem }: Message) {
   const sendAgain = useMutation(api.messages.sendAgain);
   return (

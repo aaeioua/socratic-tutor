@@ -1,6 +1,6 @@
 # Threads
 
-A Thread is one conversation in a Project. The Learner's first message starts it and becomes its title, except in a [Review](review.md). The left column lists the Project's Threads with the last used first, and opening a Project shows the first that isn't a Review. The menu beside a title renames or deletes the Thread. A new name can be undone. Before a Thread is deleted, a confirmation says what goes and what stays, and offers to export the replies that were reported in it.
+A Thread is one conversation in a Project. The Learner's first message starts it and becomes its title, except in a [Review](review.md). The left column lists the Project's Threads with the last used first and its Reviews folded into one row under them, and opening a Project shows the first that isn't a Review. The menu beside a title renames or deletes the Thread. A new name can be undone. Before a Thread is deleted, a confirmation says what goes and what stays, and offers to export the replies that were reported in it.
 
 ## Sub-features
 

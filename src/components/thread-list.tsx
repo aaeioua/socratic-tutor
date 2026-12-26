@@ -2,10 +2,11 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Ellipsis } from "lucide-react";
+import { ChevronDown, Ellipsis } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { DeleteThread } from "@/components/delete-thread";
@@ -17,13 +18,14 @@ import { cn } from "@/lib/utils";
 
 type Listed = FunctionReturnType<typeof api.threads.list>[number];
 
-/** The Project's Threads as list items, each with a menu to rename or delete it. */
+/** The Project's Threads as list items, each with a menu to rename or delete it. Its Reviews fold into the last one. */
 export function ThreadList({ project, row }: { project: Id<"projects">; row: string }) {
   const threads = useQuery(api.threads.list, { project });
   // Only the last new name can be undone, or the list would fill up with old ones.
   const [renamed, setRenamed] = useState<Id<"threads">>();
 
-  return threads?.map((thread) => (
+  if (!threads) return null;
+  const item = (thread: Listed) => (
     <ThreadItem
       key={thread._id}
       {...thread}
@@ -32,7 +34,35 @@ export function ThreadList({ project, row }: { project: Id<"projects">; row: str
       wasRenamedLast={thread._id === renamed}
       onRename={() => setRenamed(thread._id)}
     />
-  ));
+  );
+  const reviews = threads.filter(({ isReview }) => isReview);
+  return (
+    <>
+      {threads.filter(({ isReview }) => !isReview).map(item)}
+      {reviews.length > 0 && <Reviews reviews={reviews} row={row} item={item} />}
+    </>
+  );
+}
+
+/** Folded, it still shows the Review that is open. */
+function Reviews({ reviews, row, item }: { reviews: Listed[]; row: string; item: (review: Listed) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { thread: current } = useParams<{ thread?: string }>();
+  const shown = open ? reviews : reviews.filter(({ _id }) => _id === current);
+
+  return (
+    <li>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(row, "w-full justify-between")}>
+        Reviews
+        <ChevronDown className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")} />
+      </button>
+      {shown.length > 0 && (
+        <ul aria-label="Reviews" className="ml-2.5">
+          {shown.map(item)}
+        </ul>
+      )}
+    </li>
+  );
 }
 
 function ThreadItem(props: Listed & { href: string; row: string; wasRenamedLast: boolean; onRename: () => void }) {

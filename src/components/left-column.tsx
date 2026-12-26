@@ -9,6 +9,7 @@ import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { SignInEnds } from "@/components/access";
 import { Choice } from "@/components/choice";
+import { ToReview } from "@/components/review";
 import { ThreadList } from "@/components/thread-list";
 import { useTheme } from "@/lib/theme";
 import type { Theme } from "@/lib/theme";
@@ -98,6 +99,7 @@ function ProjectSwitcher(props: { current?: string; title: string; startsOpen: b
                 className={row}
               >
                 <span className="truncate">{name}</span>
+                <ToReview project={_id} />
               </Link>
             </li>
           ))}

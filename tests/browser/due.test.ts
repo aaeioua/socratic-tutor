@@ -76,3 +76,19 @@ test("a Review begins from the line above the Thread, with the book closed and n
   await press("Go on with your Review");
   await waitForText(page, "Review, question 1 of 1");
 });
+
+test("past Reviews fold into one row, except the open one, and the list of Projects says what there is to review", async () => {
+  const reviews = () => page.$$eval("ul[aria-label='Reviews'] a", (links) => links.map((link) => link.innerText));
+  expect(await reviews()).toEqual([expect.stringMatching(/^Review, /)]);
+  await page.locator("::-p-aria([role='link'][name='New Thread'])").click();
+  await waitForText(page, "1 to review");
+  await vi.waitFor(async () => expect(await reviews()).toEqual([]));
+  await press("Reviews");
+  await vi.waitFor(async () => expect(await reviews()).toHaveLength(1));
+
+  await press("Abstract Algebra (sample)");
+  await vi.waitFor(async () => {
+    const projects = await page.$eval("ul[aria-label='Projects']", (list) => list.innerText);
+    expect(projects).toMatch(/Abstract Algebra \(sample\)\s+1 to review/);
+  });
+});

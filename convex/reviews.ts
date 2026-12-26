@@ -10,11 +10,12 @@ import type { QueryCtx } from "./_generated/server";
 import { taughtConcepts } from "./bookList";
 import { sure } from "./checks";
 import { sendMessage } from "./messages";
-import { requireOwner, requireProject } from "./owner";
+import { requireOwner, requireProject, requireThread } from "./owner";
 import { longestDueFirst, startOfDay, toReview } from "./reviewDates";
 import type { Day } from "./reviewDates";
 import { leftInReview } from "./reviewPlace";
 import type { Item } from "./reviewPlace";
+import { NOT_KEPT } from "./turn";
 
 const MOST_ASKED = 5;
 
@@ -61,15 +62,57 @@ export const begin = mutation({
   },
 });
 
+/** Whether a Review that is done can go on. The page isn't told with how many, because the Learner isn't either. */
+export const hasMore = query({
+  args: { thread: v.id("threads"), today: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    const { project, review, reviewDone } = await requireThread(ctx, owner, args.thread);
+    if (!review || !reviewDone) return false;
+    return (await itemsFor(ctx, project, args.today, review.items)).length > 0;
+  },
+});
+
+/** Has the tutor go on with a Review that is done, in the same Thread, with up to five more questions. */
+export const goOn = mutation({
+  args: { thread: v.id("threads"), today: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { thread: id, today }) => {
+    const owner = await requireOwner(ctx);
+    const thread = await requireThread(ctx, owner, id);
+    if (!thread.review) throw new ConvexError({ code: "NO_REVIEW", message: "This Thread isn't a Review." });
+    // It has gone on already, for example in another tab.
+    if (!thread.reviewDone) return null;
+    const { items } = thread.review;
+    const more = await itemsFor(ctx, thread.project, today, items);
+    if (!more[0]) throw new ConvexError({ code: "NOTHING_DUE", message: "There is nothing more to review now." });
+    await ctx.db.patch(id, {
+      ...NOT_KEPT,
+      review: { day: today, begunAt: Date.now(), items: [...items, ...more] },
+      reviewDone: undefined,
+      concept: more[0].concept,
+      // Its pages may be in the Thread already, but the question is on something else.
+      opening: true,
+      usedAt: Date.now(),
+    });
+    await sendMessage(ctx, sure(await ctx.db.get(id)), { text: "", beginsReview: true });
+    return null;
+  },
+});
+
 function titleFor(day: Day) {
   const date = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
   return `Review, ${date.format(startOfDay(day))}`;
 }
 
-/** What a new Review asks about: one Part of each Concept, those that were missed first and then the longest Due. */
-async function itemsFor(ctx: QueryCtx, project: Id<"projects">, today: Day): Promise<Item[]> {
+/**
+ * What a Review asks about next: one Part of each Concept, those that were missed first and then the
+ * longest Due. It leaves out those that it has asked about, because a missed one comes back at the next visit.
+ */
+async function itemsFor(ctx: QueryCtx, project: Id<"projects">, today: Day, asked: Item[] = []): Promise<Item[]> {
   const first = (await taughtConcepts(ctx, project)).flatMap(({ _id, reviewDates }) => {
-    const [date] = toReview(reviewDates, today);
+    const date = toReview(reviewDates, today).find(({ part }) => !asked.some((item) => item.concept === _id && item.part === part));
     return date ? [{ concept: _id, date }] : [];
   });
   return first
@@ -78,7 +121,7 @@ async function itemsFor(ctx: QueryCtx, project: Id<"projects">, today: Day): Pro
     .map(({ concept, date }) => ({ concept, part: date.part }));
 }
 
-/** The last Review in a Project, if it isn't finished, with how many of its questions there still are to answer. */
+/** The Review in a Project that was begun or gone on with last, if it isn't finished, with how many of its questions there still are to answer. */
 async function unfinishedReview(ctx: QueryCtx, project: Id<"projects">) {
   const last = await ctx.db
     .query("threads")

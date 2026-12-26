@@ -146,11 +146,13 @@ export default defineSchema({
     lead: role,
     // The Chapter it was started from.
     chapter: v.optional(v.id("chapters")),
-    // It is a Review. It asks about one Part of each of these Concepts, in this order.
+    // It is a Review. It asks about these Parts, in this order. Each time it goes on, up to five more are added,
+    // each of another Concept.
     review: v.optional(
       v.object({
-        // The Learner's day when it was begun, counted as in reviewDates. That can go back when they travel.
+        // The Learner's day when it was begun or last went on, counted as in reviewDates. That can go back when they travel.
         day: v.number(),
+        // The time of the same.
         begunAt: v.number(),
         items: v.array(v.object({ concept: v.id("concepts"), part: partId })),
       }),

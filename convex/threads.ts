@@ -39,7 +39,7 @@ export const start = mutation({
   },
 });
 
-/** A Project's Threads, the last one the Learner wrote in first. */
+/** A Project's Threads, the last one the Learner wrote in first. After them its Reviews, the last one begun first. */
 export const list = query({
   args: { project: v.id("projects") },
   returns: v.array(v.object({ _id: v.id("threads"), title: v.string(), isReview: v.optional(v.literal(true)) })),
@@ -51,7 +51,12 @@ export const list = query({
       .withIndex("by_project", (q) => q.eq("project", args.project))
       .order("desc")
       .take(MAX_LISTED);
-    return threads.map(({ _id, title, review }) => ({ _id, title, isReview: review && (true as const) }));
+    const reviews = threads.filter(({ review }) => review).toSorted((a, b) => b._creationTime - a._creationTime);
+    return [...threads.filter(({ review }) => !review), ...reviews].map(({ _id, title, review }) => ({
+      _id,
+      title,
+      isReview: review && (true as const),
+    }));
   },
 });
 

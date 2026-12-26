@@ -24,9 +24,9 @@ export function leftInReview(ctx: QueryCtx, thread: Doc<"threads">) {
   return stillToReview(ctx, review, review.items.slice(placeIn(thread)));
 }
 
-/** The place in a Review of the Concept that it has got to. */
+/** The place in a Review of the Concept that it has got to. One that went on may have asked about another Part of it before. */
 function placeIn({ review, concept }: Doc<"threads">) {
-  return sure(review).items.findIndex((item) => item.concept === concept);
+  return sure(review).items.findLastIndex((item) => item.concept === concept);
 }
 
 /** The Concept that a Review asks about after the one it has got to. */
@@ -38,7 +38,7 @@ export async function nextInReview(ctx: QueryCtx, thread: Doc<"threads">) {
 
 /** Which Part of a Concept a Review asks about, by its place in it. */
 export function reviewedPart({ review }: Doc<"threads">, { _id, parts }: Doc<"concepts">) {
-  const item = review?.items.find(({ concept }) => concept === _id);
+  const item = review?.items.findLast(({ concept }) => concept === _id);
   return item && parts.findIndex(({ id }) => id === item.part);
 }
 

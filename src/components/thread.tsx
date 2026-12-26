@@ -15,7 +15,7 @@ import { SentMessage, WaitingMessage } from "@/components/own-message";
 import type { Message } from "@/components/own-message";
 import { ProblemText } from "@/components/problem";
 import { ReportReply } from "@/components/report-reply";
-import { ReviewNotBegun, ReviewOffer, ReviewProgress } from "@/components/review";
+import { FiveMore, ReviewNotBegun, ReviewOffer, ReviewProgress } from "@/components/review";
 import { StartedChapter } from "@/components/started-chapter";
 import { Button } from "@/components/ui/button";
 import { LeadChange, WhoLeads } from "@/components/who-leads";
@@ -72,8 +72,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
                   message={message}
                   isLatest={message === latest}
                   busy={unfinished}
-                  // A Review begins with a reply to nothing.
-                  judgesNothing={thread?.review !== undefined && status === "Exhausted" && message === results.at(-1)}
+                  judgesNothing={thread?.review !== undefined && beginsQuestions(message, results, status === "Exhausted")}
                 />
               </Fragment>
             ))}
@@ -85,6 +84,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
             </div>
           )}
           {thread && !unfinished && <NextStep thread={id} chosen={thread.chosen} offer={thread.offer} />}
+          {thread?.review?.isDone && !unfinished && <FiveMore thread={id} />}
           <p role="status" className="mt-2 h-5 text-sm text-muted-foreground">
             {latest?.status === "writing" &&
               (latest.isLookingUp ? "Looking in your book…" : "The tutor is writing…")}
@@ -115,6 +115,12 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
 function changesLead(message: Message, messages: Message[]) {
   const before = messages.slice(messages.indexOf(message) + 1).find(({ lead }) => lead);
   return message.lead !== undefined && before !== undefined && message.lead !== before.lead;
+}
+
+/** Whether a message of a Review is a reply to nothing: the first one, or the first after "Five more". The newest comes first. */
+function beginsQuestions(message: Message, messages: Message[], areAll: boolean) {
+  const before = messages[messages.indexOf(message) + 1];
+  return before ? message.role === "tutor" && before.role === "tutor" : areAll;
 }
 
 // Memoised by its text, so that a growing reply doesn't typeset the others again.

@@ -1,6 +1,6 @@
 # Review
 
-When mastered Concepts are Due, or a Part of one was missed, a line above the Thread says how many there are to review, never more than five. "Start" opens a Thread of its own, in which the tutor begins by itself and asks one question on each Concept. After the last it is done. If the Learner leaves in between, the line has them go on where they were. If the first question couldn't be written, or was stopped before its first word, the Thread says that the Review hasn't begun, with a Begin button.
+When mastered Concepts are Due, or a Part of one was missed, a line above the Thread says how many there are to review, never more than five. "Start" opens a Thread of its own, in which the tutor begins by itself and asks one question on each Concept. After the last it is done. If the Learner leaves in between, the line has them go on where they were. If the first question couldn't be written, or was stopped before its first word, the Thread says that the Review hasn't begun, with a Begin button. If there is more to review at the end, "Five more" goes on in the same Thread, without asking about the same Part again. Past Reviews fold into one "Reviews" row under the other Threads, and the list of Projects shows how many there are to review beside each.
 
 ## Sub-features
 
@@ -9,11 +9,14 @@ When mastered Concepts are Due, or a Part of one was missed, a line above the Th
 - `review-left` offers to go on with a Review that isn't finished.
 - `review-missed` helps after a miss, and goes on after "Just tell me".
 - `review-done` says that the Review is done.
+- `review-more` goes on with five more in the same Thread.
+- `review-list` folds past Reviews into one row.
+- `review-projects` shows the count beside a Project in the list.
 
 ## How to get to it (user POV)
 
 - Open a Project with something to review, and press Start in the line above the Thread.
-- For an earlier Review, choose it in the list of Threads.
+- For an earlier Review, open "Reviews" under the list of Threads and choose it.
 
 ## Driving it with verify.mjs
 
@@ -28,7 +31,12 @@ Preconditions:
 - **Left.** Run `$V click link "New Thread"`, `$V wait "1 to review"`, `$V proof review-left` and `$V look`. Prints `1 to review` and `button "Go on with your Review"`. The picture shows the line above an empty Thread, with a "Go on" button.
 - **Gone on with.** Run `$V click button "Go on with your Review"`, `$V wait "Review, question 2 of 2"`, `$V send "Yes." "$($V turn wrong 'Not so. Try two.' 'Do these two overlap?')"`, `$V finished`, `$V wait "Missed:"`, `$V proof review-missed` and `$V look`. Prints `Review, question 2 of 2` and `button "Just tell me"`. The picture shows the miss under the answer.
 - **Done.** Run `$V click button "Just tell me"`, `$V wait "Review, done"`, `$V finished`, `$V proof review-done` and `$V look`. Prints `Review, done`. Prints no `button "Just tell me"`. The picture shows the Review as done, with the list of Threads naming it by its date.
-- **Saved.** Run `$V rows threads`. Prints `"reviewDone": true`.
+- **Five more.** Run `$V click button "Five more"`, `$V wait "Review, question 3 of 4"`, `$V finished`, `$V proof review-more` and `$V look`. Prints `Review, question 3 of 4`. Prints no `button "Five more"`. The picture shows a new reply with no message before it.
+- **The open Review.** Run `$V proof review-open` and `$V look`. Prints `button "Reviews"` and `link "Review, `. The picture shows the open Review under the folded "Reviews" row.
+- **Folded.** Run `$V click link "New Thread"`, `$V wait "2 to review"` and `$V look`. Prints `button "Reviews"`. Prints no `link "Review, `.
+- **The list of Reviews.** Run `$V click button "Reviews"`, `$V proof review-list` and `$V look`. Prints `link "Review, `. The picture shows the Review by its date under the "Reviews" row.
+- **The list of Projects.** Run `$V click button "Abstract Algebra (sample)"`, `$V proof review-projects` and `$V look`. Prints `2 to review` beside the Project.
+- **Saved.** Run `$V rows threads`. Prints `"review"` with four `items`.
 
 ## Gotchas
 
