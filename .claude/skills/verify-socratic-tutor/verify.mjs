@@ -229,6 +229,8 @@ function down() {
   if (state.firefox && commandOf(state.firefox).includes(TEMP)) process.kill(-state.firefox);
   compose(["down", "-v"], state);
   if (engine(["images", "-q", IMAGE])) engine(["image", "rm", "--no-prune", IMAGE]);
+  // What builds leave behind, over 1 GB each. The last hour's may be another checkout's, still in use.
+  engine(["image", "prune", "-f", "--filter", "label=app=socratic-tutor", "--filter", "until=1h"]);
 
   const left = [
     ...containers().map((one) => one.name),

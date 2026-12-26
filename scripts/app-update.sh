@@ -43,3 +43,7 @@ until curl -sf -m 5 -o /dev/null "$address"; do
   sleep 1
 done
 echo "Updated: the new build answers at $address"
+
+# Old builds of this app, over 1 GB each. The last hour's may be another checkout's, still in use.
+"$engine" image prune -f --filter label=app=socratic-tutor --filter until=1h >/dev/null ||
+  echo "Old builds could not be removed." >&2

@@ -1,4 +1,6 @@
 FROM docker.io/library/node:26.15.1-slim AS build
+# In both stages, so that the scripts that remove old builds find all of them.
+LABEL app=socratic-tutor
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
@@ -13,6 +15,7 @@ RUN npx next build && rm -rf .next/cache && npm prune --omit=dev --no-audit --no
 RUN rm -rf node_modules/@*/*-musl node_modules/@napi-rs
 
 FROM docker.io/library/node:26.15.1-slim
+LABEL app=socratic-tutor
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app ./

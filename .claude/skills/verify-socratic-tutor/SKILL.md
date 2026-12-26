@@ -103,7 +103,7 @@ A proof holds when:
 
 ## Cleanup
 
-`$V down` stops the browser and removes the containers, volumes, network and image that this checkout's `up` made, and nothing else. It also works after a failed `up`, and when there is nothing to remove. Run it when you finish and after every failed try.
+`$V down` stops the browser and removes the containers, volumes, network and image that this checkout's `up` made. It also removes untagged builds of this app that are over an hour old, and nothing else. It also works after a failed `up`, and when there is nothing to remove. Run it when you finish and after every failed try.
 
 ## Features
 
