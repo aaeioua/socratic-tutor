@@ -1,6 +1,6 @@
 # Open the app
 
-The Learner opens the app's address and is signed in without a password. While the app starts, a page says so and gives way to the app by itself. Only this computer's own browser, at `localhost` or `127.0.0.1`, gets an answer.
+The Learner opens the app's address and is signed in, here without a password. [Password](password.md) has the other case. While the app starts, a page says so and gives way to the app by itself. Only this computer's own browser, at `localhost` or `127.0.0.1`, gets an answer.
 
 ## Sub-features
 

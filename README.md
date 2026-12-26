@@ -36,7 +36,24 @@ The book is under the [GNU Free Documentation License](sample/NOTICE.md).
 - **After a reboot**: Docker starts the app again by itself. For Podman, run `systemctl --user enable podman-restart.service` and `loginctl enable-linger` once.
 - **If it doesn't open**: `podman compose logs app` says what it is doing.
 
-The app only answers on this computer, and has no password. Your data is in Podman's or Docker's own storage and survives a restart or an update. `podman compose down -v` deletes it, but not the `backups` folder.
+The app only answers on this computer. You can [set a password](#setting-a-password). Your data is in Podman's or Docker's own storage and survives a restart or an update. `podman compose down -v` deletes it, but not the `backups` folder.
+
+## Setting a password
+
+Without a password, everyone who uses this computer can open the app. To set one, put it in a file named `.env` in this folder, between single quotes:
+
+```
+PASSWORD='correct horse # battery $taple'
+```
+
+Then run `podman compose up -d --force-recreate`. The app now asks for the password before it shows anything, also on this computer.
+
+- **What it can contain**: spaces, `#`, `$` and most other characters. Leave out `'`, `\` and `${`, which Compose may change. Without the quotes, it may also change `$`, and it cuts the password off at a space with a `#` after it.
+- **A device stays signed in** for 90 days, also through a restart and an update.
+- **Changing or removing it**: edit `.env` and run the command again. Every device is then signed out.
+- **Forgotten**: it is in `.env`, as you wrote it.
+- **After five wrong tries** the app takes none for 30 seconds, then longer with each further wrong one, up to 15 minutes. Devices that are signed in aren't affected.
+- **Behind an `https` proxy** on this computer, the app answers under the proxy's name once it has a password. The proxy has to pass on the `Host` header, as Caddy does by itself, and WebSockets.
 
 ## Updating and going back
 

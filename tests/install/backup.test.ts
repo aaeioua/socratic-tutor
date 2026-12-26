@@ -11,6 +11,7 @@ import { answers, copiesOf, everythingIn, replies, run, script, send, threadsOf,
 const EMPTY = await newApp("empty");
 
 const SIGN_IN = "planted-claude-sign-in";
+const PASSWORD = "planted $password # here";
 
 beforeAll(async () => {
   remove(EMPTY);
@@ -26,14 +27,17 @@ beforeAll(async () => {
   await replies(FULL, thread, { status: "complete" });
 });
 
-afterAll(() => {
+afterAll(async () => {
   remove(EMPTY);
-});
+  // The tests in the browsers share it.
+  composeOn(FULL, ["up", "-d", "--force-recreate"]);
+  await answers(FULL);
+}, 200_000);
 
 test("a Backup made on start holds everything and no secret, belongs to who started the app, and loads into an empty install", async () => {
   // As the person who started it, who may delete all of it.
   for (const name of fs.readdirSync(FULL.backups)) fs.rmSync(path.join(FULL.backups, name), { recursive: true });
-  composeOn(FULL, ["restart", "app"]);
+  composeOn({ ...FULL, password: PASSWORD }, ["up", "-d", "--force-recreate"]);
   await vi.waitFor(() => expect(copiesOf(FULL)).toHaveLength(1), { timeout: 120_000, interval: 500 });
   const [copy] = copiesOf(FULL) as [string];
 
@@ -42,6 +46,8 @@ test("a Backup made on start holds everything and no secret, belongs to who star
 
   // The keys, the sign-in and the app's own secrets, each as it is where it is kept.
   const secrets = {
+    password: PASSWORD,
+    signInKey: (JSON.parse(run(FULL, "app", "cat", "/state/sign-in.json")) as { key: string }).key,
     signIn: run(FULL, "app", "cat", "/claude/.credentials.json"),
     adminKey: run(FULL, "app", "cat", "/keys/admin_key").split("|").at(-1)!,
     instance: run(FULL, "convex", "cat", "/convex/data/credentials/instance_secret"),
@@ -62,6 +68,16 @@ test("a Backup made on start holds everything and no secret, belongs to who star
   expect(isKept("Not quite.")).toBe(true);
   expect(Object.entries(secrets).filter(([, secret]) => secret.length < 16)).toEqual([]);
   expect(Object.entries(secrets).filter(([, secret]) => isKept(secret))).toEqual([]);
+
+  const body = new URLSearchParams({ password: PASSWORD });
+  expect((await fetch(`${FULL.url}/sign-in`, { method: "POST", body, redirect: "manual" })).status).toBe(303);
+  // Neither is it where the app's functions could read it, nor in the log.
+  const variables = script(FULL, `import { convex } from "./server/convex.ts"; console.log(await convex(["env", "list"]));`);
+  expect(variables).toContain(secrets.model);
+  expect(variables).not.toContain(PASSWORD);
+  const log = composeOn(FULL, ["logs"], ["ignore", "pipe", "pipe"]);
+  expect(log).toContain("serving");
+  expect(log).not.toContain(PASSWORD);
 
   const before = everythingIn(FULL);
   const filled = Object.keys(before.tables).filter((table) => before.tables[table]!.length > 0);

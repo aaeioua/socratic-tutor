@@ -24,8 +24,10 @@ export function restorableCopy(status: Status) {
   return status.kind === "older" || status.kind === "missing" ? status.copy : undefined;
 }
 
-/** What a page says below its heading, in HTML. */
-function pageOf(status: Status): { heading: string; content: string; passes?: true } {
+/** What a page says below its heading, in HTML. The form, if there is one, takes the place of what needs a sign-in. */
+function pageOf(status: Status, form: string | undefined): { heading: string; content: string; passes?: true } {
+  const detailsOf = form === undefined ? showDetails : () => `<p>To see the details, sign in.</p>\n${form}`;
+  const buttonFor = form === undefined ? showButton : () => `<p>To restore it, sign in.</p>\n${form}`;
   switch (status.kind) {
     case "starting":
       return {
@@ -43,7 +45,7 @@ function pageOf(status: Status): { heading: string; content: string; passes?: tr
       return {
         heading: "The app couldn't start",
         content: `${TRY_AGAIN}
-<p>If that doesn't help, the details below say what went wrong.</p>
+<p>If that doesn't help, the details say what went wrong.</p>
 ${detailsOf(status)}`,
       };
     case "not_backed_up":
@@ -100,9 +102,37 @@ ${detailsOf(status)}`,
   }
 }
 
-/** The page shown while the app can't be. It needs no script and loads nothing. */
-export function statusPage(status: Status) {
-  const { heading, content, passes } = pageOf(status);
+/** The page shown while the app can't be. To a device that isn't signed in, it shows the form in place of the details and the button. */
+export function statusPage(status: Status, form?: string) {
+  const { heading, content, passes } = pageOf(status, form);
+  return wholePage(heading, content, passes);
+}
+
+/** The page shown in place of the app to a device that isn't signed in. */
+export const passwordPage = (form: string) => wholePage("Socratic Tutor", form);
+
+/** Asks for the password, then leads to an address in the app. `wait` is in milliseconds. */
+export function signInForm({ to, wasWrong, wait }: { to: string; wasWrong: boolean; wait: number }) {
+  const said = [
+    wasWrong ? "That isn't the password. It's in the <code>.env</code> file beside <code>compose.yaml</code>." : "",
+    wait > 0 ? `Wait ${lengthOf(wait)}, then try again.` : "",
+  ].filter(Boolean);
+  return `<form method="post" action="/sign-in?to=${encodeURIComponent(to)}">
+<label for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+<button>Open</button>
+${said.length > 0 ? `<p role="alert">${said.join(" ")}</p>` : ""}
+</form>`;
+}
+
+function lengthOf(wait: number) {
+  const seconds = Math.ceil(wait / 1000);
+  if (seconds > 60) return `${Math.ceil(seconds / 60)} minutes`;
+  return seconds === 1 ? "1 second" : `${seconds} seconds`;
+}
+
+/** It needs no script and loads nothing. */
+function wholePage(heading: string, content: string, passes = false) {
   return {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
@@ -123,6 +153,8 @@ body { font: 16px/1.5 system-ui, sans-serif; color: light-dark(#17212b, #e5eaef)
 h1 { font-size: 1.5rem; margin: 0 0 .5rem }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: light-dark(#f3f6f8, #1a222b); border-radius: 8px; padding: 1rem; font-size: .85rem }
 button { font: inherit; font-weight: 500; color: light-dark(#fff, #12181f); background: light-dark(#17212b, #e5eaef); border: 0; border-radius: 8px; padding: .5rem 1rem; cursor: pointer }
+label { display: block }
+input { font: inherit; color: inherit; background: transparent; border: 1px solid light-dark(#8494a3, #64748b); border-radius: 8px; padding: .5rem .75rem; width: 16rem; max-width: 100%; box-sizing: border-box }
 </style>
 <h1>${heading}</h1>
 ${content}
@@ -131,10 +163,10 @@ ${content}
   };
 }
 
-const buttonFor = (copy: string) =>
+const showButton = (copy: string) =>
   `<form method="post" action="/restore/${copy}"><button>Restore that backup</button></form>`;
 
-const detailsOf = ({ details }: { details: string }) => `<h2 style="font-size:1rem">Details</h2>
+const showDetails = ({ details }: { details: string }) => `<h2 style="font-size:1rem">Details</h2>
 <pre>${escape(details)}</pre>`;
 
 /** In UTC, because the page can't ask the browser for its time zone. */

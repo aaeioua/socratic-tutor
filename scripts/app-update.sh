@@ -33,7 +33,8 @@ fi
 
 address=http://$("$engine" port "$app" 3000/tcp | head -n 1)
 tries=0
-until curl -sf -m 5 -o /dev/null "$address"; do
+# With a password, 401 is the page that asks for it. While the app isn't open, it's a 503.
+until curl -s -m 5 -o /dev/null -w '%{http_code}' "$address" | grep -qE '^(200|401)$'; do
   tries=$((tries + 1))
   if [ "$tries" -ge 180 ]; then
     "$engine" compose logs app >&2

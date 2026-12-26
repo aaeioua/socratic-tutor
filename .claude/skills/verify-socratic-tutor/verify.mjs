@@ -60,6 +60,7 @@ const commands = {
   proof,
   rows,
   signin: madeUpSignIn,
+  password,
   // Straight to the terminal, because Compose can fail and still exit 0.
   compose: (...args) => void compose(args, load(), { stdio: "inherit" }),
 };
@@ -191,10 +192,20 @@ async function up(flag, model = "fake") {
   console.log(`ready: ${app} (model: ${model})`);
 }
 
-/** Changes nothing. Says of each thing a proof rests on whether it holds. */
+/** Starts the instance again with this password, or without one, and waits until it is open. */
+async function password(text = "") {
+  const state = { ...load(), password: text };
+  save(state);
+  compose(["up", "-d", "--force-recreate"], state);
+  const wanted = text ? 401 : 200;
+  await until("The app", 180, async () => (await fetch(`http://localhost:${state.port}`)).status === wanted);
+}
+
+/** Changes nothing, except that giving a password ends a count of wrong ones. Says of each thing a proof rests on whether it holds. */
 async function doctor() {
   const state = load();
   const app = `http://localhost:${state.port}`;
+  const headers = state.password ? { cookie: await cookieFrom(app, state.password) } : {};
   const checks = {
     "both containers run": () => {
       const running = containers().filter(({ status }) => status.startsWith("Up"));
@@ -202,9 +213,9 @@ async function doctor() {
     },
     "the port is this instance's": () =>
       engine(["port", appContainer(), "3000/tcp"]).includes(`:${state.port}`),
-    "the app answers": async () => (await fetch(app)).ok,
+    "the app answers": async () => (await fetch(app, { headers })).ok,
     "the app signs the Learner in": async () =>
-      Boolean((await (await fetch(`${app}/auth/token`)).json()).token),
+      Boolean((await (await fetch(`${app}/auth/token`, { headers })).json()).token),
     "Convex answers and has the functions": () => readTable("projects") !== undefined,
     "the browser shows the app": () =>
       withPage(async (page) => page.url().startsWith(app) && Boolean(await page.$("main h1"))),
@@ -223,6 +234,13 @@ async function doctor() {
   }
   console.log(`model: ${state.model}\nurl: ${app}\nevidence: ${state.evidence}`);
   if (failed) throw new Error(`${failed} of ${Object.keys(checks).length} checks`);
+}
+
+/** Gives the password as a device of its own, and returns its cookie. The browser's sign-in stays as it is. */
+async function cookieFrom(app, password) {
+  const body = new URLSearchParams({ password });
+  const answer = await fetch(`${app}/sign-in`, { method: "POST", body, redirect: "manual" });
+  return answer.headers.get("set-cookie")?.split(";")[0] ?? "";
 }
 
 /** Works after a failed `up` too. Leaves the evidence. */
@@ -253,7 +271,8 @@ function compose(args, state, options) {
   files.push(path.relative(ROOT, path.join(HERE, "compose.yaml")));
   const chosen = files.flatMap((file) => ["-f", file]);
   return engine(["compose", "-p", PROJECT, ...chosen, ...args], {
-    env: { ...process.env, PORT: String(state.port), VERIFY_IMAGE: IMAGE },
+    // PASSWORD also without one, or a password in this folder's .env would count.
+    env: { ...process.env, PORT: String(state.port), PASSWORD: state.password ?? "", VERIFY_IMAGE: IMAGE },
     ...options,
   });
 }
@@ -361,7 +380,9 @@ function aria(role, name) {
 
 /** As if pasted over what is there. Typed out, a new line would be Enter, which sends. */
 async function fill(page, name, text) {
-  const box = await page.locator(aria("textbox", name)).waitHandle();
+  // Browsers give the field for a password no role.
+  const selector = name === "Password" ? "input[type=password]" : aria("textbox", name);
+  const box = await page.locator(selector).waitHandle();
   await box.focus();
   await box.evaluate((element) => element.select());
   await page.evaluate((pasted) => {

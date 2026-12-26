@@ -15,7 +15,14 @@ export function Connection({ children }: { children: ReactNode }) {
     const opened = new ConvexReactClient(`${location.origin}/convex`);
     // oxlint-disable-next-line react/set-state-in-effect -- It has to be opened and closed by the same effect.
     setClient(opened);
-    return () => void opened.close();
+    // A sign-in that ends takes the live connection along. This finds out at once, not with the next token.
+    const unsubscribe = opened.subscribeToConnectionState(({ isWebSocketConnected, hasEverConnected }) => {
+      if (hasEverConnected && !isWebSocketConnected) void askForToken();
+    });
+    return () => {
+      unsubscribe();
+      void opened.close();
+    };
   }, []);
 
   if (!client) return <Connecting />;
@@ -55,13 +62,25 @@ const useAuth = () => auth;
 /** Convex's client asks for a new token shortly before the old one ends. */
 async function fetchAccessToken() {
   for (;;) {
-    try {
-      const response = await fetch("/auth/token");
-      const { token } = response.ok ? fieldsOf(await response.json()) : {};
-      if (typeof token === "string") return token;
-    } catch {
-      // The app is restarting. Giving up would sign the Learner out.
-    }
+    const token = await askForToken();
+    if (token !== undefined) return token;
     await new Promise((resolve) => void setTimeout(resolve, 1000));
+  }
+}
+
+/** Returns undefined while the app is restarting. Taking that for an answer would sign the Learner out. */
+async function askForToken() {
+  try {
+    const response = await fetch("/auth/token");
+    if (response.status === 401) {
+      // The sign-in has ended. The app shows the password page at this address, and leads back to it.
+      location.reload();
+      // Until this page is gone, so that nothing asks again.
+      return await new Promise<never>(() => {});
+    }
+    const { token } = response.ok ? fieldsOf(await response.json()) : {};
+    return typeof token === "string" ? token : undefined;
+  } catch {
+    return undefined;
   }
 }

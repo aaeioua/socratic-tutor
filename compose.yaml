@@ -7,6 +7,9 @@ services:
     depends_on: [convex]
     # The only open port, and only on this computer.
     ports: ["127.0.0.1:${PORT:-3000}:3000"]
+    environment:
+      # Asked for before anything is shown. Without one, only localhost is answered.
+      PASSWORD: ${PASSWORD:-}
     # Only for server/enter.sh, which gives them all up before the app starts.
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETPCAP, SETUID]

@@ -18,9 +18,10 @@ const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.y
 
 /**
  * A copy of the app for tests: its name in Compose, its address, where it keeps its Backups,
- * and the folder with the tables and conversions of a later version, if it is one.
+ * the folder with the tables and conversions of a later version, if it is one, and its
+ * password, if it has one.
  */
-export type App = { project: string; url: string; backups: string; version?: string };
+export type App = { project: string; url: string; backups: string; version?: string; password?: string };
 
 const COPIES = ["shared", "empty", "update"] as const;
 
@@ -76,6 +77,8 @@ export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, 
       ...process.env,
       // Not needed to remove a copy.
       PORT: app.url && new URL(app.url).port,
+      // Also without one, or a password in this folder's .env would count.
+      PASSWORD: app.password ?? "",
       TEST_IMAGE: IMAGE,
       TEST_BACKUPS: app.backups,
       TEST_VERSION: app.version,

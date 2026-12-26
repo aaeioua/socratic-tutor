@@ -1,6 +1,7 @@
 import http from "node:http";
 import type { Duplex } from "node:stream";
-import { restorableCopy, statusPage } from "./status.ts";
+import type { Lock } from "./lock.ts";
+import { passwordPage, restorableCopy, signInForm, statusPage } from "./status.ts";
 import type { Status } from "./status.ts";
 
 type Address = { host: string; port: number };
@@ -15,19 +16,65 @@ const FILE = /^\/file(\/[\da-f-]{36})$/;
 // Where the button on a status page leads.
 const RESTORE = /^\/restore\/([\w-]+)$/;
 
+// Where the password is sent, with the address in the app to go to then.
+const SIGN_IN = /^\/sign-in(?:\?to=([^&]*))?$/;
+
+// What an open page asks for again and again.
+const TOKEN = "/auth/token";
+
+// More than any password needs, in bytes.
+const LONGEST_FORM = 10_000;
+
+// Node can't wait longer. The page opens its live connection again by itself.
+const LONGEST_TIMER = 2 ** 31 - 1;
+
 /**
  * The only way into the app. It answers from the first second: with a status
  * page until `openTo` is called, and with the app from then on. The button on that
- * page calls `restore` with the Backup that the page names.
+ * page calls `restore` with the Backup that the page names. With a lock, all of the
+ * app needs a sign-in, also at localhost: a proxy on this computer looks the same.
  */
-export function openDoor(port: number, convex: Address, restore: (copy: string) => void) {
+export function openDoor(port: number, convex: Address, restore: (copy: string) => void, lock?: Lock) {
   let status: Status = { kind: "starting" };
   let app: Address | undefined;
 
+  /** When the sender's sign-in ends, or undefined without one. */
+  const signedInUntil = (req: http.IncomingMessage) => (lock ? lock.signedInUntil(req.headers) : Infinity);
+
+  /**
+   * Answers what needs no sign-in, or has none: takes the password, or asks for it and
+   * says what is wrong if the app can't open. Returns whether it did.
+   */
+  function guard(lock: Lock, req: http.IncomingMessage, res: http.ServerResponse) {
+    const { method, url = "/" } = req;
+    const given = SIGN_IN.exec(url);
+    const to = given ? insideTheApp(given[1]) : method === "GET" ? url : "/";
+    const askToSignIn = (wasWrong = false) => {
+      const form = signInForm({ to, wasWrong, wait: lock.wait() });
+      const { headers, body } = app ? passwordPage(form) : statusPage(status, form);
+      // An open page takes 503 for a restart and would go on asking.
+      res.writeHead(app || url === TOKEN ? 401 : 503, headers).end(body);
+    };
+
+    if (given && method === "POST") {
+      const signIn = async () => {
+        const outcome = lock.give((await formIn(req)).get("password") ?? "", isHttps(req));
+        if ("wasWrong" in outcome) askToSignIn(outcome.wasWrong);
+        else res.writeHead(303, { Location: to, "Set-Cookie": outcome.cookie, "Cache-Control": "no-store" }).end();
+      };
+      signIn().catch(() => res.destroy());
+    } else if (signedInUntil(req) === undefined) askToSignIn();
+    else if (given) res.writeHead(303, { Location: to }).end();
+    else return false;
+    return true;
+  }
+
   const server = http.createServer((req, res) => {
-    if (!isAllowed(req)) {
+    if (!isAllowed(req, lock !== undefined)) {
       res.writeHead(403, { "Content-Type": "text/plain" });
-      res.end("This app only answers to localhost and 127.0.0.1.\n");
+      res.end(lock ? "This came from another site's page.\n" : "This app only answers to localhost and 127.0.0.1.\n");
+    } else if (lock && guard(lock, req, res)) {
+      // It has answered.
     } else if (app) {
       const token = req.method === "POST" && UPLOAD.exec(req.url ?? "")?.[1];
       const file = req.method === "GET" && FILE.exec(req.url ?? "")?.[1];
@@ -51,10 +98,16 @@ export function openDoor(port: number, convex: Address, restore: (copy: string) 
   server.on("upgrade", (req, socket, head) => {
     socket.on("error", () => socket.destroy());
     const path = LIVE.exec(req.url ?? "")?.[1];
-    if (!isAllowed(req)) refuse(socket, "403 Forbidden");
+    const until = signedInUntil(req);
+    if (!isAllowed(req, lock !== undefined)) refuse(socket, "403 Forbidden");
+    else if (until === undefined) refuse(socket, "401 Unauthorized");
     else if (!app) refuse(socket, "503 Service Unavailable");
     else if (!path) refuse(socket, "404 Not Found");
-    else connect(req, socket, head, { ...convex, path });
+    else {
+      connect(req, socket, head, { ...convex, path });
+      const ending = setTimeout(() => socket.destroy(), Math.min(until - Date.now(), LONGEST_TIMER));
+      socket.on("close", () => clearTimeout(ending));
+    }
   });
 
   server.listen(port);
@@ -71,14 +124,44 @@ export function openDoor(port: number, convex: Address, restore: (copy: string) 
 }
 
 /**
- * The port in compose.yaml keeps other computers out. This keeps out websites
- * open in the Learner's own browser: one can point its name at 127.0.0.1, so
- * any other name is refused, and so is a request that another site's page sends.
+ * Keeps out websites open in the Learner's own browser: a request that another site's
+ * page sends is refused. Such a site can also point its own name at 127.0.0.1. With a
+ * lock that leads only to the password page. Without one, any name but this computer's
+ * is refused, and the port in compose.yaml keeps other computers out.
  */
-function isAllowed({ headers }: http.IncomingMessage) {
-  const host = headers.host ?? "";
-  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) return false;
-  return headers.origin === undefined || headers.origin === `http://${host.toLowerCase()}`;
+function isAllowed(req: http.IncomingMessage, isLocked: boolean) {
+  const { host = "", origin } = req.headers;
+  if (!isLocked && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) return false;
+  const scheme = isLocked && isHttps(req) ? "https" : "http";
+  return origin === undefined || origin === `${scheme}://${host.toLowerCase()}`;
+}
+
+/** Whether the browser uses https, with a proxy in between. Not every proxy says so, but the page's own requests do. */
+function isHttps({ headers }: http.IncomingMessage) {
+  return /^https\b/i.test(String(headers["x-forwarded-proto"])) || headers.origin?.startsWith("https://") === true;
+}
+
+/** The address that a sign-in leads to, or the first page if that would leave the app. */
+function insideTheApp(to = "") {
+  try {
+    const { origin, pathname, search } = new URL(decodeURIComponent(to), "http://app");
+    // A path can begin with two slashes, which a browser takes for another site.
+    if (origin === "http://app" && !pathname.startsWith("//")) return `${pathname}${search}`;
+  } catch {
+    // Not an address.
+  }
+  return "/";
+}
+
+/** The fields of a form, or none if it is too long to be ours. */
+async function formIn(req: http.IncomingMessage) {
+  const parts: Buffer[] = [];
+  let length = 0;
+  for await (const part of req as AsyncIterable<Buffer>) {
+    length += part.length;
+    if (length <= LONGEST_FORM) parts.push(part);
+  }
+  return new URLSearchParams(length <= LONGEST_FORM ? Buffer.concat(parts).toString() : "");
 }
 
 // Convex repeats the type that the file was sent with. As a web page, the file

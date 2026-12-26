@@ -80,6 +80,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `eval <expression>` | Prints a value from the page. For reading only. |
 | `rows <table>` | Prints the last 100 rows of a table in `convex/schema.ts`, read by Convex's own tool. |
 | `signin <days>` | Signs in with a made-up sign-in that ends in so many days, or ended if below 0. Needs `up --model claude` and an empty database. |
+| `password [text]` | Starts the instance again with this password, or without one, and waits until it is open. `up` starts it without one, whatever `.env` says. |
 | `compose <args>` | Runs Compose on this instance: `compose logs app`, `compose restart app`. `exec` needs `-T`. Read its output, because it can fail and still exit 0. |
 
 ### Scripting a reply

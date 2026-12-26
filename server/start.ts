@@ -10,6 +10,7 @@ import { openModelAddress } from "./claude.ts";
 import { CONVEX } from "./convex.ts";
 import { openDoor } from "./door.ts";
 import { answers, openable, until } from "./install.ts";
+import { lockWith } from "./lock.ts";
 import { messageOf, openData, restoreData } from "./opening.ts";
 import type { Problem } from "./status.ts";
 
@@ -22,7 +23,11 @@ const began = Date.now();
 const log = (message: string) =>
   console.log(`[start +${((Date.now() - began) / 1000).toFixed(1)}s] ${message}`);
 
-const door = openDoor(3000, CONVEX, (copy) => void openWith(() => restoreData(install(), place, copy)));
+const lock = lockWith(process.env.PASSWORD ?? "", "/state/sign-in.json");
+// Only the lock needs it, and none of the programs started from here.
+delete process.env.PASSWORD;
+
+const door = openDoor(3000, CONVEX, (copy) => void openWith(() => restoreData(install(), place, copy)), lock);
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
 
 const authKey = () => loadAuthKey("/state/auth-key.json");

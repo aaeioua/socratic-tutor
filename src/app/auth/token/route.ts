@@ -4,8 +4,8 @@ import { provider } from "../../../../convex/auth.config";
 import { fieldsOf, sure } from "../../../../convex/checks";
 
 /**
- * Signs the Learner in for two minutes. There is no password yet: whoever can
- * reach the app is the Learner. compose.yaml opens it to this computer only.
+ * Signs the Learner in for two minutes. Whoever gets here is the Learner:
+ * server/door.ts asks for the password before, if there is one.
  */
 export async function GET() {
   const key: JWK = fieldsOf(JSON.parse(sure(process.env.AUTH_PRIVATE_KEY)));
