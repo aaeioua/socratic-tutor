@@ -8,6 +8,7 @@ import { logOn, partShown, partsShown, standingOn } from "./learnerModel";
 import { checkedText, sendMessage } from "./messages";
 import { requireConcept, requireOwner, requireProject, requireThread } from "./owner";
 import { checkedName } from "./projects";
+import { progressOf } from "./reviewPlace";
 import schema from "./schema";
 
 const MAX_TITLE_LENGTH = 60;
@@ -41,7 +42,7 @@ export const start = mutation({
 /** A Project's Threads, the last one the Learner wrote in first. */
 export const list = query({
   args: { project: v.id("projects") },
-  returns: v.array(v.object({ _id: v.id("threads"), title: v.string() })),
+  returns: v.array(v.object({ _id: v.id("threads"), title: v.string(), isReview: v.optional(v.literal(true)) })),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     await requireProject(ctx, owner, args.project);
@@ -50,14 +51,14 @@ export const list = query({
       .withIndex("by_project", (q) => q.eq("project", args.project))
       .order("desc")
       .take(MAX_LISTED);
-    return threads.map(({ _id, title }) => ({ _id, title }));
+    return threads.map(({ _id, title, review }) => ({ _id, title, isReview: review && (true as const) }));
   },
 });
 
 /**
  * Has a Concept taught, from the Learner's next message on in this Thread, or in a
- * new one if none is given. Returns the Thread. Choosing the one that is being
- * taught takes back an earlier choice.
+ * new one if none is given or it is a Review, which keeps to its own Concepts.
+ * Returns the Thread. Choosing the one that is being taught takes back an earlier choice.
  */
 export const workOn = mutation({
   args: { concept: v.id("concepts"), thread: v.optional(v.id("threads")) },
@@ -69,10 +70,10 @@ export const workOn = mutation({
     if (!isTaught(concept)) {
       throw new ConvexError({ code: "NOT_READY", message: "This Concept can't be taught yet." });
     }
-    if (!args.thread) {
+    const thread = args.thread && (await requireThread(ctx, owner, args.thread));
+    if (!thread || thread.review) {
       return await ctx.db.insert("threads", { owner, project, title: name, lead: "learner", chosen, usedAt: Date.now() });
     }
-    const thread = await requireThread(ctx, owner, args.thread);
     if (thread.project !== project) {
       throw new ConvexError({ code: "OTHER_PROJECT", message: "This Concept is in another Project." });
     }
@@ -91,6 +92,8 @@ export const get = query({
   args: { thread: v.id("threads") },
   returns: v.object({
     lead,
+    // How far it has got, if it is a Review: the number of the question it is on, and of how many.
+    review: v.optional(v.object({ n: v.number(), of: v.number(), isDone: v.boolean() })),
     isAsking: v.boolean(),
     concept: v.optional(v.object({ _id: v.id("concepts"), name, parts: v.array(partShown) })),
     // The one that the Learner's next message begins, because they chose it.
@@ -108,6 +111,7 @@ export const get = query({
     const offer = chapter && !chosen ? (await aheadIn(ctx, thread)).next : undefined;
     return {
       lead,
+      review: progressOf(thread),
       // The next message drops it if they chose another Concept.
       isAsking: openQuestion !== undefined && !chosen,
       chosen: chosen ? { _id: chosen._id, name: chosen.name } : undefined,
@@ -124,13 +128,15 @@ export const get = query({
   },
 });
 
-/** Changes who leads, from the Learner's next message on. */
+/** Changes who leads, from the Learner's next message on. In a Review, that is always the tutor. */
 export const setLead = mutation({
   args: { thread: v.id("threads"), lead },
   returns: v.null(),
   handler: async (ctx, { thread, lead }) => {
     const owner = await requireOwner(ctx);
-    await requireThread(ctx, owner, thread);
+    if ((await requireThread(ctx, owner, thread)).review) {
+      throw new ConvexError({ code: "IN_REVIEW", message: "In a Review, the tutor always leads." });
+    }
     await ctx.db.patch(thread, { lead });
     return null;
   },

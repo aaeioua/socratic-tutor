@@ -9,6 +9,7 @@ import { isTaught } from "./bookList";
 import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
 import { requireConcept, requireOwner } from "./owner";
+import type { PartId } from "./policy";
 import { reviewDatesFrom } from "./reviewDates";
 import type { ReviewDate } from "./reviewDates";
 import schema from "./schema";
@@ -236,26 +237,29 @@ function withdrawnIn(log: Doc<"log">[]) {
   return new Set(log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [entry.result] : [])));
 }
 
+/** A question with the Part it was on, unless that isn't known. */
+type AskedOnConcept = AskedBefore & { part?: PartId };
+
 /** The questions asked on a Concept in any Thread, and how each went if anything came of it. */
-export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<AskedBefore[]> {
+export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<AskedOnConcept[]> {
   const replies = await ctx.db
     .query("messages")
     .withIndex("by_asked", (q) => q.eq("asked.concept", concept._id))
     .order("desc")
     .take(MAX_ASKED);
-  const went = new Map<string, AskedBefore["went"]>();
-  for (const { root, question, kind, outcome, withdrawn } of resultsIn(await logOn(ctx, concept))) {
+  const went = new Map<string, Omit<AskedOnConcept, "question">>();
+  for (const { root, question, part, kind, outcome, withdrawn } of resultsIn(await logOn(ctx, concept))) {
     if (withdrawn) continue;
-    for (const one of [root, question]) if (one !== undefined) went.set(one, { kind, outcome });
+    for (const one of [root, question]) if (one !== undefined) went.set(one, { part, went: { kind, outcome } });
   }
   // These are the last ones, so they go to the end, with how they went.
   for (const { asked } of replies.toReversed()) {
     if (!asked) continue;
     const how = went.get(asked.question);
     went.delete(asked.question);
-    went.set(asked.question, how);
+    went.set(asked.question, { ...how, part: how?.part ?? asked.part });
   }
-  return [...went].slice(-MAX_ASKED).map(([question, went]) => ({ question, went }));
+  return [...went].slice(-MAX_ASKED).map(([question, about]) => ({ question, ...about }));
 }
 
 export function standingOn(concept: Doc<"concepts">, log: Doc<"log">[]) {

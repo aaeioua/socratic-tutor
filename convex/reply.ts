@@ -59,13 +59,14 @@ export function isUnfinished({ status, writing }: Doc<"messages">) {
 export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
   const { shown, sent, status, writing } = reply;
   // Not if that was only on the way to a lookup.
-  const judges = !lookupIn(sent, lookedUpFor(reply)) && judgementIn(sent) !== undefined;
+  const message = await messageFor(ctx, reply);
+  // What begins a Review can't be judged, so without a word it hasn't begun.
+  const judges = !message.beginsReview && !lookupIn(sent, lookedUpFor(reply)) && judgementIn(sent) !== undefined;
   if (shown.trim() === "" && !judges) {
     await leaveWaiting(ctx, reply);
   } else {
     // Nothing in a cut-off reply counts, until the one that replaces it has judged the message.
     const counts = judges || status !== "cut_off";
-    const message = await messageFor(ctx, reply);
     const judgement = counts ? judgementOf(message, sent) : undefined;
     const judged = judgement && { ...judgement, model: writing?.model ?? "unknown" };
     if (counts) await recordTurn(ctx, message, { reply, judged, stopped: true });

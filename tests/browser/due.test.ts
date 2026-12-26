@@ -59,3 +59,20 @@ test("a page left open shows that a Concept is Due once its day has come, by the
   await waitForText(page, "Cosets partition the group");
   expect(await panel()).toMatch(/Left and right cosets\s+Mastered\s+Due/);
 });
+
+test("a Review begins from the line above the Thread, with the book closed and no choice of who leads", async () => {
+  const text = () => page.$eval("body", (body) => body.innerText);
+  await waitForText(page, "1 to review");
+  expect(await text()).toContain("Tutor leads");
+  await press("Start a Review");
+  await waitForText(page, "Review, question 1 of 1");
+  await waitForText(page, "Go on.");
+  expect(await page.$("aside[aria-label='Book and Concepts']")).toBeNull();
+  expect(await text()).not.toMatch(/Tutor leads|to review/);
+
+  // The place is kept while the Learner is elsewhere.
+  await page.locator("::-p-aria([role='link'][name='New Thread'])").click();
+  await waitForText(page, "1 to review");
+  await press("Go on with your Review");
+  await waitForText(page, "Review, question 1 of 1");
+});

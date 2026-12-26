@@ -109,6 +109,17 @@ describe("a message to the tutor", () => {
     expect((await said(SCENE, judged("other"), "Well?")).reply.concept).toBe("Normal subgroups");
   });
 
+  test("begins a Review with questions from before, and goes on in it", async () => {
+    const one = CASES.find(({ id }) => id === "rv_next")!;
+    const { reply, requests } = await said(one, judged("right"), "Right. Is N normal?", asks(3, "Is N normal?"));
+    expect(reply.concept).toBe("Normal subgroups");
+    expect(reply.policy.right).toContain("Normal subgroups");
+    const [begins, , answer] = requests[0]!.messages.map(({ text }) => text);
+    for (const [i, sent] of [begins!, answer!].entries()) {
+      for (const question of one.review![i]!.asked) expect(sent).toContain(`- ${question} (answered rightly)`);
+    }
+  });
+
   test.each(CASES.filter(({ group }) => group === "Shortened Threads").map((one) => [one.id, one] as const))(
     "in the long Thread of %s comes after a restart that left the first reply out",
     async (_id, one) => {

@@ -1,12 +1,12 @@
 # Threads
 
-A Thread is one conversation in a Project. The Learner's first message starts it and becomes its title. The left column lists the Project's Threads with the last used first, and opening a Project shows that one. The menu beside a title renames or deletes the Thread. A new name can be undone. Before a Thread is deleted, a confirmation says what goes and what stays, and offers to export the replies that were reported in it.
+A Thread is one conversation in a Project. The Learner's first message starts it and becomes its title, except in a [Review](review.md). The left column lists the Project's Threads with the last used first, and opening a Project shows the first that isn't a Review. The menu beside a title renames or deletes the Thread. A new name can be undone. Before a Thread is deleted, a confirmation says what goes and what stays, and offers to export the replies that were reported in it.
 
 ## Sub-features
 
 - `thread-start` starts a Thread with the first message.
 - `thread-list` puts the Thread the Learner last wrote in first.
-- `thread-reopen` opens the last Thread when the Project is opened.
+- `thread-reopen` opens the last Thread that isn't a Review when the Project is opened.
 - `thread-earlier` shows a long Thread from its end, with older messages on request.
 - `thread-compose` handles Enter, Shift and Enter, and messages that are too long.
 - `thread-missing` explains an address with no Thread.
@@ -18,7 +18,7 @@ A Thread is one conversation in a Project. The Learner's first message starts it
 - Open a Project with no Threads and write a message.
 - Choose `New Thread` in the left column and write a message.
 - Choose a Thread's title in the left column.
-- Open a Project, which opens its last Thread.
+- Open a Project, which opens its last Thread that isn't a Review.
 - Press the three dots beside a Thread's title, and choose `Rename` or `Delete…`.
 
 ## Driving it with verify.mjs

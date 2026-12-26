@@ -1,6 +1,6 @@
 # Through a Chapter
 
-Once a started Chapter's Concepts are found, its Thread offers one to begin with. Until then the line above the Thread names the Chapter, and from then on the Concept. When the tutor leads and the Learner has mastered a Concept, the tutor goes on to the next in the same reply. "Work on this" in a Concept's details has the next message begin that Concept, in the open Thread or in a new one.
+Once a started Chapter's Concepts are found, its Thread offers one to begin with. Until then the line above the Thread names the Chapter, and from then on the Concept. When the tutor leads and the Learner has mastered a Concept, the tutor goes on to the next in the same reply. "Work on this" in a Concept's details has the next message begin that Concept, in the open Thread or in a new one. From a Review it always opens a new one.
 
 ## Sub-features
 

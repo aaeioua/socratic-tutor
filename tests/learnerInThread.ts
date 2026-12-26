@@ -80,14 +80,15 @@ export async function learnerInThread({
   const app = {
     t,
     learner,
+    /** The one that the Learner is in. A test can go to another. */
     thread,
     project,
     source,
     requests,
     /** What the model will answer, one script for each request to come. */
     willAnswer: (...answers: Step[][]) => void scripts.push(...answers),
-    send: (text: string) => learner.mutation(api.messages.send, { thread, text }),
-    stop: () => learner.mutation(api.messages.stop, { thread }),
+    send: (text: string) => learner.mutation(api.messages.send, { thread: app.thread, text }),
+    stop: () => learner.mutation(api.messages.stop, { thread: app.thread }),
     /** Sends a message and waits for the whole reply, for which there may be more than one request. */
     async says(text: string, ...answers: Step[][]) {
       scripts.push(...answers);
@@ -106,7 +107,7 @@ export async function learnerInThread({
     /** The Thread as the page shows it, oldest message first. */
     async read() {
       const paginationOpts = { numItems: 100, cursor: null };
-      const { page } = await learner.query(api.messages.list, { thread, paginationOpts });
+      const { page } = await learner.query(api.messages.list, { thread: app.thread, paginationOpts });
       return page.toReversed();
     },
     /** Each text that the last message shows during this time. */
@@ -119,14 +120,14 @@ export async function learnerInThread({
       return [...seen];
     },
     /** The Concept being taught, as the bars above the Thread show it. */
-    concept: async () => (await learner.query(api.threads.get, { thread })).concept!,
+    concept: async () => (await learner.query(api.threads.get, { thread: app.thread })).concept!,
     /** What the Concepts tab says of each. */
     statuses: async () =>
       (await learner.query(api.concepts.list, { project })).map(({ name, status }) => [name, status]),
     /** The details of the Concept being taught. */
     details: async () =>
       await learner.query(api.learnerModel.get, { concept: (await app.concept())._id }),
-    isAsking: async () => (await learner.query(api.threads.get, { thread })).isAsking,
+    isAsking: async () => (await learner.query(api.threads.get, { thread: app.thread })).isAsking,
     /** Starts another Chapter, of one Concept with two Parts, which is taught from these pages. */
     async addConcept(name: string, pages: { n: number; printed: string; text: string }[], ofSource = source) {
       await app.addPages(pages, ofSource);
@@ -173,7 +174,7 @@ export async function learnerInThread({
           await ctx.db.insert("passages", { ...owned, project, page: page.n, n: 0, text: page.text });
         }
       }),
-    setLead: (lead: Lead) => learner.mutation(api.threads.setLead, { thread, lead }),
+    setLead: (lead: Lead) => learner.mutation(api.threads.setLead, { thread: app.thread, lead }),
     /** The log as it is saved, with what no page shows. How questions ended is left to the measures. */
     log: () =>
       t.run(async (ctx) => {

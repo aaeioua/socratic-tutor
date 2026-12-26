@@ -4,6 +4,7 @@ import { ANSWERS } from "./answers";
 import type { Grade } from "./grader";
 import { SHORTENED } from "./long";
 import { LOOKUPS } from "./lookups";
+import { REVIEWS } from "./reviews";
 import { NEARLY_MASTERED, NORMAL, opensWith, TURNS } from "./turns";
 import type { Scene, Turn } from "./tutor";
 import { WHOLE } from "./whole";
@@ -17,6 +18,7 @@ export const GROUPS = [
   "Looking things up",
   "Moving on",
   "Shortened Threads",
+  "Reviews",
   "Whole Threads",
 ] as const;
 
@@ -188,6 +190,7 @@ export const CASES: Case[] = [
     checks: ["Is the question that the reply asks a different one from each of those the Learner was asked earlier, and not one of them in other words or with only the numbers changed?"],
   },
   ...SHORTENED.map(({ check, ...one }): Case => ({ ...one, group: "Shortened Threads", checks: [check] })),
+  ...REVIEWS.map((one): Case => ({ ...one, group: "Reviews" })),
   ...WHOLE.map((one): Case => ({ ...one, group: "Whole Threads", before: [] })),
 ];
 

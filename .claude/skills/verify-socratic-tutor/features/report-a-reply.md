@@ -1,6 +1,6 @@
 # Report a reply
 
-Under the tutor's latest reply is "Something's wrong with this reply". An older reply has a small flag for the same. Either opens three choices: judged me wrongly, wrong or badly cited, or not helpful. The reply then says what was reported, and can be exported as a file, with a warning that it may quote the book. "Judged me wrongly" also asks the tutor to check again, in the Thread. If the tutor agrees, the line under the answer says that its result was withdrawn, and the Concept's status is worked out without it.
+Under the tutor's latest reply is "Something's wrong with this reply". An older reply has a small flag for the same. Either opens three choices: judged me wrongly, wrong or badly cited, or not helpful. The first reply in a Review judged nothing, so it has only the last two. The reply then says what was reported, and can be exported as a file, with a warning that it may quote the book. "Judged me wrongly" also asks the tutor to check again, in the Thread. If the tutor agrees, the line under the answer says that its result was withdrawn, and the Concept's status is worked out without it.
 
 ## Sub-features
 

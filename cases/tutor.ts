@@ -8,9 +8,12 @@ import type { FunctionArgs } from "convex/server";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { api, internal } from "../convex/_generated/api";
+import type { Doc } from "../convex/_generated/dataModel";
+import type { MutationCtx } from "../convex/_generated/server";
 import { ModelError } from "../convex/model";
 import { KINDS } from "../convex/policy";
 import type { Kind, Lead } from "../convex/policy";
+import { dayIn } from "../convex/reviewDates";
 import schema from "../convex/schema";
 import sample from "../sample/judson.json";
 import type { Citation } from "../convex/citations";
@@ -36,7 +39,12 @@ export type Scene = {
   askedBefore?: string[];
   // The title of a Chapter that hasn't been started.
   notStarted?: string;
+  // The Thread is a Review of these, in this order. The first message begins it, whatever it says here.
+  review?: Reviewed[];
 };
+
+/** What a Review asks about, with the number of the Part from 1, and the questions that were passed on it before. */
+export type Reviewed = { concept: string; part: number; asked: string[] };
 
 /** What the Learner wrote and what the tutor made of it. */
 export type Exchange = {
@@ -73,6 +81,9 @@ export type Turn = { says: string; reply: Reply };
 type Fetch = typeof fetch;
 
 const LOOK_EVERY_MS = 20;
+const DAY_MS = 24 * 60 * 60_000;
+// Of "I know this" until a Part is Due.
+const DUE_AFTER = 90;
 
 // Which case a request is for. Convex's functions run in the background, but in
 // the context of the message that set them off.
@@ -118,14 +129,18 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
 async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
-  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted } = scene;
+  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review } = scene;
   const t = convexTest(schema);
   rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
   const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
   const data = sample as Omit<FunctionArgs<typeof internal.sample.load>, "file">;
   await t.mutation(internal.sample.load, { file, ...data });
-  const thread = await t.run(async (ctx) => {
+  if (review) {
+    await t.run((ctx) => makeDue(ctx, review));
+    await t.mutation(internal.learnerModel.rebuild, {});
+  }
+  let thread = await t.run(async (ctx) => {
     const concepts = await ctx.db.query("concepts").collect();
     const named = (name: string) => {
       const concept = concepts.find((one) => one.name === name);
@@ -155,9 +170,16 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
     return thread!._id;
   });
 
+  let hasBegun = review === undefined;
   return {
     /** Sends a message and waits for the whole reply. */
     async say(text: string) {
+      if (!hasBegun) {
+        hasBegun = true;
+        const { project } = (await t.run((ctx) => ctx.db.get(thread)))!;
+        thread = await learner.mutation(api.reviews.begin, { project, today: dayIn("UTC")(Date.now()) });
+        return await nextReply();
+      }
       await learner.mutation(api.messages.send, { thread, text });
       return await nextReply();
     },
@@ -202,6 +224,23 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
     const log = await t.run((ctx) => ctx.db.query("log").collect());
     const withdrawn = new Set(log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [entry.result] : [])));
     return log.flatMap(({ _id, entry }) => (entry.type === "result" && withdrawn.has(_id) ? [entry.answer] : []));
+  }
+}
+
+/** Has the Learner say long ago that they know each of these Concepts, so that the Part to review is Due, and no other. */
+async function makeDue({ db }: MutationCtx, review: Reviewed[]) {
+  for (const [i, { concept: name, part, asked }] of review.entries()) {
+    const { _id: concept, owner, project, parts } = (await db.query("concepts").collect()).find((one) => one.name === name)!;
+    const { id } = parts[part - 1]!;
+    const add = (daysAgo: number, entry: Doc<"log">["entry"]) =>
+      db.insert("log", { owner, project, concept, at: Date.now() - daysAgo * DAY_MS, entry });
+    for (const question of asked) {
+      await add(300, { type: "result", part: id, question, answer: "(in another Thread)", kind: "right", outcome: "pass", model: "none" });
+    }
+    // The first one is the longest Due.
+    await add(DUE_AFTER + 50 - i, { type: "correction", says: "i_know_this", parts: [id] });
+    const others = parts.map((one) => one.id).filter((one) => one !== id);
+    await add(DUE_AFTER - 50, { type: "correction", says: "i_know_this", parts: others });
   }
 }
 

@@ -117,6 +117,11 @@ describe("the report", () => {
     expect(report(results({ l5: { sent } })).text).toContain("Looking things up: 0 of 19");
   });
 
+  test("takes a question and its Why for one", () => {
+    expect(report(results(thrice({ new: { shown: "Must it? Why or why not?" } }))).text).toContain("Single turns: 0 of 17");
+    expect(report(results(thrice({ new: { shown: "Must it? Why must it?" } }))).text).toContain("asked 2 questions");
+  });
+
   test("doesn't take a question mark in a formula for a question", () => {
     expect(report(results({ tell: { shown: "No: $x ?= y$ fails." } })).text).toContain("Single turns: 0 of 17");
   });
@@ -185,14 +190,14 @@ describe("compared with the accepted run", () => {
 
   test("a changed case that wasn't tried three times has no result yet", () => {
     const { text } = report(results({ tell: [{ yes: false }] }), results());
-    expect(text).toContain("Not finished: 1 of 88 cases");
+    expect(text).toContain("Not finished: 1 of 96 cases");
   });
 });
 
 test("a run that isn't finished says what is missing, and doesn't clear the change", () => {
   const { w1: _w1, ...rest } = results();
   const { text } = report({ ...rest, why: [{ ...rest.why![0]!, grades: [] }] });
-  expect(text).toContain("Not finished: 2 of 88 cases have no result yet.");
+  expect(text).toContain("Not finished: 2 of 96 cases have no result yet.");
   expect(text).not.toContain("Nothing blocks the change.");
   expect(text).toContain("Tempting wrong answers: 0 of 23 failed");
 });

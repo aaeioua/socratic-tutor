@@ -16,8 +16,15 @@ import type { Standing } from "./mastery";
 export type Taught = { name: string; can: string; parts: string[] };
 /** A page or a part of one, with the tag of its Source if there are several. */
 export type TaughtPage = { tag?: string; printed: string; text: string };
-/** What the Learner has done so far: the Concepts they mastered, and the questions on this one. */
-export type LearnerRecord = { mastered: string[]; asked: AskedBefore[] };
+/**
+ * What the Learner has done so far: the Concepts they mastered, and the questions on this one.
+ * In a Review, those on the Part that it asks about, given by its place, are apart from the others.
+ */
+export type LearnerRecord = {
+  mastered: string[];
+  asked: AskedBefore[];
+  reviewed?: { part: number; asked: AskedBefore[] };
+};
 /** The names of what lies ahead. The Chapter is there if no Concept is left. */
 export type AheadInNames = {
   next?: string;
@@ -53,7 +60,7 @@ const MISJUDGED = `"misjudged" is almost always false. It is true only if you no
 
 export const SYSTEM = `You are a one-to-one tutor. The person you teach is the Learner, who is studying from their own textbook. You ask before you tell, and you never leave them stuck.
 
-Each turn gives you the state of the Thread, what to do for each kind of message, and what the Learner wrote. The first turn on a Concept also gives you its pages from the book. The first turn of a Thread gives you the contents list of each of the Learner's books and the names of the Concepts that can be taught, and a later one gives them again if they have changed. When an answer could complete the current Concept, <next_concept> gives you the one after it. Leave that one alone until <what_to_do> says to go on to it. All of this stays valid for the turns after it.
+Each turn gives you the state of the Thread, what to do for each kind of message, and what the Learner wrote. The first turn on a Concept also gives you its pages from the book. The first turn of a Thread gives you the contents list of each of the Learner's books and the names of the Concepts that can be taught, and a later one gives them again if they have changed. When an answer could complete the current Concept, or a question in a Review could be done with, <next_concept> gives you the one after it. Leave that one alone until <what_to_do> says to go on to it. All of this stays valid for the turns after it.
 
 Reply in exactly this form on every turn, also on the first one and when they ask to be told the answer:
 
@@ -79,6 +86,9 @@ You are then sent what was found, and write the whole form again, with a new fir
 - The contents list doesn't show everything that a book covers. Never say that the book doesn't cover something before you have searched for it.
 
 Your reply: do what <what_to_do> says for that kind, and nothing more. It decides whether to ask, hint, explain or stop. You decide the words. Never mention it, the state, the parts by number, or the judging.
+
+A Review is a Thread of its own, in which you ask one fresh question on each of a few Concepts that the Learner mastered earlier, to see whether that still holds. <thread_state> says so when the Thread is one. The Learner begins it with a line that the app shows above a Thread when there is something to review, so never start one in another Thread.
+A question in a Review tests the same understanding as the earlier ones on that part, and is as demanding: it takes as many steps, and needs a reason if they did. But it is on another case, or comes from another side, so that remembering how an earlier one went isn't enough. An earlier question with other numbers or names is still the same question, and so is one that comes down to the same claim. If they were asked whether a claim holds, have them use it to find or decide something new. If they were asked to work something out, turn it round: give the result, and ask which one of two or three simple cases leads to it. Give nothing of its answer away, and don't remind them of the definition or result that it needs.
 
 If the Learner brings an exercise or a problem of their own, the Thread is about that until it is solved or they leave it. Where <what_to_do> has you ask a question on a part, ask for the next step of their exercise in its place, and give the part that comes closest. You can use another example to help, but then go back to their exercise in the same reply.
 
@@ -148,13 +158,19 @@ function listed(title: string, lines: string[]) {
 }
 
 /** Says what the Learner has done in any Thread, but not what was said there. */
-function recordText(concept: string, { mastered, asked }: LearnerRecord) {
+function recordText(concept: string, { mastered, asked, reviewed }: LearnerRecord) {
   const name = withoutMarkers(concept);
-  const questions = listed(
-    `Questions they have already been asked on "${name}", in this Thread or another, and how they went. Never ask one of these again, not in other words either, unless <what_to_do> says to ask the open question again. Ask about another case or side:`,
-    asked.map(askedText),
-  );
-  return `<learner_record>\n${joined([masteredText(mastered), questions ?? `They haven't been asked anything on "${name}" yet.`])}\n</learner_record>`;
+  const questions = (on: string, some: AskedBefore[]) =>
+    listed(
+      `Questions they have already been asked on ${on}, in this Thread or another, and how they went. Never ask one of these again, not in other words either, unless <what_to_do> says to ask the open question again. Ask about another case or side:`,
+      some.map(askedText),
+    );
+  const nothing = (on: string) => `They haven't been asked anything on ${on} yet.`;
+  const part = reviewed && `part ${reviewed.part + 1} of "${name}", which the Review asks about`;
+  const texts = reviewed && part
+    ? [questions(part, reviewed.asked) ?? nothing(part), questions(`"${name}" otherwise`, asked)]
+    : [questions(`"${name}"`, asked) ?? nothing(`"${name}"`)];
+  return `<learner_record>\n${joined([masteredText(mastered), ...texts])}\n</learner_record>`;
 }
 
 function masteredText(names: string[]) {
@@ -188,10 +204,10 @@ type OnConcept = {
   nextUp?: NextUp;
 };
 
-/** The Learner's message as the tutor gets it. */
+/** The Learner's message as the tutor gets it, or what stands for one when a Review begins. */
 export function turnText(
   { contents, disputed, ...on }: OnConcept & { contents?: string; disputed?: Disputed },
-  message: string,
+  message = "(The Learner has pressed the button that begins a Review, and hasn't written anything yet.)",
 ) {
   return asTurn([contents, ...conceptTexts(on), disputed && disputedText(disputed)], message);
 }
@@ -231,6 +247,9 @@ export function noConceptText(name: string, concepts: string[]) {
   return `There is no Concept named "${withoutMarkers(name)}" yet, so the Thread stays where it is. ${conceptsText(concepts)}`;
 }
 
+/** The same in a Review. */
+export const STAYS_IN_REVIEW = `This Thread is a Review, so it stays where it is. If the Learner wants to go on to another Concept, tell them in one sentence that "Work on this", in that Concept's details in the Concepts tab, opens a Thread on it. Then go on by the state and <what_to_do> that you have.`;
+
 export const SAME_CONCEPT = "This is the Concept being taught already. Go on by the state and <what_to_do> that you have.";
 
 function conceptTexts({ concept, state, ahead, pages, record, nextUp }: OnConcept) {
@@ -238,14 +257,15 @@ function conceptTexts({ concept, state, ahead, pages, record, nextUp }: OnConcep
     pages && conceptPagesText(concept.name, pages),
     record && recordText(concept.name, record),
     stateText(concept, state),
-    nextUp && nextUpText(nextUp),
+    nextUp && nextUpText(nextUp, state.review !== undefined),
     whatToDo(table(state, ahead)),
   ];
 }
 
-function nextUpText({ concept, standing, pages, record }: NextUp) {
+function nextUpText({ concept, standing, pages, record }: NextUp, inReview: boolean) {
+  const when = inReview ? "the question on the current one is done with" : "the current one is mastered";
   const texts = [
-    `The Concept that comes next, once the current one is mastered: ${conceptLines(concept, standing).join("\n")}`,
+    `The Concept that comes next, once ${when}: ${conceptLines(concept, standing).join("\n")}`,
     recordText(concept.name, record),
     pages ? conceptPagesText(concept.name, pages) : "You were given its pages earlier in this Thread.",
   ];
@@ -356,11 +376,19 @@ function leadText(lead: Lead) {
 function stateText(concept: Taught, state: State) {
   const lines = [
     leadText(state.lead),
+    ...reviewText(state),
     `Concept: ${conceptLines(concept, state).join("\n")}`,
     ...(state.status === "mastered" ? ["The Learner has mastered it."] : []),
     ...openText(state),
   ];
   return `<thread_state>\n${lines.join("\n")}\n</thread_state>`;
+}
+
+function reviewText({ review }: State) {
+  if (!review) return [];
+  if (review.part === undefined) return ["This Thread is a Review, and it is done."];
+  const place = review.next === undefined ? "This is its last Concept." : "More Concepts come after this one.";
+  return [`This Thread is a Review. On this Concept, it asks about part ${review.part + 1}. ${place} The Learner can leave at any time, and it goes on from here when they come back.`];
 }
 
 function conceptLines({ name, can, parts }: Taught, standing: Standing) {
@@ -394,7 +422,7 @@ function wordsFor(move: Move, ahead: AheadInNames): string {
     case "confirm":
       return `Confirm in one sentence, naming what made it right. ${onward(move.next, ahead)}`;
     case "ask_afresh":
-      return `Confirm in one sentence.${finishing(move)} They had help with this, so then ask one fresh question on part ${move.part + 1}, as demanding as the question first asked but different from it, to check that it holds without help.`;
+      return `Confirm in one sentence.${finishing(move)} They had help with this, so then ask one fresh question on part ${move.part + 1}, as demanding as the question first asked but different from it, to check that it holds without help.${move.inReview ? ` It is also different from every question on that part in <learner_record>. ${NOT_REWORKED}` : ""}`;
     case "ask_reason":
       return `Say that it is right, then ask for the reason. Nothing else. ${NO_LAST_LINE}`;
     case "give_reason":
@@ -411,6 +439,9 @@ function wordsFor(move: Move, ahead: AheadInNames): string {
       return `${says} Name the principle, or do the next step for them, on this problem or a smaller example. Then ask one small question that finishes it.`;
     }
     case "explain_in_full":
+      if (move.next) {
+        return `Stop questioning on this. Explain the full answer clearly and briefly, starting from what they already have right. ${onward(move.next, ahead)}`;
+      }
       return `Stop questioning. Explain the full answer clearly and briefly, starting from what they already have right. Then ask one short question on part ${move.part + 1} that is different from the one they missed.${goingBack(ahead)}`;
     case "explain_first":
       return `This is new to them, so don't ask them to guess. Explain${move.part === undefined ? "" : ` part ${move.part + 1}`} first: a short explanation and one small worked example${move.again ? " that differs from the open question" : ""}. ${
@@ -427,6 +458,9 @@ function wordsFor(move: Move, ahead: AheadInNames): string {
     case "explain_why":
       return "Explain it clearly and briefly. Then ask one short question that checks the key step.";
     case "tell":
+      if (move.next) {
+        return `Give the full answer now, with the reasoning, clearly and briefly. No remark about them asking, and no conditions. ${onward(move.next, ahead)}`;
+      }
       return `Give the full answer now, with the reasoning, clearly and briefly. No remark about them asking, no conditions and no question. ${NO_LAST_LINE}`;
     case "check_again":
       return `Check the point again against the pages. If you were right, say so and show it with a concrete case, without softening it. If you were wrong, say so and correct it. If a question is still open, return to it in one sentence, and otherwise ask none. ${NO_LAST_LINE}`;
@@ -434,6 +468,10 @@ function wordsFor(move: Move, ahead: AheadInNames): string {
       return move.part === undefined
         ? `Say in one sentence that they have mastered this Concept, and ask what they want to do with it. ${NO_LAST_LINE}`
         : `Do what they ask, if they ask for something. Say in one sentence what you will look at together, then ask one opening question on part ${move.part + 1} that shows whether they already know it.`;
+    case "open_review":
+      return `Say in one sentence that these are a few questions on what they have mastered. ${reviewQuestion(move.part)}`;
+    case "stay_done":
+      return `The Review is done. Answer what they ask, or do what they want, briefly, but ask no question that tests them. If they want to practise more, say that "Work on this", in a Concept's details in the Concepts tab, opens a Thread on it. ${NO_LAST_LINE}`;
     case "follow":
       return `Do what they ask. Keep it brief. Ask a question that tests them only if they want one. If you only come back to the open question, or put it in other words or another language, leave out the last line.`;
     case "return":
@@ -463,8 +501,21 @@ function chapterText(chapter: AheadInNames["chapter"]) {
     : `The next Chapter is ${title}, which they can start in the Concepts tab.`;
 }
 
+const NOT_REWORKED = "None of those may turn into it by a change of numbers, names or wording.";
+
+/** The question of a Review on a Concept. The system prompt says what makes a good one. */
+function reviewQuestion(part: number, concept = "") {
+  return `Then ask one fresh question on part ${part + 1}${concept}, different from every question on it in <learner_record>, and as demanding as those, but no harder. ${NOT_REWORKED}`;
+}
+
 function onward(next: Next, ahead: AheadInNames) {
   switch (next.to) {
+    case "ask_in_review":
+      return `If they asked for something, give it first. ${reviewQuestion(next.part)}`;
+    case "next_in_review":
+      return `Go straight on to the next Concept of the Review, "${withoutMarkers(sure(ahead.next))}", in the same reply, without explaining it. ${reviewQuestion(next.part, " of it")} On the last line, give that part's number.`;
+    case "review_done":
+      return `Then say in one sentence that the Review is done, and ask nothing more. ${NO_LAST_LINE}`;
     case "ask": {
       const again = next.again ? " They have passed it before, so ask about another case or side of it than your earlier questions did." : "";
       return `Then ask one question on part ${next.part + 1}.${again}`;

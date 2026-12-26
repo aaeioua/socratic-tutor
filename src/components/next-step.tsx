@@ -36,7 +36,7 @@ export function NextStep({ thread, chosen, offer }: { thread: Id<"threads"> } & 
   );
 }
 
-/** Chooses a Concept for the open Thread, or for a new one if none is open. */
+/** Chooses a Concept for the open Thread, or for a new one if none is open or a Review is, which keeps to its own Concepts. */
 export function WorkOnThis({ concept }: { concept: Id<"concepts"> }) {
   const { id: project, thread: address } = useParams<{ id: Id<"projects">; thread?: string }>();
   const router = useRouter();
@@ -48,7 +48,7 @@ export function WorkOnThis({ concept }: { concept: Id<"concepts"> }) {
   if (!threads || (thread && !open)) return null;
 
   // A choice made since takes the place of the one being taught.
-  const current = open?.chosen ?? open?.concept;
+  const current = open?.review ? undefined : (open?.chosen ?? open?.concept);
   if (current?._id === concept) {
     return (
       <p className="mt-4 text-sm text-muted-foreground">

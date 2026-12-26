@@ -22,7 +22,7 @@ export default function ThreadPage() {
     if (deletedFrom) router.replace(`/projects/${deletedFrom}`);
   }, [router, deletedFrom]);
 
-  if (!threads || deletedFrom) return null;
+  if (!project || !threads || deletedFrom) return null;
   if (!thread) return <p className="p-6">There is no Thread at this address.</p>;
-  return <Thread key={id} id={thread._id} />;
+  return <Thread key={id} id={thread._id} project={project._id} />;
 }

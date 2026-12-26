@@ -52,6 +52,8 @@ import type * as reply from "../reply.js";
 import type * as replyFormat from "../replyFormat.js";
 import type * as restart from "../restart.js";
 import type * as reviewDates from "../reviewDates.js";
+import type * as reviewPlace from "../reviewPlace.js";
+import type * as reviews from "../reviews.js";
 import type * as sample from "../sample.js";
 import type * as settings from "../settings.js";
 import type * as sleep from "../sleep.js";
@@ -113,6 +115,8 @@ declare const fullApi: ApiFromModules<{
   replyFormat: typeof replyFormat;
   restart: typeof restart;
   reviewDates: typeof reviewDates;
+  reviewPlace: typeof reviewPlace;
+  reviews: typeof reviews;
   sample: typeof sample;
   settings: typeof settings;
   sleep: typeof sleep;

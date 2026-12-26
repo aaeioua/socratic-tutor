@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dayIn, reviewDatesFrom, startOfDay } from "./reviewDates";
+import { dayIn, reviewDatesFrom, startOfDay, toReview } from "./reviewDates";
 import type { Dated } from "./reviewDates";
 
 const pass = (part: string, at: string): Dated => ({ part, kind: "right", outcome: "pass", at: Date.parse(at) });
@@ -131,4 +131,10 @@ test("the same log always gives the same dates", () => {
   const before = structuredClone(log);
   expect(dates(log)).toEqual(dates(log));
   expect(log).toEqual(before);
+});
+
+test("a Review takes missed Parts first, then the longest Due, and none that isn't Due yet", () => {
+  const dates = [{ part: "due", on: 10 }, { part: "later", on: 11 }, { part: "longer", on: 3 }, { part: "missed" }];
+  expect(toReview(dates, 10).map(({ part }) => part)).toEqual(["missed", "longer", "due"]);
+  expect(toReview(undefined, 10)).toEqual([]);
 });

@@ -124,6 +124,8 @@ const teaching = {
   explained: v.optional(v.array(partId)),
   // The result that the tutor admitted to be wrong in reply to a message that is edited now.
   admitted: v.optional(v.id("log")),
+  // The last question of the Review is done with. Until then, it has got to the Concept being taught.
+  reviewDone: v.optional(v.literal(true)),
 };
 
 export default defineSchema({
@@ -144,6 +146,15 @@ export default defineSchema({
     lead: role,
     // The Chapter it was started from.
     chapter: v.optional(v.id("chapters")),
+    // It is a Review. It asks about one Part of each of these Concepts, in this order.
+    review: v.optional(
+      v.object({
+        // The Learner's day when it was begun, counted as in reviewDates. That can go back when they travel.
+        day: v.number(),
+        begunAt: v.number(),
+        items: v.array(v.object({ concept: v.id("concepts"), part: partId })),
+      }),
+    ),
     ...teaching,
     // The same from before the Learner's last message, which an edit of it goes back to.
     // Not there until a message is sent with a version of the app that keeps it.
@@ -152,7 +163,8 @@ export default defineSchema({
     usedAt: v.number(),
   })
     .index("by_project", ["project", "usedAt"])
-    .index("by_chapter", ["project", "chapter"]),
+    .index("by_chapter", ["project", "chapter"])
+    .index("by_review", ["project", "review.begunAt"]),
 
   messages: ownedTable({
     thread: v.id("threads"),
@@ -161,6 +173,9 @@ export default defineSchema({
     role,
     // The text as the Learner sees it.
     shown: v.string(),
+    // The app sent it to have the tutor begin a Review. It shows nothing, and the Learner only sees that it is there
+    // if it got no reply.
+    beginsReview: v.optional(v.literal(true)),
     // The text as the model gets it or gave it, with the hidden lines.
     sent: v.string(),
     // Who led when the Learner sent it.
@@ -172,7 +187,14 @@ export default defineSchema({
     // and whether its pages went to the model with it.
     next: v.optional(v.object({ concept: v.id("concepts"), withPages: v.boolean() })),
     // The question that this reply asked to test the Learner. Not on one from before the app kept it.
-    asked: v.optional(v.object({ concept: v.id("concepts"), question: v.string() })),
+    asked: v.optional(
+      v.object({
+        concept: v.id("concepts"),
+        // Not on one from before the app kept it.
+        part: v.optional(partId),
+        question: v.string(),
+      }),
+    ),
     // The contents lists and the names of the Concepts went to the model with it.
     hasContents: v.optional(v.boolean()),
     // The pages that the model was given with it, or before it wrote it if it is a reply.

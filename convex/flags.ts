@@ -32,6 +32,10 @@ export const flag = mutation({
     const { flagged = [] } = reply;
     if (flagged.includes(args.reason)) return null;
 
+    const message = await messageFor(ctx, reply);
+    if (args.reason === "judged_wrongly" && message.beginsReview) {
+      throw new ConvexError({ code: "NOTHING_JUDGED", message: "This reply hasn't judged anything that you wrote." });
+    }
     const thread = await requireThread(ctx, owner, reply.thread);
     const reasons = [...flagged, args.reason];
     const record = await recordOf(ctx, reply._id);
@@ -40,7 +44,7 @@ export const flag = mutation({
     await ctx.db.patch(reply._id, { flagged: reasons });
 
     if (args.reason === "judged_wrongly") {
-      const { shown, disputes } = await messageFor(ctx, reply);
+      const { shown, disputes } = message;
       // If the tutor held its position on an earlier dispute, this one is about the same answer.
       const disputed = disputes && (await ctx.db.get(disputes));
       const text = disputeOf(disputed ? (await messageFor(ctx, disputed)).shown : shown);

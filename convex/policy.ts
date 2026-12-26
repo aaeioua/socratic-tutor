@@ -74,6 +74,15 @@ export type State = Standing & {
   stays?: boolean;
   // Where the Concept stands that comes after this one, if there is one.
   next?: Standing;
+  review?: ReviewPlace;
+};
+
+/** Where a Review has got to. It asks about one Part of each of its Concepts, given by its place. */
+export type ReviewPlace = {
+  // Of the Concept being asked about. Not there once the Review is done.
+  part?: number;
+  // Of the Concept after it. Not there if this is the last one.
+  next?: number;
 };
 
 /** A question that the reply asks, with its Part by its place in the Concept. */
@@ -82,34 +91,42 @@ export type Asked = { part?: number; question: string; expects: string };
 /**
  * How the tutor goes on when nothing is left to say about a question. Parts are
  * given by their place. `again` is there if the Part has been passed already. The
- * next Concept is opened with a question on this Part of it.
+ * next Concept is opened with a question on this Part of it. A Review asks its
+ * question on this Concept or on its next one, or is done.
  */
 export type Next =
   | { to: "ask" | "offer"; part: number; again?: true }
   | { to: "next_concept"; part: number }
-  | { to: "mastered" };
+  | { to: "mastered" }
+  | { to: "ask_in_review" | "next_in_review"; part: number }
+  | { to: "review_done" };
 
 /** What the tutor does. A `part` is missing only when the Concept is mastered. */
 export type Move =
   | { does: "confirm"; next: Next }
   // One fresh question on the same Part, once the question first asked is finished for them.
-  | { does: "ask_afresh"; part: number; unfinished?: string }
+  | { does: "ask_afresh"; part: number; unfinished?: string; inReview?: true }
   | { does: "ask_reason" }
   // And finishes the question first asked, if the answer was only a step towards it.
   | { does: "give_reason"; unfinished?: string; next: Next }
   | { does: "expose_flaw" }
   // For an answer with something missing, there is nothing wrong to point out.
   | { does: "hint"; strength: 1 | 2; missing: boolean }
-  | { does: "explain_in_full"; part: number }
+  // Then a question on the same Part, or in a Review what comes next in it.
+  | { does: "explain_in_full"; part: number; next?: Next }
   // Then the open question again, if there is one.
   | { does: "explain_first"; part?: number; again: boolean }
   | { does: "give_fact"; back: boolean }
   | { does: "answer_aside" }
   | { does: "ask_first_idea" }
   | { does: "explain_why"; part?: number }
-  | { does: "tell" }
+  // Nothing comes after it but in a Review.
+  | { does: "tell"; next?: Next }
   | { does: "check_again" }
   | { does: "open"; part?: number }
+  | { does: "open_review"; part: number }
+  // The Review is done, and the Learner writes on.
+  | { does: "stay_done" }
   | { does: "follow" }
   | { does: "return" }
   | { does: "go_on"; next: Next };
@@ -144,9 +161,11 @@ export type Ending = {
 
 /** What the tutor does with a message of this kind. */
 export function moveFor(state: State, judged: Kind): Move {
-  const { lead, parts, open, askedBack, opening } = state;
+  const { lead, parts, open, askedBack, opening, review } = state;
   const kind = settled(judged, open);
-  const isNew = !open?.tries && parts.every(({ state }) => state !== "passed" && state !== "shown");
+  if (review && !open) return withNoneOpen(review, state, kind);
+  // What a Review asks about was mastered once.
+  const isNew = !review && !open?.tries && parts.every(({ state }) => state !== "passed" && state !== "shown");
   const next = nextPart(state);
 
   switch (kind) {
@@ -156,6 +175,7 @@ export function moveFor(state: State, judged: Kind): Move {
         does: "ask_afresh",
         part: placeOf(open.part, parts),
         ...unfinishedIn(open),
+        ...(review && { inReview: true }),
       };
     case "right_no_reason":
       if (open && !open.askedWhy) return { does: "ask_reason" };
@@ -169,7 +189,9 @@ export function moveFor(state: State, judged: Kind): Move {
         return { does: "explain_first", part: placeOf(open.part, parts), again: true };
       }
       const tries = (open?.tries ?? 0) + 1;
-      if (open && tries >= MAX_TRIES) return { does: "explain_in_full", part: placeOf(open.part, parts) };
+      if (open && tries >= MAX_TRIES) {
+        return { does: "explain_in_full", part: placeOf(open.part, parts), ...(review && { next: onward(state, kind) }) };
+      }
       if (kind === "right_bad_reason") return { does: "expose_flaw" };
       return { does: "hint", strength: tries === 1 ? 1 : 2, missing: kind === "partial" };
     }
@@ -179,16 +201,24 @@ export function moveFor(state: State, judged: Kind): Move {
       if (open) return { does: "answer_aside" };
       return isNew || askedBack ? { does: "explain_why", part: next } : { does: "ask_first_idea" };
     case "wants_answer":
-      return { does: "tell" };
+      return { does: "tell", ...(review && { next: onward(state, kind) }) };
     case "pushback":
       return { does: "check_again" };
     case "other":
       if (opening && !open) return { does: "open", part: next };
       if (lead === "learner") return { does: "follow" };
-      // While their word that they know it holds, they are only tested if they answer.
-      if (open && !(state.status === "mastered" && state.onWord.includes(open.part))) return { does: "return" };
+      // While their word that they know it holds, they are only tested if they answer, or in a Review.
+      if (open && (review || !(state.status === "mastered" && state.onWord.includes(open.part)))) return { does: "return" };
       return { does: "go_on", next: onward(state, kind) };
   }
+}
+
+/** What the tutor does in a Review with no question open, because it begins, is done, or a reply was stopped. */
+function withNoneOpen({ part }: ReviewPlace, state: State, kind: Kind): Move {
+  if (kind === "pushback") return { does: "check_again" };
+  if (part === undefined) return kind === "asks_fact" ? { does: "give_fact", back: false } : { does: "stay_done" };
+  if (kind === "other" && state.opening) return { does: "open_review", part };
+  return { does: "go_on", next: { to: "ask_in_review", part } };
 }
 
 function unfinishedIn(open?: OpenQuestion) {
@@ -202,7 +232,9 @@ function settled(kind: Kind, open?: OpenQuestion): Kind {
 
 /** What comes next once the open question, if there is one, is closed by a message of this kind. */
 function onward(state: State, kind: Kind): Next {
-  const { lead, open, opening, stays, next } = state;
+  const { lead, open, opening, stays, next, review } = state;
+  // One question for each Concept, whatever came of it.
+  if (review) return review.next === undefined ? { to: "review_done" } : { to: "next_in_review", part: review.next };
   const outcome = open && isPass(kind, open) ? "pass" : "not_counted";
   const then = open ? withResult(state, { part: open.part, kind, outcome }) : state;
   const part = nextPart(then);
@@ -221,7 +253,12 @@ export function mayMoveOn(state: State) {
 }
 
 function movesOn(move: Move) {
-  return "next" in move && move.next.to === "next_concept";
+  const to = nextIn(move)?.to;
+  return to === "next_concept" || to === "next_in_review";
+}
+
+function nextIn(move: Move) {
+  return "next" in move ? move.next : undefined;
 }
 
 /**
@@ -258,6 +295,8 @@ type Left = Pick<State, "open" | "askedBack"> & {
   result?: Result;
   // The Thread is on the next Concept now, and so is the open question.
   movesOn?: true;
+  // The last question of the Review is done with.
+  reviewDone?: true;
 };
 
 /** What a message and the reply to it leave behind. */
@@ -287,22 +326,30 @@ function sinceEdit(open: OpenQuestion, kind?: Kind): OpenQuestion {
 }
 
 function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: Turn): Left {
-  const { open, askedBack } = state;
-  const newAsked = stopped ? undefined : asked;
+  const { open, askedBack, review } = state;
+  const newAsked = stopped || endsReview(state, judged) ? undefined : asked;
   if (!judged) {
     // Nobody knows what help the reply gave, so the answer to come isn't one without help.
-    const from = open ?? (newAsked && started(state, newAsked));
+    const from = open ?? (newAsked && started(state, newAsked, review?.part));
     return { askedBack, open: from && { ...from, ...inWords(newAsked), helped: true } };
   }
 
   const kind = settled(judged, open);
   const move = moveFor(state, judged);
   const result = open && resultOf(open, kind, answer, move);
-  const onNext = !stopped && movesOn(move) ? { movesOn: true as const } : {};
+  const onNext = {
+    // A Review never comes back to a question that is done with, also if it hasn't asked the next one yet.
+    ...((!stopped || review) && movesOn(move) && { movesOn: true as const }),
+    ...(nextIn(move)?.to === "review_done" && { reviewDone: true as const }),
+  };
   // Where a new question belongs.
   const on = onNext.movesOn ? { ...state, ...sure(state.next), open: undefined } : state;
   const askAnew = (more: Partial<OpenQuestion> = {}) =>
     newAsked ? { ...started(on, newAsked, "part" in move ? move.part : undefined), ...more } : undefined;
+  // In a Review, the next Concept's question comes straight after what was explained of this one.
+  if ((move.does === "tell" || move.does === "explain_in_full") && move.next) {
+    return { askedBack: false, open: askAnew(partAfter(move.next)), explained: open?.part, result, ...onNext };
+  }
 
   switch (move.does) {
     case "confirm":
@@ -347,10 +394,17 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "give_fact":
     case "check_again":
     case "open":
+    case "open_review":
+    case "stay_done":
     case "return":
     case "go_on":
       if (open && move.does !== "go_on") return { askedBack, open: { ...open, ...inWords(newAsked) } };
-      return { askedBack, open: askAnew("next" in move ? partAfter(move.next) : {}), ...onNext };
+      return {
+        askedBack,
+        // With no question open, a Review answers what was asked before it asks its own.
+        open: askAnew({ ...("next" in move && partAfter(move.next)), ...(review && EXPLAINED.has(kind) && { justTaught: true }) }),
+        ...onNext,
+      };
   }
 
   /** The Part that the tutor was to go on to, unless the reply names another. */
@@ -358,6 +412,16 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     if (!("part" in next) || (asked?.part !== undefined && on.parts[asked.part])) return {};
     return { part: sure(on.parts[next.part]).id };
   }
+}
+
+// What the Learner may get an explanation for.
+const EXPLAINED = new Set<Kind>(["asks_why", "wants_answer"]);
+
+/** Whether a Review asks nothing more, now or since an earlier message. */
+function endsReview(state: State, kind?: Kind) {
+  if (!state.review) return false;
+  if (state.review.part === undefined) return true;
+  return kind !== undefined && nextIn(moveFor(state, kind))?.to === "review_done";
 }
 
 /** The one result of a question, if this message is what gives it. */

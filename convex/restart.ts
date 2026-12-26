@@ -104,7 +104,7 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
       pages: pages && {
         concept: pages.concept.name,
         pages: pages.taught,
-        record: { mastered: pages.record.mastered, asked: asked ?? [] },
+        record: { ...pages.record, asked: asked ?? [] },
       },
       wrote,
       questions,
@@ -118,7 +118,8 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
 
 /** What the Learner wrote, on one line. */
 function wordsOf({ role, shown }: Doc<"messages">) {
-  if (role !== "learner") return [];
+  // The app's own message that began a Review has no words.
+  if (role !== "learner" || shown === "") return [];
   // Half of a sign, such as an emoji, can't be saved.
   const cut = shown.slice(0, MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
   return [(shown.length > MAX_LENGTH ? `${cut} [cut]` : shown).replaceAll(/\s*\n\s*/g, " ")];

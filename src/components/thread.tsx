@@ -15,6 +15,7 @@ import { SentMessage, WaitingMessage } from "@/components/own-message";
 import type { Message } from "@/components/own-message";
 import { ProblemText } from "@/components/problem";
 import { ReportReply } from "@/components/report-reply";
+import { ReviewNotBegun, ReviewOffer, ReviewProgress } from "@/components/review";
 import { StartedChapter } from "@/components/started-chapter";
 import { Button } from "@/components/ui/button";
 import { LeadChange, WhoLeads } from "@/components/who-leads";
@@ -24,7 +25,7 @@ import { sure } from "../../convex/checks";
 // Few, because all of these are sent again each time a reply grows.
 const SHOWN_AT_FIRST = 20;
 
-export function Thread({ id }: { id: Id<"threads"> }) {
+export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projects"> }) {
   const send = useMutation(api.messages.send);
   const stop = useMutation(api.messages.stop);
   const thread = useQuery(api.threads.get, { thread: id });
@@ -39,6 +40,7 @@ export function Thread({ id }: { id: Id<"threads"> }) {
 
   return (
     <>
+      {thread && (thread.review ? <ReviewProgress {...thread.review} /> : <ReviewOffer project={project} />)}
       {thread?.concept && <CurrentConcept {...thread.concept} />}
       {thread?.chapter && (
         <p className="shrink-0 truncate border-b px-4 py-2 text-sm font-medium">{thread.chapter}</p>
@@ -66,7 +68,13 @@ export function Thread({ id }: { id: Id<"threads"> }) {
                     <ResultLine {...message.result} />
                   </li>
                 )}
-                <MessageItem message={message} isLatest={message === latest} busy={unfinished} />
+                <MessageItem
+                  message={message}
+                  isLatest={message === latest}
+                  busy={unfinished}
+                  // A Review begins with a reply to nothing.
+                  judgesNothing={thread?.review !== undefined && status === "Exhausted" && message === results.at(-1)}
+                />
               </Fragment>
             ))}
           </ol>
@@ -88,7 +96,7 @@ export function Thread({ id }: { id: Id<"threads"> }) {
         onSend={(text) => send({ thread: id, text })}
         onStop={unfinished ? () => stop({ thread: id }) : undefined}
       >
-        {thread && <WhoLeads thread={id} lead={thread.lead} />}
+        {thread && !thread.review && <WhoLeads thread={id} lead={thread.lead} />}
         {thread?.isAsking && !unfinished && (
           <ActionButton
             className="ml-auto"
@@ -112,9 +120,16 @@ function changesLead(message: Message, messages: Message[]) {
 // Memoised by its text, so that a growing reply doesn't typeset the others again.
 const MessageText = memo(Markdown);
 
-function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean }) {
-  const { _id, role, shown, status, problem, startsAgain, citations } = props.message;
+function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean; judgesNothing: boolean }) {
+  const { _id, role, shown, status, problem, startsAgain, citations, beginsReview } = props.message;
   const writeAgain = useMutation(api.messages.writeAgain);
+  if (beginsReview) {
+    return (
+      <li aria-label="The Review">
+        <ReviewNotBegun {...props.message} />
+      </li>
+    );
+  }
 
   return (
     <li
@@ -152,7 +167,13 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
         </ActionButton>
       )}
       {role === "tutor" && (status === "complete" || status === "stopped") && (
-        <ReportReply reply={_id} flagged={props.message.flagged} isLatest={props.isLatest} busy={props.busy} />
+        <ReportReply
+          reply={_id}
+          flagged={props.message.flagged}
+          isLatest={props.isLatest}
+          busy={props.busy}
+          judgesNothing={props.judgesNothing}
+        />
       )}
     </li>
   );

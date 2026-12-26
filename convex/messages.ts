@@ -14,7 +14,7 @@ import type { Said } from "./turn";
 
 const MAX_LENGTH = 20_000;
 
-const { role, shown, lead, model, status, problem, citations, flagged } = schema.tables.messages.validator.fields;
+const { role, shown, lead, model, status, problem, citations, flagged, beginsReview } = schema.tables.messages.validator.fields;
 
 /** Adds the Learner's message to a Thread. The reply writes itself from there. */
 export const send = mutation({
@@ -50,7 +50,7 @@ export const sendAgain = mutation({
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const message = await requireMessage(ctx, owner, args.message);
-    const text = checkedText(args.text);
+    const text = message.beginsReview ? "" : checkedText(args.text);
     if (message.status !== "waiting") {
       throw new ConvexError({
         code: "NOT_WAITING",
@@ -126,6 +126,8 @@ export const list = query({
       startsAgain: v.optional(v.literal(true)),
       // The tutor is looking something up, or reading what it found.
       isLookingUp: v.optional(v.literal(true)),
+      // It has no text: the app sent it to have the tutor begin a Review, and it got no reply.
+      beginsReview,
       citations,
       // What the Learner reported about it.
       flagged,
@@ -138,6 +140,7 @@ export const list = query({
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const last = await lastExchange(ctx, await requireThread(ctx, owner, args.thread));
+    const latest = await lastMessage(ctx, args.thread);
     const result = await ctx.db
       .query("messages")
       .withIndex("by_thread", (q) => q.eq("thread", args.thread))
@@ -147,17 +150,19 @@ export const list = query({
       ...(await asShown(ctx, message)),
       canEdit: message._id === last?.message._id ? (true as const) : undefined,
     });
-    return { ...result, page: await Promise.all(result.page.map(asListed)) };
+    // Nothing is left to do about one that got its reply, or once the Learner has written since.
+    const page = result.page.filter(({ _id, beginsReview, status }) => !beginsReview || (status === "waiting" && _id === latest?._id));
+    return { ...result, page: await Promise.all(page.map(asListed)) };
   },
 });
 
 async function asShown(ctx: QueryCtx, { writing, lookups, ...message }: Doc<"messages">) {
-  const { _id, role, shown, lead, model, status, problem, flagged } = message;
+  const { _id, role, shown, lead, model, status, problem, flagged, beginsReview } = message;
   const citations = message.citations?.length ? message.citations : undefined;
   const startsAgain = status === "cut_off" && writing ? (true as const) : undefined;
   const isLookingUp = status === "writing" && lookups && shown === "" ? (true as const) : undefined;
   const result = await resultFrom(ctx, message);
-  return { _id, role, shown, lead, model, status, problem, startsAgain, isLookingUp, citations, flagged, result };
+  return { _id, role, shown, lead, model, status, problem, startsAgain, isLookingUp, beginsReview, citations, flagged, result };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */
@@ -186,6 +191,7 @@ export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, said
     role: "learner",
     shown: said.text,
     disputes: said.disputes,
+    beginsReview: said.beginsReview,
     ...(await turnWithRoom(ctx, thread, said)),
     status: "complete",
   });
@@ -199,7 +205,7 @@ async function sendWaiting(ctx: MutationCtx, before: Doc<"threads">, { _id, show
   const disputes = text === shown ? message.disputes : undefined;
   const thread = await beginTurn(ctx, before, { text, disputes });
   // What it is sent with is made anew, because the Thread may have gone on since.
-  const turn = await turnWithRoom(ctx, thread, { text, disputes });
+  const turn = await turnWithRoom(ctx, thread, { text, disputes, beginsReview: message.beginsReview });
   await ctx.db.patch(_id, { n, shown: text, disputes, ...turn, status: "complete", problem: undefined });
   await addReply(ctx, thread, n + 1);
   await ctx.db.patch(thread._id, { usedAt: Date.now() });
@@ -236,13 +242,13 @@ function lastMessage(ctx: QueryCtx, thread: Id<"threads">) {
 
 /**
  * The Learner's last message and the reply to it, if they can edit it. They can't while
- * that is being written, or if a button sent the message to dispute an earlier reply.
+ * that is being written, or if a button sent the message to dispute an earlier reply or begin a Review.
  */
 async function lastExchange(ctx: QueryCtx, thread: Doc<"threads">) {
   const reply = await lastMessage(ctx, thread._id);
   if (!thread.before || reply?.role !== "tutor" || isUnfinished(reply)) return undefined;
   const message = await messageFor(ctx, reply);
-  return message.disputes ? undefined : { message, reply };
+  return message.disputes || message.beginsReview ? undefined : { message, reply };
 }
 
 export async function requireMessage(ctx: QueryCtx, owner: string, id: Id<"messages">) {

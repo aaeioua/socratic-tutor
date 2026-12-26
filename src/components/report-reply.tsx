@@ -26,11 +26,13 @@ export function ReportReply(props: {
   isLatest: boolean;
   /** A reply is being written, so the tutor can't be asked to check again yet. */
   busy: boolean;
+  /** It answers no message of the Learner's. */
+  judgesNothing: boolean;
 }) {
-  const { reply, flagged = [], isLatest, busy } = props;
+  const { reply, flagged = [], isLatest, busy, judgesNothing } = props;
   const flag = useMutation(api.flags.flag);
   const [isOpen, setIsOpen] = useState(false);
-  const left = REASONS.filter(([reason]) => !flagged.includes(reason));
+  const left = REASONS.filter(([reason]) => !flagged.includes(reason) && !(judgesNothing && reason === "judged_wrongly"));
 
   return (
     <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

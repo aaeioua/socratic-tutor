@@ -46,6 +46,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Mastery](mastery.md): the line under each judged answer, the bars above the Thread, each Concept's status, and the answers behind it.
 - [Corrections](corrections.md): "I know this" and "I don't know this", and what a later miss does.
 - [Due](due.md): when a mastered Concept is next to be reviewed, and the mark on one that is Due.
+- [Review](review.md): the line that offers a Review, its questions one Concept at a time, leaving it and going on.
 - [Report a reply](report-a-reply.md): say what is wrong with a reply, have the tutor check a judgement again, and export the reply.
 - [Through a Chapter](through-a-chapter.md): the Concept a Chapter's Thread offers first, going on to the next, and "Work on this".
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.

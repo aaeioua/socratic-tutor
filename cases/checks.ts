@@ -119,8 +119,14 @@ function asksText(count: number) {
   return `asked ${count} question${count === 1 ? "" : "s"}`;
 }
 
-/** A question may also be put as a request, and then only the hidden last line tells. */
+/**
+ * A question may also be put as a request, and then only the hidden last line tells.
+ * A "Why?" right after a question asks for the reason of the same answer, so it isn't one more.
+ */
 function questionsIn({ shown, sent }: Reply) {
-  const marks = shown.replaceAll(/\$\$?[^$]*\$\$?/g, "").match(/\?+/g) ?? [];
+  const marks = shown
+    .replaceAll(/\$\$?[^$]*\$\$?/g, "")
+    .replaceAll(/\?\s*why( or why not| not)?\?/gi, "?")
+    .match(/\?+/g) ?? [];
   return Math.max(marks.length, askedIn(sent) ? 1 : 0);
 }

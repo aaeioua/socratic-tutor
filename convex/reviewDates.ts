@@ -84,6 +84,16 @@ function longerThan(gap: number) {
   return GAPS.find((one) => one > gap) ?? gap;
 }
 
+/** The Parts that can be reviewed on this day: those that were missed, then those that are Due, the longest Due first. */
+export function toReview(dates: ReviewDate[] = [], today: Day): ReviewDate[] {
+  return dates.filter(({ on = today }) => on <= today).toSorted(longestDueFirst);
+}
+
+export function longestDueFirst(a: ReviewDate, b: ReviewDate) {
+  if (a.on === undefined || b.on === undefined) return Number(b.on === undefined) - Number(a.on === undefined);
+  return a.on - b.on;
+}
+
 /**
  * When a Concept with these dates is next to be reviewed: it is Due if one of its
  * Parts is. Otherwise a missed Part can be reviewed at any time, or it is the first

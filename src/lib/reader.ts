@@ -44,6 +44,8 @@ type Panel = {
   openConcepts: (chapter: ChapterShown) => void;
   /** Shows the details of one Concept. */
   openConcept: (concept: Id<"concepts">) => void;
+  /** Puts the book and the Concepts away. */
+  closePanel: () => void;
 };
 
 const PanelContext = createContext<Panel>({
@@ -51,6 +53,7 @@ const PanelContext = createContext<Panel>({
   openCitation: () => undefined,
   openConcepts: () => undefined,
   openConcept: () => undefined,
+  closePanel: () => undefined,
 });
 
 /** Lets a page of the Project choose what the right panel shows. */
