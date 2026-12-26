@@ -35,13 +35,17 @@ function later(name: string, ...added: string[]): App {
   return { ...APP, version: folder };
 }
 
-const start = (app: App) => composeOn(app, ["up", "-d", "--force-recreate"]);
+/** Until it answers, if only with a status page. Before that, Docker accepts a connection and drops it. */
+async function start(app: App) {
+  composeOn(app, ["up", "-d", "--force-recreate"]);
+  await vi.waitFor(() => fetch(app.url), { timeout: 30_000, interval: 200 });
+}
 
 let browser: Browser;
 let page: Page;
 beforeAll(async () => {
   remove(APP);
-  start(APP);
+  await start(APP);
   browser = await openBrowser();
   page = await browser.newPage();
   await answers(APP);
@@ -84,7 +88,7 @@ test("an update converts the data, and going back, a broken update and missing d
   send(APP, talking, "Go on", [judged("other"), "Half of it", 15_000, " and the rest."]);
   await replies(APP, talking, { status: "writing", shown: "Half of it" });
   const version = Number(JSON.parse(before.tables.version![0]!).data);
-  start(later("next", COUNTS));
+  await start(later("next", COUNTS));
   await page.goto(APP.url);
   await answers(APP);
   await page.goto(thread);
@@ -98,7 +102,7 @@ test("an update converts the data, and going back, a broken update and missing d
   const beforeUpdate = copiesOf(APP).at(-1)!;
 
   // Going back.
-  start(APP);
+  await start(APP);
   await page.goto(APP.url);
   await waitForText(page, "This version is older than your data", LONG);
   await page.locator(RESTORE).click();
@@ -115,7 +119,7 @@ test("an update converts the data, and going back, a broken update and missing d
 
   // One that breaks after another that worked.
   const broken = later("broken", COUNTS, BREAKS);
-  start(broken);
+  await start(broken);
   await page.goto(APP.url);
   await waitForText(page, `The update to version ${version + 2} didn't finish. Nothing is lost: a backup was made just before it.`, LONG);
   await waitForText(page, "doesn't fit.");
@@ -126,7 +130,7 @@ test("an update converts the data, and going back, a broken update and missing d
   await page.goto(APP.url);
   await waitForText(page, "Nothing is lost: a backup was made just before it.", LONG);
   expect(copiesOf(APP)).toEqual(beforeBroken);
-  start(APP);
+  await start(APP);
   await page.goto(APP.url);
   await waitForText(page, "This version is older than your data", LONG);
   await page.locator(RESTORE).click();
@@ -136,7 +140,7 @@ test("an update converts the data, and going back, a broken update and missing d
   // As when Convex sets the data aside, or somebody deletes it.
   composeOn(APP, ["stop"]);
   composeOn(APP, ["run", "--rm", "-T", "--no-deps", "--entrypoint", "sh", "convex", "-c", "rm -rf /convex/data/*"]);
-  start(APP);
+  await start(APP);
   await page.goto(APP.url);
   await waitForText(page, "Your data is missing", LONG);
   await page.locator(RESTORE).click();

@@ -12,8 +12,14 @@ import type { Step } from "../fakeModel";
 export const run = (app: App, ...command: string[]) =>
   composeOn(app, ["exec", "-T", ...command], ["ignore", "pipe", "inherit"]).trim();
 
-/** Runs a script in the app's container, with the app's own modules. */
-export const script = (app: App, code: string) => run(app, "app", "node", "--input-type=module", "-e", code);
+// As server/enter.sh starts the app. Without this it would be root, which under Docker isn't
+// the owner of the backups folder.
+const AS_THE_APP = `exec setpriv --reuid="$(stat -c %u /backups)" --regid="$(stat -c %g /backups)" --clear-groups \\
+  --inh-caps=-all --bounding-set=-all "$@"`;
+
+/** Runs a script in the app's container as the app itself, with its own modules. */
+export const script = (app: App, code: string) =>
+  run(app, "app", "sh", "-c", AS_THE_APP, "sh", "node", "--input-type=module", "-e", code);
 
 /** Calls one of the app's functions as the Learner. */
 export function call(app: App, name: string, args: object) {
