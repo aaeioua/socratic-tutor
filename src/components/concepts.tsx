@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { nextReview } from "../../convex/reviewDates";
+import { EditConcept } from "@/components/edit-concept";
 import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
 import { WorkOnThis } from "@/components/next-step";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
@@ -16,20 +17,30 @@ import type { ChapterShown } from "@/lib/reader";
 type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 type Source = FunctionReturnType<typeof api.sources.list>[number];
 
-/** The Project's Concepts under their Chapters, those of one Chapter, or the details of the chosen one. */
+/** The Project's Concepts under their Chapters, those of one Chapter, or the chosen one: its details, or where it is edited. */
 export function Concepts(props: {
   project: Id<"projects">;
   sources: Source[];
   chapter?: ChapterShown;
   chosen?: Id<"concepts">;
+  isEditing: boolean;
   onChoose: (concept?: Id<"concepts">) => void;
+  onEdit: (isEditing: boolean) => void;
   onShowAll: () => void;
 }) {
-  const { sources, chapter, chosen, onChoose, onShowAll } = props;
+  const { sources, chapter, chosen, isEditing, onChoose, onEdit, onShowAll } = props;
   const concepts = useQuery(api.concepts.list, { project: props.project });
   if (!concepts) return null;
 
   const concept = concepts.find(({ _id }) => _id === chosen);
+  if (concept && isEditing) {
+    return (
+      <article key={concept._id}>
+        <BackButton to={concept.name} onClick={() => onEdit(false)} />
+        <EditConcept {...concept} />
+      </article>
+    );
+  }
   if (concept) {
     return (
       <Details
@@ -37,6 +48,7 @@ export function Concepts(props: {
         concepts={concepts}
         backTo={chapter?.title ?? "All Concepts"}
         onChoose={onChoose}
+        onEdit={() => onEdit(true)}
       />
     );
   }
@@ -165,16 +177,22 @@ function Details(
     concepts: Concept[];
     backTo: string;
     onChoose: (concept?: Id<"concepts">) => void;
+    onEdit: () => void;
   },
 ) {
-  const { _id, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose } = props;
+  const { _id, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose, onEdit } = props;
   const next = nextReview(reviewDates, useToday());
   const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
 
   return (
     <article>
       <BackButton to={backTo} onClick={() => onChoose()} />
-      <h2 className="text-lg font-semibold">{name}</h2>
+      <div className="flex items-start gap-3">
+        <h2 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">{name}</h2>
+        <Button variant="outline" size="sm" aria-label="Edit this Concept" onClick={onEdit}>
+          Edit
+        </Button>
+      </div>
       <p>
         <StatusText status={status} isDue={next === "due"} />
       </p>

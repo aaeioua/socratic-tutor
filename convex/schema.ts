@@ -50,6 +50,17 @@ const givenPage = v.object({ source: v.id("sources"), page: v.number() });
 // crypto.randomUUID() and never changed or used again. A Concept's is its _id.
 const partId = v.string();
 
+// Among a Concept's Parts, from 0.
+const place = v.number();
+
+/** What an edit changes on a Concept. With what there was before, so that it can be taken back. */
+export const change = v.union(
+  v.object({ does: v.literal("rename"), from: v.string(), to: v.string() }),
+  v.object({ does: v.literal("reword"), part: partId, from: v.string(), to: v.string() }),
+  v.object({ does: v.literal("add"), part: partId, text: v.string(), place }),
+  v.object({ does: v.literal("remove"), part: partId, text: v.string(), place }),
+);
+
 /** The ways in which the Learner's message can be judged. */
 const kind = v.union(
   v.literal("right"),
@@ -352,6 +363,10 @@ export default defineSchema({
         // The reply that ended it. Not on one from before the app kept it.
         message: v.optional(v.id("messages")),
       }),
+      // The Learner edited the Concept.
+      v.object({ type: v.literal("edit"), change }),
+      // They took an edit back, by this change. The record goes on as if that edit had never been.
+      v.object({ type: v.literal("undo"), edit: v.id("log"), change }),
     ),
   })
     .index("by_project", ["project", "at"])

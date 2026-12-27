@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { messageOf } from "@/lib/message-of";
 
-/** A name that the Learner can change in a text box and take back. `rename` saves one, or throws. */
+/** A name, or another short text, that the Learner can change in a text box and take back. `rename` saves one, or throws. */
 export function useRename(name: string, rename: (name: string) => Promise<unknown>) {
   // What the Learner is changing it to, until that is saved.
   const [draft, setDraft] = useState<string>();
@@ -19,7 +19,7 @@ export function useRename(name: string, rename: (name: string) => Promise<unknow
       // Unless they have gone on typing.
       setDraft((now) => (now === draft ? undefined : now));
     } catch (error) {
-      setProblem(messageOf(error, "The name couldn't be saved. Try again."));
+      setProblem(messageOf(error, "That couldn't be saved. Try again."));
     }
   };
   const cancel = () => {

@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { isTaught } from "./bookList";
+import { before, countingOf, lastEdit, wordsOfRemoved } from "./edits";
 import { messageFor } from "./history";
 import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
@@ -13,7 +14,7 @@ import { requireConcept, requireOwner } from "./owner";
 import type { PartId } from "./policy";
 import { reviewDatesFrom } from "./reviewDates";
 import type { ReviewDate } from "./reviewDates";
-import schema from "./schema";
+import schema, { change } from "./schema";
 import { timeZoneOf } from "./settings";
 import type { AskedBefore } from "./tutorPrompt";
 
@@ -46,6 +47,13 @@ export const partShown = v.object({
   onWord: v.boolean(),
 });
 
+// Oldest first.
+const results = v.array(
+  v.object({
+    _id: v.id("log"), at: v.number(), root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy,
+  }),
+);
+
 /** Where a Concept stands, worked out from the log, with the answers behind each Part. */
 export const get = query({
   args: { concept: v.id("concepts") },
@@ -58,42 +66,41 @@ export const get = query({
     ownWord: v.boolean(),
     // Oldest first.
     corrections: v.array(v.object({ _id: v.id("log"), at: v.number(), says })),
-    parts: v.array(
-      v.object({
-        ...partShown.fields,
-        // Oldest first.
-        results: v.array(
-          v.object({
-            _id: v.id("log"), at: v.number(), root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy,
-          }),
-        ),
-      }),
-    ),
+    parts: v.array(v.object({ ...partShown.fields, results })),
+    // The Parts that the Learner removed after they had been asked about.
+    removed: v.array(v.object({ id: part, text: v.string(), results })),
+    // The edit that can be undone now.
+    lastEdit: v.optional(v.object({ _id: v.id("log"), change })),
   }),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const concept = await requireConcept(ctx, owner, args.concept);
     const log = await logOn(ctx, concept);
     const standing = standingOn(concept, log);
-    const results = resultsIn(log);
+    const all = resultsIn(log);
+    const resultsOn = (id: PartId) =>
+      all
+        .filter(({ part }) => part === id)
+        .map(({ _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy }) => ({
+          _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy,
+        }));
+    const last = lastEditIn(log);
     const corrections = log.flatMap(({ _id, at, entry }) =>
       entry.type === "correction" ? [{ _id, at, says: entry.says }] : [],
     );
-    const resultsSince = resultsIn(log.slice(log.findLastIndex(({ entry }) => entry.type === "correction") + 1));
+    const counting = countingOn(concept, log).log;
+    const since = counting.slice(counting.findLastIndex((entry) => "says" in entry) + 1);
     return {
       status: standing.status,
       estimate: standing.estimate,
-      counted: resultsSince.filter(({ outcome, withdrawn }) => outcome !== "not_counted" && !withdrawn).length,
+      counted: since.filter((entry) => "outcome" in entry && entry.outcome !== "not_counted").length,
       ownWord: standing.status === "mastered" && standing.onWord.length > 0,
       corrections,
-      parts: partsShown(concept, standing).map((one) => ({
-        ...one,
-        results: results
-          .filter(({ part }) => part === one.id)
-          .map(({ _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy }) => ({
-            _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy,
-          })),
-      })),
+      parts: partsShown(concept, standing).map((one) => ({ ...one, results: resultsOn(one.id) })),
+      removed: [...wordsOfRemoved(changesIn(log))]
+        .map(([id, text]) => ({ id, text, results: resultsOn(id) }))
+        .filter(({ results }) => results.length > 0),
+      lastEdit: last && { _id: last._id, change: last.change },
     };
   },
 });
@@ -142,10 +149,18 @@ export async function resultFrom(ctx: QueryCtx, reply: Doc<"messages">) {
   const logged = await resultOf(ctx, reply._id);
   if (!logged) return undefined;
   const { concept, part: id, outcome, withdrawn } = logged;
-  const part = (await ctx.db.get(concept))?.parts.find((one) => one.id === id);
-  if (!part) return undefined;
+  const text = await wordsOfPart(ctx, concept, id);
+  if (text === undefined) return undefined;
   const hadPhoto = (await isFromPhoto(ctx, reply, logged.answer)) ? (true as const) : undefined;
-  return { concept, part: part.text, outcome, withdrawn, hadPhoto };
+  return { concept, part: text, outcome, withdrawn, hadPhoto };
+}
+
+/** What a Part says, or said before the Learner removed it. */
+async function wordsOfPart(ctx: QueryCtx, id: Id<"concepts">, part: PartId) {
+  const concept = await ctx.db.get(id);
+  if (!concept) return undefined;
+  const now = concept.parts.find((one) => one.id === part);
+  return now ? now.text : wordsOfRemoved(changesIn(await logOn(ctx, concept))).get(part);
 }
 
 /** Whether a photo came with the answer that this reply gave a result for. */
@@ -278,11 +293,6 @@ function resultsIn(log: Doc<"log">[]) {
   });
 }
 
-/** The entries that were withdrawn. */
-function withdrawnIn(log: Doc<"log">[]) {
-  return new Set(log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [entry.result] : [])));
-}
-
 /** A question with the Part it was on, unless that isn't known. */
 type AskedOnConcept = AskedBefore & { part?: PartId };
 
@@ -308,20 +318,39 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
   return [...went].slice(-MAX_ASKED).map(([question, about]) => ({ question, ...about }));
 }
 
+/** Where a Concept stands after its log. One that was read back to an earlier time needs the Concept as it was then. */
 export function standingOn(concept: Doc<"concepts">, log: Doc<"log">[]) {
-  return standingFrom(partIds(concept), countingIn(log));
+  const counting = countingOn(concept, log);
+  return standingFrom(counting.parts, counting.log);
+}
+
+/** A Concept as it was before the Learner's edits from this time on, and its log until then. */
+export function asOf(concept: Doc<"concepts">, log: Doc<"log">[], time: number) {
+  const [then, since] = [log.filter((one) => one._creationTime < time), log.filter((one) => one._creationTime >= time)];
+  return { concept: { ...concept, ...before(concept, changesIn(since)) }, log: then };
+}
+
+/** What the Learner changed on a Concept, also by undoing, oldest first. */
+function changesIn(log: Doc<"log">[]) {
+  return log.flatMap(({ entry }) => (entry.type === "edit" || entry.type === "undo" ? [entry.change] : []));
 }
 
 function partIds({ parts }: Doc<"concepts">) {
   return parts.map(({ id }) => id);
 }
 
-/** The results and corrections that a Concept goes by, with their times. */
-function countingIn(log: Doc<"log">[]) {
-  const isWithdrawn = withdrawnIn(log);
-  return log.flatMap(({ _id, at, entry }) =>
-    entry.type === "withdrawal" || entry.type === "ending" || isWithdrawn.has(_id) ? [] : [{ ...entry, at }],
-  );
+/** What a Concept goes by: the Parts that it had when its log began, and what counts of that. */
+function countingOn({ parts }: Doc<"concepts">, log: Doc<"log">[]) {
+  return countingOf(parts, log.map(flat));
+}
+
+function flat({ _id, at, entry }: Doc<"log">) {
+  return { _id, at, ...entry };
+}
+
+/** The edit of a Concept that can be undone now, from its log. */
+export function lastEditIn(log: Doc<"log">[]) {
+  return lastEdit(log.map(flat));
 }
 
 /** A Concept's Parts in its order, each with its state. */
@@ -386,7 +415,7 @@ export async function takeBack(ctx: MutationCtx, reply: Id<"messages">) {
 }
 
 /** Adds an entry to the log, and saves where the Concept stands after it. */
-async function addToLog(ctx: MutationCtx, concept: Doc<"concepts">, at: number, entry: Doc<"log">["entry"]) {
+export async function addToLog(ctx: MutationCtx, concept: Doc<"concepts">, at: number, entry: Doc<"log">["entry"]) {
   const { _id, owner, project } = concept;
   await ctx.db.insert("log", { owner, project, concept: _id, at, entry });
   await saveStanding(ctx, concept);
@@ -396,7 +425,8 @@ async function saveStanding(ctx: MutationCtx, concept: Doc<"concepts">) {
   const log = await logOn(ctx, concept);
   const { status, estimate } = standingOn(concept, log);
   const timeZone = await timeZoneOf(ctx.db, concept.owner);
-  const reviewDates = reviewDatesFrom(partIds(concept), countingIn(log), timeZone);
+  const counting = countingOn(concept, log);
+  const reviewDates = reviewDatesFrom(counting.parts, counting.log, timeZone);
   if (
     status === concept.status &&
     estimate === concept.estimate &&

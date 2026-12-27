@@ -4,6 +4,7 @@
  * Nothing here knows the database or the time.
  */
 import { sure } from "./checks";
+import type { Change } from "./edits";
 import { startOf, withEntry } from "./mastery";
 import type { Correction, Logged } from "./mastery";
 import type { PartId } from "./policy";
@@ -12,7 +13,7 @@ import type { PartId } from "./policy";
 export type Day = number;
 
 /** An entry of the log that counts, with its time. */
-export type Dated = (Logged | Correction) & { at: number };
+export type Dated = (Logged | Correction | Change) & { at: number };
 
 /** The day from which a Part is Due. Without one, it was missed and hasn't been passed since, so it can be reviewed at any time. */
 export type ReviewDate = { part: PartId; on?: Day };
@@ -50,11 +51,11 @@ type Planned = {
 /** A pass or miss on a Part that was Due, with the gap before it. */
 export type Reviewed = { gap: Gap; isPassed: boolean };
 
-/** The review dates of a Concept with these Parts after its log, oldest entry first. There are none before it is mastered. */
+/** The review dates of a Concept that began with these Parts after its log, oldest entry first. There are none before it is mastered. */
 export function reviewDatesFrom(parts: PartId[], log: Dated[], timeZone: string): ReviewDate[] {
-  const { planned, everMastered } = replay(parts, log, timeZone);
+  const { planned, everMastered, left } = replay(parts, log, timeZone);
   if (!everMastered) return [];
-  return parts.flatMap((part) => {
+  return left.flatMap((part) => {
     const plan = planned.get(part);
     return plan ? [{ part, on: plan.on }] : [];
   });
@@ -79,7 +80,9 @@ function replay(parts: PartId[], log: Dated[], timeZone: string) {
   for (const entry of log) {
     standing = withEntry(standing, entry);
     const day = dayOf(entry.at);
-    if ("says" in entry) {
+    if ("does" in entry) {
+      // A Part that was removed has no date, and a new one gets its first by a pass.
+    } else if ("says" in entry) {
       if (entry.says === "i_dont_know_this") {
         planned.clear();
         everMastered = false;
@@ -100,7 +103,7 @@ function replay(parts: PartId[], log: Dated[], timeZone: string) {
     }
     everMastered ||= standing.status === "mastered";
   }
-  return { planned, everMastered, reviews };
+  return { planned, everMastered, reviews, left: standing.parts.map(({ id }) => id) };
 }
 
 function after(gap: Gap, day: Day) {

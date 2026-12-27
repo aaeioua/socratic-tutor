@@ -5,10 +5,11 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, internalQuery } from "./_generated/server";
 import { conceptsOf } from "./concepts";
+import { countingOf } from "./edits";
 import { requireOwner } from "./owner";
 import { FIRST_GAP, LATER_GAPS, reviewsFrom, verdictOn } from "./reviewDates";
-import type { Dated, Reviewed } from "./reviewDates";
-import schema from "./schema";
+import type { Reviewed } from "./reviewDates";
+import schema, { change } from "./schema";
 import { timeZoneOf } from "./settings";
 
 const READ_AT_ONCE = 1000;
@@ -18,6 +19,8 @@ const BYTES_AT_ONCE = 8 * 1024 * 1024;
 const { concept, at, entry } = schema.tables.log.validator.fields;
 const [result, , correction, ending] = entry.members;
 const { part, kind, outcome } = result.fields;
+const { parts: partsNow } = schema.tables.concepts.validator.fields;
+const ofLog = { _id: v.id("log"), concept, at };
 const { says, parts } = correction.fields;
 const { by } = ending.fields;
 
@@ -25,23 +28,24 @@ const { by } = ending.fields;
 const noted = v.union(
   v.object({
     type: v.literal("result"),
-    _id: v.id("log"),
-    concept,
-    at,
+    ...ofLog,
     part,
     kind,
     outcome,
     isRightUnaided: v.boolean(),
     replySeen: v.boolean(),
   }),
-  v.object({ type: v.literal("correction"), _id: v.id("log"), concept, at, says, parts }),
+  v.object({ type: v.literal("correction"), ...ofLog, says, parts }),
   v.object({
     type: v.literal("withdrawal"),
+    ...ofLog,
     result: v.id("log"),
     // The tutor admitted a mistake. Otherwise the Learner edited the message, or said that its photo was misread.
     isAdmitted: v.boolean(),
   }),
-  v.object({ type: v.literal("ending"), _id: v.id("log"), part, by }),
+  v.object({ type: v.literal("ending"), ...ofLog, part, by }),
+  v.object({ type: v.literal("edit"), ...ofLog, change }),
+  v.object({ type: v.literal("undo"), ...ofLog, edit: v.id("log") }),
 );
 type Noted = Infer<typeof noted>;
 
@@ -80,15 +84,18 @@ export const get = action({
         cursor = some.next;
       } while (cursor !== null);
       const { timeZone, concepts }: Needed = await ctx.runQuery(internal.measures.neededForReviews, { project });
-      const counting = Map.groupBy(countingIn(ofProject), (one) => one.concept);
-      for (const { _id, parts } of concepts) reviews.push(...reviewsFrom(parts, counting.get(_id) ?? [], timeZone));
+      const logs = Map.groupBy(ofProject, (one) => one.concept);
+      for (const { _id, parts } of concepts) {
+        const counting = countingOf(parts, logs.get(_id) ?? []);
+        reviews.push(...reviewsFrom(counting.parts, counting.log, timeZone));
+      }
       for (const one of ofProject) log.push(one);
     }
     return { ...reviewMeasuresFrom(reviews), ...measuresFrom(log) };
   },
 });
 
-const needed = v.object({ timeZone: v.string(), concepts: v.array(v.object({ _id: concept, parts })) });
+const needed = v.object({ timeZone: v.string(), concepts: v.array(v.object({ _id: concept, parts: partsNow })) });
 type Needed = Infer<typeof needed>;
 
 /** What the dates of a Project's Reviews go by, besides the log: its Concepts with their Parts, and the Learner's time zone. */
@@ -102,7 +109,7 @@ export const neededForReviews = internalQuery({
     const concepts = await conceptsOf(ctx, project);
     return {
       timeZone: await timeZoneOf(ctx.db, owner),
-      concepts: concepts.map(({ _id, parts }) => ({ _id, parts: parts.map(({ id }) => id) })),
+      concepts: concepts.map(({ _id, parts }) => ({ _id, parts })),
     };
   },
 });
@@ -138,11 +145,15 @@ export const someOfLog = internalQuery({
             },
           ];
         case "withdrawal":
-          return [{ type: entry.type, result: entry.result, isAdmitted: entry.by === undefined }];
+          return [{ type: entry.type, _id, concept, at, result: entry.result, isAdmitted: entry.by === undefined }];
         case "ending":
-          return [{ type: entry.type, _id, part: entry.part, by: entry.by }];
+          return [{ type: entry.type, _id, concept, at, part: entry.part, by: entry.by }];
         case "correction":
           return [{ type: entry.type, _id, concept, at, says: entry.says, parts: entry.parts }];
+        case "edit":
+          return [{ type: entry.type, _id, concept, at, change: entry.change }];
+        case "undo":
+          return [{ type: entry.type, _id, concept, at, edit: entry.edit }];
         default:
           return [];
       }
@@ -150,14 +161,6 @@ export const someOfLog = internalQuery({
     return { entries, next: isDone ? null : continueCursor };
   },
 });
-
-/** The results and corrections that the Concepts go by. */
-function countingIn(log: Noted[]): (Dated & { concept: Id<"concepts"> })[] {
-  const withdrawn = new Set(log.flatMap((entry) => (entry.type === "withdrawal" ? [entry.result] : [])));
-  return log.flatMap((entry) =>
-    (entry.type === "result" || entry.type === "correction") && !withdrawn.has(entry._id) ? [entry] : [],
-  );
-}
 
 function reviewMeasuresFrom(reviews: Reviewed[]) {
   const after = (gap: Reviewed["gap"]) => {

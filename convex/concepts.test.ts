@@ -431,6 +431,28 @@ test("a second Chapter adds only the Concepts that the map lacks, and its pages 
   expect(await app.pagesGiven(project, rings)).toEqual({ Groups: [5], Subgroups: [], Ideals: [7] });
 });
 
+test("what the Learner edits while a Chapter is read stays, on a Concept that it teaches too", async () => {
+  const app = learnerApp();
+  const { project, groups, rings } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  const { _id: concept, parts: [first] } = (await app.concepts(project))[0]!;
+  const answer = finds([ideal], [], [], { matched: [again("Groups", 5)] });
+  app.answerWith((request) => [2000, ...(answer as (request: ModelRequest) => Step[])(request)], partsFor(1));
+
+  const thread = await app.start(rings);
+  await app.reaches(thread, "finding");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await app.learner.mutation(api.conceptEdits.rename, { concept, name: "Symmetries" });
+  await app.learner.mutation(api.conceptEdits.removePart, { concept, part: first!.id });
+  const [edited] = await app.concepts(project);
+
+  expect(await app.reaches(thread, "found")).toMatchObject({ added: 1, matched: 1 });
+  expect((await app.concepts(project))[0]).toEqual({ ...edited, alsoIn: [rings] });
+  expect(edited).toMatchObject({ name: "Symmetries", parts: [expect.anything()] });
+});
+
 test("a Concept keeps its status when another book teaches it, and is taught from the book started last", async () => {
   const app = learnerApp();
   const { project, source, groups } = await app.withBook();

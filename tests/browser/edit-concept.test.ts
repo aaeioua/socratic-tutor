@@ -1,0 +1,104 @@
+import type { Page } from "puppeteer-core";
+import { beforeAll, expect, onTestFinished, test } from "vitest";
+import { asks, judged } from "../fakeModel";
+import { APP_URL, latestReply, openBrowser, sendMessage, SHARED, waitForText } from "./app";
+import { composeOn } from "./compose";
+
+beforeAll(() => {
+  composeOn(SHARED, ["exec", "-T", "app", "load-sample"]);
+});
+
+const PANEL = "aside[aria-label='Book and Concepts']";
+const button = (name: string) => `::-p-aria([role='button'][name='${name}'])`;
+const box = (name: string) => `::-p-aria([role='textbox'][name='${name}'])`;
+
+/** The sample Project on a device of its own. */
+async function openSample(device: "computer" | "phone") {
+  const browser = await openBrowser("light", device);
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto(APP_URL);
+  await page.locator("::-p-aria([role='link'][name='Abstract Algebra (sample)'])").click();
+  return page;
+}
+
+const panel = (page: Page) => page.$eval(PANEL, (aside) => aside.innerText);
+
+/** Writes in a box in place of what is there, without leaving it. */
+async function write(page: Page, name: string, text: string) {
+  const element = (await page.waitForSelector(box(name)))!;
+  await element.click();
+  await page.keyboard.down("Control");
+  await page.keyboard.press("a");
+  await page.keyboard.up("Control");
+  await (text === "" ? page.keyboard.press("Backspace") : page.keyboard.type(text));
+}
+
+test("a Concept is edited beside its Thread, and each edit can be undone after the page was closed", async () => {
+  const page = await openSample("computer");
+  await waitForText(page, "9 new Concepts are on your map.");
+  await page.locator(button("Left and right cosets 0 of 3 Parts passed")).click();
+  await sendMessage(page, "Hi", [judged("other"), "What is a coset?", asks(1, "What is a coset?")]);
+  await expect.poll(() => latestReply(page), { timeout: 5000 }).toBe("What is a coset?");
+  await waitForText(page, "Just tell me");
+  await page.locator(button("Edit this Concept")).click();
+
+  await write(page, "Name", "Shifted subgroups");
+  await page.keyboard.press("Enter");
+  await waitForText(page, "Renamed. It was “Left and right cosets”.");
+  // Above the Thread, at once.
+  await page.waitForSelector(button("Shifted subgroups 0 of 3 Parts passed"));
+
+  await write(page, "Name", "");
+  await page.keyboard.press("Tab");
+  await waitForText(page, "A Concept needs a name.");
+  await page.locator(box("Name")).click();
+  await page.keyboard.press("Escape");
+  expect(await page.$eval(box("Name"), (element) => (element as HTMLTextAreaElement).value)).toBe("Shifted subgroups");
+
+  // Leaving the box by pressing Add saves what is in it, and still adds.
+  await write(page, "New Part", "how many there are");
+  await write(page, "Part 2", "the same with a plus sign");
+  await page.locator(button("Add")).click();
+  await waitForText(page, "Part added: “how many there are”.");
+  await page.waitForSelector(button("Shifted subgroups 0 of 4 Parts passed"));
+
+  // The question that was open is on this one.
+  await page.locator(button("Remove Part 1")).click();
+  await waitForText(page, "Part removed: ");
+  await expect.poll(() => page.$(button("Just tell me"))).toBeNull();
+
+  await page.locator(button("Shifted subgroups")).click();
+  expect(await panel(page)).toMatch(/Parts\s+the same with a plus sign/);
+  await page.locator(button("All Concepts")).click();
+  await waitForText(page, "Cosets partition the group");
+  expect(await panel(page)).toContain("Shifted subgroups");
+
+  await page.reload();
+  await page.locator(button("Shifted subgroups 0 of 3 Parts passed")).click();
+  await page.locator(button("Edit this Concept")).click();
+  for (const next of ["Part added", "Part reworded", "Renamed"]) {
+    await page.locator(button("Undo")).click();
+    await waitForText(page, next);
+  }
+  await page.locator(button("Undo")).click();
+  await page.waitForSelector(button("Left and right cosets 0 of 3 Parts passed"));
+  await expect.poll(() => page.$(button("Undo"))).toBeNull();
+});
+
+test("on a phone, a long Part takes two lines, and nothing is wider than the screen", async () => {
+  const page = await openSample("phone");
+  await page.locator(button("Open the book and Concepts")).click();
+  await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
+  await page.locator(`${PANEL} ::-p-text(Cosets partition the group)`).click();
+  await page.locator(button("Edit this Concept")).click();
+  await page.waitForSelector(box("Part 1"));
+  await write(page, "New Part", "why any two cosets of a subgroup have the same size");
+  const heights = await page.$$eval(`${PANEL} textarea`, (boxes) => boxes.map((one) => [one.clientHeight, one.scrollHeight]));
+  for (const [height, needed] of heights) expect(height).toBeGreaterThanOrEqual(needed!);
+  expect(heights.at(-1)![0]).toBeGreaterThan(heights[0]![0]! + 10);
+  await page.locator(button("Add")).click();
+  await waitForText(page, "Part added: ");
+  expect(await page.$eval("html", (html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+});

@@ -200,7 +200,7 @@ export const lookUp = internalMutation({
     const before = lookedUpFor(reply);
     const lookup = sure(lookupIn(text, before));
     const thread = await threadFor(ctx, reply);
-    const found = await find(ctx, thread, await messageFor(ctx, reply), lookup);
+    const found = await find(ctx, thread, await messageFor(ctx, reply), reply, lookup);
     const isLast = lookups.length + 1 === MAX_LOOKUPS;
     const hasSearched = [...before, lookup.by].includes("search");
     const answer = `${found.answer}\n\n${goOnText({ isLast, hasSearched })}`;

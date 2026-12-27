@@ -11,11 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ChapterShown, Cited, usePlace } from "@/lib/reader";
 
-/** Which tab is open, and in the second the Chapter it is about, if only one, and the chosen Concept. */
+/** Which tab is open, and in the second the Chapter it is about, if only one, and the chosen Concept, which may be being edited. */
 export type Shown = {
   tab: "book" | "concepts";
   chapter?: ChapterShown;
   concept?: Id<"concepts">;
+  isEditing?: boolean;
 };
 
 /** The book and the Concepts, beside the Thread. */
@@ -81,7 +82,9 @@ export function RightPanel(props: {
               sources={readable}
               chapter={shown.chapter}
               chosen={shown.concept}
-              onChoose={(concept) => onShow({ ...shown, concept })}
+              isEditing={shown.isEditing === true}
+              onChoose={(concept) => onShow({ ...shown, concept, isEditing: false })}
+              onEdit={(isEditing) => onShow({ ...shown, isEditing })}
               onShowAll={() => onShow({ tab: "concepts" })}
             />
           )}

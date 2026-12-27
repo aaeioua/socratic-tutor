@@ -111,7 +111,7 @@ export const remove = mutation({
 });
 
 /** Returns the name of a thing without the space around it, or refuses it. */
-export function checkedName(name: string, thing: "Project" | "Thread") {
+export function checkedName(name: string, thing: "Project" | "Thread" | "Concept") {
   const clean = name.trim();
   if (clean === "") {
     throw new ConvexError({ code: "NAME_EMPTY", message: `A ${thing} needs a name.` });

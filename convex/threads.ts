@@ -120,8 +120,8 @@ export const get = query({
     return {
       lead,
       review: progressOf(thread),
-      // The next message drops it if they chose another Concept.
-      isAsking: openQuestion !== undefined && !chosen,
+      // The next message drops it if they chose another Concept, or removed the Part that it is on.
+      isAsking: !chosen && concept?.parts.some(({ id }) => id === openQuestion?.part) === true,
       chosen: chosen ? { _id: chosen._id, name: chosen.name } : undefined,
       chapter: chapter?.title,
       offer: offer && { _id: offer._id, name: offer.name },

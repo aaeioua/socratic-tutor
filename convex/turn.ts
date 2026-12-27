@@ -13,7 +13,7 @@ import type { Ahead } from "./comesNext";
 import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
 import { newInstructions } from "./instructions";
-import { askedOn, misjudgedIn, logEnding, logOn, logResult, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
+import { asOf, askedOn, misjudgedIn, logEnding, logOn, logResult, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { after, askedAgain, DEFAULT_STEPS, JUST_TELL_ME, mayMoveOn } from "./policy";
@@ -156,9 +156,9 @@ function namesOf(concepts: Doc<"concepts">[]) {
 /** Has the Thread go by what the Learner corrected or chose since the last reply was begun, now that they send a message. */
 export async function beginTurn(ctx: MutationCtx, before: Doc<"threads">, { disputes }: Said): Promise<Doc<"threads">> {
   await ctx.db.patch(before._id, { before: teachingIn(before) });
-  const thread = await afterCorrections(ctx, before);
+  const thread = await withoutReviewed(ctx, await afterCorrections(ctx, before), disputes !== undefined);
   // A dispute is about what came before, so what they chose waits for the message after it.
-  return disputes ? thread : await beginChosen(ctx, await withoutReviewed(ctx, thread));
+  return disputes ? thread : await beginChosen(ctx, thread);
 }
 
 /** Where a Thread stands in what it teaches, with what isn't there as undefined, so that a patch clears it. */
@@ -212,12 +212,18 @@ function lastReply(ctx: QueryCtx, thread: Id<"threads">, before = Infinity) {
     .first();
 }
 
-/** Has a Review with no question open go past what the Learner has shown in another Thread since. */
-async function withoutReviewed(ctx: MutationCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
-  if (!thread.review || thread.reviewDone || thread.openQuestion) return thread;
+/**
+ * Has a Review with no question open go past what the Learner has shown in another Thread since. With
+ * one open, or in a dispute, it stays where it is, unless they removed the Part that it asks about.
+ */
+async function withoutReviewed(ctx: MutationCtx, thread: Doc<"threads">, inDispute: boolean): Promise<Doc<"threads">> {
+  if (!thread.review || thread.reviewDone) return thread;
+  const concept = thread.concept && (await ctx.db.get(thread.concept));
+  const isRemoved = concept && reviewedPart(thread, concept) === -1;
+  if ((thread.openQuestion || inDispute) && !isRemoved) return thread;
   const [left] = await leftInReview(ctx, thread);
   if (left?.concept === thread.concept) return thread;
-  const on = left ? { ...NOT_KEPT, concept: left.concept } : { reviewDone: true as const };
+  const on = left ? { ...NOT_KEPT, concept: left.concept } : { openQuestion: undefined, reviewDone: true as const };
   await ctx.db.patch(thread._id, on);
   return { ...thread, ...on };
 }
@@ -236,16 +242,20 @@ async function beginChosen(ctx: MutationCtx, thread: Doc<"threads">): Promise<Do
  * What the tutor gets when it asks for the Concept of this name, in place of
  * replying to a message. The Thread moves there once the reply has ended.
  */
-export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc<"messages">, name: string) {
+export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc<"messages">, reply: Doc<"messages">, name: string) {
   if (thread.review) return { answer: STAYS_IN_REVIEW, given: [] };
   const concepts = await taughtConcepts(ctx, thread.project);
-  const concept = concepts.find((one) => plain(one.name) === plain(name));
-  if (!concept) return { answer: noConceptText(name, concepts.map((one) => one.name)), given: [] };
-  if (concept._id === thread.concept) return { answer: SAME_CONCEPT, given: [] };
+  const found = concepts.find((one) => plain(one.name) === plain(name));
+  if (!found) return { answer: noConceptText(name, concepts.map((one) => one.name)), given: [] };
+  if (found._id === thread.concept) return { answer: SAME_CONCEPT, given: [] };
+  // The Parts are given as they were when the reply was begun, because its question is recorded by those.
+  const until = reply._creationTime;
+  const { parts } = await conceptAsOf(ctx, found, until);
+  const concept = { ...found, parts };
 
   const { lead, ...steps } = settingsThen(thread, message);
   const ahead = await aheadOf(ctx, concept);
-  const state = await stateOf(ctx, { ...thread, ...NOT_KEPT }, concept, { lead, ...steps, opening: true });
+  const state = await stateOf(ctx, { ...thread, ...NOT_KEPT }, found, { until, lead, ...steps, opening: true });
   const pages = hasPages(await historyOf(ctx, thread._id), concept._id) ? undefined : await conceptPages(ctx, concept);
   return {
     answer: movedText({
@@ -275,7 +285,8 @@ export async function judgeRequestFor(ctx: QueryCtx, message: Doc<"messages">, r
   if (!concept || kindOf(message)) return null;
   const state = await stateOf(ctx, thread, concept, stateThen(thread, message, reply));
   const before = await lastReply(ctx, thread._id, message.n);
-  return judgeText({ concept: inWords(concept), state }, { before: before?.shown, message: message.shown });
+  const then = await conceptAsOf(ctx, concept, reply._creationTime);
+  return judgeText({ concept: inWords(then), state }, { before: before?.shown, message: message.shown });
 }
 
 /** What a message is, whatever the model makes of it, if a button says so. */
@@ -411,6 +422,12 @@ function stateThen(thread: Doc<"threads">, message: Doc<"messages">, reply: Doc<
   };
 }
 
+/** A Concept as it was before the Learner's edits from this time on. */
+async function conceptAsOf(ctx: QueryCtx, concept: Doc<"concepts">, time: number) {
+  return asOf(concept, await logOn(ctx, concept), time).concept;
+}
+
+/** Where a Thread stands with a Concept, now or, with `until`, before that time. */
 async function stateOf(
   ctx: QueryCtx,
   thread: Doc<"threads">,
@@ -418,12 +435,16 @@ async function stateOf(
   { until = Infinity, next, ...then }: Pick<State, "lead" | "opening" | keyof Steps> & { until?: number; next?: Doc<"concepts"> },
 ): Promise<State> {
   const { openQuestion, askedBack = false, taught, explained = [], stays } = thread;
-  const standingThen = async (one: Doc<"concepts">) =>
-    standingOn(one, (await logOn(ctx, one)).filter(({ _creationTime }) => _creationTime < until));
-  const standing = await standingThen(concept);
+  const asThen = async (one: Doc<"concepts">) => {
+    const then = asOf(one, await logOn(ctx, one), until);
+    return { concept: then.concept, standing: standingOn(then.concept, then.log) };
+  };
+  const { concept: conceptThen, standing } = await asThen(concept);
+  const nextThen = next && (await asThen(next));
   const parts = standing.parts.map((part) =>
     part.state !== "passed" && explained.includes(part.id) ? { ...part, state: "shown" as const } : part,
   );
+  // Without one on a Part that the Learner has removed.
   const open: OpenQuestion | undefined =
     openQuestion && parts.some(({ id }) => id === openQuestion.part) ? openQuestion : undefined;
   return {
@@ -434,10 +455,10 @@ async function stateOf(
     askedBack,
     taught,
     stays: stays && standing.status === "mastered",
-    next: next && (await standingThen(next)),
+    next: nextThen?.standing,
     review: thread.review && {
-      part: thread.reviewDone ? undefined : reviewedPart(thread, concept),
-      next: next && reviewedPart(thread, next),
+      part: thread.reviewDone ? undefined : reviewedPart(thread, conceptThen),
+      next: nextThen && reviewedPart(thread, nextThen.concept),
     },
   };
 }

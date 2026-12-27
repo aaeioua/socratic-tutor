@@ -37,9 +37,10 @@ export async function lookUp(
   ctx: QueryCtx,
   thread: Doc<"threads">,
   message: Doc<"messages">,
+  reply: Doc<"messages">,
   lookup: Lookup,
 ): Promise<Found> {
-  if (lookup.by === "concept") return await moveTo(ctx, thread, message, lookup.name);
+  if (lookup.by === "concept") return await moveTo(ctx, thread, message, reply, lookup.name);
   if (lookup.by === "pages") return await pagesNumbered(ctx, thread, lookup.numbers);
   const { words } = lookup;
   const passages = await search(ctx, thread.project, words.length > 0 ? words : [message.shown]);

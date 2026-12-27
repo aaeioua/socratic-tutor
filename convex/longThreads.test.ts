@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { asks, finds, judged } from "../tests/fakeModel";
 import { learnerWithQuestion, PAGES } from "../tests/learnerInThread";
+import { api } from "./_generated/api";
 import type { ModelRequest } from "./model";
 
 beforeEach(() => {
@@ -223,4 +224,16 @@ test("photos count towards the length, and go when only the text of their messag
   expect(photos(request)).toBe(7);
   expect(photos(app.requests.at(-2)!)).toBe(last - 1);
   expect((await app.read()).filter(({ photos }) => photos)).toHaveLength(last);
+});
+
+test("a Thread that was shortened has a Concept's new name and Parts from the next message", async () => {
+  const app = await learnerWithQuestion();
+  const { last } = await untilRestart(app);
+  const { _id: concept } = await app.concept();
+  await app.learner.mutation(api.conceptEdits.rename, { concept, name: "Invariant subgroup" });
+  await app.learner.mutation(api.conceptEdits.addPart, { concept, text: "how to test it" });
+  await app.says(`Message ${last + 1}.`, [judged("other"), "Go on."]);
+  const sent = app.requests.at(-1)!.messages.at(-1)!.text;
+  expect(sent).toMatch(/<book_contents>[^]*- Invariant subgroup/);
+  expect(sent).toMatch(/Concept: Invariant subgroup\. [^]*3\. how to test it/);
 });

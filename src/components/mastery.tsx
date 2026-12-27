@@ -138,6 +138,21 @@ export function ConceptRecord({ concept }: { concept: Id<"concepts"> }) {
           </li>
         ))}
       </ul>
+      {record.removed.length > 0 && (
+        <>
+          <h3 className="mt-6 mb-2 font-semibold">Removed Parts</h3>
+          <ul className="divide-y">
+            {record.removed.map(({ id, text, results }) => (
+              <li key={id} className="py-2">
+                <details>
+                  <summary className="cursor-pointer thumb:py-2.5">{text}</summary>
+                  <Answers results={results} />
+                </details>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <details className="mt-4 text-sm">
         <summary className="cursor-pointer thumb:py-3">How this is worked out</summary>
         <HowWorkedOut {...record} />
@@ -193,14 +208,20 @@ function Part({ text, state, onWord, results }: PartDetails) {
         {/* A summary that is a flex box has no arrow. */}
         <span className="inline-flex w-[calc(100%-1.25rem)] items-baseline gap-3 align-top">{heading}</span>
       </summary>
-      <ol aria-label="Answers" className="mt-2 space-y-4 pl-5">
-        {results.map((result) => (
-          <li key={result._id}>
-            <Answer {...result} />
-          </li>
-        ))}
-      </ol>
+      <Answers results={results} />
     </details>
+  );
+}
+
+function Answers({ results }: { results: Result[] }) {
+  return (
+    <ol aria-label="Answers" className="mt-2 space-y-4 pl-5">
+      {results.map((result) => (
+        <li key={result._id}>
+          <Answer {...result} />
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -258,7 +279,7 @@ function HowWorkedOut({ estimate, counted: count, corrections }: ConceptDetails)
       {last && (
         <p>
           {last.says === "i_know_this"
-            ? `Your word set it to ${threshold}%, and every Part counts as passed. Only answers after that count.`
+            ? `Your word set it to ${threshold}%, with every Part there was then as passed. Only answers after that count.`
             : "Your word started it again from nothing. Only answers after that count."}
         </p>
       )}
@@ -271,8 +292,8 @@ function HowWorkedOut({ estimate, counted: count, corrections }: ConceptDetails)
         learning something from each counted answer ({LEARN * 100}%).
       </p>
       <p>
-        A Concept is mastered at {threshold}% with every Part passed. After that, only a miss or your own
-        word takes that back.
+        A Concept is mastered at {threshold}% with every Part passed. After that, only a miss, your own word or a
+        Part that you add takes that back.
       </p>
     </div>
   );
