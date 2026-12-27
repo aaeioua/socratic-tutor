@@ -1,14 +1,17 @@
 "use client";
 
-import { useConvex, useMutation, useQuery } from "convex/react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useConvex, useQuery } from "convex/react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SyntheticEvent } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { PageText } from "@/components/page-text";
 import { Button } from "@/components/ui/button";
 import { openPdf } from "@/lib/open-pdf";
+import { useNarrow } from "@/lib/phone";
+import { usePageState } from "@/lib/reader";
 import type { Cited } from "@/lib/reader";
 import { cn } from "@/lib/utils";
 import { sure } from "../../convex/checks";
@@ -16,6 +19,8 @@ import { sure } from "../../convex/checks";
 type BookProps = {
   source: Id<"sources">;
   name: string;
+  /** How many pages it has, once that is known. */
+  pageCount?: number;
   /** The page's place in the file. */
   page: number;
   /** The Citation that opened it, whose lines are highlighted on its page. */
@@ -23,25 +28,36 @@ type BookProps = {
   onTurn: (page: number) => void;
 };
 
-/** A Source's original pages, one at a time. */
-export function Book({ source, name, page: asked, cited, onTurn }: BookProps) {
-  const fileUrl = useQuery(api.sources.fileUrl, { source });
+/** A Source's original pages, one at a time. On a phone, first their text, which can be read there. */
+export function Book({ source, name, pageCount, page: asked, cited, onTurn }: BookProps) {
+  const narrow = useNarrow();
+  // On a phone, undefined until the Learner first asks for it.
+  const [wantsOriginal, setWantsOriginal] = useState<boolean>();
+  const isText = narrow && !wantsOriginal;
+  const fileUrl = useQuery(api.sources.fileUrl, isText && wantsOriginal === undefined ? "skip" : { source });
   const { pdf, failed, openAgain } = usePdf(fileUrl);
   // Only this page: the ones around it may be fine.
   const [undrawable, setUndrawable] = useState<number>();
+  const lastPage = isText ? pageCount : pdf?.numPages;
   // The file may have been replaced by a shorter one.
-  const page = Math.min(asked, pdf?.numPages ?? asked);
+  const page = Math.min(asked, lastPage ?? asked);
   const mayHaveErrors = usePageState(source, page) === "may_have_errors";
+  const citedHere = cited?.page === page ? cited : undefined;
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-1 border-b bg-background px-3 py-2">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</h2>
+        {narrow && (
+          <Button variant="outline" onClick={() => setWantsOriginal(isText)}>
+            {isText ? "Original" : "Text"}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
           aria-label="Previous page"
-          disabled={!pdf || page <= 1}
+          disabled={lastPage === undefined || page <= 1}
           onClick={() => onTurn(page - 1)}
         >
           <ChevronLeft />
@@ -51,18 +67,20 @@ export function Book({ source, name, page: asked, cited, onTurn }: BookProps) {
           variant="ghost"
           size="icon"
           aria-label="Next page"
-          disabled={!pdf || page >= pdf.numPages}
+          disabled={lastPage === undefined || page >= lastPage}
           onClick={() => onTurn(page + 1)}
         >
           <ChevronRight />
         </Button>
       </div>
-      {mayHaveErrors && (
+      {mayHaveErrors && !isText && (
         <p role="status" className="border-b bg-background px-4 py-2 text-sm text-muted-foreground">
           The app couldn&apos;t read this page well, so what the tutor says about it may have errors.
         </p>
       )}
-      {failed || undrawable === page ? (
+      {isText ? (
+        <PageText key={page} source={source} page={page} cited={citedHere} />
+      ) : failed || undrawable === page ? (
         <div role="alert" className="p-6">
           <p>The page couldn&apos;t be shown.</p>
           <Button
@@ -80,23 +98,13 @@ export function Book({ source, name, page: asked, cited, onTurn }: BookProps) {
         <PageDrawing
           pdf={pdf}
           page={page}
-          cited={cited?.page === page ? cited : undefined}
+          cited={citedHere}
+          canEnlarge={narrow}
           onFail={setUndrawable}
         />
       )}
     </div>
   );
-}
-
-/** How the vision model did with a page. One that it hasn't read yet goes first from now on. */
-function usePageState(source: Id<"sources">, page: number) {
-  const state = useQuery(api.pages.state, { source, n: page });
-  const opened = useMutation(api.pages.opened);
-  useEffect(() => {
-    // Without it, the page is only read later.
-    if (state === "waiting") opened({ source, n: page }).catch(console.error);
-  }, [state, opened, source, page]);
-  return state;
 }
 
 /** Opens the file, and lets go of it when the book is closed. */
@@ -131,19 +139,29 @@ function usePdf(fileUrl: string | undefined) {
   };
 }
 
+// An iPhone shows nothing of a larger drawing.
+const MOST_DOTS = 16_000_000;
+const MOST_TIMES = 3;
+
 function PageDrawing(props: {
   pdf?: PDFDocumentProxy;
   page: number;
   cited?: Cited;
+  /** Whether it can be made larger than the window. */
+  canEnlarge: boolean;
   onFail: (page: number) => void;
 }) {
-  const { pdf, page, cited, onFail } = props;
+  const { pdf, page, cited, canEnlarge, onFail } = props;
   const holder = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   // Its size is in points, as the places of its text are.
   const [drawn, setDrawn] = useState<{ page: number; width: number; height: number }>();
   const isDrawn = drawn?.page === page;
+  const [enlarged, setEnlarged] = useState(1);
+  const times = canEnlarge ? enlarged : 1;
+  // The middle of the view, as a share of what scrolls, while its size changes.
+  const middle = useRef<{ x: number; y: number }>(undefined);
   const lines = useQuery(
     api.pages.highlight,
     cited ? { source: cited.source, n: page, words: cited.words } : "skip",
@@ -164,7 +182,10 @@ function PageDrawing(props: {
         const original = await pdf.getPage(page);
         if (stale) return;
         const size = original.getViewport({ scale: 1 });
-        const scale = (width * window.devicePixelRatio) / size.width;
+        const scale = Math.min(
+          (width * window.devicePixelRatio) / size.width,
+          Math.sqrt(MOST_DOTS / (size.width * size.height)),
+        );
         const viewport = original.getViewport({ scale });
         // A new one each time, so that the last page stays until this one is ready.
         const canvas = document.createElement("canvas");
@@ -195,6 +216,23 @@ function PageDrawing(props: {
     sure(scroller.current).scrollTo(0, 0);
   }, [page]);
 
+  function enlarge(to: number) {
+    const view = sure(scroller.current);
+    middle.current = {
+      x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
+      y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight,
+    };
+    setEnlarged(to);
+  }
+
+  useLayoutEffect(() => {
+    if (!middle.current) return;
+    const { x, y } = middle.current;
+    const view = sure(scroller.current);
+    view.scrollTo(x * view.scrollWidth - view.clientWidth / 2, y * view.scrollHeight - view.clientHeight / 2);
+    middle.current = undefined;
+  }, [times]);
+
   // How far down the page the cited lines begin, once there is a page to scroll.
   const [first] = lines ?? [];
   const citedAt = isDrawn && first ? first.y / drawn.height : undefined;
@@ -206,47 +244,73 @@ function PageDrawing(props: {
   }, [cited, citedAt]);
 
   return (
-    // Always with its scroll bar. Coming and going, it would change the width.
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-scroll p-4 max-md:p-2">
-      {drawn === undefined && (
-        <p role="status" className="text-muted-foreground">
-          Opening the book…
-        </p>
-      )}
-      <div className="relative">
-        <div
-          ref={holder}
-          role="img"
-          aria-label="The book's page"
-          aria-busy={!isDrawn}
-          className={cn(
-            "shadow-sm",
-            // The page before it, if this one takes a while.
-            !isDrawn && "opacity-30 transition-opacity delay-300",
-          )}
-        />
-        {isDrawn && lines && lines.length > 0 && (
-          // Blended as one, so that lines that touch don't darken each other.
-          <div
-            role="img"
-            aria-label="The cited lines"
-            className="pointer-events-none absolute inset-0 mix-blend-multiply"
-          >
-            {lines.map(({ x, y, width, height }) => (
-              <div
-                key={`${x} ${y}`}
-                className="absolute rounded-xs bg-yellow-200"
-                style={{
-                  left: `${(x / drawn.width) * 100}%`,
-                  top: `${(y / drawn.height) * 100}%`,
-                  width: `${(width / drawn.width) * 100}%`,
-                  height: `${(height / drawn.height) * 100}%`,
-                }}
-              />
-            ))}
-          </div>
+    <div className="relative flex min-h-0 flex-1">
+      {/* Always with its scroll bar. Coming and going, it would change the width. */}
+      <div ref={scroller} className="min-w-0 flex-1 overflow-y-scroll p-4 max-md:p-2">
+        {drawn === undefined && (
+          <p role="status" className="text-muted-foreground">
+            Opening the book…
+          </p>
         )}
+        <div className="relative" style={{ width: `${times * 100}%` }}>
+          <div
+            ref={holder}
+            role="img"
+            aria-label="The book's page"
+            aria-busy={!isDrawn}
+            className={cn(
+              "shadow-sm",
+              // The page before it, if this one takes a while.
+              !isDrawn && "opacity-30 transition-opacity delay-300",
+            )}
+          />
+          {isDrawn && lines && lines.length > 0 && (
+            // Blended as one, so that lines that touch don't darken each other.
+            <div
+              role="img"
+              aria-label="The cited lines"
+              className="pointer-events-none absolute inset-0 mix-blend-multiply"
+            >
+              {lines.map(({ x, y, width, height }) => (
+                <div
+                  key={`${x} ${y}`}
+                  className="absolute rounded-xs bg-yellow-200"
+                  style={{
+                    left: `${(x / drawn.width) * 100}%`,
+                    top: `${(y / drawn.height) * 100}%`,
+                    width: `${(width / drawn.width) * 100}%`,
+                    height: `${(height / drawn.height) * 100}%`,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+      {canEnlarge && (
+        <div className="absolute right-4 bottom-4 flex gap-2">
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Make smaller"
+            className="shadow-md"
+            disabled={times <= 1}
+            onClick={() => enlarge(times - 1)}
+          >
+            <ZoomOut />
+          </Button>
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Enlarge"
+            className="shadow-md"
+            disabled={times >= MOST_TIMES}
+            onClick={() => enlarge(times + 1)}
+          >
+            <ZoomIn />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

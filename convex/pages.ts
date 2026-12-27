@@ -22,6 +22,8 @@ import { sure } from "./checks";
 import { piecesWith } from "./highlight";
 import type { Attempt } from "./jobs";
 import { requireOwner, requireSource } from "./owner";
+import { bestText } from "./pageReading";
+import { quoteOf } from "./quote";
 import schema, { problem } from "./schema";
 import { savePassages } from "./sourceText";
 
@@ -105,6 +107,38 @@ export const highlight = query({
     if (!page) return [];
     const lines = piecesWith(words, page, await piecesOn(ctx, source, n));
     return lines.map(({ x, y, width, height }) => ({ x, y, width, height }));
+  },
+});
+
+/**
+ * The best text there is of a page, and how far it can be trusted: read by the vision
+ * model, waiting for it, read badly by it, or not meant for it, as far as is known. With
+ * the words of a Citation, also the lines around them, unless they aren't on the page.
+ * There is none until the page has been reached.
+ */
+export const text = query({
+  args: { source: v.id("sources"), n: v.number(), words: v.optional(v.string()) },
+  returns: v.union(
+    v.null(),
+    v.object({
+      book: v.string(),
+      printed: v.string(),
+      text: v.string(),
+      state: v.union(v.literal("read"), v.literal("waiting"), v.literal("may_have_errors"), v.literal("unread")),
+      cited: v.union(v.null(), v.object({ words: v.string(), quote: v.string() })),
+    }),
+  ),
+  handler: async (ctx, { source, n, words }) => {
+    const owner = await requireOwner(ctx);
+    const { name: book } = await requireSource(ctx, owner, source);
+    const page = await pageOf(ctx, source, n);
+    if (!page) return null;
+    const { printed, status } = page;
+    const job = await pageJob(ctx, source, n);
+    const isToBeRead = job !== null && !isOver(job);
+    const state = status !== "waiting" ? status : isToBeRead ? ("waiting" as const) : ("unread" as const);
+    const cited = words === undefined ? null : quoteOf(words, page);
+    return { book, printed, text: bestText(page).text, state, cited };
   },
 });
 

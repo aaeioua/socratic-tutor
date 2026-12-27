@@ -1,6 +1,6 @@
 # Book
 
-The Learner reads a Source's original pages in the right panel, beside the Thread. A large book opens as fast as a small one.
+The Learner reads a Source's original pages in the right panel, beside the Thread. A large book opens as fast as a small one. On a phone the book opens as text, with the original one tap away.
 
 ## Sub-features
 
@@ -10,6 +10,7 @@ The Learner reads a Source's original pages in the right panel, beside the Threa
 - `book-early` opens a book before its text has been read.
 - `book-place` comes back to the same page after closing the panel or reloading.
 - `book-cut-off` waits for a page while Convex is stopped.
+- `book-text` shows a page's text on a phone, and how far it can be trusted.
 
 ## How to get to it (user POV)
 
@@ -26,6 +27,7 @@ Preconditions:
 - **Go to a number.** The file has three pages. Run `$V fill "Page number" 7`, `$V press Enter`, `sleep 1` and `$V look`. Prints `textbox "Page number" value="7"` and `button "Next page" disabled`.
 - **No such number.** Run `$V fill "Page number" 99`, `$V press Enter` and `$V wait "No page is numbered 99."`. The panel says so.
 - **Same page again.** Run `$V click button "Close the panel"`, `$V click button "Open the book and Concepts"`, `sleep 1` and `$V look`. Prints `textbox "Page number" value="7"`. Run `$V eval 'location.reload()'`, `sleep 3` and `$V look`. Prints `textbox "Page number" value="7"`.
+- **On a phone.** Run `$V resize 390 844`, `$V eval 'location.reload()'`, `sleep 2`, `$V click button "Open the book and Concepts"`, `$V wait "straight from the PDF"`, `$V proof book-text` and `$V look`. Prints `button "Original"`, `textbox "Page number" value="7"` and `button "Next page" disabled`. The picture shows the page's text under a line that says formulas may be wrong. Run `$V resize 1400 900`, `$V eval 'location.reload()'`, `sleep 2` and `$V look`. Prints `textbox "Page number" value="7"`. Prints no `button "Original"`.
 - **Before it is read.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Long text 4000)"`, `$V click button "Read"`, `$V fill "Page number" 9`, `$V press Enter`, `$V wait "The page numbers aren't known until the book has been read."` and `$V proof book-early`. The picture shows the first page drawn.
 - **Convex stopped.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Heavy heavy 6)"`, `$V click button "Read"`, `sleep 2`, `$V compose kill convex`, `$V click button "Next page"`, `$V click button "Next page"`, `$V click button "Next page"`, `sleep 5` and `$V proof book-cut-off`. The picture shows the old page, faded. Run `$V compose start convex`, `sleep 20` and `$V proof book-back`. The picture shows the line of page 8, which came by itself.
 

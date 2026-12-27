@@ -115,10 +115,18 @@ function placeOf({ tag, number, words }: { tag?: string; number: string; words: 
 
 /** The sentence that a text ends with, together with the formulas on lines of their own after it. */
 function lastSentence(text: string) {
-  // The full stops and line breaks in a formula end nothing.
-  const plain = text.replaceAll(FORMULA, (formula) => "$".repeat(formula.length));
-  const starts = [...plain.matchAll(NEXT_SENTENCE)].map((gap) => gap.index + gap[0].length);
-  return text.slice(starts.findLast((at) => /[^\s$.,;:]/.test(plain.slice(at)))).trim();
+  const plain = withoutFormulas(text);
+  return text.slice(sentenceStarts(text).findLast((at) => /[^\s$.,;:]/.test(plain.slice(at)))).trim();
+}
+
+/** Where each sentence or line of a text begins, but for the first. */
+export function sentenceStarts(text: string) {
+  return [...withoutFormulas(text).matchAll(NEXT_SENTENCE)].map((gap) => gap.index + gap[0].length);
+}
+
+/** A text of the same length, because the full stops and line breaks in a formula end nothing. */
+export function withoutFormulas(text: string) {
+  return text.replaceAll(FORMULA, (formula) => "$".repeat(formula.length));
 }
 
 /**

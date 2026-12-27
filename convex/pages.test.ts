@@ -492,6 +492,29 @@ test("the page that the Learner opened last goes first", async () => {
   await app.inProgress(4, 5, 6, 7, 9);
 });
 
+test("a page's text says how far it can be trusted, and the better text takes its place", async () => {
+  const app = learnerApp();
+  const { source, groups } = await app.withBook(book({ plain: [4] }));
+  app.answerWith((page) => [page === 2 ? refusal : readWell(page)]);
+  app.hold();
+  const text = (n: number) => app.learner.query(api.pages.text, { source, n });
+  expect(await text(1)).toMatchObject({ state: "unread" });
+
+  await app.start(groups);
+  await app.inProgress(1, 2, 3, 5, 6);
+  // One that is being read, and one that isn't yet.
+  for (const n of [1, 7]) {
+    expect(await text(n)).toMatchObject({ state: "waiting", text: expect.stringContaining(`Page ${n} ends`) });
+  }
+  // This one has nothing that LiteParse gets wrong.
+  expect(await text(4)).toMatchObject({ state: "unread" });
+  app.answer();
+  await app.finished(source);
+
+  expect(await text(1)).toMatchObject({ state: "read", text: readWell(1) });
+  expect(await text(2)).toMatchObject({ state: "may_have_errors", text: expect.stringContaining("Page 2 ends") });
+});
+
 test("a message that the Learner sends goes ahead of the pages", async () => {
   const app = learnerApp();
   const { project, source, groups } = await app.withBook();

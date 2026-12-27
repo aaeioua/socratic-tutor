@@ -19,7 +19,8 @@ export async function openPdf(fileUrl: string, { signal, onFail }: Options) {
   const url = `/file/${new URL(fileUrl).pathname.split("/").at(-1)}`;
   const [pdfjs, first] = await Promise.all([
     // Only when a book is opened, because it is large and needs a browser.
-    import("pdfjs-dist"),
+    // Its build for older browsers, because the other needs the newest, which many phones lack.
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
     fetchPart(url, 0, PART, signal),
   ]);
   // The book may have been closed meanwhile, and its listener below would come too late.
@@ -59,7 +60,7 @@ async function fetchPart(url: string, begin: number, end: number, signal: AbortS
       status = answer.status;
       if (status === 206) {
         const fileSize = Number(sure(answer.headers.get("Content-Range")).split("/")[1]);
-        return { bytes: await answer.bytes(), fileSize };
+        return { bytes: new Uint8Array(await answer.arrayBuffer()), fileSize };
       }
     } catch {
       signal.throwIfAborted();

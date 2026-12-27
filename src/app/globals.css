@@ -107,6 +107,23 @@
       @apply whitespace-pre-line;
     }
 
+    /* A book's break only where its paper ended. */
+    &.from-book p {
+      @apply whitespace-normal;
+    }
+
+    mark {
+      @apply rounded-xs bg-yellow-200 text-inherit dark:bg-yellow-500/35;
+    }
+
+    table {
+      @apply block w-fit max-w-full overflow-x-auto;
+    }
+
+    :is(th, td) {
+      @apply border px-2 py-1 text-left wrap-normal;
+    }
+
     :is(h1, h2, h3, h4, h5, h6) {
       @apply font-semibold;
     }

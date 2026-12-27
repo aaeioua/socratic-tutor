@@ -52,7 +52,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Report a reply](report-a-reply.md): say what is wrong with a reply, have the tutor check a judgement again, and export the reply.
 - [Through a Chapter](through-a-chapter.md): the Concept a Chapter's Thread offers first, going on to the next, and "Work on this".
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.
-- [Citations](citations.md): press a page number in a reply, and see the cited lines highlighted.
+- [Citations](citations.md): press a page number in a reply, and see the cited lines highlighted, or on a phone the lines, the page's text and the original.
 - [Backups](backups.md): the daily copy in the backups folder, and the line that says one failed.
 - [When the app can't open](cannot-open.md): the pages for missing data and for a version older than the data, and restoring a Backup.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.

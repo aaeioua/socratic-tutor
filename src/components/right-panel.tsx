@@ -60,6 +60,7 @@ export function RightPanel(props: {
               key={book._id}
               source={book._id}
               name={book.name}
+              pageCount={book.pageCount}
               page={place.pages[book._id] ?? 1}
               cited={cited?.source === book._id ? cited : undefined}
               onTurn={(page) => place.turnTo(book._id, page)}

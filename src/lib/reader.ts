@@ -1,5 +1,7 @@
+import { useMutation, useQuery } from "convex/react";
 import { useParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
+import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Citation } from "../../convex/citations";
 
@@ -38,7 +40,7 @@ export type Cited = Pick<Citation, "source" | "page" | "words">;
 type Panel = {
   /** Shows a Source at one of its pages, or where the Learner left it. */
   openBook: (source: Id<"sources">, page?: number) => void;
-  /** Shows the page of a Citation, with the lines that it points to. */
+  /** Shows the page of a Citation, or on a phone its text, with the lines that it points to. */
   openCitation: (cited: Cited) => void;
   /** Shows the Concepts of one Chapter. */
   openConcepts: (chapter: ChapterShown) => void;
@@ -59,3 +61,14 @@ const PanelContext = createContext<Panel>({
 /** Lets a page of the Project choose what the right panel shows. */
 export const PanelProvider = PanelContext.Provider;
 export const usePanel = () => useContext(PanelContext);
+
+/** How the vision model did with a page. One that it hasn't read yet goes first from now on. */
+export function usePageState(source: Id<"sources">, page: number) {
+  const state = useQuery(api.pages.state, { source, n: page });
+  const opened = useMutation(api.pages.opened);
+  useEffect(() => {
+    // Without it, the page is only read later.
+    if (state === "waiting") opened({ source, n: page }).catch(console.error);
+  }, [state, opened, source, page]);
+  return state;
+}
