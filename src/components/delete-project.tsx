@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { counted } from "@/lib/counted";
 import { messageOf } from "@/lib/message-of";
+import { nothingToLose } from "@/lib/unsaved";
 
 type Contents = FunctionReturnType<typeof api.projects.contents>;
 
@@ -33,7 +34,7 @@ export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; nam
     setContents(undefined);
     setProblem(undefined);
     try {
-      setContents(await count({ project }));
+      setContents(await nothingToLose(count({ project })));
     } catch (error) {
       setProblem(messageOf(error, "The app couldn't look up what is in this Project. Close this and try again."));
     }

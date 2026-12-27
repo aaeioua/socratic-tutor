@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { fieldsOf } from "../../convex/checks";
 import { Button } from "@/components/ui/button";
+import { askBeforeLeaving } from "@/lib/unsaved";
 
 /** Holds the live connection, and shows its children once it is signed in. */
 export function Connection({ children }: { children: ReactNode }) {
@@ -12,7 +13,8 @@ export function Connection({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Through the app, at whatever address the Learner opened.
-    const opened = new ConvexReactClient(`${location.origin}/convex`);
+    const opened = new ConvexReactClient(`${location.origin}/convex`, { unsavedChangesWarning: false });
+    const stopAsking = askBeforeLeaving(opened);
     // oxlint-disable-next-line react/set-state-in-effect -- It has to be opened and closed by the same effect.
     setClient(opened);
     // A sign-in that ends takes the live connection along. This finds out at once, not with the next token.
@@ -21,6 +23,7 @@ export function Connection({ children }: { children: ReactNode }) {
     });
     return () => {
       unsubscribe();
+      stopAsking();
       void opened.close();
     };
   }, []);

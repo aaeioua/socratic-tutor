@@ -16,6 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { exportReplies } from "@/lib/export-replies";
 import { messageOf } from "@/lib/message-of";
+import { nothingToLose } from "@/lib/unsaved";
 
 /** Asks before it deletes the Thread, and says what goes and what stays. It goes from the page with its Thread. */
 export function DeleteThread(props: {
@@ -34,7 +35,7 @@ export function DeleteThread(props: {
   const [problem, setProblem] = useState<string>();
 
   useEffect(() => {
-    findFlagged({ thread }).then(setFlagged, (error: unknown) => {
+    nothingToLose(findFlagged({ thread })).then(setFlagged, (error: unknown) => {
       setProblem(messageOf(error, "The app couldn't look up which replies you reported. Close this and try again."));
     });
   }, [findFlagged, thread]);

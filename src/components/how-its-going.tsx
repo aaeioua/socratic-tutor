@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { ENOUGH_PASSED, ENOUGH_REVIEWS, FIRST_GAP } from "../../convex/reviewDates";
 import { messageOf } from "@/lib/message-of";
+import { nothingToLose } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 type Measures = FunctionReturnType<typeof api.measures.get>;
@@ -51,7 +52,7 @@ export function HowItsGoing() {
   const [problem, setProblem] = useState<string>();
 
   useEffect(() => {
-    count().then(setMeasures, (error: unknown) =>
+    nothingToLose(count()).then(setMeasures, (error: unknown) =>
       setProblem(messageOf(error, "The app couldn't count this. Reload the page to try again.")),
     );
   }, [count]);

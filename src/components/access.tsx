@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
 import { ProblemText } from "@/components/problem";
+import { nothingToLose } from "@/lib/unsaved";
 
 type Found = FunctionReturnType<typeof api.access.check>;
 
@@ -24,7 +25,7 @@ export function AccessCheck({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // If the check itself fails, what was last known stays, and a message will say what is wrong.
-    const look = (resume: boolean) => void check({ resume }).then(setAccess, () => undefined);
+    const look = (resume: boolean) => void nothingToLose(check({ resume })).then(setAccess, () => undefined);
     const lookAgain = () => look(false);
     // The Learner comes back from the terminal where they signed in.
     const comeBack = () => look(true);

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Citation } from "../../convex/citations";
+import { nothingToLose } from "@/lib/unsaved";
 
 type Place = {
   /** The Source last opened as the book. */
@@ -68,7 +69,7 @@ export function usePageState(source: Id<"sources">, page: number) {
   const opened = useMutation(api.pages.opened);
   useEffect(() => {
     // Without it, the page is only read later.
-    if (state === "waiting") opened({ source, n: page }).catch(console.error);
+    if (state === "waiting") nothingToLose(opened({ source, n: page })).catch(console.error);
   }, [state, opened, source, page]);
   return state;
 }
