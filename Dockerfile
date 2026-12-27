@@ -8,7 +8,8 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 # What pdf.js fetches while it draws a page. The page policy allows only the app's own.
 RUN mkdir -p public/pdfjs && cd node_modules/pdfjs-dist && \
-  cp -r legacy/build/pdf.worker.min.mjs cmaps standard_fonts wasm /app/public/pdfjs/
+  cp -r legacy/build/pdf.worker.min.mjs cmaps standard_fonts wasm /app/public/pdfjs/ && \
+  cp /app/src/lib/pdf-worker.mjs /app/public/pdfjs/
 RUN npx next build && rm -rf .next/cache && npm prune --omit=dev --no-audit --no-fund
 # Builds for another kind of Linux, 300 MB of them Claude Code, and the canvas that
 # pdf.js uses outside a browser.

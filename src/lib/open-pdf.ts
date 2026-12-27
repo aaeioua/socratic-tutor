@@ -27,7 +27,7 @@ export async function openPdf(fileUrl: string, { signal, onFail }: Options) {
   ]);
   // The book may have been closed meanwhile, and its listener below would come too late.
   signal.throwIfAborted();
-  pdfjs.GlobalWorkerOptions.workerSrc = `${FILES}pdf.worker.min.mjs`;
+  pdfjs.GlobalWorkerOptions.workerSrc = `${FILES}pdf-worker.mjs`;
 
   // pdf.js can fetch by itself, but it never asks again for a part that failed.
   const parts = new pdfjs.PDFDataRangeTransport(first.fileSize, first.bytes);

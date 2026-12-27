@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Browser, HTTPResponse, Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { makePdf } from "../pdf";
@@ -142,3 +144,42 @@ test("a page that couldn't be fetched appears by itself once Convex is back", as
   await page.locator("nav a[href*='/sources/']").click();
   await waitForText(page, ", 1 Chapter", 60_000);
 }, 120_000);
+
+/** From now on, only so many more parts of a book's file arrive. */
+const holdBackParts = (arriving: number) =>
+  page.evaluate((arriving) => {
+    const original = window.fetch;
+    let left = arriving;
+    window.fetch = (url, init) => {
+      const range = new Headers(init?.headers).get("Range");
+      // Its start is what says how large it is.
+      if (!range || range.startsWith("bytes=0-") || left-- > 0) return original(url, init);
+      document.body.dataset["partHeld"] = "";
+      const { promise, reject } = Promise.withResolvers<Response>();
+      init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason));
+      return promise;
+    };
+  }, arriving);
+
+// pdf.js throws something else at each of these moments.
+test.each([0, 2])("a book that is closed while it loads, after %i more parts, leaves no error", async (arriving) => {
+  await chooseFile(page, "Judson.pdf", fs.readFileSync("sample/judson.pdf"));
+  const problems: unknown[] = [];
+  page.on("pageerror", (error) => problems.push(error));
+
+  await holdBackParts(arriving);
+  await press("Read");
+  await page.waitForSelector("body[data-part-held]");
+  await press("Close the panel");
+  // Errors would come a moment later.
+  await sleep(1000);
+  expect(problems).toEqual([]);
+});
+
+test("a book is shown where its worker can't start", async () => {
+  await chooseFile(page, "Algebra.pdf", makePdf(book(1)));
+  // pdf.js then does the worker's part on the page, with the same file.
+  await page.evaluate(() => void Object.defineProperty(window, "Worker", { value: undefined }));
+  await press("Read");
+  await expect.poll(pageDrawn, SOON).toBe(1);
+});
