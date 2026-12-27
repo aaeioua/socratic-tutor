@@ -10,6 +10,7 @@ import type { QueryCtx } from "./_generated/server";
 import { taughtConcepts } from "./bookList";
 import { sure } from "./checks";
 import { sendMessage } from "./messages";
+import { mergesIn, threadNow } from "./merges";
 import { requireOwner, requireProject, requireThread } from "./owner";
 import { longestDueFirst, startOfDay, toReview } from "./reviewDates";
 import type { Day } from "./reviewDates";
@@ -122,16 +123,20 @@ async function itemsFor(ctx: QueryCtx, project: Id<"projects">, today: Day, aske
 }
 
 /** What a Review has asked about, without what it skipped because that was answered in another Thread. */
-async function askedIn(ctx: QueryCtx, { _id: thread, review }: Doc<"threads">) {
+async function askedIn(ctx: QueryCtx, { _id: thread, project, review }: Doc<"threads">) {
   const { items } = sure(review);
+  const { membersOf, partNow } = await mergesIn(ctx, project);
   const isAsked = await Promise.all(
-    items.map(({ concept, part }) =>
-      ctx.db
-        .query("messages")
-        .withIndex("by_asked", (q) => q.eq("asked.concept", concept))
-        .filter((q) => q.and(q.eq(q.field("thread"), thread), q.eq(q.field("asked.part"), part)))
-        .first(),
-    ),
+    items.map(async ({ concept, part }) => {
+      for (const id of membersOf(concept)) {
+        const asked = ctx.db
+          .query("messages")
+          .withIndex("by_asked", (q) => q.eq("asked.concept", id))
+          .filter((q) => q.eq(q.field("thread"), thread));
+        for await (const one of asked) if (one.asked?.part && partNow(one.asked.part) === part) return true;
+      }
+      return false;
+    }),
   );
   return items.filter((_, i) => isAsked[i]);
 }
@@ -143,7 +148,7 @@ async function unfinishedReview(ctx: QueryCtx, project: Id<"projects">) {
     .withIndex("by_review", (q) => q.eq("project", project).eq("reviewDone", undefined).gt("review.begunAt", undefined))
     .order("desc");
   for await (const review of unfinished) {
-    const left = await leftInReview(ctx, review);
+    const left = await leftInReview(ctx, await threadNow(ctx, review));
     // The rest may have been answered in other Threads since.
     if (left.length > 0) return { thread: review._id, left: left.length };
   }

@@ -51,6 +51,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Edit a Concept](edit-a-concept.md): rename a Concept, add, reword and remove its Parts, and undo that.
 - [Change what a Concept needs](change-what-a-concept-needs.md): add and remove Prerequisites, and what happens when a link closes a loop.
 - [Delete a Concept](delete-a-concept.md): delete one with a confirmation, go on in its Thread, and bring it back.
+- [Merge two Concepts](merge-two-concepts.md): choose one to merge into another, change which Parts are the same, see the result first, and undo it.
 - [Due](due.md): when a mastered Concept is next to be reviewed, and the mark on one that is Due.
 - [Review](review.md): the line that offers a Review, its questions one Concept at a time, leaving it and going on.
 - [Report a reply](report-a-reply.md): say what is wrong with a reply, have the tutor check a judgement again, and export the reply.

@@ -142,6 +142,45 @@ test("a Concept is deleted after a question, and brought back from the end of th
   expect(await panel(page)).not.toContain("deleted Concept");
 });
 
+test("a Concept is merged into another once the Learner has seen the result, and the merge is undone", async () => {
+  const page = await openSample("computer");
+  await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
+  await page.locator(button("Index of a subgroup")).click();
+  await page.locator(button("I know this")).click();
+  await page.locator(button("Edit this Concept")).click();
+  const choose = async () => {
+    await write(page, "Merge another Concept into this one", "partition");
+    await page.locator(`ul[aria-label='Concepts found'] ${button("Cosets partition the group")}`).click();
+    await waitForText(page, "These are suggestions, which you can change.");
+  };
+  const partsAfter = () => page.$$eval("ul[aria-label='Parts after the merge'] > li", (all) => all.map((one) => one.innerText.split("\n").at(-1)));
+  await choose();
+  // The first Parts are taken for the same.
+  await expect.poll(partsAfter).toEqual(["On your word", "On your word", "Not asked yet"]);
+  expect(await panel(page)).toContain("Learning");
+
+  // The Learner says that they aren't, and thinks better of it.
+  await page.locator("::-p-aria([role='combobox'][name='why two overlapping left cosets of H are identical'])").fill("");
+  await expect.poll(partsAfter).toEqual(["On your word", "On your word", "Not asked yet", "Not asked yet"]);
+  await page.locator(button("Cancel")).click();
+  await page.waitForSelector(box("Name"));
+  await waitForText(page, "9 new Concepts are on your map.");
+
+  await choose();
+  await page.locator(button("Merge")).click();
+  await waitForText(page, "Merged with “Cosets partition the group”.");
+  await waitForText(page, "8 new Concepts are on your map.");
+  await page.waitForSelector(box("Part 3"));
+  await expect.poll(() => page.$(box("Part 4"))).toBeNull();
+
+  await page.locator(button("Undo")).click();
+  await waitForText(page, "9 new Concepts are on your map.");
+  await page.locator(button("Index of a subgroup")).click();
+  await page.locator(button("I don't know this")).click();
+  await page.locator(button("All Concepts")).click();
+  await page.waitForSelector(button("Cosets partition the group"));
+});
+
 test("on a phone, a long Part takes two lines, and nothing is wider than the screen", async () => {
   const page = await openSample("phone");
   await page.locator(button("Open the book and Concepts")).click();

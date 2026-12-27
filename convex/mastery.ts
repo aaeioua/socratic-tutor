@@ -3,7 +3,7 @@
  * Learner's corrections and edits. Results go by Bayesian Knowledge Tracing and a
  * pass on every Part, as ADR 0001 says. Nothing here knows the database.
  */
-import type { Change } from "./edits";
+import type { Change, Counting, Pairs } from "./edits";
 import type { PartId, PartState, Result } from "./policy";
 
 /** The chance that a Concept is known before any answer. */
@@ -22,6 +22,16 @@ export type Logged = Pick<Result, "part" | "kind" | "outcome">;
 /** The Learner's own word on a Concept, with the Parts it had then. */
 export type Correction = { says: "i_know_this" | "i_dont_know_this"; parts: PartId[] };
 
+/** Another Concept is merged into this one, with all that counted for it until then. */
+export type Joining = {
+  joins: Counting;
+  pairs: Pairs;
+  // The Parts that this one gets from it.
+  moved: PartId[];
+  // What was answered on both and said of them until then, in the order of time.
+  said: (Logged | Correction)[];
+};
+
 export type Standing = {
   status: "not_started" | "learning" | "mastered";
   // The probability that the Concept is known.
@@ -35,8 +45,20 @@ export type Standing = {
 };
 
 /** Where a Concept that began with these Parts stands after its log, oldest entry first. */
-export function standingFrom(parts: PartId[], log: (Logged | Correction | Change)[]): Standing {
-  return log.reduce(withEntry, startOf(parts));
+export function standingFrom(parts: PartId[], log: (Logged | Correction | Change | Joining)[]): Standing {
+  return log.reduce<Standing>((before, entry) => ("joins" in entry ? withJoined(before, entry) : withEntry(before, entry)), startOf(parts));
+}
+
+/**
+ * Where it stands once another Concept is merged into it: as if every answer to either had been given
+ * to this one. If both were mastered it is too, although the Learner's word on one can have made the
+ * answers to the other count for less.
+ */
+export function withJoined(before: Standing, { joins, moved, said }: Joining): Standing {
+  const other = standingFrom(joins.parts, joins.log);
+  const merged = said.reduce(withEntry, startOf([...before.parts.map(({ id }) => id), ...moved]));
+  if (before.status !== "mastered" || other.status !== "mastered") return merged;
+  return { ...merged, status: "mastered", estimate: Math.max(merged.estimate, MASTERED_FROM) };
 }
 
 /** Where it stands before anything is known of it. */
@@ -54,7 +76,20 @@ export function startOf(parts: PartId[]): Standing {
 export function withEntry(before: Standing, entry: Logged | Correction | Change): Standing {
   if ("does" in entry) return withChange(before, entry);
   if (!("says" in entry)) return withResult(before, entry);
-  return entry.says === "i_know_this" ? withWord(before, entry.parts) : startOf(before.parts.map(({ id }) => id));
+  return entry.says === "i_know_this" ? withWord(before, entry.parts) : withoutWord(before, entry.parts);
+}
+
+/** Where it stands once the Learner has said that they don't know these Parts. Others may be there by a merge. */
+function withoutWord(before: Standing, unknown: PartId[]): Standing {
+  const isLeft = (id: PartId) => !unknown.includes(id);
+  const parts = before.parts.map((part) => (isLeft(part.id) ? part : { id: part.id, state: "untouched" as const }));
+  return {
+    status: parts.every(({ state }) => state === "untouched") ? "not_started" : "learning",
+    estimate: PRIOR,
+    parts,
+    asked: before.asked.filter(isLeft),
+    onWord: before.onWord.filter(isLeft),
+  };
 }
 
 /** Where it stands after an edit. New words change nothing, and neither moves the estimate. */
@@ -85,7 +120,8 @@ function meetsBar(estimate: number, parts: Standing["parts"]) {
 
 /** Where it stands once the Learner has said that they know these Parts, whatever came before. */
 function withWord(before: Standing, known: PartId[]): Standing {
-  const onWord = before.parts.map(({ id }) => id).filter((id) => known.includes(id));
+  // They may have said it before of others, which came by a merge.
+  const onWord = before.parts.map(({ id }) => id).filter((id) => known.includes(id) || before.onWord.includes(id));
   const parts = before.parts.map((part) => (known.includes(part.id) ? { ...part, state: "passed" as const } : part));
   return {
     // A Part that the Concept got later isn't covered.

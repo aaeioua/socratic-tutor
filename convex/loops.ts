@@ -27,10 +27,10 @@ export function loopIn(links: Link[], { concept, prerequisite }: Link): Concept[
 /**
  * Those of some links that have to go for the `fixed` ones to stand, which are the Learner's. Each
  * stays if it can, the first ones first. So if they are given oldest first, the one that goes from
- * a loop is the newest in it.
+ * a loop is the newest in it. One that repeats another or was removed goes too.
  */
-export function unfit<One extends Link>(some: One[], fixed: Link[]): One[] {
-  const mayJoin = linkCheck(fixed);
+export function unfit<One extends Link>(some: One[], fixed: Link[], removed: Link[] = []): One[] {
+  const mayJoin = linkCheck(fixed, removed);
   return some.filter((link) => !mayJoin(link));
 }
 

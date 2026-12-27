@@ -4,16 +4,17 @@
  * Nothing here knows the database or the time.
  */
 import { sure } from "./checks";
+import { inParts, partAfter } from "./edits";
 import type { Change } from "./edits";
-import { startOf, withEntry } from "./mastery";
-import type { Correction, Logged } from "./mastery";
+import { startOf, withEntry, withJoined } from "./mastery";
+import type { Correction, Joining, Logged } from "./mastery";
 import type { PartId } from "./policy";
 
 /** A day on a calendar, as the number of days from 1 January 1970 to it. */
 export type Day = number;
 
 /** An entry of the log that counts, with its time. */
-export type Dated = (Logged | Correction | Change) & { at: number };
+export type Dated = (Logged | Correction | Change | Joining) & { at: number };
 
 /** The day from which a Part is Due. Without one, it was missed and hasn't been passed since, so it can be reviewed at any time. */
 export type ReviewDate = { part: PartId; on?: Day };
@@ -74,23 +75,14 @@ function replay(parts: PartId[], log: Dated[], timeZone: string) {
   const dayOf = dayIn(timeZone);
   const planned = new Map<PartId, Planned>();
   const reviews: Reviewed[] = [];
-  let standing = startOf(parts);
-  // Since the last "I don't know this".
-  let everMastered = false;
-  for (const entry of log) {
-    standing = withEntry(standing, entry);
+  const { said, everMastered, left } = timeline(parts, log);
+  for (const { entry, everMastered } of said) {
     const day = dayOf(entry.at);
-    if ("does" in entry) {
-      // A Part that was removed has no date, and a new one gets its first by a pass.
-    } else if ("says" in entry) {
-      if (entry.says === "i_dont_know_this") {
-        planned.clear();
-        everMastered = false;
-      } else {
-        const now = after(GAP_ON_WORD, day);
-        for (const part of entry.parts) {
-          if (now.on > (planned.get(part)?.on ?? 0)) planned.set(part, now);
-        }
+    if ("says" in entry) {
+      const now = after(GAP_ON_WORD, day);
+      for (const part of entry.parts) {
+        if (entry.says === "i_dont_know_this") planned.delete(part);
+        else if (now.on > (planned.get(part)?.on ?? 0)) planned.set(part, now);
       }
     } else if (entry.outcome !== "not_counted") {
       const { gap, on = Infinity, afterMiss } = planned.get(entry.part) ?? { gap: FIRST_GAP };
@@ -101,9 +93,40 @@ function replay(parts: PartId[], log: Dated[], timeZone: string) {
       else if (isDue) planned.set(entry.part, after(longerThan(gap), day));
       else planned.set(entry.part, { ...after(gap, day), afterMiss });
     }
+  }
+  return { planned, everMastered, reviews, left };
+}
+
+type Said = {
+  entry: (Logged | Correction) & { at: number };
+  // Whether its Concept had been mastered before it, since the last "I don't know this".
+  everMastered: boolean;
+};
+
+/**
+ * The answers and corrections in a log. Until a merge, each of the two Concepts had been mastered or
+ * not by itself, so that its Parts keep their dates. A Part that was removed has no date, and a new
+ * one gets its first by a pass.
+ */
+function timeline(parts: PartId[], log: Dated[]): { said: Said[]; everMastered: boolean; left: PartId[] } {
+  let said: Said[] = [];
+  let everMastered = false;
+  let standing = startOf(parts);
+  for (const entry of log) {
+    if ("joins" in entry) {
+      const other = timeline(entry.joins.parts, entry.joins.log);
+      const theirs = other.said.map((one) => ({ ...one, entry: inParts(one.entry, (part) => partAfter(entry.pairs, part)) }));
+      said = [...said, ...theirs].toSorted((a, b) => a.entry.at - b.entry.at);
+      everMastered ||= other.everMastered;
+      standing = withJoined(standing, entry);
+    } else {
+      standing = withEntry(standing, entry);
+      if (!("does" in entry)) said.push({ entry, everMastered });
+      if ("says" in entry && entry.says === "i_dont_know_this") everMastered = false;
+    }
     everMastered ||= standing.status === "mastered";
   }
-  return { planned, everMastered, reviews, left: standing.parts.map(({ id }) => id) };
+  return { said, everMastered, left: standing.parts.map(({ id }) => id) };
 }
 
 function after(gap: Gap, day: Day) {

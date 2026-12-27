@@ -169,8 +169,10 @@ export function sizeOf(picture: string) {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-/** Answers any request for the Concept Map: for the Chapters, a Chapter's Concepts, or their Parts. */
+/** Answers any request for the Concept Map: for the Chapters, a Chapter's Concepts, their Parts, or those that two have in common. */
 function mapped(request: string): Step[] {
+  // Of two Concepts to be merged, the first Parts are the same.
+  if (idsOf("b", request).length > 0) return [1000, JSON.stringify({ pairs: [{ second: "b1", first: "a1" }] })];
   if (request.includes('<page n="')) return onePerPage(request);
   const concepts = idsOf("c", request).map((id) => ({
     id,

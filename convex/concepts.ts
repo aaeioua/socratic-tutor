@@ -3,7 +3,7 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import { bridge, clearBridges, ideaKey } from "./bridges";
+import { bridge, clearBridges, ideaKey, linkKey } from "./bridges";
 import { chaptersOf } from "./chapters";
 import {
   attempt,
@@ -19,7 +19,9 @@ import {
 import { sure } from "./checks";
 import type { Attempt } from "./jobs";
 import { isSame, linkCheck } from "./loops";
+import type { Link } from "./loops";
 import { PRIOR } from "./mastery";
+import { conceptNow, mergesIn, withHolders } from "./merges";
 import { requireChapter, requireOwner, requireProject, requireThread } from "./owner";
 import schema, { problem } from "./schema";
 
@@ -111,24 +113,24 @@ export const deleted = query({
 export function conceptsOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("concepts")
-    .withIndex("by_deleted", (q) => q.eq("project", project).eq("deleted", undefined))
+    .withIndex("by_shown", (q) => q.eq("project", project).eq("merged.into", undefined).eq("deleted", undefined))
     .take(MAX_CONCEPTS);
 }
 
-/** This Concept, unless it is deleted. */
+/** This Concept, unless it is deleted. A merged one is, if the one that it is part of now is. */
 export async function conceptOnMap(ctx: QueryCtx, id?: Id<"concepts">) {
   const concept = id && (await ctx.db.get(id));
-  return concept && !concept.deleted ? concept : null;
+  return concept && !(await conceptNow(ctx, concept)).deleted ? concept : null;
 }
 
 export function deletedOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("concepts")
-    .withIndex("by_deleted", (q) => q.eq("project", project).eq("deleted", true))
+    .withIndex("by_shown", (q) => q.eq("project", project).eq("merged.into", undefined).eq("deleted", true))
     .take(MAX_CONCEPTS);
 }
 
-/** Also the deleted ones, all in the order they were found, which deleting one doesn't change. */
+/** Also the deleted and the merged ones, all in the order they were found, which neither changes. */
 export function allConceptsOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("concepts")
@@ -136,9 +138,17 @@ export function allConceptsOf(ctx: QueryCtx, project: Id<"projects">) {
     .take(MAX_CONCEPTS);
 }
 
-/** The links on the map. */
+/**
+ * The links on the map, each once. Concepts that were merged can have had the same one. What the Learner
+ * said there wins over the app.
+ */
 export async function linksOf(ctx: QueryCtx, project: Id<"projects">) {
-  return (await linksBetweenShown(ctx, project)).filter(({ gone }) => !gone);
+  const links = await linksBetweenShown(ctx, project);
+  const removed = new Set(links.filter(({ gone }) => gone === "removed").map(linkKey));
+  const live = links.filter((link) => !link.gone && !(link.addedBy === "app" && removed.has(linkKey(link))));
+  const byLearner = live.toSorted((a, b) => Number(b.addedBy === "learner") - Number(a.addedBy === "learner"));
+  const shown = new Set([...Map.groupBy(byLearner, linkKey).values()].map(([first]) => sure(first)._id));
+  return live.filter(({ _id }) => shown.has(_id));
 }
 
 export async function deletedIds(ctx: QueryCtx, project: Id<"projects">) {
@@ -156,8 +166,23 @@ export async function linksBetweenShown(ctx: QueryCtx, project: Id<"projects">) 
   return (await allLinksOf(ctx, project)).filter((link) => isShown(link, deleted));
 }
 
-/** Also those that are gone, and those of deleted Concepts. */
-export function allLinksOf(ctx: QueryCtx, project: Id<"projects">) {
+/**
+ * Also those that are gone, and those of deleted Concepts. Each has the ends that it has now that
+ * Concepts were merged, and one between two that are the same Concept now is left out.
+ */
+export async function allLinksOf(ctx: QueryCtx, project: Id<"projects">) {
+  const links = await savedLinksOf(ctx, project);
+  const { isAny, conceptNow } = await mergesIn(ctx, project);
+  if (!isAny) return links;
+  return links.flatMap((link) => {
+    const concept = conceptNow(link.concept);
+    if (!("concept" in link.prerequisite)) return [{ ...link, concept }];
+    const needed = conceptNow(link.prerequisite.concept);
+    return needed === concept ? [] : [{ ...link, concept, prerequisite: { concept: needed } }];
+  });
+}
+
+function savedLinksOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("links")
     .withIndex("by_project", (q) => q.eq("project", project))
@@ -265,10 +290,10 @@ export const find = mutation({
 const chapterFields = { _id: v.id("chapters"), title, kind, firstPage, lastPage };
 
 /**
- * What a job needs to know: the Chapter and its book, the Concepts on the map and the
- * deleted ones, so that those aren't made anew, the ideas that wait for this Chapter, and
+ * What a job needs to know: the Chapter and its book, the Concepts on the map with the deleted
+ * and merged ones, so that those aren't made anew, the ideas that wait for this Chapter, and
  * what earlier tries have got done. The first reply gives a Concept by its place among these,
- * which stays the same when one is deleted or brought back.
+ * which stays the same when one is deleted, merged or brought back.
  */
 export const work = internalQuery({
   args: attempt,
@@ -335,7 +360,8 @@ const taught = { words: v.string(), page: v.optional(v.number()), pages: v.array
 
 /**
  * Puts a Chapter's new Concepts on the map and attaches its pages to the matched
- * ones, all at once. A deleted one that it teaches stays deleted. After a stretch of
+ * ones, all at once. A deleted one that it teaches stays deleted, and what it says of one that
+ * was merged goes to the one that this is part of now too. After a stretch of
  * a long Chapter, the job goes on from the page given as `next`.
  */
 export const finish = internalMutation({
@@ -354,15 +380,17 @@ export const finish = internalMutation({
     const { owner, project, source, chapter } = job;
 
     for (const { concept, ...taught } of matched) {
-      const { quotes, taughtFrom } = sure(await ctx.db.get(concept));
-      const others = await Promise.all(quotes.map((quote) => conceptsJob(ctx, quote.chapter)));
-      // A Chapter that was put off can be done after one that was started later.
-      const isLatest = others.every((other) => !other || other._creationTime <= job._creationTime);
-      await ctx.db.patch(concept, {
-        // The first quote says which Chapter it was found in, so this one goes last.
-        quotes: [...quotes, { source, chapter, ...taught }],
-        taughtFrom: isLatest ? source : taughtFrom,
-      });
+      for (const { _id, quotes, taughtFrom } of await withHolders(ctx, concept)) {
+        const others = await Promise.all(quotes.map((quote) => conceptsJob(ctx, quote.chapter)));
+        // A Chapter that was put off can be done after one that was started later.
+        const isLatest = others.every((other) => !other || other._creationTime <= job._creationTime);
+        await ctx.db.patch(_id, {
+          // The first quote says which Chapter it was found in, so this one goes last.
+          quotes: [...quotes, { source, chapter, ...taught }],
+          // What was merged into another is still taught from its own Source there.
+          taughtFrom: isLatest && _id === concept ? source : taughtFrom,
+        });
+      }
     }
     const ids: Id<"concepts">[] = [];
     for (const { name, can, parts, ...taught } of concepts) {
@@ -390,6 +418,8 @@ export const finish = internalMutation({
       waiting,
       reliedOn.map(({ links, concept }) => ({ links, concept: idOf(concept) })),
     );
+    const { conceptNow } = await mergesIn(ctx, project);
+    const now = ({ concept, prerequisite }: Link) => ({ concept: conceptNow(concept), prerequisite: conceptNow(prerequisite) });
     // One that the Learner removed gets its Concept too. So it isn't added again, and can still be brought back.
     for (const { _id, concept } of waiting.filter(({ gone }) => gone)) {
       const found = foundFor.get(_id);
@@ -398,24 +428,34 @@ export const finish = internalMutation({
         // An earlier stretch may have added it before it was known to be the same.
         for (const one of betweenConcepts(await allLinksOf(ctx, project)).filter(({ gone }) => !gone)) {
           const isFromHere = one.addedBy === "app" && one._creationTime > job._creationTime;
-          if (isFromHere && isSame(one, { concept, prerequisite: found })) await ctx.db.delete(one._id);
+          if (isFromHere && isSame(one, now({ concept, prerequisite: found }))) await ctx.db.delete(one._id);
         }
       } else if (found || next === undefined) await ctx.db.delete(_id);
     }
     const all = betweenConcepts(await allLinksOf(ctx, project));
+    const saved: Link[] = betweenConcepts(await savedLinksOf(ctx, project));
+    // Only because Concepts were merged does it say what another link does, or lead back to where it is from.
+    const isRepeatByMerge = (link: Link) =>
+      link.concept !== link.prerequisite &&
+      !saved.some((one) => isSame(one, link)) &&
+      (now(link).concept === now(link).prerequisite || saved.some((one) => isSame(now(one), now(link))));
     const mayJoin = linkCheck(
       all.filter(({ gone }) => !gone),
       all.filter(({ gone }) => gone === "removed"),
     );
     for (const { _id, concept } of waiting.filter(({ gone }) => !gone)) {
       const found = foundFor.get(_id);
-      if (found && mayJoin({ concept, prerequisite: found })) await ctx.db.patch(_id, { prerequisite: { concept: found } });
+      const link = found && { concept, prerequisite: found };
+      if (link && mayJoin(now(link))) await ctx.db.patch(_id, { prerequisite: { concept: found } });
+      // It is wanted again once the merge is undone.
+      else if (link && isRepeatByMerge(link)) await ctx.db.patch(_id, { prerequisite: { concept: found }, gone: "dropped" });
       // One that no Concept was found for may belong to the rest of the Chapter.
       else if (found || next === undefined) await ctx.db.delete(_id);
+      if (link) saved.push(link);
     }
     for (const link of links) {
       const [concept, needed] = [idOf(link.concept), idOf(link.prerequisite)];
-      if (mayJoin({ concept, prerequisite: needed })) await add({ ...link, concept, prerequisite: { concept: needed } });
+      if (mayJoin(now({ concept, prerequisite: needed }))) await add({ ...link, concept, prerequisite: { concept: needed } });
     }
     for (const { concept, chapter, section, idea, ...because } of earlier) {
       // Which of a started Chapter's Concepts it is can't be told here.

@@ -14,7 +14,8 @@ import { conceptOnMap } from "./concepts";
 import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
 import { newInstructions } from "./instructions";
-import { asOf, askedOn, misjudgedIn, logEnding, logOn, logResult, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
+import { asOf, askedOn, misjudgedIn, logEnding, logOn, logResult, ownerOf, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
+import { conceptNow, mergesIn } from "./merges";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { after, askedAgain, DEFAULT_STEPS, JUST_TELL_ME, mayMoveOn } from "./policy";
@@ -50,11 +51,12 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
     const ahead = thread.review ? { missing: [] } : await aheadIn(ctx, thread);
     const mastered = namesOf(await masteredIn(ctx, thread.project));
     const sent = freeTurnText({ lead, contents, instructions, ahead: inNames(ahead), mastered, disputed }, message);
-    return { lead, steps, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, given: undefined, next: undefined };
+    return { lead, steps, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, pagesAgain: undefined, given: undefined, next: undefined };
   }
 
-  const isNew = !hasPages(history, concept._id);
-  const opening = isNew || thread.opening === true;
+  const had = await pagesHadOf(ctx, history, concept);
+  const isNew = had !== "all";
+  const opening = had === "none" || thread.opening === true;
   const ahead = thread.review ? { next: await nextInReview(ctx, thread), missing: [] } : await aheadOf(ctx, concept);
   const state = await stateOf(ctx, thread, concept, { lead, ...steps, opening, next: ahead.next });
   const pages = isNew ? await conceptPages(ctx, concept) : undefined;
@@ -67,7 +69,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
       state,
       ahead: inNames(ahead),
       pages: pages?.taught,
-      record: opening || (thread.review && (await isAskedSince(ctx, thread, concept))) ? await recordOn(ctx, thread, concept) : undefined,
+      record: opening || isNew || (thread.review && (await isAskedSince(ctx, thread, concept))) ? await recordOn(ctx, thread, concept) : undefined,
       nextUp,
       disputed,
     },
@@ -81,6 +83,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
     hasContents,
     instructions: instructions?.now,
     pagesOf: isNew ? concept._id : undefined,
+    pagesAgain: had === "some" ? (true as const) : undefined,
     given: pages || nextUp ? given : undefined,
     next: ahead.next && nextUp && { concept: ahead.next._id, withPages: nextUp.pages !== undefined },
   };
@@ -112,7 +115,7 @@ async function nextUpFor(
   concept: Doc<"concepts">,
   history: History,
 ): Promise<NextUp & { given: ReturnType<typeof asGiven>[] }> {
-  const pages = hasPages(history, concept._id) ? undefined : await conceptPages(ctx, concept);
+  const pages = (await pagesHadOf(ctx, history, concept)) === "all" ? undefined : await conceptPages(ctx, concept);
   return {
     concept: inWords(concept),
     standing: standingOn(concept, await logOn(ctx, concept)),
@@ -123,14 +126,19 @@ async function nextUpFor(
 }
 
 /** Whether the Learner was asked about a Concept in another Thread since the last reply in this one. */
-async function isAskedSince(ctx: QueryCtx, { _id: thread }: Doc<"threads">, { _id: concept }: Doc<"concepts">) {
+async function isAskedSince(ctx: QueryCtx, { _id: thread, project }: Doc<"threads">, { _id: concept }: Doc<"concepts">) {
   const last = await lastReply(ctx, thread);
-  const asked = await ctx.db
-    .query("messages")
-    .withIndex("by_asked", (q) => q.eq("asked.concept", concept).gt("_creationTime", last?._creationTime ?? 0))
-    .filter((q) => q.neq(q.field("thread"), thread))
-    .first();
-  return asked !== null;
+  const { membersOf } = await mergesIn(ctx, project);
+  const asked = await Promise.all(
+    membersOf(concept).map((id) =>
+      ctx.db
+        .query("messages")
+        .withIndex("by_asked", (q) => q.eq("asked.concept", id).gt("_creationTime", last?._creationTime ?? 0))
+        .filter((q) => q.neq(q.field("thread"), thread))
+        .first(),
+    ),
+  );
+  return asked.some((one) => one !== null);
 }
 
 /** What a Thread knows of the others: what is mastered, and the questions asked on this Concept. */
@@ -156,12 +164,61 @@ function namesOf(concepts: Doc<"concepts">[]) {
 }
 
 /** Has the Thread go by what the Learner corrected, deleted or chose since the last reply was begun, now that they send a message. */
-export async function beginTurn(ctx: MutationCtx, before: Doc<"threads">, { disputes }: Said): Promise<Doc<"threads">> {
-  await ctx.db.patch(before._id, { before: teachingIn(before) });
+export async function beginTurn(ctx: MutationCtx, sentIn: Doc<"threads">, { disputes }: Said): Promise<Doc<"threads">> {
+  const before = await threadApart(ctx, sentIn);
+  await saveNow(ctx, { ...before, before: teachingIn(before) });
   const left = await withoutDeleted(ctx, before);
   const thread = await withoutReviewed(ctx, await afterCorrections(ctx, left), disputes !== undefined);
   // A dispute is about what came before, so what they chose waits for the message after it.
   return disputes ? thread : await beginChosen(ctx, thread);
+}
+
+/** Saves a Thread with its Concepts and Parts as they are now that some were merged, which is how it was read. */
+async function saveNow(ctx: MutationCtx, thread: Doc<"threads">) {
+  await ctx.db.patch(thread._id, { ...teachingIn(thread), before: thread.before, review: thread.review });
+}
+
+/** Saves a Thread as it is once a merge was undone. */
+export async function saveApart(ctx: MutationCtx, thread: Doc<"threads">) {
+  await saveNow(ctx, await threadApart(ctx, thread));
+}
+
+/**
+ * Where a Thread stands if a merge has been undone since it was saved: its open question goes to the
+ * Concept that has its Part, and so do those of a Review, which has back what the merge had left out.
+ */
+async function threadApart(ctx: QueryCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
+  const { review } = thread;
+  const ownerNow = async (id: Id<"concepts">, part: string) => {
+    const concept = sure(await ctx.db.get(id));
+    if (concept.parts.some((one) => one.id === part)) return id;
+    const owner = await ownerOf(ctx, concept, part);
+    // The Learner may only have removed it.
+    return (await conceptNow(ctx, owner))._id === id ? id : owner._id;
+  };
+  const items = await Promise.all((review?.items ?? []).map(async ({ concept, part }) => ({ concept: await ownerNow(concept, part), part })));
+  const conceptAt = async ({ concept, openQuestion }: NonNullable<Doc<"threads">["before"]>) => {
+    if (!concept) return undefined;
+    // The place that a Review has got to goes by its Concept.
+    const item = review && items[review.items.findLastIndex((one) => one.concept === concept)];
+    return item?.concept ?? (openQuestion ? await ownerNow(concept, openQuestion.part) : concept);
+  };
+  const concept = await conceptAt(thread);
+  const before = thread.before && { ...thread.before, concept: await conceptAt(thread.before) };
+  if (!review) return { ...thread, concept, before };
+
+  const merges = await mergesIn(ctx, thread.project);
+  const asked = new Set(items.map((one) => merges.conceptNow(one.concept)));
+  const repeats = [];
+  for (const one of review.repeats ?? []) {
+    const now = merges.conceptNow(one.concept);
+    if (thread.reviewDone || asked.has(now)) repeats.push(one);
+    else {
+      items.push(one);
+      asked.add(now);
+    }
+  }
+  return { ...thread, concept, before, review: { ...review, items, repeats: repeats.length > 0 ? repeats : undefined } };
 }
 
 /** Where a Thread stands in what it teaches, with what isn't there as undefined, so that a patch clears it. */
@@ -270,7 +327,8 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
   const { lead, ...steps } = settingsThen(thread, message);
   const ahead = await aheadOf(ctx, concept);
   const state = await stateOf(ctx, { ...thread, ...NOT_KEPT }, found, { until, lead, ...steps, opening: true });
-  const pages = hasPages(await historyOf(ctx, thread._id), concept._id) ? undefined : await conceptPages(ctx, concept);
+  const had = await pagesHadOf(ctx, await historyOf(ctx, thread._id), concept);
+  const pages = had === "all" ? undefined : await conceptPages(ctx, concept);
   return {
     answer: movedText({
       concept: inWords(concept),
@@ -361,13 +419,17 @@ export async function recordTurn(
     ...(explained && { explained: [...new Set([...(thread.explained ?? []), explained])] }),
   });
   if (turn.asked && !turn.stopped) {
-    await ctx.db.patch(reply._id, { asked: { concept: on, part: open?.part, question: turn.asked.question } });
+    // After a merge, it goes with the Concept that has its Part, as its result will.
+    const { _id } = open ? await ownerOf(ctx, movesOn ? sure(next) : concept, open.part) : { _id: on };
+    await ctx.db.patch(reply._id, { asked: { concept: _id, part: open?.part, question: turn.asked.question } });
   }
   // The answer came before the reply to it was begun, which a correction may have come after.
   const at = reply._creationTime;
   if (result) await logResult(ctx, concept, at, { ...result, model: sure(judged).model, message: reply._id });
   // After its result, so that the next result on the Part is that of another question.
   if (ending) await logEnding(ctx, concept, at, { ...ending, message: reply._id });
+  // A merge may have been undone while the reply was written.
+  await saveApart(ctx, sure(await ctx.db.get(thread._id)));
 }
 
 /**
@@ -405,9 +467,10 @@ function isAbout({ questionId }: Pick<Result, "questionId">, open: OpenQuestion)
 export async function withdrawMisread(ctx: MutationCtx, thread: Doc<"threads">, result: Pick<Result, "questionId"> & Pick<Doc<"log">, "_id" | "concept">) {
   await withdraw(ctx, result, "misread");
   const uncounted = (open?: OpenQuestion) => (open && isAbout(result, open) ? { ...open, missed: false, replySeen: "to_answer" as const } : open);
-  await ctx.db.patch(thread._id, {
+  await saveNow(ctx, {
+    ...thread,
     openQuestion: uncounted(thread.openQuestion),
-    ...(thread.before && { before: { ...thread.before, openQuestion: uncounted(thread.before.openQuestion) } }),
+    before: thread.before && { ...thread.before, openQuestion: uncounted(thread.before.openQuestion) },
   });
 }
 
@@ -438,7 +501,9 @@ function stateThen(thread: Doc<"threads">, message: Doc<"messages">, reply: Doc<
     // The empty reply was made in the same moment.
     until: reply._creationTime,
     ...settingsThen(thread, message),
-    opening: opening === true || (concept !== undefined && [message.pagesOf, reply.pagesOf].includes(concept)),
+    opening:
+      opening === true ||
+      (concept !== undefined && [message.pagesAgain ? undefined : message.pagesOf, reply.pagesOf].includes(concept)),
   };
 }
 
@@ -487,9 +552,17 @@ function inWords({ name, can, parts }: Doc<"concepts">) {
   return { name, can, parts: parts.map(({ text }) => text) };
 }
 
-/** Whether the model has been given the Concept's pages in this Thread. */
-function hasPages({ restart, messages }: History, concept: Id<"concepts">) {
-  return restart?.pagesOf === concept || messages.some((message) => isWithPages(message, concept));
+/**
+ * Whether the model has been given the Concept's pages in this Thread. It has only some if another
+ * Concept was merged into it since, or if they were those of one that is part of it now.
+ */
+async function pagesHadOf(ctx: QueryCtx, { restart, messages }: History, { _id, project }: Doc<"concepts">): Promise<"all" | "some" | "none"> {
+  const { membersOf, mergedAt } = await mergesIn(ctx, project);
+  const isWith = (id: Id<"concepts">, since: number) =>
+    (restart?.pagesOf === id && restart._creationTime > since) ||
+    messages.some((message) => message._creationTime > since && isWithPages(message, id));
+  if (isWith(_id, mergedAt(_id))) return "all";
+  return membersOf(_id).some((id) => isWith(id, 0)) ? "some" : "none";
 }
 
 /** Whether the Concept's pages went to the model with a message, or with what was looked up for it. */
@@ -503,8 +576,9 @@ function isWithPages({ role, pagesOf, next, lookups = [] }: Doc<"messages">, con
 /** The pages of the Concept being taught, if the model has been given them in this Thread. */
 export async function pagesHad(ctx: QueryCtx, thread: Doc<"threads">, history: History) {
   const concept = await conceptOf(ctx, thread);
-  if (!concept || !hasPages(history, concept._id)) return undefined;
-  const isWith = (message: Doc<"messages">) => isWithPages(message, concept._id);
+  if (!concept || (await pagesHadOf(ctx, history, concept)) !== "all") return undefined;
+  const { mergedAt } = await mergesIn(ctx, concept.project);
+  const isWith = (message: Doc<"messages">) => message._creationTime > mergedAt(concept._id) && isWithPages(message, concept._id);
   const record = await recordOn(ctx, thread, concept);
   return { concept, isWith, record, ...(await conceptPages(ctx, concept)) };
 }
@@ -515,11 +589,16 @@ async function conceptPages(ctx: QueryCtx, concept: Doc<"concepts">) {
   return { taught: await asTaught(ctx, concept.project, pages), given: pages.map(asGiven) };
 }
 
-/** The pages that a Concept is taught from. */
-async function pagesOf(ctx: QueryCtx, { quotes, taughtFrom }: Doc<"concepts">) {
-  const numbers = quotes.filter(({ source }) => source === taughtFrom).flatMap(({ pages }) => pages);
-  const inOrder = [...new Set(numbers)].toSorted((a, b) => a - b).slice(0, MAX_PAGES);
-  const pages = await Promise.all(inOrder.map((n) => pageOf(ctx, taughtFrom, n)));
+/** The pages that a Concept is taught from, with those of the ones merged into it, which can be from other Sources. */
+async function pagesOf(ctx: QueryCtx, { _id, project, quotes, taughtFrom }: Doc<"concepts">) {
+  const { membersOf } = await mergesIn(ctx, project);
+  const members = await Promise.all(membersOf(_id).map(async (id) => sure(await ctx.db.get(id))));
+  const sources = new Set([taughtFrom, ...members.map((one) => one.taughtFrom)]);
+  const places = [...sources].flatMap((from) => {
+    const numbers = quotes.filter(({ source }) => source === from).flatMap(({ pages }) => pages);
+    return [...new Set(numbers)].toSorted((a, b) => a - b).map((n) => ({ from, n }));
+  });
+  const pages = await Promise.all(places.slice(0, MAX_PAGES).map(({ from, n }) => pageOf(ctx, from, n)));
   return pages.flatMap((page) => (page ? [page] : []));
 }
 

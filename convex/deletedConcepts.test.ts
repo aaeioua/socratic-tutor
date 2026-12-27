@@ -1,13 +1,15 @@
 // Deleting a Concept and bringing it back: where it goes out of sight, and what its Threads, Reviews
 // and links do. What a Chapter does that teaches a deleted one is in concepts.test.ts.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { withConcepts } from "../tests/conceptMap";
 import { asks, finds, judged } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
 import { learnerInThread, learnerWithQuestion, seconds } from "../tests/learnerInThread";
 import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
 import type { Kind } from "./policy";
 import { dayIn } from "./reviewDates";
+
+type App = Awaited<ReturnType<typeof learnerInThread>>;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -19,64 +21,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type App = Awaited<ReturnType<typeof learnerInThread>>;
 const reply = (kind: Kind, asked = "", shown = "The reply."): Step[] => [judged(kind), shown, asked];
 const lastSent = (app: App) => app.requests.at(-1)!.messages.at(-1)!.text;
 const today = () => dayIn("UTC")(Date.now());
-
-/** A Project with these Concepts besides the one being taught, and what the Learner does with them. */
-async function withConcepts(app: App, ...names: string[]) {
-  const { learner, project, t } = app;
-  const ids: Record<string, Id<"concepts">> = { Taught: (await app.concept())._id };
-  for (const [i, name] of names.entries()) {
-    const n = 200 + i;
-    ids[name] = await app.addConcept(name, [{ n, printed: `${n}`, text: `All about ${name}.` }]);
-  }
-  const idOf = (name: string) => ids[name]!;
-  const nameOf = (id: Id<"concepts">) => Object.keys(ids).find((name) => ids[name] === id)!;
-  const does = async (edit: Promise<unknown>) => {
-    await edit;
-    await seconds(1);
-  };
-  const list = () => learner.query(api.concepts.list, { project });
-  const record = (name: string) => learner.query(api.learnerModel.get, { concept: idOf(name) });
-  return {
-    idOf,
-    list,
-    record,
-    names: async () => (await list()).map(({ _id }) => nameOf(_id)),
-    deleted: async () => (await learner.query(api.concepts.deleted, { project })).map(({ _id }) => nameOf(_id)),
-    /** Every link on the map, in alphabetical order. "A B" says that A needs B, or the idea B. */
-    links: async () =>
-      (await list())
-        .flatMap(({ _id, needs, needsAhead }) => [...needs.map(nameOf), ...needsAhead.map(({ idea }) => idea)].map((one) => `${nameOf(_id)} ${one}`))
-        .toSorted(),
-    /** The app's own links, oldest first. */
-    async linked(...links: string[]) {
-      for (const link of links) {
-        const [concept, prerequisite] = link.split(" ").map(idOf);
-        await t.run((ctx) =>
-          ctx.db.insert("links", {
-            owner: "learner", project, concept: concept!, prerequisite: { concept: prerequisite! },
-            reason: "Built on it.", quote: "words", addedBy: "app",
-          }),
-        );
-        await seconds(1);
-      }
-    },
-    add: (name: string, needed: string) =>
-      does(learner.mutation(api.conceptEdits.addPrerequisite, { concept: idOf(name), prerequisite: idOf(needed) })),
-    unlink: (name: string, needed: string) =>
-      does(learner.mutation(api.conceptEdits.removePrerequisite, { concept: idOf(name), prerequisite: { concept: idOf(needed) } })),
-    undo: async (name: string) =>
-      does(learner.mutation(api.conceptEdits.undo, { concept: idOf(name), edit: (await record(name)).lastEdit!._id })),
-    knows: (name: string) => does(learner.mutation(api.learnerModel.correct, { concept: idOf(name), says: "i_know_this" })),
-    remove: (name: string) => does(learner.mutation(api.conceptEdits.remove, { concept: idOf(name) })),
-    bringBack: (name: string) => does(learner.mutation(api.conceptEdits.bringBack, { concept: idOf(name) })),
-    dropped: async (name: string) =>
-      (await record(name)).dropped.map(({ concept, prerequisite, addedBy }) => `${nameOf(concept)} ${nameOf(prerequisite)}, ${addedBy}'s`),
-  };
-}
 
 test("a deleted Concept is out of the list and the counts, and comes back as it was", async () => {
   const app = await learnerWithQuestion();

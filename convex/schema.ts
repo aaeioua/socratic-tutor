@@ -62,7 +62,24 @@ const prerequisite = v.union(
 // The links that would have closed a loop, so the app dropped them. They are its own, but one of the
 // Learner's can be among them when a Concept is brought back.
 const dropped = v.array(v.object({ link: v.id("links"), concept: v.id("concepts"), prerequisite: v.id("concepts") }));
-const linkChange = { link: v.id("links"), prerequisite, dropped };
+const linkChange = {
+  link: v.id("links"),
+  // Two Concepts that were merged can each have had it, and then they go and come back as one.
+  also: v.optional(v.array(v.id("links"))),
+  prerequisite,
+  dropped,
+};
+
+// Which Parts of a Concept say the same as one of the Concept that it was merged into.
+const pairs = v.array(v.object({ part: partId, same: partId }));
+const mergeChange = {
+  other: v.id("concepts"),
+  // What that one was called, and all its Parts.
+  name: v.string(),
+  parts: v.array(v.object({ id: partId, text: v.string() })),
+  pairs,
+  dropped,
+};
 
 /** What an edit changes on a Concept. With what there was before, so that it can be taken back. */
 export const change = v.union(
@@ -72,6 +89,9 @@ export const change = v.union(
   v.object({ does: v.literal("remove"), part: partId, text: v.string(), place }),
   v.object({ does: v.literal("link"), ...linkChange }),
   v.object({ does: v.literal("unlink"), ...linkChange }),
+  // Another Concept was merged into this one, and came apart from it again.
+  v.object({ does: v.literal("merge"), ...mergeChange }),
+  v.object({ does: v.literal("unmerge"), ...mergeChange }),
   // The Concept itself, which is only ever undone by bringing it back.
   v.object({ does: v.literal("delete"), dropped }),
   v.object({ does: v.literal("bring_back"), dropped }),
@@ -120,6 +140,9 @@ export const flagReason = v.union(
   v.literal("wrong_or_badly_cited"),
   v.literal("not_helpful"),
 );
+
+/** What a Review asks one question about. */
+const reviewed = v.object({ concept: v.id("concepts"), part: partId });
 
 /** Where a Thread stands in what it teaches. */
 const teaching = {
@@ -207,7 +230,9 @@ export default defineSchema({
         day: v.number(),
         // The time of the same.
         begunAt: v.number(),
-        items: v.array(v.object({ concept: v.id("concepts"), part: partId })),
+        items: v.array(reviewed),
+        // Those left out because a merge made them another question on the same Concept. Undoing it brings them back.
+        repeats: v.optional(v.array(reviewed)),
       }),
     ),
     ...teaching,
@@ -240,6 +265,8 @@ export default defineSchema({
     // The Concept whose pages went to the model with it: the first message on it that was answered,
     // or the reply that moved the Thread to it.
     pagesOf: v.optional(v.id("concepts")),
+    // The Thread was on that Concept already. The pages went again because another was merged into it.
+    pagesAgain: v.optional(v.literal(true)),
     // The Concept that the reply goes on to if this message has the current one mastered,
     // and whether its pages went to the model with it.
     next: v.optional(v.object({ concept: v.id("concepts"), withPages: v.boolean() })),
@@ -378,6 +405,8 @@ export default defineSchema({
         says: v.union(v.literal("i_know_this"), v.literal("i_dont_know_this")),
         // The Parts the Concept had then.
         parts: v.array(partId),
+        // The one that this is a copy of, for the other of two Concepts that were merged when it was said.
+        copyOf: v.optional(v.id("log")),
       }),
       // A question was done with, whether or not it had given its result before. It changes nothing
       // about the Concept. There are none from before the app kept them.
@@ -432,10 +461,13 @@ export default defineSchema({
     reviewDates: v.optional(v.array(v.object({ part: partId, on: v.optional(v.number()) }))),
     // The Learner deleted it. It is out of sight until they bring it back, and no Chapter makes it anew.
     deleted: v.optional(v.literal(true)),
+    // It was merged into another one, which goes by what this has as well. Everything else here stays as
+    // it was, for when that is undone.
+    merged: v.optional(v.object({ into: v.id("concepts"), pairs, at: v.number() })),
   })
     .index("by_project", ["project"])
-    // Tells those on the map from the deleted ones.
-    .index("by_deleted", ["project", "deleted"]),
+    // Tells those on the map from the deleted ones and from those that were merged into another.
+    .index("by_shown", ["project", "merged.into", "deleted"]),
 
   links: ownedTable({
     project: v.id("projects"),

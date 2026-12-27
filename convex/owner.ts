@@ -2,6 +2,7 @@ import type { Auth } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
+import { conceptNow, threadNow } from "./merges";
 
 /** The owner ID of this install's Learner. See src/app/auth/token/route.ts. */
 export const LEARNER = "learner";
@@ -30,12 +31,13 @@ export async function isInProject(ctx: QueryCtx, owner: string, record: { owner:
   return record?.owner === owner && (await ctx.db.get(record.project)) !== null;
 }
 
+/** A Thread, with its Concepts as they are now that some were merged. */
 export async function requireThread(ctx: QueryCtx, owner: string, id: Id<"threads">) {
   const thread = await ctx.db.get(id);
   if (!thread || !(await isInProject(ctx, owner, thread))) {
     throw new ConvexError({ code: "NO_THREAD", message: "This Thread doesn't exist." });
   }
-  return thread;
+  return await threadNow(ctx, thread);
 }
 
 export async function requireChapter(ctx: QueryCtx, owner: string, id: Id<"chapters">) {
@@ -49,6 +51,10 @@ export async function requireChapter(ctx: QueryCtx, owner: string, id: Id<"chapt
 /** A Concept on the map. */
 export async function requireConcept(ctx: QueryCtx, owner: string, id: Id<"concepts">) {
   const concept = await requireConceptOrDeleted(ctx, owner, id);
+  if (concept.merged) {
+    const { name } = await conceptNow(ctx, concept);
+    throw new ConvexError({ code: "CONCEPT_MERGED", message: `This Concept has been merged into “${name}”.` });
+  }
   if (concept.deleted) {
     throw new ConvexError({ code: "CONCEPT_DELETED", message: "You have deleted this Concept. Bring it back first." });
   }

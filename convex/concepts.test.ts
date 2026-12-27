@@ -2,7 +2,7 @@
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { fakeFetch } from "../tests/fakeModel";
+import { fakeFetch, judged } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
 import { makePdf, numberedWords, prose } from "../tests/pdf";
 import { api } from "./_generated/api";
@@ -502,6 +502,96 @@ test("a Chapter's first reply still means the same Concepts after one was delete
   expect(await app.reaches(thread, "found")).toMatchObject({ added: 1, matched: 1 });
   expect(await app.needs(project)).toEqual({ Subgroups: [], Ideals: ["Subgroups"] });
   expect(await app.pagesGiven(project, rings)).toEqual({ Groups: [], Subgroups: [5], Ideals: [7] });
+});
+
+test("a Chapter that teaches a merged Concept adds its pages to the one that it went into, and to both after an undo", async () => {
+  const app = learnerApp();
+  const { project, groups, rings, fields } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  const [kept, other] = await app.concepts(project);
+  await app.learner.mutation(api.conceptEdits.merge, { concept: kept!._id, other: other!._id, pairs: [] });
+
+  // The model may give either name, or both.
+  const links = [must("Subgroups", "c2")];
+  app.answerWith(finds([ideal], links, [], { matched: [again("Subgroups", 5)] }), partsFor(1));
+  const thread = await app.start(rings);
+  expect(await app.reaches(thread, "found")).toMatchObject({ added: 1, matched: 1 });
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 9), again("Subgroups", 10)] }));
+  expect(await app.reaches(await app.start(fields), "found")).toMatchObject({ added: 0, matched: 1 });
+  expect((await app.concepts(project)).map(({ name, alsoIn }) => [name, alsoIn])).toEqual([["Groups", [rings, fields]], ["Ideals", []]]);
+  expect(await app.needs(project)).toEqual({ Groups: [], Ideals: ["Groups"] });
+
+  await (await editorOf(app, project, "Groups")).undo();
+  expect((await app.concepts(project)).map(({ name, parts }) => [name, parts])).toEqual([
+    ["Groups", kept!.parts],
+    ["Subgroups", other!.parts],
+    ["Ideals", expect.anything()],
+  ]);
+  expect((await app.pagesGiven(project, rings)).Subgroups).toEqual([5]);
+  expect((await app.pagesGiven(project, fields)).Subgroups).toEqual([10]);
+  expect(await app.needs(project)).toEqual({ Groups: [], Subgroups: [], Ideals: ["Subgroups"] });
+});
+
+test("the tutor has the pages of both from their own books after a merge, and those of the kept one after an undo", async () => {
+  const app = learnerApp();
+  const { project, groups } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  const [kept, other] = await app.concepts(project);
+  const undo = await editorOf(app, project, "Groups");
+  await app.learner.mutation(api.conceptEdits.merge, { concept: kept!._id, other: other!._id, pairs: [] });
+  // Only what was merged into it is taught in the other book.
+  const { rings } = await app.addBook(project);
+  app.answerWith(finds([], [], [], { matched: [again("Subgroups", 5)] }));
+  await app.reaches(await app.start(rings), "found");
+
+  const sentFor = async () => {
+    const thread = await app.learner.mutation(api.threads.workOn, { concept: kept!._id });
+    const requests: string[] = [];
+    app.answerWith((request) => {
+      requests.push(request.messages.at(-1)!.text);
+      return [judged("other"), "Let's begin."];
+    });
+    await app.learner.mutation(api.messages.send, { thread, text: "Go on." });
+    await app.until(async () => requests.length, (asked) => asked > 0);
+    return requests[0]!;
+  };
+  const merged = await sentFor();
+  expect(merged).toContain(wordsOn(1));
+  expect(merged).toContain(wordsOn(5));
+  await undo.undo();
+  const apart = await sentFor();
+  expect(apart).toContain(wordsOn(1));
+  expect(apart).not.toContain(wordsOn(5));
+});
+
+test("an idea that a merged Concept waits for becomes its Concept for the one that it went into", async () => {
+  const app = learnerApp();
+  const { project, rings } = await withWaiting(app, { "a set with laws": ["c1", "c2"] });
+  const [f, g] = await app.concepts(project);
+  await app.learner.mutation(api.conceptEdits.merge, { concept: f!._id, other: g!._id, pairs: [] });
+  expect(await app.needs(project)).toEqual({ F: ["ahead: a set with laws"] });
+  app.answerWith(finds([concept("c1", "X", 6)], [], [], { reliedOn: { "a set with laws": "c1" } }), partsFor(1));
+  await app.reaches(await app.start(rings), "found");
+  expect(await app.needs(project)).toEqual({ X: [], F: ["X"] });
+  await (await editorOf(app, project, "F")).undo();
+  expect(await app.needs(project)).toEqual({ X: [], F: ["X"], G: ["X"] });
+});
+
+test("a Chapter that is read during a merge still means the same Concepts", async () => {
+  const app = learnerApp();
+  const { project, groups, rings } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  const [kept, other] = await app.concepts(project);
+  const answer = finds([ideal], [must("Subgroups", "c2")], [], { matched: [again("Subgroups", 5)] });
+  app.answerWith((request) => [2000, ...(answer as (request: ModelRequest) => Step[])(request)], partsFor(1));
+  const thread = await app.start(rings);
+  await app.until(async () => vi.mocked(fetch).mock.calls.length, (asked) => asked === 1);
+  await app.learner.mutation(api.conceptEdits.merge, { concept: kept!._id, other: other!._id, pairs: [] });
+  expect(await app.reaches(thread, "found")).toMatchObject({ added: 1, matched: 1 });
+  expect(await app.needs(project)).toEqual({ Groups: [], Ideals: ["Groups"] });
 });
 
 test("a Concept keeps its status when another book teaches it, and is taught from the book started last", async () => {

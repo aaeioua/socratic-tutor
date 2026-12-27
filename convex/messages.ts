@@ -262,7 +262,7 @@ function requireFinished(last: Doc<"messages"> | null) {
   }
 }
 
-function lastMessage(ctx: QueryCtx, thread: Id<"threads">) {
+export function lastMessage(ctx: QueryCtx, thread: Id<"threads">) {
   return ctx.db
     .query("messages")
     .withIndex("by_thread", (q) => q.eq("thread", thread))

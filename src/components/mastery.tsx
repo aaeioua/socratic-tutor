@@ -193,20 +193,34 @@ function dateOf(at: number, timeZone?: string) {
   return new Date(at).toLocaleDateString("en-GB", { dateStyle: "medium", timeZone });
 }
 
-function Part({ text, state, onWord, results }: PartDetails) {
-  const startsAgain = state === "untouched" && results.length > 0;
-  const heading = (
+/** A Part and where it stands. */
+export function PartLine(part: Omit<PartDetails, "results">) {
+  return (
+    <div className="flex items-baseline gap-3">
+      <PartHeading text={part.text} state={part.state} says={wordsFor(part)} />
+    </div>
+  );
+}
+
+function PartHeading({ text, state, says }: Pick<PartDetails, "text" | "state"> & { says: string }) {
+  return (
     <>
       <span className="min-w-0 flex-1">{text}</span>{" "}
-      <span className={cn("shrink-0 text-sm", PART[state].colour)}>{startsAgain ? "Not asked again yet" : wordsFor({ state, onWord })}</span>
+      <span className={cn("shrink-0 text-sm", PART[state].colour)}>{says}</span>
     </>
   );
-  if (results.length === 0) return <div className="flex items-baseline gap-3">{heading}</div>;
+}
+
+function Part({ results, ...part }: PartDetails) {
+  if (results.length === 0) return <PartLine {...part} />;
+  const says = part.state === "untouched" ? "Not asked again yet" : wordsFor(part);
   return (
     <details>
       <summary className="cursor-pointer thumb:py-2.5">
         {/* A summary that is a flex box has no arrow. */}
-        <span className="inline-flex w-[calc(100%-1.25rem)] items-baseline gap-3 align-top">{heading}</span>
+        <span className="inline-flex w-[calc(100%-1.25rem)] items-baseline gap-3 align-top">
+          <PartHeading text={part.text} state={part.state} says={says} />
+        </span>
       </summary>
       <Answers results={results} />
     </details>
@@ -265,15 +279,20 @@ function whyNotCounted(kind: Result["kind"], replySeen: Result["replySeen"]) {
   }
 }
 
+const threshold = Math.round(MASTERED_FROM * 100);
+
+/** The estimate, never shown as enough before it is, nor as certain. */
+export function EstimateText({ estimate }: Pick<ConceptDetails, "estimate">) {
+  const most = estimate < MASTERED_FROM ? threshold - 1 : 99;
+  return <>Estimate: {Math.min(Math.round(estimate * 100), most)}%</>;
+}
+
 function HowWorkedOut({ estimate, counted: count, corrections }: ConceptDetails) {
   const last = corrections.at(-1);
-  const threshold = Math.round(MASTERED_FROM * 100);
-  // Never shown as reached before it is, nor as certain.
-  const most = estimate < MASTERED_FROM ? threshold - 1 : 99;
   return (
     <div className="mt-2 space-y-2 text-muted-foreground">
       <p>
-        Estimate: {Math.min(Math.round(estimate * 100), most)}%, from {counted(count, "counted answer")}
+        <EstimateText estimate={estimate} />, from {counted(count, "counted answer")}
         {last && ` since you said "${SAYS[last.says]}"`}.
       </p>
       {last && (

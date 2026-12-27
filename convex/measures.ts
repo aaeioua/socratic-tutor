@@ -86,7 +86,7 @@ export const get = action({
       const { timeZone, concepts }: Needed = await ctx.runQuery(internal.measures.neededForReviews, { project });
       const logs = Map.groupBy(ofProject, (one) => one.concept);
       for (const { _id, parts } of concepts) {
-        const counting = countingOf(parts, logs.get(_id) ?? []);
+        const counting = countingOf(_id, parts, withMerged(_id, logs));
         reviews.push(...reviewsFrom(counting.parts, counting.log, timeZone));
       }
       for (const one of ofProject) log.push(one);
@@ -94,6 +94,17 @@ export const get = action({
     return { ...reviewMeasuresFrom(reviews), ...measuresFrom(log) };
   },
 });
+
+/** What was logged on a Concept and on those merged into it, oldest first. */
+function withMerged(concept: Id<"concepts">, logs: Map<Id<"concepts">, Noted[]>) {
+  const members = new Set([concept]);
+  // A set goes on to what is added to it on the way.
+  for (const id of members) {
+    for (const entry of logs.get(id) ?? []) if (entry.type === "edit" && entry.change.does === "merge") members.add(entry.change.other);
+  }
+  const all = [...members].flatMap((id) => logs.get(id) ?? []);
+  return members.size === 1 ? all : all.toSorted((a, b) => a.at - b.at);
+}
 
 const needed = v.object({ timeZone: v.string(), concepts: v.array(v.object({ _id: concept, parts: partsNow })) });
 type Needed = Infer<typeof needed>;
@@ -110,7 +121,8 @@ export const neededForReviews = internalQuery({
     const concepts = await allConceptsOf(ctx, project);
     return {
       timeZone: await timeZoneOf(ctx.db, owner),
-      concepts: concepts.map(({ _id, parts }) => ({ _id, parts })),
+      // What was logged on a merged one counts with the one that it is part of now.
+      concepts: concepts.filter(({ merged }) => !merged).map(({ _id, parts }) => ({ _id, parts })),
     };
   },
 });

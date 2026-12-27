@@ -41,6 +41,8 @@ import type * as loops from "../loops.js";
 import type * as markers from "../markers.js";
 import type * as mastery from "../mastery.js";
 import type * as measures from "../measures.js";
+import type * as mergeStep from "../mergeStep.js";
+import type * as merges from "../merges.js";
 import type * as messages from "../messages.js";
 import type * as model from "../model.js";
 import type * as owner from "../owner.js";
@@ -113,6 +115,8 @@ declare const fullApi: ApiFromModules<{
   markers: typeof markers;
   mastery: typeof mastery;
   measures: typeof measures;
+  mergeStep: typeof mergeStep;
+  merges: typeof merges;
   messages: typeof messages;
   model: typeof model;
   owner: typeof owner;

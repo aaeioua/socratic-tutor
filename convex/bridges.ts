@@ -20,19 +20,19 @@ export async function bridge(ctx: MutationCtx, project: Id<"projects">) {
   const deleted = await deletedIds(ctx, project);
   const all = await allLinksOf(ctx, project);
   const own = all.filter((link) => !link.bridge);
-  const taken = new Set(own.map(keyOf));
+  const taken = new Set(own.map(linkKey));
   const wanted = new Map(
     linksPast(own.filter(({ gone }) => !gone), all.filter(({ gone }) => gone === "removed"), deleted)
-      .map((link) => [keyOf(link), link] as const)
+      .map((link) => [linkKey(link), link] as const)
       .filter(([key]) => !taken.has(key)),
   );
 
   const left = [];
   for (const link of all) {
-    if (isKept(link) && !wanted.has(keyOf(link))) await ctx.db.delete(link._id);
+    if (isKept(link) && !wanted.has(linkKey(link))) await ctx.db.delete(link._id);
     else left.push(link);
   }
-  const there = new Set(left.filter((link) => link.bridge).map(keyOf));
+  const there = new Set(left.filter((link) => link.bridge).map(linkKey));
   const missing = [...wanted].filter(([key]) => !there.has(key));
   if (missing.length === 0) return;
 
@@ -60,7 +60,7 @@ function isKept({ bridge, gone }: Doc<"links">) {
 
 /** What each Concept on the map needs by way of deleted ones alone, but not of one that the Learner said it doesn't need. */
 function linksPast(links: Needs[], removed: Needs[], deleted: Set<Id<"concepts">>): Needs[] {
-  const notNeeded = new Set(removed.map(keyOf));
+  const notNeeded = new Set(removed.map(linkKey));
   const needs = Map.groupBy(links, ({ concept }) => concept);
   return [...needs].flatMap(([concept, own]) => {
     if (deleted.has(concept)) return [];
@@ -70,7 +70,7 @@ function linksPast(links: Needs[], removed: Needs[], deleted: Set<Id<"concepts">
     for (const one of past) {
       for (const { prerequisite } of needs.get(one) ?? []) {
         if (isOneOf(deleted, prerequisite)) {
-          if (!notNeeded.has(keyOf({ concept, prerequisite }))) past.add(prerequisite.concept);
+          if (!notNeeded.has(linkKey({ concept, prerequisite }))) past.add(prerequisite.concept);
         } else if (!("concept" in prerequisite) || prerequisite.concept !== concept) found.push({ concept, prerequisite });
       }
     }
@@ -82,7 +82,8 @@ function isOneOf(deleted: Set<Id<"concepts">>, prerequisite: Prerequisite): prer
   return "concept" in prerequisite && deleted.has(prerequisite.concept);
 }
 
-function keyOf({ concept, prerequisite }: Needs) {
+/** Tells the links of a Project apart by what they lead from and to. */
+export function linkKey({ concept, prerequisite }: Needs) {
   return `${concept} ${"concept" in prerequisite ? prerequisite.concept : `${prerequisite.chapter} ${ideaKey(prerequisite)}`}`;
 }
 
