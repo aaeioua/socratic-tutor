@@ -14,7 +14,8 @@ export function Choice<Value extends string>(props: {
       {props.options.map(([value, name]) => (
         <label
           key={value}
-          className="cursor-pointer rounded-sm px-2.5 py-1 thumb:py-3 text-muted-foreground has-checked:bg-accent has-checked:text-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+          // The box is hidden, but would make the page longer from outside of it.
+          className="relative cursor-pointer rounded-sm px-2.5 py-1 thumb:py-3 text-muted-foreground has-checked:bg-accent has-checked:text-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
         >
           <input
             type="radio"

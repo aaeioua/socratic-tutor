@@ -75,7 +75,12 @@ export function RightPanel(props: {
             </p>
           )}
         </TabsContent>
-        <TabsContent value="concepts" className="min-h-0 overflow-y-auto bg-background p-6 max-md:p-4">
+        <TabsContent
+          value="concepts"
+          data-concepts-scroller
+          // The room for a scroll bar is kept, so that the map has its width from the start.
+          className="min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-background p-6 max-md:p-4"
+        >
           {readable && (
             <Concepts
               project={props.project}

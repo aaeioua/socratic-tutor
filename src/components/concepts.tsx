@@ -6,21 +6,25 @@ import { ArrowLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { nextReview } from "../../convex/reviewDates";
+import { Choice } from "@/components/choice";
+import { ConceptMap } from "@/components/concept-map";
 import { DeletedConcepts } from "@/components/delete-concept";
 import { EditConcept } from "@/components/edit-concept";
 import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
 import { WorkOnThis } from "@/components/next-step";
 import { NotTheSameIn, TaughtIn } from "@/components/not-the-same";
-import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
+import { ChapterHeading, chaptersToList, whyNoChapters } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
 import { useToday } from "@/lib/calendar";
+import { useConceptsView } from "@/lib/concepts-view";
+import { useNarrow } from "@/lib/phone";
 import type { ChapterShown } from "@/lib/reader";
 import { cn } from "@/lib/utils";
 
 type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 type Source = FunctionReturnType<typeof api.sources.list>[number];
 
-/** The Project's Concepts under their Chapters, those of one Chapter, or the chosen one: its details, or where it is edited. */
+/** The Project's Concepts under their Chapters, listed or drawn, those of one Chapter, or the chosen one: its details, or where it is edited. */
 export function Concepts(props: {
   project: Id<"projects">;
   sources: Source[];
@@ -33,6 +37,9 @@ export function Concepts(props: {
 }) {
   const { sources, chapter, chosen, isEditing, onChoose, onEdit, onShowAll } = props;
   const concepts = useQuery(api.concepts.list, { project: props.project });
+  const [view, chooseView] = useConceptsView();
+  // A phone has no room for the map.
+  const narrow = useNarrow();
   if (!concepts) return null;
 
   const concept = concepts.find(({ _id }) => _id === chosen);
@@ -63,15 +70,32 @@ export function Concepts(props: {
   }
   return (
     <>
-      {sources.map((source) => (
-        <ChapterList
-          key={source._id}
-          source={source}
-          isOnly={sources.length === 1}
-          concepts={concepts}
-          onChoose={onChoose}
-        />
-      ))}
+      {!narrow && (
+        <div className="mb-4">
+          <Choice
+            name="Show the Concepts as"
+            options={[
+              ["list", "List"],
+              ["map", "Map"],
+            ]}
+            chosen={view}
+            onChoose={chooseView}
+          />
+        </div>
+      )}
+      {!narrow && view === "map" ? (
+        <ConceptMap project={props.project} sources={sources} concepts={concepts} onOpen={onChoose} />
+      ) : (
+        sources.map((source) => (
+          <ChapterList
+            key={source._id}
+            source={source}
+            isOnly={sources.length === 1}
+            concepts={concepts}
+            onChoose={onChoose}
+          />
+        ))
+      )}
       <DeletedConcepts project={props.project} />
     </>
   );
@@ -129,26 +153,15 @@ function ChapterList(props: {
   const found = useQuery(api.chapters.list, { source: source._id });
   if (!found) return null;
 
-  const settled = canStart(found.state);
-  const chapters = settled ? found.chapters.filter(({ kind }) => kind === "chapter") : [];
+  const chapters = chaptersToList(found);
   return (
     <section className="mb-8">
       {!isOnly && <h2 className="mb-2 font-semibold">{source.name}</h2>}
-      {chapters.length === 0 && (
-        <p className="text-muted-foreground">
-          {settled
-            ? "Its Chapters haven't been looked for yet. Choose it under Sources."
-            : "Its Chapters show here once they have been found."}
-        </p>
-      )}
+      {chapters.length === 0 && <p className="text-muted-foreground">{whyNoChapters(found)}</p>}
       <ul className="divide-y">
         {chapters.map((chapter) => (
           <li key={chapter._id} className="py-3">
-            <div className="flex items-center gap-3">
-              <h3 className="min-w-0 flex-1 font-medium">{chapter.title}</h3>
-              <PageRange {...chapter} />
-              <StartChapter {...chapter} />
-            </div>
+            <ChapterHeading {...chapter} />
             <ConceptList
               concepts={concepts.filter((concept) => concept.chapter === chapter._id)}
               onChoose={onChoose}
