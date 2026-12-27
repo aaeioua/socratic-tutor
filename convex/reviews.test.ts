@@ -326,6 +326,34 @@ test("an edited answer takes the Review back to its question, and the new one is
   expect(await firstPart(app, "A")).toEqual(["mastered", "due"]);
 });
 
+test("an answer in a Review whose photo was misread leaves its Part Due, and the Review where it is", async () => {
+  const app = await learnerInReview("A", "B");
+  await app.saysWithPhoto("Because.", reply("right", question("B")));
+  expect(await firstPart(app, "A")).toEqual(["mastered", 180]);
+  const misread = async () => {
+    const { _id } = (await app.read()).findLast(({ result }) => result)!;
+    await app.learner.mutation(api.messages.photoWasMisread, { reply: _id });
+  };
+
+  await misread();
+
+  expect(await firstPart(app, "A")).toEqual(["mastered", "due"]);
+  expect(await app.concept()).toMatchObject({ name: "B" });
+  expect(await app.place()).toEqual({ n: 2, of: 2, isDone: false });
+
+  // The last question, which stays open after a miss.
+  await app.saysWithPhoto("No.", reply("wrong", asks(1, "And here?")));
+  expect(await firstPart(app, "B")).toEqual(["learning", "missed"]);
+  await misread();
+  expect(await app.isAsking()).toBe(true);
+  await app.says("Because.", reply("right", question("another B")));
+  expect(await firstPart(app, "B")).toEqual(["mastered", "due"]);
+  // Only the answer to a fresh question counts.
+  await app.says("Again.", reply("right"));
+  expect(await firstPart(app, "B")).toEqual(["mastered", 180]);
+  expect(await app.place()).toMatchObject({ isDone: true });
+});
+
 test("once the Review is done, the Learner can still write, and nothing more is asked", async () => {
   const app = await learnerInReview("A");
   await app.says("Because.", reply("right"));

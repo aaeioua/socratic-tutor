@@ -66,7 +66,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
                 {/* Between the answer and the reply that judged it. */}
                 {message.result && (
                   <li className="-mt-4 text-right">
-                    <ResultLine {...message.result} />
+                    <ResultLine reply={message._id} {...message.result} />
                   </li>
                 )}
                 <MessageItem

@@ -1,6 +1,6 @@
 # Photos
 
-The Learner adds up to three photos of their handwritten work to a message. The app makes them smaller and reads them into the message box, where the Learner corrects the text line by line and sends it. The photos stay with the message in the Thread.
+The Learner adds up to three photos of their handwritten work to a message. The app makes them smaller and reads them into the message box, where the Learner corrects the text line by line and sends it. The photos stay with the message in the Thread. If the Learner notices only after the reply that a photo was misread, they say so on the line about the result, which then no longer counts.
 
 ## Sub-features
 
@@ -11,11 +11,13 @@ The Learner adds up to three photos of their handwritten work to a message. The 
 - `photo-larger` shows a photo over the whole window.
 - `photo-refused` says why a file can't be added, that nothing could be read, or why the request failed.
 - `photo-phone` has the photo above its text, and offers the camera.
+- `photo-misread` withdraws the result of an answer that had a photo, and says why in the Concept's details.
 
 ## How to get to it (user POV)
 
 - Press the button with a picture on it, left of the message box. On a phone, choose "Take a photo" or "Choose photos".
 - Press "Read the photo", press a line to correct it, and press "Send".
+- Press "Photo was misread" on the line about a result, above the reply that judged the answer.
 
 ## Driving it with verify.mjs
 
@@ -35,6 +37,9 @@ Preconditions:
 - **Nothing can be read.** Run `$V click button "Take out photo 1"`, `$V choose "$($V photo Wide wide)"`, `$V click button "Read the photo"` and `$V wait "Nothing in this photo could be read. Take it out and add another one"`. The app asks for another.
 - **On a phone.** Run `$V click button "Take out photo 1"`, `$V resize 390 844`, `$V choose "$($V photo Phone)"`, `$V click button "Read the photo"`, `$V wait "Check what was read."` and `$V proof photo-phone`. The picture shows the photo above its text, and nothing is cut off at the right.
 - **Taken out.** Run `$V click button "Take out photo 1"`, `$V gone "Check what was read."`, `$V resize 1400 900` and `$V rows unsentPhotos`. Prints no `"file":`.
+- **A result from a photo.** Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"`, `$V wait "9 new Concepts are on your map."`, `$V send "Hi" "$($V turn other 'What is a coset?' 'What is the left coset $gH$?')"`, `$V finished`, `$V choose "$($V photo Answer)"`, `$V click button "Read the photo"`, `$V wait "Check what was read."`, `$V send "All the hg." "$($V turn wrong 'Not so. How many are there?' 'How many cosets has $H$?')"`, `$V finished`, `$V wait "Missed: forming left"`, `$V proof photo-result` and `$V look`. Prints `button "Photo was misread"`. The picture shows "Photo was misread" beside or under the line that says "Missed", between the answer with its photo and the reply.
+- **Misread.** Run `$V click button "Photo was misread"`, `$V wait "Withdrawn: forming left"`, `$V gone "Photo was misread"`, `$V click text "Withdrawn:"`, `$V wait "Not asked again yet"`, `$V click text "Not asked again yet"`, `$V wait "Withdrawn, because you said that the photo was misread."` and `$V proof photo-misread`. The picture shows the answer and the reply still in the Thread, with "Withdrawn" between them, and the reason in the Concept's details.
+- **Withdrawn in the log.** Run `$V rows log`. Prints `"by": "misread"`.
 
 ## Gotchas
 

@@ -3,14 +3,14 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { resultFrom, resultShown } from "./learnerModel";
+import { isFromPhoto, resultFrom, resultOf, resultShown } from "./learnerModel";
 import { messageFor } from "./history";
 import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
 import { turnWithRoom } from "./restart";
 import { photoUrls, takePhotos } from "./photos";
 import schema from "./schema";
-import { beginTurn, goBack } from "./turn";
+import { beginTurn, goBack, withdrawMisread } from "./turn";
 import type { Said } from "./turn";
 
 const MAX_LENGTH = 20_000;
@@ -87,6 +87,25 @@ export const edit = mutation({
     await sendWaiting(ctx, before, message, text);
     // What they chose since is for the message after this one.
     if (thread.chosen) await ctx.db.patch(thread._id, { chosen: thread.chosen });
+    return null;
+  },
+});
+
+/** Withdraws the result that this reply gave, because the photo with the answer was misread. The tutor isn't asked. */
+export const photoWasMisread = mutation({
+  args: { reply: v.id("messages") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const owner = await requireOwner(ctx);
+    const reply = await requireMessage(ctx, owner, args.reply);
+    const result = await resultOf(ctx, reply._id);
+    if (!result || !(await isFromPhoto(ctx, reply, result.answer))) {
+      throw new ConvexError({ code: "NO_PHOTO_RESULT", message: "There is no result here that came from a photo." });
+    }
+    if (result.withdrawn) {
+      throw new ConvexError({ code: "WITHDRAWN", message: "This result has already been withdrawn." });
+    }
+    await withdrawMisread(ctx, await requireThread(ctx, owner, reply.thread), result);
     return null;
   },
 });

@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { isTaught } from "./bookList";
+import { messageFor } from "./history";
 import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
 import { requireConcept, requireOwner } from "./owner";
@@ -29,12 +30,12 @@ const MOST_LOGGED = 2;
 const MAX_SEARCHED = 300;
 
 const { status, estimate } = schema.tables.concepts.validator.fields;
-const [resultEntry, , correctionEntry, endingEntry] = schema.tables.log.validator.fields.entry.members;
+const [resultEntry, withdrawalEntry, correctionEntry, endingEntry] = schema.tables.log.validator.fields.entry.members;
 const { part, root, question, answer, kind, outcome, replySeen } = resultEntry.fields;
 const { says } = correctionEntry.fields;
-// The tutor agreed that it had judged the answer wrongly, or the Learner edited it.
 const withdrawn = v.optional(v.literal(true));
-const edited = v.optional(v.literal(true));
+// What the Learner did that withdrew it. Otherwise the tutor agreed that it had judged the answer wrongly.
+const withdrawnBy = withdrawalEntry.fields.by;
 
 /** A Part with where it stands. */
 export const partShown = v.object({
@@ -63,9 +64,7 @@ export const get = query({
         // Oldest first.
         results: v.array(
           v.object({
-            _id: v.id("log"), at: v.number(), root, question, answer, kind, outcome, replySeen, withdrawn,
-            // It was withdrawn because the Learner edited the answer.
-            edited,
+            _id: v.id("log"), at: v.number(), root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy,
           }),
         ),
       }),
@@ -91,8 +90,8 @@ export const get = query({
         ...one,
         results: results
           .filter(({ part }) => part === one.id)
-          .map(({ _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, edited }) => ({
-            _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, edited,
+          .map(({ _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy }) => ({
+            _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy,
           })),
       })),
     };
@@ -128,16 +127,41 @@ export async function partsCorrected(ctx: QueryCtx, project: Id<"projects">, aft
 }
 
 /** What a line in the Thread says about a result. */
-export const resultShown = v.object({ concept: v.id("concepts"), part: v.string(), outcome, withdrawn });
+export const resultShown = v.object({
+  concept: v.id("concepts"),
+  part: v.string(),
+  outcome,
+  withdrawn,
+  // A photo of the work came with the answer.
+  hadPhoto: v.optional(v.literal(true)),
+});
 
 /** The result that a reply gave, with its Part in words. */
-export async function resultFrom(ctx: QueryCtx, { _id, judged }: Pick<Doc<"messages">, "_id" | "judged">) {
-  if (!judged) return undefined;
-  const logged = await resultOf(ctx, _id);
+export async function resultFrom(ctx: QueryCtx, reply: Doc<"messages">) {
+  if (!reply.judged) return undefined;
+  const logged = await resultOf(ctx, reply._id);
   if (!logged) return undefined;
   const { concept, part: id, outcome, withdrawn } = logged;
   const part = (await ctx.db.get(concept))?.parts.find((one) => one.id === id);
-  return part && { concept, part: part.text, outcome, withdrawn };
+  if (!part) return undefined;
+  const hadPhoto = (await isFromPhoto(ctx, reply, logged.answer)) ? (true as const) : undefined;
+  return { concept, part: part.text, outcome, withdrawn, hadPhoto };
+}
+
+/** Whether a photo came with the answer that this reply gave a result for. */
+export async function isFromPhoto(ctx: QueryCtx, reply: Doc<"messages">, answer: string) {
+  const message = await messageFor(ctx, reply);
+  if (message.photos) return true;
+  if (answer === message.shown) return false;
+  // The message only gave the reason, which policy.ts puts after the answer it is for. That has a message of its own.
+  const first = answer.slice(0, -`\n\n${message.shown}`.length);
+  const earlier = await ctx.db
+    .query("messages")
+    .withIndex("by_thread", (q) => q.eq("thread", reply.thread).lt("n", message.n))
+    .order("desc")
+    .filter((q) => q.and(q.eq(q.field("role"), "learner"), q.eq(q.field("shown"), first)))
+    .first();
+  return earlier?.photos !== undefined;
 }
 
 /** What the log got from a reply, if anything. */
@@ -158,17 +182,23 @@ function loggedBy(ctx: QueryCtx, reply: Id<"messages">) {
 /** A result with its Concept, and whether it was withdrawn. */
 async function asResult(ctx: QueryCtx, { _id, concept, entry }: Doc<"log">) {
   if (entry.type !== "result") return undefined;
+  const withdrawal = await withdrawalOf(ctx, _id);
+  return { ...entry, _id, concept, withdrawn: withdrawal && (true as const), withdrawnBy: withdrawal?.by };
+}
+
+async function withdrawalOf(ctx: QueryCtx, id: Id<"log">) {
   const withdrawal = await ctx.db
     .query("log")
-    .withIndex("by_withdrawn", (q) => q.eq("entry.result", _id))
+    .withIndex("by_withdrawn", (q) => q.eq("entry.result", id))
     .first();
-  return { ...entry, _id, concept, withdrawn: withdrawal ? (true as const) : undefined };
+  return withdrawal?.entry.type === "withdrawal" ? withdrawal.entry : undefined;
 }
 
 /**
  * The result of a Thread that wasn't withdrawn and whose answer starts with these
  * words, or the last one if none are given. If several fit, it is the only one that
  * isn't a pass, because that is what a Learner disputes. Otherwise nobody can tell.
+ * Nor can they if a photo that was misread gave one that fits, because that one may be meant.
  */
 export async function misjudgedIn(ctx: QueryCtx, { _id: thread, project }: Doc<"threads">, words?: string) {
   const log = await ctx.db
@@ -182,6 +212,7 @@ export async function misjudgedIn(ctx: QueryCtx, { _id: thread, project }: Doc<"
     if (words !== undefined && !startsWith(one.entry.answer, words)) continue;
     if ((await ctx.db.get(one.entry.message))?.thread !== thread) continue;
     const result = await asResult(ctx, one);
+    if (result?.withdrawnBy === "misread") return undefined;
     if (!result || result.withdrawn) continue;
     if (words === undefined) return result;
     fitting.push(result);
@@ -192,7 +223,7 @@ export async function misjudgedIn(ctx: QueryCtx, { _id: thread, project }: Doc<"
 }
 
 /**
- * The questions in a Project whose result was withdrawn as misjudged. One that an edit
+ * The questions in a Project whose result was withdrawn as misjudged or misread. One that an edit
  * withdrew isn't among them, because the question may have another by now, and no text
  * for a restart was made since the first.
  */
@@ -202,8 +233,8 @@ export async function questionsWithdrawn(ctx: QueryCtx, project: Id<"projects">)
     .withIndex("by_type", (q) => q.eq("project", project).eq("entry.type", "withdrawal"))
     .order("desc")
     .take(MAX_ENTRIES);
-  const misjudged = log.flatMap(({ entry }) => (entry.type === "withdrawal" && entry.by !== "edit" ? [entry.result] : []));
-  const results = await Promise.all(misjudged.map((id) => ctx.db.get(id)));
+  const withdrawn = log.flatMap(({ entry }) => (entry.type === "withdrawal" && entry.by !== "edit" ? [entry.result] : []));
+  const results = await Promise.all(withdrawn.map((id) => ctx.db.get(id)));
   return new Set(results.flatMap((one) => (one?.entry.type === "result" ? [one.entry.root, one.entry.question] : [])));
 }
 
@@ -224,12 +255,12 @@ export async function logOn(ctx: QueryCtx, concept: Doc<"concepts">) {
 }
 
 function resultsIn(log: Doc<"log">[]) {
-  const isWithdrawn = withdrawnIn(log);
-  const isEdited = withdrawnIn(log.filter(({ entry }) => entry.type === "withdrawal" && entry.by === "edit"));
-  const ifIn = (ids: Set<Id<"log">>, id: Id<"log">) => (ids.has(id) ? (true as const) : undefined);
-  return log.flatMap(({ _id, at, entry }) =>
-    entry.type === "result" ? [{ _id, at, ...entry, withdrawn: ifIn(isWithdrawn, _id), edited: ifIn(isEdited, _id) }] : [],
-  );
+  const withdrawals = new Map(log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [[entry.result, entry]] : [])));
+  return log.flatMap(({ _id, at, entry }) => {
+    if (entry.type !== "result") return [];
+    const withdrawal = withdrawals.get(_id);
+    return [{ _id, at, ...entry, withdrawn: withdrawal && (true as const), withdrawnBy: withdrawal?.by }];
+  });
 }
 
 /** The entries that were withdrawn. */
@@ -327,14 +358,16 @@ export async function logEnding(
 }
 
 /** Has a result count for nothing. It stays in the log. */
-export async function withdraw(ctx: MutationCtx, { _id, concept }: Pick<Doc<"log">, "_id" | "concept">, by?: "edit") {
+export async function withdraw(ctx: MutationCtx, { _id, concept }: Pick<Doc<"log">, "_id" | "concept">, by?: Infer<typeof withdrawnBy>) {
   const on = await ctx.db.get(concept);
   if (on) await addToLog(ctx, on, Date.now(), { type: "withdrawal", result: _id, by });
 }
 
-/** Withdraws everything that a reply logged, because the message it answers was edited. */
+/** Withdraws everything that a reply logged and that still counts, because the message it answers was edited. */
 export async function takeBack(ctx: MutationCtx, reply: Id<"messages">) {
-  for (const entry of await loggedBy(ctx, reply)) await withdraw(ctx, entry, "edit");
+  for (const entry of await loggedBy(ctx, reply)) {
+    if (!(await withdrawalOf(ctx, entry._id))) await withdraw(ctx, entry, "edit");
+  }
 }
 
 /** Adds an entry to the log, and saves where the Concept stands after it. */

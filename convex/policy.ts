@@ -62,7 +62,8 @@ export type OpenQuestion = {
   missed: boolean;
   // The Learner edited a message after seeing the reply to it. If that was an answer to this
   // question, or got help with it, no answer to it counts any more. If it was an aside, only
-  // an answer written in place of that aside doesn't count.
+  // an answer written in place of that aside doesn't count. An answer whose photo was misread
+  // is like one that was edited.
   replySeen?: "to_aside" | "to_answer";
 };
 
@@ -153,7 +154,7 @@ export type Result = {
   justTaught: boolean;
   // There had been a hint before this answer.
   helped: boolean;
-  // It doesn't count, because the Learner had seen the reply to what they edited.
+  // It doesn't count, because the Learner had seen the reply to what they edited, or to a photo that was misread.
   replySeen?: true;
 };
 

@@ -122,7 +122,8 @@ const teaching = {
       justTaught: v.boolean(),
       // Its one result is in the log already, because that of a wrong answer is logged at once.
       missed: v.boolean(),
-      // The Learner edited a message after seeing the reply to it. policy.ts says what that does.
+      // The Learner edited a message after seeing the reply to it, or then said that its photo was misread.
+      // policy.ts says what that does.
       replySeen: v.optional(v.union(v.literal("to_aside"), v.literal("to_answer"))),
     }),
   ),
@@ -318,15 +319,17 @@ export default defineSchema({
         // been a hint before this answer. Not on one from before the app kept them.
         justTaught: v.optional(v.boolean()),
         helped: v.optional(v.boolean()),
-        // It counts for nothing, because the Learner edited an answer to the question after seeing the reply.
+        // It counts for nothing, because the Learner edited an answer to the question after seeing the reply,
+        // or then said that the photo of one was misread.
         replySeen: v.optional(v.literal(true)),
       }),
       // A result counts for nothing any more, because the tutor agreed that it had judged the answer wrongly.
       v.object({
         type: v.literal("withdrawal"),
         result: v.id("log"),
-        // Or because the Learner edited the message that it came from. The entry may then be an ending.
-        by: v.optional(v.literal("edit")),
+        // Or because the Learner edited the message that it came from, or said that the photo with it
+        // was misread. After an edit, the entry may be an ending.
+        by: v.optional(v.union(v.literal("edit"), v.literal("misread"))),
       }),
       v.object({
         type: v.literal("correction"),

@@ -43,8 +43,12 @@ const OUTCOME = {
   not_counted: { text: "Not counted", colour: "text-muted-foreground" },
 };
 
-// The tutor agreed that it had judged the answer wrongly.
 const WITHDRAWN = { text: "Withdrawn", colour: "text-muted-foreground" };
+const WHY_WITHDRAWN = {
+  tutor: "the tutor found that it had judged this wrongly",
+  edit: "you edited this message",
+  misread: "you said that the photo was misread",
+};
 
 function shownOutcome({ outcome, withdrawn }: Pick<Result, "outcome" | "withdrawn">) {
   return withdrawn ? WITHDRAWN : OUTCOME[outcome];
@@ -95,18 +99,26 @@ export function CurrentConcept({ _id, name, parts }: Taught) {
   );
 }
 
-/** What was recorded of an answer. */
-export function ResultLine({ concept, part, ...result }: ResultShown) {
+/** What was recorded of an answer. If that had a photo, the Learner can say that it was misread. */
+export function ResultLine({ reply, concept, part, hadPhoto, ...result }: ResultShown & { reply: Id<"messages"> }) {
   const { openConcept } = usePanel();
+  const photoWasMisread = useMutation(api.messages.photoWasMisread);
   const { text, colour } = shownOutcome(result);
   return (
-    <button
-      type="button"
-      onClick={() => openConcept(concept)}
-      className="rounded-md thumb:min-h-11 text-right text-sm text-muted-foreground hover:underline"
-    >
-      <span className={colour}>{text}:</span> {part}
-    </button>
+    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+      <button
+        type="button"
+        onClick={() => openConcept(concept)}
+        className="rounded-md thumb:min-h-11 text-right text-sm text-muted-foreground hover:underline"
+      >
+        <span className={colour}>{text}:</span> {part}
+      </button>
+      {hadPhoto && !result.withdrawn && (
+        <ActionButton act={() => photoWasMisread({ reply })} otherwise="That couldn't be saved. Try again.">
+          Photo was misread
+        </ActionButton>
+      )}
+    </div>
   );
 }
 
@@ -192,10 +204,10 @@ function Part({ text, state, onWord, results }: PartDetails) {
   );
 }
 
-function Answer({ at, root, question, answer, kind, outcome, replySeen, withdrawn, edited }: Result) {
+function Answer({ at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy }: Result) {
   const { text, colour } = shownOutcome({ outcome, withdrawn });
   const why = withdrawn
-    ? `Withdrawn, because ${edited ? "you edited this message" : "the tutor found that it had judged this wrongly"}.`
+    ? `Withdrawn, because ${WHY_WITHDRAWN[withdrawnBy ?? "tutor"]}.`
     : outcome === "not_counted" && whyNotCounted(kind, replySeen);
   return (
     <>
@@ -217,7 +229,7 @@ function Answer({ at, root, question, answer, kind, outcome, replySeen, withdraw
 }
 
 function whyNotCounted(kind: Result["kind"], replySeen: Result["replySeen"]) {
-  if (replySeen) return "Not counted, because you edited a message about this question after seeing the reply.";
+  if (replySeen) return "Not counted, because you edited a message about this question, or said that its photo was misread, after seeing the reply.";
   switch (kind) {
     case "right":
       return "Not counted, because it came after a hint, an explanation or another reply that may have helped.";

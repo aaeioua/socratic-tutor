@@ -360,6 +360,20 @@ function isAbout({ part, root, question }: Pick<Result, "part" | "root" | "quest
   return part === open.part && (root ?? question) === open.root;
 }
 
+/**
+ * Withdraws the result of an answer whose photo was misread. The Learner has seen the
+ * reply, so if the question is still open, no later answer to it counts, also if their
+ * last message is edited.
+ */
+export async function withdrawMisread(ctx: MutationCtx, thread: Doc<"threads">, result: Pick<Result, "part" | "root" | "question"> & Pick<Doc<"log">, "_id" | "concept">) {
+  await withdraw(ctx, result, "misread");
+  const uncounted = (open?: OpenQuestion) => (open && isAbout(result, open) ? { ...open, missed: false, replySeen: "to_answer" as const } : open);
+  await ctx.db.patch(thread._id, {
+    openQuestion: uncounted(thread.openQuestion),
+    ...(thread.before && { before: { ...thread.before, openQuestion: uncounted(thread.before.openQuestion) } }),
+  });
+}
+
 /** The Concept being taught, if the Thread has one that can be asked about. */
 async function conceptOf(ctx: QueryCtx, thread: Doc<"threads">) {
   const concept = thread.concept && (await ctx.db.get(thread.concept));

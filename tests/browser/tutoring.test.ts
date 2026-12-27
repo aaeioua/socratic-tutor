@@ -89,6 +89,37 @@ test("the last message can be edited, which replaces its reply and withdraws its
   await vi.waitFor(async () => expect(await panel()).toContain("Withdrawn, because you edited this message."), 5000);
 });
 
+test("once a photo is said to be misread, the result it gave is withdrawn", async () => {
+  const MISREAD = "::-p-aria([role='button'][name='Photo was misread'])";
+  await sendMessage(page, "One more", [judged("other"), "And this?", asks(3, "What is $2+H$?")]);
+  await page.locator(JUST_TELL_ME).wait();
+  await page.$eval("main input[type=file][multiple]", async (input) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 300, height: 400 });
+    canvas.getContext("2d")!.fillRect(0, 0, 100, 100);
+    const photo = await new Promise<Blob | null>((done) => {
+      canvas.toBlob(done, "image/jpeg");
+    });
+    const chosen = new DataTransfer();
+    chosen.items.add(new File([photo!], "work.jpg", { type: "image/jpeg" }));
+    input.files = chosen.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.locator("::-p-aria([role='button'][name='Read the photo'])").click();
+  await waitForText(page, "Check what was read.");
+  await sendMessage(page, "It is H.", [judged("wrong"), "Not quite."]);
+  await page.locator(MISREAD).wait();
+  // The typed answers before it have none.
+  expect(await page.$$(MISREAD)).toHaveLength(1);
+
+  await page.locator(MISREAD).click();
+
+  await waitForText(page, "Withdrawn: ");
+  await vi.waitFor(async () => expect(await page.$(MISREAD)).toBeNull(), 5000);
+  expect(await latestReply(page)).toBe("Not quite.");
+  const panel = () => page.$eval(PANEL, (aside) => aside.textContent);
+  await vi.waitFor(async () => expect(await panel()).toContain("Withdrawn, because you said that the photo was misread."), 5000);
+});
+
 test("the tutor looks in the book, and shows only the page number of what it cites", async () => {
   await sendMessage(
     page,

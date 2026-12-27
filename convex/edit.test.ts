@@ -77,7 +77,7 @@ test("a right answer that is edited is withdrawn, and the new one isn't counted"
   expect(await app.details()).toMatchObject({
     estimate: 0.2,
     counted: 0,
-    parts: [{ state: "shaky", results: [{ withdrawn: true, edited: true }, { replySeen: true }] }, {}],
+    parts: [{ state: "shaky", results: [{ withdrawn: true, withdrawnBy: "edit" }, { replySeen: true }] }, {}],
   });
   expect((await app.read()).flatMap(({ result }) => (result ? [result.outcome] : []))).toEqual(["not_counted"]);
 });

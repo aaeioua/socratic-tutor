@@ -96,6 +96,17 @@ export async function learnerInThread({
       await app.replyEnds();
       expect(scripts).toEqual([]);
     },
+    /** The same with a photo of the work, which was read and checked before. */
+    async saysWithPhoto(text: string, ...answers: Step[][]) {
+      const photo = await t.run(async (ctx) => {
+        const file = await ctx.storage.store(new Blob(["work"], { type: "image/jpeg" }));
+        return await ctx.db.insert("unsentPhotos", { owner: "learner", file });
+      });
+      scripts.push(...answers);
+      await learner.mutation(api.messages.send, { thread: app.thread, text, photos: [photo] });
+      await app.replyEnds();
+      expect(scripts).toEqual([]);
+    },
     async replyEnds() {
       for (let waited = 0; waited < 60; waited += 0.2) {
         await seconds(0.2);

@@ -35,7 +35,12 @@ const noted = v.union(
     replySeen: v.boolean(),
   }),
   v.object({ type: v.literal("correction"), _id: v.id("log"), concept, at, says, parts }),
-  v.object({ type: v.literal("withdrawal"), result: v.id("log"), isEdit: v.boolean() }),
+  v.object({
+    type: v.literal("withdrawal"),
+    result: v.id("log"),
+    // The tutor admitted a mistake. Otherwise the Learner edited the message, or said that its photo was misread.
+    isAdmitted: v.boolean(),
+  }),
   v.object({ type: v.literal("ending"), _id: v.id("log"), part, by }),
 );
 type Noted = Infer<typeof noted>;
@@ -133,7 +138,7 @@ export const someOfLog = internalQuery({
             },
           ];
         case "withdrawal":
-          return [{ type: entry.type, result: entry.result, isEdit: entry.by === "edit" }];
+          return [{ type: entry.type, result: entry.result, isAdmitted: entry.by === undefined }];
         case "ending":
           return [{ type: entry.type, _id, part: entry.part, by: entry.by }];
         case "correction":
@@ -168,12 +173,12 @@ function reviewMeasuresFrom(reviews: Reviewed[]) {
 
 /** Works out the others from a log that has each Project's entries in the order of time. */
 function measuresFrom(all: Noted[]) {
-  const withdrawnBy = (isEdit: boolean) =>
-    new Set<Id<"log">>(all.flatMap((entry) => (entry.type === "withdrawal" && entry.isEdit === isEdit ? [entry.result] : [])));
-  // What came of a message that was edited is as if it had never been.
-  const edited = withdrawnBy(true);
-  const log = all.filter((entry) => entry.type === "withdrawal" || !edited.has(entry._id));
-  const withdrawn = withdrawnBy(false);
+  const withdrawnAs = ({ isAdmitted }: { isAdmitted: boolean }) =>
+    new Set<Id<"log">>(all.flatMap((entry) => (entry.type === "withdrawal" && entry.isAdmitted === isAdmitted ? [entry.result] : [])));
+  // What came of a message that was edited, and the result of a misread photo, are as if they had never been.
+  const undone = withdrawnAs({ isAdmitted: false });
+  const log = all.filter((entry) => entry.type === "withdrawal" || !undone.has(entry._id));
+  const withdrawn = withdrawnAs({ isAdmitted: true });
   const results = log.flatMap((entry) => (entry.type === "result" ? [entry] : []));
   const endings = log.flatMap((entry) => (entry.type === "ending" ? [entry.by] : []));
   const endedBy = (by: Infer<typeof ending>["by"]) => ({ count: endings.filter((one) => one === by).length, of: endings.length });

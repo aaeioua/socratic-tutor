@@ -30,4 +30,5 @@ Preconditions:
 
 - The figures are counted when the page opens, and don't change while it stays open.
 - No step here has a Review counted, because the app's own clock can't be moved. `convex/measures.test.ts` does.
+- A result that the Learner withdrew, by an edit or with "Photo was misread", is left out of all results. "Results withdrawn" counts only those that the tutor took back.
 - A question counts once it has ended, so one that was only missed adds to the results alone.
