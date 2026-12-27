@@ -258,6 +258,27 @@ test.each(["", undefined])("without a password (%j), only localhost and 127.0.0.
   }
 });
 
+test("open to the network without a password, it says so and how to set one under every address, and lets nothing through", async () => {
+  await start("", { kind: "no_password" });
+  for (const host of ["localhost:3000", "192.168.1.20:3000", "tutor.example"]) {
+    for (const url of ["/", "/projects/1", `/file/${"a".repeat(36)}`, "/nothing"]) {
+      const { status, body } = await ask(url, { headers: { host } });
+      expect([host, url, status]).toEqual([host, url, 503]);
+      expect(body).toContain("The app is open to your network without a password");
+      expect(body).toContain("PASSWORD=");
+      expect(body).toMatch(/(podman|docker) compose up -d --force-recreate/);
+    }
+    const headers = { host };
+    expect((await ask("/upload?token=a", { method: "POST", headers, body: "book" })).status).toBe(503);
+    await ask(`/restore/${COPY}`, { method: "POST", headers });
+    expect((await ask("/convex/api/1.52.0/sync", { headers: { ...headers, ...LIVE } })).status).not.toBe(101);
+    // A page that is still open loads again on this, and then shows the same.
+    expect((await ask("/auth/token", { headers })).status).toBe(401);
+  }
+  expect(passed).toEqual([]);
+  expect(restore).not.toHaveBeenCalled();
+});
+
 test("while the app can't open, the page says why, and the details and the button come after signing in", async () => {
   await start(PASSWORD, { kind: "update_failed", version: 3, copy: COPY, details: "The message: my secret" });
   const failed = await ask("/");

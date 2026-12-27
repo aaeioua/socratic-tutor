@@ -1,7 +1,6 @@
 import type { Browser, Page } from "puppeteer-core";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { APP_URL, createProject, openBrowser, SHARED, waitForText } from "./app";
-import { composeOn } from "./compose";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { APP_URL, createProject, openBrowser, restartWith, waitForText } from "./app";
 
 const PASSWORD = "a $b # c";
 const FIELD = "input[type=password]";
@@ -10,22 +9,15 @@ const OPEN = "::-p-aria([role='button'][name='Open'])";
 let browser: Browser;
 let page: Page;
 
-/** Starts the shared copy again with this password, or without one, and waits until it is open. */
-async function startWith(password: string) {
-  composeOn({ ...SHARED, password }, ["up", "-d", "--force-recreate"]);
-  const isOpen = async () => expect((await fetch(APP_URL)).status).toBe(password ? 401 : 200);
-  await vi.waitFor(isOpen, { timeout: 120_000, interval: 500 });
-}
-
 beforeAll(async () => {
-  await startWith(PASSWORD);
+  await restartWith({ password: PASSWORD });
   browser = await openBrowser();
   page = await browser.newPage();
   page.setDefaultTimeout(5000);
 }, 150_000);
 afterAll(async () => {
   await browser.close();
-  await startWith("");
+  await restartWith({});
 }, 150_000);
 
 async function give(password: string) {
@@ -50,7 +42,7 @@ test("the password opens the app, and a page that is open when the password chan
   await createProject(page, "Behind a password");
   const { pathname } = new URL(page.url());
 
-  await startWith("another");
+  await restartWith({ password: "another" });
   await page.waitForSelector(FIELD, { timeout: 30_000 });
   expect(new URL(page.url()).pathname).toBe(pathname);
   // It asks for nothing any more.

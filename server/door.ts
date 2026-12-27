@@ -70,7 +70,11 @@ export function openDoor(port: number, convex: Address, restore: (copy: string) 
   }
 
   const server = http.createServer((req, res) => {
-    if (!isAllowed(req, lock !== undefined)) {
+    if (status.kind === "no_password") {
+      // Under any name, because it gives nothing away. An open page loads again on a 401.
+      const { headers, body } = statusPage(status);
+      res.writeHead(req.url === TOKEN ? 401 : 503, headers).end(body);
+    } else if (!isAllowed(req, lock !== undefined)) {
       res.writeHead(403, { "Content-Type": "text/plain" });
       res.end(lock ? "This came from another site's page.\n" : "This app only answers to localhost and 127.0.0.1.\n");
     } else if (lock && guard(lock, req, res)) {
@@ -127,7 +131,8 @@ export function openDoor(port: number, convex: Address, restore: (copy: string) 
  * Keeps out websites open in the Learner's own browser: a request that another site's
  * page sends is refused. Such a site can also point its own name at 127.0.0.1. With a
  * lock that leads only to the password page. Without one, any name but this computer's
- * is refused, and the port in compose.yaml keeps other computers out.
+ * is refused. Other computers can send any name: the port in compose.yaml keeps them
+ * out, or the app doesn't open.
  */
 function isAllowed(req: http.IncomingMessage, isLocked: boolean) {
   const { host = "", origin } = req.headers;

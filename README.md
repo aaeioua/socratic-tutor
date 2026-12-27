@@ -36,7 +36,7 @@ The book is under the [GNU Free Documentation License](sample/NOTICE.md).
 - **After a reboot**: Docker starts the app again by itself. For Podman, run `systemctl --user enable podman-restart.service` and `loginctl enable-linger` once.
 - **If it doesn't open**: `podman compose logs app` says what it is doing.
 
-The app only answers on this computer. You can [set a password](#setting-a-password). Your data is in Podman's or Docker's own storage and survives a restart or an update. `podman compose down -v` deletes it, but not the `backups` folder.
+Without further settings, the app only answers on this computer and asks for no password. You can [set one](#setting-a-password) and then [open the app on your phone](#on-your-phone). Your data is in Podman's or Docker's own storage and survives a restart or an update. `podman compose down -v` deletes it, but not the `backups` folder.
 
 ## Setting a password
 
@@ -54,6 +54,16 @@ Then run `podman compose up -d --force-recreate`. The app now asks for the passw
 - **Forgotten**: it is in `.env`, as you wrote it.
 - **After five wrong tries** the app takes none for 30 seconds, then longer with each further wrong one, up to 15 minutes. Devices that are signed in aren't affected.
 - **Behind an `https` proxy** on this computer, the app answers under the proxy's name once it has a password. The proxy has to pass on the `Host` header, as Caddy does by itself, and WebSockets.
+
+## On your phone
+
+Settings has a tab "On your phone" that explains this step by step. In short:
+
+- **At home**: put `LISTEN=0.0.0.0` and a [`PASSWORD`](#setting-a-password) in `.env`, and run `podman compose up -d --force-recreate`. On the phone, open this computer's address on your network with the app's port, such as `http://192.168.1.20:3000`. `hostname -I` prints the address on Linux. If nothing opens, let the computer's firewall accept that port. Without a password, the app doesn't open, and says so.
+- **It isn't encrypted**: over plain `http`, someone on your home network could read the traffic, with your password in it.
+- **Away from home, or over `https`**: install [Tailscale](https://tailscale.com/download) on this computer and the phone, set a `PASSWORD`, and run `tailscale serve --bg 3000`, on Linux with `sudo`. Open the address it prints. You don't need `LISTEN` for this. The name that the computer has in Tailscale is then in a public list, but only devices in your Tailscale network can reach the app.
+
+Only the app's port is opened, not its database.
 
 ## Updating and going back
 

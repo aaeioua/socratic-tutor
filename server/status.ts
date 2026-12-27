@@ -3,6 +3,8 @@ import { ENGINE } from "./engine.ts";
 
 /** Why the app can't open. The copies are names in the backups folder. */
 export type Problem =
+  // Anyone on the network could use it, so it stays shut.
+  | { kind: "no_password" }
   | { kind: "failed"; details: string }
   // The Backup before the update couldn't be made, so nothing was done.
   | { kind: "not_backed_up"; version: number; details: string }
@@ -16,6 +18,8 @@ export type Problem =
 export type Status = { kind: "starting" } | { kind: "restoring" } | Problem;
 
 const START = `${ENGINE} compose up -d --build --force-recreate`;
+// Unlike a restart, it reads .env again.
+const READ_ENV_AGAIN = `${ENGINE} compose up -d --force-recreate`;
 const TRY_AGAIN = `<p>To try again, run this in the app's folder:</p>
 <pre>${ENGINE} compose restart app</pre>`;
 
@@ -40,6 +44,16 @@ function pageOf(status: Status, form: string | undefined): { heading: string; co
         heading: "Restoring",
         content: "<p>This can take a few minutes. The app opens by itself when it is done.</p>",
         passes: true,
+      };
+    case "no_password":
+      return {
+        heading: "The app is open to your network without a password",
+        content: `<p>Anyone on your network could read and change what is in it, so it doesn't open. Nothing is lost.</p>
+<p>To set a password, put a line like this in the file <code>.env</code> beside <code>compose.yaml</code>, with a password of your own between the quotes:</p>
+<pre>PASSWORD='correct horse battery staple'</pre>
+<p>Then run this in the app's folder, and load this page again:</p>
+<pre>${READ_ENV_AGAIN}</pre>
+<p>To use the app on this computer only, take the line with <code>LISTEN</code> out of <code>.env</code> instead, and run the same.</p>`,
       };
     case "failed":
       return {

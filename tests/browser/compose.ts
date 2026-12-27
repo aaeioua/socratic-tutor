@@ -12,16 +12,17 @@ const NAME = `socratic-tutor-test-${createHash("sha256").update(process.cwd()).d
 /** The build that the copies in this checkout run. */
 export const IMAGE = `localhost/${NAME.replace("-test-", ":test-")}`;
 
-const ENGINE = process.env.CONTAINER_ENGINE ?? "podman";
+/** What runs the copies. */
+export const ENGINE = process.env.CONTAINER_ENGINE ?? "podman";
 
 const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.yaml"];
 
 /**
  * A copy of the app for tests: its name in Compose, its address, where it keeps its Backups,
- * the folder with the tables and conversions of a later version, if it is one, and its
- * password, if it has one.
+ * the folder with the tables and conversions of a later version, if it is one, its
+ * password, if it has one, and what it has for LISTEN, if anything.
  */
-export type App = { project: string; url: string; backups: string; version?: string; password?: string };
+export type App = { project: string; url: string; backups: string; version?: string; password?: string; listen?: string };
 
 const COPIES = ["shared", "empty", "update"] as const;
 
@@ -77,8 +78,9 @@ export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, 
       ...process.env,
       // Not needed to remove a copy.
       PORT: app.url && new URL(app.url).port,
-      // Also without one, or a password in this folder's .env would count.
+      // Also without them, or those in this folder's .env would count.
       PASSWORD: app.password ?? "",
+      LISTEN: app.listen ?? "",
       TEST_IMAGE: IMAGE,
       TEST_BACKUPS: app.backups,
       TEST_VERSION: app.version,

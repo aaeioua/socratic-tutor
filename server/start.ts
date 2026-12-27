@@ -1,6 +1,7 @@
 // Runs on every start of the app's container: makes the app's secrets, opens the
 // model's address, gets the data in Convex ready for this version, then serves,
-// and makes a Backup every day.
+// and makes a Backup every day. If it is open to the network without a password, it
+// does none of that and only says so.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { DATA_VERSION } from "../convex/conversions.ts";
@@ -26,6 +27,8 @@ const log = (message: string) =>
 const lock = lockWith(process.env.PASSWORD ?? "", "/state/sign-in.json");
 // Only the lock needs it, and none of the programs started from here.
 delete process.env.PASSWORD;
+// Compose opens the port, so only it knows where. What isn't surely this computer counts as the network.
+const isOpenToNetwork = !/^(127\.[\d.]+|\[?::1\]?)?$/.test(process.env.LISTEN ?? "");
 
 const door = openDoor(3000, CONVEX, (copy) => void openWith(() => restoreData(install(), place, copy)), lock);
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
@@ -35,8 +38,11 @@ const install = () =>
   openable({ AUTH_JWKS: authKey().publicKeys, MODEL_URL: MODEL.url, MODEL_SECRET: MODEL.secret });
 const place = { folder: "/backups", hadData: "/state/had-data", version: DATA_VERSION };
 
-openModelAddress(MODEL.port, MODEL.secret);
-await openWith(() => openData(install(), place));
+if (isOpenToNetwork && !lock) show({ kind: "no_password" });
+else {
+  openModelAddress(MODEL.port, MODEL.secret);
+  await openWith(() => openData(install(), place));
+}
 
 /** Opens the app once the data is ready. If that can't be, it stays up to show what happened. Exiting would only start it over and over. */
 async function openWith(getReady: () => Promise<Problem | null>) {

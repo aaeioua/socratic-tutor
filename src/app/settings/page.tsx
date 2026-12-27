@@ -1,6 +1,6 @@
-"use client";
-
+import { ENGINE } from "../../../server/engine";
 import { HowItsGoing } from "@/components/how-its-going";
+import { OnYourPhone } from "@/components/on-your-phone";
 import { Page } from "@/components/page";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -12,9 +12,13 @@ export default function SettingsPage() {
         <Tabs defaultValue="going" className="mx-auto w-full max-w-xl gap-8 px-6 py-10 max-md:px-4 max-md:py-6">
           <TabsList>
             <TabsTrigger value="going">How it&apos;s going</TabsTrigger>
+            <TabsTrigger value="phone">On your phone</TabsTrigger>
           </TabsList>
           <TabsContent value="going">
             <HowItsGoing />
+          </TabsContent>
+          <TabsContent value="phone">
+            <OnYourPhone engine={ENGINE} port={process.env.OUTER_PORT ?? "3000"} />
           </TabsContent>
         </Tabs>
       </div>

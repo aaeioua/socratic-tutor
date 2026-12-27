@@ -4,9 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
 import type { ElementHandle, Page } from "puppeteer-core";
-import { inject } from "vitest";
+import { expect, inject, vi } from "vitest";
 import type { Step } from "../fakeModel";
 import { makePdf, prose } from "../pdf";
+import { composeOn } from "./compose";
+import type { App } from "./compose";
 
 /** The copy of the app that the tests share. */
 export const SHARED = inject("app");
@@ -37,6 +39,18 @@ export function openBrowser(system: "light" | "dark" = "light", device: "compute
     },
     defaultViewport,
   });
+}
+
+/** Starts the shared copy again with these settings, or with none, and waits until it is open, or until it says that it has no password. */
+export async function restartWith(settings: Pick<App, "password" | "listen">) {
+  composeOn({ ...SHARED, ...settings }, ["up", "-d", "--force-recreate"]);
+  const { password, listen } = settings;
+  const isReady = async () => {
+    const answer = await fetch(APP_URL);
+    if (listen && !password) expect(await answer.text()).toContain("without a password");
+    else expect(answer.status).toBe(password ? 401 : 200);
+  };
+  await vi.waitFor(isReady, { timeout: 120_000, interval: 500 });
 }
 
 /** Starts a Project from a small PDF with its name, and opens it ready for a message. */

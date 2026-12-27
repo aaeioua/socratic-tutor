@@ -1,6 +1,6 @@
 # How it's going
 
-Settings opens as a page beside the left column, for the whole install. Its one tab, "How it's going", counts over every Project. It leads with how many first Reviews were passed, about 7 days after mastery, and says whether that is too few, or that it is too early to tell. Below are the same for Reviews after 30, 90 and 180 days, and then how often the next question is passed after a full explanation, how often "Just tell me" is used, how often the explanation limit is reached, and how many results were withdrawn. Each is a count, with sentences on what it means.
+Settings opens as a page beside the left column, for the whole install. Its first tab, "How it's going", counts over every Project. It leads with how many first Reviews were passed, about 7 days after mastery, and says whether that is too few, or that it is too early to tell. Below are the same for Reviews after 30, 90 and 180 days, and then how often the next question is passed after a full explanation, how often "Just tell me" is used, how often the explanation limit is reached, and how many results were withdrawn. Each is a count, with sentences on what it means.
 
 ## Sub-features
 

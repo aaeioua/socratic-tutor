@@ -81,6 +81,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `rows <table>` | Prints the last 100 rows of a table in `convex/schema.ts`, read by Convex's own tool. |
 | `signin <days>` | Signs in with a made-up sign-in that ends in so many days, or ended if below 0. Needs `up --model claude` and an empty database. |
 | `password [text]` | Starts the instance again with this password, or without one, and waits until it is open. `up` starts it without one, whatever `.env` says. |
+| `listen [address]` | The same for `LISTEN`: `$V listen 0.0.0.0` opens the instance to the network, and `$V listen` closes it again. Without a password, the app doesn't open, and this waits for the page that says so. |
 | `compose <args>` | Runs Compose on this instance: `compose logs app`, `compose restart app`. `exec` needs `-T`. Read its output, because it can fail and still exit 0. |
 
 ### Scripting a reply

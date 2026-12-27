@@ -60,7 +60,8 @@ const commands = {
   proof,
   rows,
   signin: madeUpSignIn,
-  password,
+  password: (text = "") => restart({ password: text }),
+  listen: (address = "") => restart({ listen: address }),
   // Straight to the terminal, because Compose can fail and still exit 0.
   compose: (...args) => void compose(args, load(), { stdio: "inherit" }),
 };
@@ -192,13 +193,16 @@ async function up(flag, model = "fake") {
   console.log(`ready: ${app} (model: ${model})`);
 }
 
-/** Starts the instance again with this password, or without one, and waits until it is open. */
-async function password(text = "") {
-  const state = { ...load(), password: text };
+/** Starts the instance again with this in place of the same in `.env`, and waits until it is open, or until it says that it has no password. */
+async function restart(settings) {
+  const state = { ...load(), ...settings };
   save(state);
   compose(["up", "-d", "--force-recreate"], state);
-  const wanted = text ? 401 : 200;
-  await until("The app", 180, async () => (await fetch(`http://localhost:${state.port}`)).status === wanted);
+  await until("The app", 180, async () => {
+    const answer = await fetch(`http://localhost:${state.port}`);
+    if (state.listen && !state.password) return (await answer.text()).includes("without a password");
+    return answer.status === (state.password ? 401 : 200);
+  });
 }
 
 /** Changes nothing, except that giving a password ends a count of wrong ones. Says of each thing a proof rests on whether it holds. */
@@ -271,8 +275,8 @@ function compose(args, state, options) {
   files.push(path.relative(ROOT, path.join(HERE, "compose.yaml")));
   const chosen = files.flatMap((file) => ["-f", file]);
   return engine(["compose", "-p", PROJECT, ...chosen, ...args], {
-    // PASSWORD also without one, or a password in this folder's .env would count.
-    env: { ...process.env, PORT: String(state.port), PASSWORD: state.password ?? "", VERIFY_IMAGE: IMAGE },
+    // PASSWORD and LISTEN also without one, or those in this folder's .env would count.
+    env: { ...process.env, PORT: String(state.port), PASSWORD: state.password ?? "", LISTEN: state.listen ?? "", VERIFY_IMAGE: IMAGE },
     ...options,
   });
 }
