@@ -24,6 +24,7 @@ import { requireChapter, requireConcept, requireConceptOrDeleted, requireOwner }
 import { checkedName } from "./projects";
 import { isUnfinished } from "./reply";
 import schema from "./schema";
+import { withQuotes } from "./taughtFrom";
 import { saveApart } from "./turn";
 
 const MAX_PART_LENGTH = 300;
@@ -220,7 +221,7 @@ export const split = mutation({
   handler: async (ctx, args) => {
     const { concept, moving } = await requireSplit(ctx, args);
     const name = checkedName(onOneLine(args.name), "Concept");
-    const { _id, owner, project, can, parts, quotes, taughtFrom, status, estimate } = concept;
+    const { _id, owner, project, can, parts, quotes, taughtFrom, chosenSources, status, estimate } = concept;
     const moved = moving.map(({ id }) => id);
     const other = await ctx.db.insert("concepts", {
       owner,
@@ -230,6 +231,7 @@ export const split = mutation({
       parts: moving,
       quotes,
       taughtFrom,
+      chosenSources,
       status,
       estimate,
       split: { from: _id, parts: moved, at: Date.now() },
@@ -416,7 +418,7 @@ async function takeApart(ctx: MutationCtx, concept: Doc<"concepts">, { _id, chan
   if (change.does !== "merge") return;
   const other = sure(await ctx.db.get(change.other));
   await ctx.db.patch(other._id, { merged: undefined });
-  await ctx.db.patch(concept._id, { quotes: without(concept.quotes, other.quotes) });
+  await ctx.db.patch(concept._id, withQuotes(concept, without(concept.quotes, other.quotes)));
 
   const moved = new Set(movedBy(change).map(({ id }) => id));
   const log = await ownLog(ctx, concept._id);
@@ -432,12 +434,12 @@ async function takeApart(ctx: MutationCtx, concept: Doc<"concepts">, { _id, chan
 
 /**
  * Has the Concept that was split off this one be part of it again, with the pages that it got and what the Learner
- * said of it since. The answers are logged on the whole already. What refers to it keeps its ID.
+ * said of it since, but for which Source it is taught from. The answers are logged on the whole already. What refers to it keeps its ID.
  */
 async function rejoin(ctx: MutationCtx, concept: Doc<"concepts">, { other: id }: Extract<Change, { does: "split" }>) {
   const other = sure(await ctx.db.get(id));
   await refuseChanged(ctx, other, "The split");
-  await ctx.db.patch(id, { merged: { into: concept._id, pairs: [], at: Date.now() } });
+  await ctx.db.patch(id, { merged: { into: concept._id, pairs: [], at: Date.now() }, chosenSources: undefined });
   await ctx.db.patch(concept._id, { quotes: [...concept.quotes, ...without(other.quotes, concept.quotes)] });
   await takeCopiesAway(ctx, other);
   for (const { _id: said, at, entry } of await ownLog(ctx, id)) {
@@ -461,6 +463,7 @@ async function matchAgain(ctx: MutationCtx, concept: Doc<"concepts">, change: Ex
     merged: { into: concept._id, pairs: [], at: Date.now() },
     unmatched: { ...sure(other.unmatched), undone: true },
     taughtFrom,
+    chosenSources: undefined,
   });
   const own = [...change.quotes, ...without(concept.quotes, change.quotes)];
   await ctx.db.patch(concept._id, { quotes: [...own, ...without(other.quotes, own)], taughtFrom });

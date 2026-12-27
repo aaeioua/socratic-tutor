@@ -14,6 +14,7 @@ import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
 import { WorkOnThis } from "@/components/next-step";
 import { NotTheSameIn, TaughtIn } from "@/components/not-the-same";
 import { ChapterHeading, chaptersToList, whyNoChapters } from "@/components/start-chapter";
+import { TaughtFrom } from "@/components/taught-from";
 import { Button } from "@/components/ui/button";
 import { useToday } from "@/lib/calendar";
 import { useConceptsView } from "@/lib/concepts-view";
@@ -232,6 +233,7 @@ function Details(
       <ConceptRecord concept={_id} />
 
       <TaughtIn concept={_id} concepts={concepts} />
+      <TaughtFrom concept={_id} />
 
       <h3 className="mt-6 mb-2 font-semibold">Needs</h3>
       <ConceptList concepts={withIds(needs)} onChoose={onChoose} />

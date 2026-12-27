@@ -299,6 +299,8 @@ export default defineSchema({
     beginsReview: v.optional(v.literal(true)),
     // The text as the model gets it or gave it, with the hidden lines.
     sent: v.string(),
+    // When that was made, if the message was edited or had waited.
+    sentAt: v.optional(v.number()),
     // Who led when the Learner sent it.
     lead: v.optional(role),
     // How the settings for the steps stood then. Not on one from before there were any.
@@ -306,7 +308,7 @@ export default defineSchema({
     // The Concept whose pages went to the model with it: the first message on it that was answered,
     // or the reply that moved the Thread to it.
     pagesOf: v.optional(v.id("concepts")),
-    // The Thread was on that Concept already. The pages went again because another was merged into it or a match undone.
+    // The Thread was on that Concept already. The pages went again because another was merged into it, a match undone or another Source chosen.
     pagesAgain: v.optional(v.literal(true)),
     // The Concept that the reply goes on to if this message has the current one mastered,
     // and whether its pages went to the model with it.
@@ -485,7 +487,11 @@ export default defineSchema({
     can: v.string(),
     parts: v.array(v.object({ id: partId, text: v.string() })),
     quotes: v.array(quote),
+    // The Source whose Chapter was started last. taughtFrom.ts says when another one is used.
     taughtFrom: v.id("sources"),
+    // Those that the Learner chose, the latest last. That counts, or the one before it once its pages here are gone.
+    // With the time from which the one that counts does.
+    chosenSources: v.optional(v.object({ sources: v.array(v.id("sources")), at: v.number() })),
     status: v.union(v.literal("not_started"), v.literal("learning"), v.literal("mastered")),
     estimate: v.number(),
     // Since it was first mastered, the day from which each Part is Due, in days from 1 January 1970

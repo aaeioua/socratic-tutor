@@ -9,6 +9,7 @@ import { booksOf, tagsOf } from "./bookList";
 import { sure } from "./checks";
 import { pageNumbered, pageOf } from "./pages";
 import type { Lookup } from "./replyFormat";
+import { sourcesUsed } from "./taughtFrom";
 import { asGiven, asTaught, moveTo } from "./turn";
 import { pagesText, passagesText } from "./tutorPrompt";
 
@@ -56,13 +57,14 @@ export async function lookUp(
 
 async function pagesNumbered(ctx: QueryCtx, thread: Doc<"threads">, numbers: string[]): Promise<Found> {
   const books = await booksOf(ctx, thread.project);
-  const taughtFrom = thread.concept && (await ctx.db.get(thread.concept))?.taughtFrom;
+  const concept = thread.concept && (await ctx.db.get(thread.concept));
+  const taught = concept ? await sourcesUsed(ctx, concept) : [];
   const found = await Promise.all(
     numbers.slice(0, MAX_PAGES).map(async (written) => {
       const [, tag, number] = sure(PAGE_NUMBER.exec(written));
       const tagged = books.filter((book) => tag && book.tag === tag.toUpperCase());
       // Without a tag, it is most likely in the book that is being taught.
-      const inOrder = [...books.filter(({ source }) => source._id === taughtFrom), ...books];
+      const inOrder = [...books.filter(({ source }) => taught.includes(source._id)), ...books];
       for (const { source } of tagged.length > 0 ? tagged : inOrder) {
         const page = await pageNumbered(ctx, source._id, sure(number));
         if (page) return { page };

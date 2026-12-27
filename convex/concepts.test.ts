@@ -832,6 +832,56 @@ test("a Concept keeps its status when another book teaches it, and is taught fro
   ]);
 });
 
+test("once the Learner has chosen the book, a Chapter started later doesn't change it, and neither does undoing its match", async () => {
+  const app = learnerApp();
+  const { project, source, groups } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  const concept = (await app.concepts(project))[0]!._id;
+  const used = async () => {
+    const sources = await app.learner.query(api.taughtFrom.get, { concept });
+    return sources.filter(({ isUsed }) => isUsed).map(({ _id }) => _id);
+  };
+  const match = async () => {
+    const book = await app.addBook(project);
+    app.answerWith(finds([], [], [], { matched: [again("Groups", 5)] }));
+    await app.reaches(await app.start(book.rings), "found");
+    return book;
+  };
+  const second = await match();
+  expect(await used()).toEqual([second.source]);
+  await app.learner.mutation(api.taughtFrom.choose, { concept, source });
+  const third = await match();
+  expect(await used()).toEqual([source]);
+
+  app.answerWith(version("Additive groups"));
+  await app.learner.action(api.unmatchStep.notTheSame, { concept, chapter: third.rings });
+  await (await editorOf(app, project, "Groups")).undo();
+  expect(await used()).toEqual([source]);
+
+  // The book goes with its only Chapter there, and is back with another one.
+  await app.learner.mutation(api.taughtFrom.choose, { concept, source: second.source });
+  app.answerWith(version("More groups"));
+  await app.learner.action(api.unmatchStep.notTheSame, { concept, chapter: second.rings });
+  expect(await used()).toEqual([source]);
+  const thread = await app.learner.mutation(api.threads.workOn, { concept });
+  const sent = async () => {
+    app.answerWith([judged("other"), "So."]);
+    await app.learner.mutation(api.messages.send, { thread, text: "Go on." });
+    await app.until(
+      async () => (await app.learner.query(api.messages.list, { thread, paginationOpts: { numItems: 1, cursor: null } })).page[0],
+      (last) => last?.status === "complete",
+    );
+    const messages = await app.t.run((ctx) => ctx.db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread)).collect());
+    return messages.findLast(({ role }) => role === "learner")!.given?.map((page) => page.source);
+  };
+  expect(new Set(await sent())).toEqual(new Set([source]));
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 9)] }));
+  await app.reaches(await app.start(second.fields), "found");
+  expect(await used()).toEqual([second.source]);
+  expect(new Set(await sent())).toEqual(new Set([second.source]));
+});
+
 test("a match without a quote gets its section's pages, and one that isn't on the map is passed over", async () => {
   const app = learnerApp();
   const { project, groups, rings } = await app.withBook();

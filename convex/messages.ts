@@ -236,7 +236,7 @@ async function sendWaiting(ctx: MutationCtx, before: Doc<"threads">, { _id, show
   const thread = await beginTurn(ctx, before, { text, disputes });
   // What it is sent with is made anew, because the Thread may have gone on since.
   const turn = await turnWithRoom(ctx, thread, { text, photos: message.photos, disputes, beginsReview: message.beginsReview });
-  await ctx.db.patch(_id, { n, shown: text, disputes, ...turn, status: "complete", problem: undefined });
+  await ctx.db.patch(_id, { n, shown: text, disputes, ...turn, sentAt: Date.now(), status: "complete", problem: undefined });
   await addReply(ctx, thread, n + 1);
   await ctx.db.patch(thread._id, { usedAt: Date.now() });
 }

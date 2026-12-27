@@ -23,6 +23,7 @@ import type { Asked, OpenQuestion, Result, State, Steps } from "./policy";
 import { askedIn, judgementIn } from "./replyFormat";
 import type { Judgement } from "./replyFormat";
 import { leftInReview, nextInReview, reviewedPart } from "./reviewPlace";
+import { sourcesUsed } from "./taughtFrom";
 import { stepsFor } from "./teachingSettings";
 import { freeTurnText, holdsConceptPages, judgeText, movedText, noConceptText, SAME_CONCEPT, STAYS_IN_REVIEW, turnText } from "./tutorPrompt";
 import type { AheadInNames, Disputed, LearnerRecord, NextUp, TaughtPage } from "./tutorPrompt";
@@ -555,10 +556,12 @@ function inWords({ name, can, parts }: Doc<"concepts">) {
 /**
  * Whether the model has been given the Concept's pages in this Thread. It has only some, or too many, if another
  * Concept was merged into it or a Chapter's match undone since, or if they were those of one that is part of it now.
+ * Those from before the Learner chose a Source are "some" too.
  */
-async function pagesHadOf(ctx: QueryCtx, { restart, messages }: History, { _id, project }: Doc<"concepts">): Promise<"all" | "some" | "none"> {
+async function pagesHadOf(ctx: QueryCtx, { restart, messages }: History, concept: Doc<"concepts">): Promise<"all" | "some" | "none"> {
+  const { _id, project } = concept;
   const merges = await mergesIn(ctx, project);
-  const all = allPagesOf(merges, _id);
+  const all = allPagesOf(merges, concept);
   const isWith = (id: Id<"concepts">, { since, until }: Between) =>
     (restart?.pagesOf === id && isBetween(restart, { since, until })) ||
     messages.some((message) => isBetween(message, { since, until }) && isWithPages(message, id));
@@ -571,16 +574,19 @@ type PagesOf = Between & { id: Id<"concepts"> };
 
 /**
  * The Concepts whose pages are all that this one has, and between which times. One that was split off another
- * has the pages of that, unless its own have changed since.
+ * has the pages of that, unless its own have changed since. A choice of Source from before the split is that of both.
  */
-function allPagesOf(merges: Awaited<ReturnType<typeof mergesIn>>, id: Id<"concepts">, until = Infinity): PagesOf[] {
-  const since = merges.pagesChangedAt(id, until);
-  const origin = merges.originOf(id);
-  return [{ id, since, until }, ...(origin && since === 0 ? allPagesOf(merges, origin.from, origin.at) : [])];
+function allPagesOf(merges: Awaited<ReturnType<typeof mergesIn>>, { _id, chosenSources }: Doc<"concepts">): PagesOf[] {
+  const from = (id: Id<"concepts">, until: number): PagesOf[] => {
+    const since = Math.max(merges.pagesChangedAt(id, until), chosenSources?.at ?? 0);
+    const origin = merges.originOf(id);
+    return [{ id, since, until }, ...(origin && since < origin.at ? from(origin.from, origin.at) : [])];
+  };
+  return from(_id, Infinity);
 }
 
-function isBetween({ _creationTime }: { _creationTime: number }, { since, until }: Between) {
-  return _creationTime > since && _creationTime < until;
+function isBetween({ _creationTime, sentAt = _creationTime }: { _creationTime: number; sentAt?: number }, { since, until }: Between) {
+  return sentAt > since && sentAt < until;
 }
 
 /** Whether the Concept's pages went to the model with a message, or with what was looked up for it. */
@@ -595,7 +601,7 @@ function isWithPages({ role, pagesOf, next, lookups = [] }: Doc<"messages">, con
 export async function pagesHad(ctx: QueryCtx, thread: Doc<"threads">, history: History) {
   const concept = await conceptOf(ctx, thread);
   if (!concept || (await pagesHadOf(ctx, history, concept)) !== "all") return undefined;
-  const all = allPagesOf(await mergesIn(ctx, concept.project), concept._id);
+  const all = allPagesOf(await mergesIn(ctx, concept.project), concept);
   const isWith = (message: Doc<"messages">) => all.some(({ id, ...times }) => isBetween(message, times) && isWithPages(message, id));
   const record = await recordOn(ctx, thread, concept);
   return { concept, isWith, record, ...(await conceptPages(ctx, concept)) };
@@ -603,17 +609,14 @@ export async function pagesHad(ctx: QueryCtx, thread: Doc<"threads">, history: H
 
 /** A Concept's pages as the tutor gets them, and which those are. */
 async function conceptPages(ctx: QueryCtx, concept: Doc<"concepts">) {
-  const pages = await pagesOf(ctx, concept);
+  const pages = await pagesOf(ctx, concept, await sourcesUsed(ctx, concept));
   return { taught: await asTaught(ctx, concept.project, pages), given: pages.map(asGiven) };
 }
 
-/** The pages that a Concept is taught from, with those of the ones merged into it or into what it was split off, which can be from other Sources. */
-async function pagesOf(ctx: QueryCtx, { _id, project, quotes, taughtFrom }: Doc<"concepts">) {
-  const { familyOf } = await mergesIn(ctx, project);
-  const members = await Promise.all(familyOf(_id).map(async (id) => sure(await ctx.db.get(id))));
-  const sources = new Set([taughtFrom, ...members.map((one) => one.taughtFrom)]);
-  const places = [...sources].flatMap((from) => {
-    const numbers = quotes.filter(({ source }) => source === from).flatMap(({ pages }) => pages);
+/** The pages of a Concept in these Sources, one Source after the other. */
+async function pagesOf(ctx: QueryCtx, concept: Doc<"concepts">, sources: Id<"sources">[]) {
+  const places = sources.flatMap((from) => {
+    const numbers = concept.quotes.filter(({ source }) => source === from).flatMap(({ pages }) => pages);
     return [...new Set(numbers)].toSorted((a, b) => a - b).map((n) => ({ from, n }));
   });
   const pages = await Promise.all(places.slice(0, MAX_PAGES).map(({ from, n }) => pageOf(ctx, from, n)));
@@ -631,9 +634,9 @@ export async function pagesGiven(
   const given = await Promise.all(
     sentWith.map(async ({ given, pagesOf: concept }) => {
       if (given || !concept) return given ?? [];
-      // It was sent before the app kept a list.
+      // It was sent before the app kept a list, and so before a Source could be chosen.
       const taught = await ctx.db.get(concept);
-      return taught ? (await pagesOf(ctx, taught)).map(asGiven) : [];
+      return taught ? (await pagesOf(ctx, taught, await sourcesUsed(ctx, taught, { byChoice: false }))).map(asGiven) : [];
     }),
   );
   const once = new Map(given.flat().map((one) => [`${one.source} ${one.page}`, one]));

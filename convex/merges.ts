@@ -34,6 +34,8 @@ export async function mergesIn(ctx: QueryCtx, project: Id<"projects">) {
   const into = new Map(merges.map((one) => [one._id, one.into]));
   const same = new Map(merges.flatMap(({ pairs }) => pairs.map((pair) => [pair.part, pair.same])));
   const conceptNow = (id: Concept) => last(into, id);
+  /** Those that were merged into this one itself, and when. */
+  const mergedInto = (id: Concept) => merges.filter(({ into }) => into === id);
 
   /** The Concept that a Part is in now, from one that has it or had it. It goes through what was done since, in order. */
   const holderNow = (id: Concept, part: PartId) => {
@@ -72,14 +74,14 @@ export async function mergesIn(ctx: QueryCtx, project: Id<"projects">) {
     holderNow,
     membersOf,
     familyOf,
+    mergedInto,
     /** Whether a question was on a Concept as it is now. Which Part it was on isn't known of one from before the app kept that. */
     isOn: (id: Concept, { concept, part }: { concept: Concept; part?: PartId }) =>
       (part === undefined ? conceptNow(concept) : holderNow(concept, part)) === id,
     /** When its pages last changed because one was merged into it or a Chapter's match was undone, by a time. */
     pagesChangedAt: (id: Concept, until = Infinity) => {
-      const merged = merges.filter(({ into }) => into === id);
       const apart = unmatched.filter(({ from }) => from === id);
-      return Math.max(0, ...[...merged, ...apart].map(({ at }) => at).filter((at) => at < until));
+      return Math.max(0, ...[...mergedInto(id), ...apart].map(({ at }) => at).filter((at) => at < until));
     },
     /** What this one was split off, and when. */
     originOf: (id: Concept) => splits.find(({ _id }) => _id === id),

@@ -24,6 +24,7 @@ import { PRIOR } from "./mastery";
 import { conceptNow, keptApartFrom, mergesIn, withHolders } from "./merges";
 import { requireChapter, requireOwner, requireProject, requireThread } from "./owner";
 import schema, { problem } from "./schema";
+import { withQuotes } from "./taughtFrom";
 
 // A whole book has about 130.
 const MAX_CONCEPTS = 2000;
@@ -403,13 +404,14 @@ export const finish = internalMutation({
     });
     for (const { concept: said, ...taught } of teaches) {
       const concept = meant(said);
-      for (const { _id, quotes, taughtFrom } of await withHolders(ctx, concept)) {
+      for (const holder of await withHolders(ctx, concept)) {
+        const { _id, quotes, taughtFrom } = holder;
         const others = await Promise.all(quotes.map((quote) => conceptsJob(ctx, quote.chapter)));
         // A Chapter that was put off can be done after one that was started later.
         const isLatest = others.every((other) => !other || other._creationTime <= job._creationTime);
         await ctx.db.patch(_id, {
           // The first quote says which Chapter it was found in, so this one goes last.
-          quotes: [...quotes, { source, chapter, ...taught }],
+          ...withQuotes(holder, [...quotes, { source, chapter, ...taught }]),
           // What was merged into another is still taught from its own Source there.
           taughtFrom: isLatest && _id === concept ? source : taughtFrom,
         });
