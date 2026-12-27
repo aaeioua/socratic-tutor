@@ -32,6 +32,9 @@ export type Joining = {
   said: (Logged | Correction)[];
 };
 
+/** Some Parts went to another Concept, and this is the half that kept its name or the one they moved to. */
+export type Parting = { splits: PartId[]; half: "kept" | "moved" };
+
 export type Standing = {
   status: "not_started" | "learning" | "mastered";
   // The probability that the Concept is known.
@@ -45,7 +48,7 @@ export type Standing = {
 };
 
 /** Where a Concept that began with these Parts stands after its log, oldest entry first. */
-export function standingFrom(parts: PartId[], log: (Logged | Correction | Change | Joining)[]): Standing {
+export function standingFrom(parts: PartId[], log: (Logged | Correction | Change | Joining | Parting)[]): Standing {
   return log.reduce<Standing>((before, entry) => ("joins" in entry ? withJoined(before, entry) : withEntry(before, entry)), startOf(parts));
 }
 
@@ -57,7 +60,10 @@ export function standingFrom(parts: PartId[], log: (Logged | Correction | Change
 export function withJoined(before: Standing, { joins, moved, said }: Joining): Standing {
   const other = standingFrom(joins.parts, joins.log);
   const merged = said.reduce(withEntry, startOf([...before.parts.map(({ id }) => id), ...moved]));
-  if (before.status !== "mastered" || other.status !== "mastered") return merged;
+  if (before.status !== "mastered" || other.status !== "mastered") {
+    // Its estimate can come from answers on Parts that went to another Concept.
+    return isUntouched(merged.parts) ? { ...merged, status: "not_started" } : merged;
+  }
   return { ...merged, status: "mastered", estimate: Math.max(merged.estimate, MASTERED_FROM) };
 }
 
@@ -73,7 +79,8 @@ export function startOf(parts: PartId[]): Standing {
 }
 
 /** Where it stands after one more entry in its log. */
-export function withEntry(before: Standing, entry: Logged | Correction | Change): Standing {
+export function withEntry(before: Standing, entry: Logged | Correction | Change | Parting): Standing {
+  if ("splits" in entry) return withHalf(before, entry);
   if ("does" in entry) return withChange(before, entry);
   if (!("says" in entry)) return withResult(before, entry);
   return entry.says === "i_know_this" ? withWord(before, entry.parts) : withoutWord(before, entry.parts);
@@ -84,7 +91,7 @@ function withoutWord(before: Standing, unknown: PartId[]): Standing {
   const isLeft = (id: PartId) => !unknown.includes(id);
   const parts = before.parts.map((part) => (isLeft(part.id) ? part : { id: part.id, state: "untouched" as const }));
   return {
-    status: parts.every(({ state }) => state === "untouched") ? "not_started" : "learning",
+    status: isUntouched(parts) ? "not_started" : "learning",
     estimate: PRIOR,
     parts,
     asked: before.asked.filter(isLeft),
@@ -112,6 +119,32 @@ function withChange(before: Standing, change: Change): Standing {
     asked: before.asked.filter(isLeft),
     onWord: before.onWord.filter(isLeft),
   };
+}
+
+/** Whether a Part is in this half. */
+export function isInHalf({ splits, half }: Parting, part: PartId) {
+  return splits.includes(part) === (half === "moved");
+}
+
+/**
+ * Where one half stands after a split. It keeps the estimate, which its own answers alone may not give. One with
+ * no Part that was asked about isn't started.
+ */
+function withHalf(before: Standing, parting: Parting): Standing {
+  const isLeft = (id: PartId) => isInHalf(parting, id);
+  const parts = before.parts.filter(({ id }) => isLeft(id));
+  const isMastered = before.status === "mastered" || meetsBar(before.estimate, parts);
+  return {
+    ...before,
+    status: isMastered ? "mastered" : isUntouched(parts) ? "not_started" : "learning",
+    parts,
+    asked: before.asked.filter(isLeft),
+    onWord: before.onWord.filter(isLeft),
+  };
+}
+
+function isUntouched(parts: Standing["parts"]) {
+  return parts.every(({ state }) => state === "untouched");
 }
 
 function meetsBar(estimate: number, parts: Standing["parts"]) {

@@ -16,7 +16,7 @@ import { imagesOf } from "./photos";
 import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, untilFind, visibleIn } from "./replyFormat";
 import schema, { lookupKind, problem } from "./schema";
 import { sleep } from "./sleep";
-import { judgementOf, judgeRequestFor, pagesGiven, recordTurn, threadFor } from "./turn";
+import { judgementOf, judgeRequestFor, pagesGiven, recordTurn, saveApart, threadFor } from "./turn";
 import { goOnText, JUDGE_SYSTEM, SYSTEM } from "./tutorPrompt";
 
 const { citations, photos, role } = schema.tables.messages.validator.fields;
@@ -82,6 +82,8 @@ export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
       writing: undefined,
     });
   }
+  // A Concept may have been split while the reply was written, or a merge undone.
+  await saveApart(ctx, sure(await ctx.db.get(reply.thread)));
   await goOnWithPages(ctx);
 }
 
@@ -427,6 +429,7 @@ async function giveUp(ctx: MutationCtx, reply: Doc<"messages">, seen: Seen, prob
     const end = { status: "cut_off" as const, problem, writing: undefined, ...NO_LOOKUPS };
     await ctx.db.patch(reply._id, { shown, citations, sent: shown, ...end });
   }
+  await saveApart(ctx, sure(await ctx.db.get(reply.thread)));
   await goOnWithPages(ctx);
 }
 

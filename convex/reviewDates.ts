@@ -4,17 +4,17 @@
  * Nothing here knows the database or the time.
  */
 import { sure } from "./checks";
-import { inParts, partAfter } from "./edits";
+import { inParts, onlyOn, partAfter } from "./edits";
 import type { Change } from "./edits";
-import { startOf, withEntry, withJoined } from "./mastery";
-import type { Correction, Joining, Logged } from "./mastery";
+import { isInHalf, startOf, withEntry, withJoined } from "./mastery";
+import type { Correction, Joining, Logged, Parting } from "./mastery";
 import type { PartId } from "./policy";
 
 /** A day on a calendar, as the number of days from 1 January 1970 to it. */
 export type Day = number;
 
 /** An entry of the log that counts, with its time. */
-export type Dated = (Logged | Correction | Change | Joining) & { at: number };
+export type Dated = (Logged | Correction | Change | Joining | Parting) & { at: number };
 
 /** The day from which a Part is Due. Without one, it was missed and hasn't been passed since, so it can be reviewed at any time. */
 export type ReviewDate = { part: PartId; on?: Day };
@@ -106,7 +106,7 @@ type Said = {
 /**
  * The answers and corrections in a log. Until a merge, each of the two Concepts had been mastered or
  * not by itself, so that its Parts keep their dates. A Part that was removed has no date, and a new
- * one gets its first by a pass.
+ * one gets its first by a pass. After a split, each half has what was said of its own Parts.
  */
 function timeline(parts: PartId[], log: Dated[]): { said: Said[]; everMastered: boolean; left: PartId[] } {
   let said: Said[] = [];
@@ -121,12 +121,19 @@ function timeline(parts: PartId[], log: Dated[]): { said: Said[]; everMastered: 
       standing = withJoined(standing, entry);
     } else {
       standing = withEntry(standing, entry);
-      if (!("does" in entry)) said.push({ entry, everMastered });
+      if ("splits" in entry) said = said.flatMap((one) => ofHalf(entry, one));
+      else if (!("does" in entry)) said.push({ entry, everMastered });
       if ("says" in entry && entry.says === "i_dont_know_this") everMastered = false;
     }
     everMastered ||= standing.status === "mastered";
   }
   return { said, everMastered, left: standing.parts.map(({ id }) => id) };
+}
+
+/** What was said, as far as it is on the Parts of this half. */
+function ofHalf(parting: Parting, one: Said): Said[] {
+  const entry = onlyOn((id) => isInHalf(parting, id), one.entry);
+  return entry ? [{ ...one, entry }] : [];
 }
 
 function after(gap: Gap, day: Day) {

@@ -125,10 +125,10 @@ async function itemsFor(ctx: QueryCtx, project: Id<"projects">, today: Day, aske
 /** What a Review has asked about, without what it skipped because that was answered in another Thread. */
 async function askedIn(ctx: QueryCtx, { _id: thread, project, review }: Doc<"threads">) {
   const { items } = sure(review);
-  const { membersOf, partNow } = await mergesIn(ctx, project);
+  const { familyOf, partNow } = await mergesIn(ctx, project);
   const isAsked = await Promise.all(
     items.map(async ({ concept, part }) => {
-      for (const id of membersOf(concept)) {
+      for (const id of familyOf(concept)) {
         const asked = ctx.db
           .query("messages")
           .withIndex("by_asked", (q) => q.eq("asked.concept", id))

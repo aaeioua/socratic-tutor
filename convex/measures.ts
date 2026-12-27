@@ -85,8 +85,11 @@ export const get = action({
       } while (cursor !== null);
       const { timeZone, concepts }: Needed = await ctx.runQuery(internal.measures.neededForReviews, { project });
       const logs = Map.groupBy(ofProject, (one) => one.concept);
+      const origins = new Map(
+        ofProject.flatMap((one) => (one.type === "edit" && one.change.does === "split" ? [[one.change.other, one.concept]] : [])),
+      );
       for (const { _id, parts } of concepts) {
-        const counting = countingOf(_id, parts, withMerged(_id, logs));
+        const counting = countingOf(_id, parts, withFamily(_id, logs, origins));
         reviews.push(...reviewsFrom(counting.parts, counting.log, timeZone));
       }
       for (const one of ofProject) log.push(one);
@@ -95,11 +98,13 @@ export const get = action({
   },
 });
 
-/** What was logged on a Concept and on those merged into it, oldest first. */
-function withMerged(concept: Id<"concepts">, logs: Map<Id<"concepts">, Noted[]>) {
+/** What was logged on a Concept, on those merged into it and on what it was split off, oldest first. */
+function withFamily(concept: Id<"concepts">, logs: Map<Id<"concepts">, Noted[]>, origins: Map<Id<"concepts">, Id<"concepts">>) {
   const members = new Set([concept]);
   // A set goes on to what is added to it on the way.
   for (const id of members) {
+    const origin = origins.get(id);
+    if (origin) members.add(origin);
     for (const entry of logs.get(id) ?? []) if (entry.type === "edit" && entry.change.does === "merge") members.add(entry.change.other);
   }
   const all = [...members].flatMap((id) => logs.get(id) ?? []);

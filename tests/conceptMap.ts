@@ -22,8 +22,12 @@ export async function withConcepts(app: App, ...names: string[]) {
   };
   const list = () => learner.query(api.concepts.list, { project });
   const record = (name: string) => learner.query(api.learnerModel.get, { concept: idOf(name) });
+  const partsOf = async (name: string) => (await list()).find(({ _id }) => _id === idOf(name))!.parts;
+  const splitting = async (name: string, places: number[]) => {
+    const parts = await partsOf(name);
+    return { concept: idOf(name), moved: places.map((place) => parts[place]!.id) };
+  };
   const merging = async (name: string, other: string, pairs: Record<number, number>) => {
-    const partsOf = async (name: string) => (await list()).find(({ _id }) => _id === idOf(name))!.parts;
     const [own, others] = [await partsOf(name), await partsOf(other)];
     return {
       concept: idOf(name),
@@ -68,6 +72,12 @@ export async function withConcepts(app: App, ...names: string[]) {
     async merge(name: string, other: string, pairs: Record<number, number> = {}) {
       await does(learner.mutation(api.conceptEdits.merge, await merging(name, other, pairs)));
     },
+    /** Splits these Parts of a Concept off, by their places. What is new can be spoken of by its name from then on. */
+    async split(name: string, places: number[], other: string) {
+      ids[other] = await learner.mutation(api.conceptEdits.split, { ...(await splitting(name, places)), name: other });
+      await seconds(1);
+    },
+    splitPreview: async (name: string, places: number[]) => learner.query(api.splitStep.preview, await splitting(name, places)),
     preview: async (name: string, other: string, pairs: Record<number, number> = {}) =>
       learner.query(api.mergeStep.preview, await merging(name, other, pairs)),
     dropped: async (name: string) =>

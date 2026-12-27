@@ -83,7 +83,7 @@ export const list = query({
   },
 });
 
-/** The Concepts of one Chapter are saved in its order, so only the Chapters need sorting. */
+/** The Concepts of one Chapter are saved in its order, so only the Chapters need sorting, and one that was split off another goes after it. */
 export async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
   const concepts = await conceptsOf(ctx, project);
   const ids = [...new Set(concepts.flatMap(({ quotes }) => quotes[0]?.chapter ?? []))];
@@ -95,7 +95,13 @@ export async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
   );
   const order = chapters.sort((a, b) => a.added - b.added || a.n - b.n).map(({ id }) => id);
   const place = ({ quotes: [first] }: Doc<"concepts">) => (first ? order.indexOf(first.chapter) : Infinity);
-  return [...Map.groupBy(concepts, place)].sort(([a], [b]) => a - b).flatMap(([, some]) => some);
+  const inOrder = [...Map.groupBy(concepts, place)].sort(([a], [b]) => a - b).flatMap(([, some]) => some);
+  const listed: Doc<"concepts">[] = [];
+  for (const one of inOrder) {
+    const from = one.split ? listed.findIndex(({ _id }) => _id === one.split?.from) : -1;
+    listed.splice(from < 0 ? listed.length : from + 1, 0, one);
+  }
+  return listed;
 }
 
 /** The Learner's deleted Concepts, in the order they were found. */
@@ -172,8 +178,8 @@ export async function linksBetweenShown(ctx: QueryCtx, project: Id<"projects">) 
  */
 export async function allLinksOf(ctx: QueryCtx, project: Id<"projects">) {
   const links = await savedLinksOf(ctx, project);
-  const { isAny, conceptNow } = await mergesIn(ctx, project);
-  if (!isAny) return links;
+  const { isAnyMerged, conceptNow } = await mergesIn(ctx, project);
+  if (!isAnyMerged) return links;
   return links.flatMap((link) => {
     const concept = conceptNow(link.concept);
     if (!("concept" in link.prerequisite)) return [{ ...link, concept }];
@@ -182,7 +188,8 @@ export async function allLinksOf(ctx: QueryCtx, project: Id<"projects">) {
   });
 }
 
-function savedLinksOf(ctx: QueryCtx, project: Id<"projects">) {
+/** Every link with the ends that it was saved with. */
+export function savedLinksOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("links")
     .withIndex("by_project", (q) => q.eq("project", project))

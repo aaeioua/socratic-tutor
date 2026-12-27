@@ -13,34 +13,62 @@ export type Change = Infer<typeof change>;
 /** Another Concept is merged into this one. */
 type Merge = Extract<Change, { does: "merge" }>;
 export type Pairs = Merge["pairs"];
+/** Some Parts of this Concept go to a new one. */
+type Split = Extract<Change, { does: "split" }>;
+type Part = { id: PartId; text: string };
 /** What of a Concept can be edited. */
-export type Editable = { name: string; parts: { id: PartId; text: string }[] };
+export type Editable = { name: string; can: string; parts: Part[] };
 
 /** A Concept after a change. */
-export function changed({ name, parts }: Editable, change: Change): Editable {
+export function changed({ name, can, parts }: Editable, change: Change): Editable {
+  const now = partsAfter(parts, change);
+  return { name: change.does === "rename" ? change.to : name, can: canAfter(can, parts, change, now), parts: now };
+}
+
+function partsAfter(parts: Part[], change: Change): Part[] {
   switch (change.does) {
-    case "rename":
-      return { name: change.to, parts };
     case "reword":
-      return { name, parts: parts.map((one) => (one.id === change.part ? { id: one.id, text: change.to } : one)) };
+      return parts.map((one) => (one.id === change.part ? { id: one.id, text: change.to } : one));
     case "add":
-      return { name, parts: parts.toSpliced(change.place, 0, { id: change.part, text: change.text }) };
+      return parts.toSpliced(change.place, 0, { id: change.part, text: change.text });
     case "remove":
-      return { name, parts: parts.filter(({ id }) => id !== change.part) };
+      return parts.filter(({ id }) => id !== change.part);
     // Those without a pair are all kept.
     case "merge":
-      return { name, parts: [...parts, ...movedBy(change)] };
+      return [...parts, ...movedBy(change)];
     case "unmerge": {
       const moved = movedBy(change);
-      return { name, parts: parts.filter(({ id }) => !moved.some((one) => one.id === id)) };
+      return parts.filter(({ id }) => !moved.some((one) => one.id === id));
     }
+    case "split":
+      return halvesOf(change).kept;
+    case "unsplit":
+      return change.parts;
     // What it needs isn't on the Concept itself, and a deleted one keeps all it has.
+    case "rename":
     case "link":
     case "unlink":
     case "delete":
     case "bring_back":
-      return { name, parts };
+      return parts;
   }
+}
+
+/** The "Can ..." sentence after a change. Once a split has made it from the Parts, it follows them. */
+function canAfter(can: string, before: Part[], change: Change, after: Part[]) {
+  if (change.does === "unsplit") return change.can;
+  return change.does === "split" || can === canFrom(before) ? canFrom(after) : can;
+}
+
+/** A "Can ..." sentence made from the Parts of a Concept. */
+export function canFrom(parts: Part[]) {
+  const these = parts.length === 1 ? "this" : "each of these";
+  return `Can show an understanding of ${these}: ${parts.map(({ text }) => text).join("; ")}.`;
+}
+
+/** The Parts that stay in a split, and those that go to the new Concept. */
+export function halvesOf({ parts, moved }: Pick<Split, "parts" | "moved">) {
+  return { kept: parts.filter(({ id }) => !moved.includes(id)), moving: parts.filter(({ id }) => moved.includes(id)) };
 }
 
 /** The links that the app dropped for a change. */
@@ -64,6 +92,10 @@ export function takingBack(change: Change, dropped: Dropped = []): Change {
       return { ...change, does: "unmerge", dropped };
     case "unmerge":
       return { ...change, does: "merge", dropped };
+    case "split":
+      return { ...change, does: "unsplit", dropped };
+    case "unsplit":
+      return { ...change, does: "split", dropped };
     case "delete":
       return { does: "bring_back", dropped };
     case "bring_back":
@@ -99,7 +131,10 @@ export function partAfter(pairs: Pairs, part: PartId) {
   return pairs.find((pair) => pair.part === part)?.same ?? part;
 }
 
-/** An entry of a Concept's log. After a merge, those on the other's own Parts still go into the other's. */
+/**
+ * An entry of a log. Answers are logged on the Concept that their Part was made with, also after a merge or
+ * a split has given that to another.
+ */
 type Logs = { _id: string; concept: Id<"concepts">; at: number } & (
   | ({ type: "result" } & Logged)
   | ({ type: "correction" } & Correction)
@@ -109,30 +144,14 @@ type Logs = { _id: string; concept: Id<"concepts">; at: number } & (
   | { type: "undo"; edit: string }
 );
 
-/** The Concepts whose entries a Concept goes by, itself first, each with what its Parts are called there now. */
-export type Members = Map<Id<"concepts">, (part: PartId) => PartId>;
-
-/** Those in a log, which has the entries of all of them, oldest first, and none that were undone. */
-function membersOf(concept: Id<"concepts">, left: Logs[]): Members {
-  const members: Members = new Map([[concept, (part) => part]]);
-  for (const entry of left) {
-    if (entry.concept !== concept || entry.type !== "edit" || entry.change.does !== "merge") continue;
-    addMembers(members, entry.change, left);
-  }
-  return members;
-}
-
-function addMembers(members: Members, { other, pairs }: Merge, left: Logs[]) {
-  for (const [id, partIn] of membersOf(other, left)) members.set(id, (part) => partAfter(pairs, partIn(part)));
-}
-
 /** What counts for a Concept: the Parts that it had when its log began, and what came after. */
 export type Counting = { parts: PartId[]; log: Dated[] };
 
 /**
  * What a Concept with these Parts goes by. An edit that was undone is as if it had never been. So a
  * Part that is back has what it had, and what was answered on one that was only added by mistake
- * counts for nothing. The log has the entries of the Concepts merged into it too, oldest first.
+ * counts for nothing. The log has the entries of the Concepts merged into it too, and of the one that it was
+ * split off, oldest first.
  */
 export function countingOf(concept: Id<"concepts">, partsNow: Editable["parts"], log: Logs[]): Counting {
   const withdrawn = new Set(log.flatMap((entry) => (entry.type === "withdrawal" ? [entry.result] : [])));
@@ -141,52 +160,72 @@ export function countingOf(concept: Id<"concepts">, partsNow: Editable["parts"],
   return { parts, log: counted };
 }
 
-type Placed = { place: number; entry: Logged | Correction };
+type Counted = Counting & {
+  // The answers and corrections that its estimate goes by, by their places in the log.
+  said: Map<number, Logged | Correction>;
+  // The Parts whose answers count for it, also those that the Learner has removed.
+  own: Set<PartId>;
+  // What a Part that came by a merge is called now.
+  nameOf: (part: PartId) => PartId;
+  // The place that it goes on from.
+  from: number;
+};
 
-/** With the answers and corrections alone, also of those merged into it, by their places in the log. */
-function count(concept: Id<"concepts">, partsNow: Editable["parts"], left: Logs[]): Counting & { said: Placed[] } {
-  const changes = left.flatMap((entry) => (entry.concept === concept && entry.type === "edit" ? [entry.change] : []));
-  const parts = before({ name: "", parts: partsNow }, changes).parts.map(({ id }) => id);
-  const everThere = new Set([
-    ...parts,
-    ...changes.flatMap((change) => {
-      if (change.does === "add") return [change.part];
-      return change.does === "merge" ? movedBy(change).map(({ id }) => id) : [];
-    }),
-  ]);
-  const members: Members = new Map([[concept, (part) => part]]);
-  const log: Dated[] = [];
-  let said: Placed[] = [];
+function count(concept: Id<"concepts">, partsNow: Editable["parts"], left: Logs[]): Counted {
+  const start = startOfCount(concept, partsNow, left);
+  const { parts, log, own, from } = start;
+  let { said, nameOf } = start;
   for (const [place, entry] of left.entries()) {
-    const partIn = members.get(entry.concept);
-    if (!partIn) continue;
+    if (place < from) continue;
     if (entry.type === "result" || entry.type === "correction") {
-      const now = inParts(entry, partIn);
-      if ("part" in now && !everThere.has(now.part)) continue;
+      const now = onlyOn((id) => own.has(id), inParts(entry, nameOf));
+      if (!now) continue;
       log.push({ ...now, at: entry.at });
-      said.push({ place, entry: now });
+      said.set(place, now);
     }
     if (entry.type !== "edit" || entry.concept !== concept) continue;
     const { change, at } = entry;
-    if (change.does !== "merge") {
+    if (change.does === "split") {
+      log.push({ splits: change.moved, half: "kept", at });
+      for (const id of change.moved) own.delete(id);
+    } else if (change.does === "merge") {
+      const other = count(change.other, change.parts, left.slice(0, place));
+      const before = nameOf;
+      nameOf = (part) => partAfter(change.pairs, other.nameOf(before(part)));
+      // Two halves of one Concept have the same answers from before the split, which count once.
+      const both = [...said, ...other.said].toSorted(([a], [b]) => a - b);
+      said = new Map(both.map(([place, entry]) => [place, inParts(entry, (part) => partAfter(change.pairs, part))]));
+      const moved = movedBy(change).map(({ id }) => id);
+      for (const id of moved) own.add(id);
+      log.push({ at, joins: { parts: other.parts, log: other.log }, pairs: change.pairs, moved, said: [...said.values()] });
+    } else {
       log.push({ ...change, at });
-      continue;
+      if (change.does === "add") own.add(change.part);
     }
-    const until = left.slice(0, place);
-    const other = count(change.other, change.parts, until);
-    const same = (part: PartId) => partAfter(change.pairs, part);
-    const theirs = other.said.map(({ place, entry }) => ({ place, entry: inParts(entry, same) }));
-    said = [...said, ...theirs].toSorted((a, b) => a.place - b.place);
-    log.push({
-      at,
-      joins: { parts: other.parts, log: other.log },
-      pairs: change.pairs,
-      moved: movedBy(change).map(({ id }) => id),
-      said: said.map(({ entry }) => entry),
-    });
-    addMembers(members, change, until);
   }
-  return { parts, log, said };
+  return { parts, log, said, own, nameOf, from };
+}
+
+/** Where the count begins: with nothing, or for one that was split off another, with what counted for that until then. */
+function startOfCount(concept: Id<"concepts">, partsNow: Editable["parts"], left: Logs[]): Counted {
+  const place = left.findIndex((entry) => entry.type === "edit" && entry.change.does === "split" && entry.change.other === concept);
+  const split = left[place];
+  if (split?.type === "edit" && split.change.does === "split") {
+    const { moved, parts } = split.change;
+    const whole = count(split.concept, parts, left.slice(0, place));
+    const log = [...whole.log, { splits: moved, half: "moved" as const, at: split.at }];
+    return { ...whole, log, own: new Set(moved), from: place + 1 };
+  }
+  const changes = left.flatMap((entry) => (entry.concept === concept && entry.type === "edit" ? [entry.change] : []));
+  const parts = before({ name: "", can: "", parts: partsNow }, changes).parts.map(({ id }) => id);
+  return { parts, log: [], said: new Map(), own: new Set(parts), nameOf: (part) => part, from: 0 };
+}
+
+/** An answer or a correction as far as it is on certain Parts, if it is. */
+export function onlyOn<Entry extends Logged | Correction>(isOwn: (part: PartId) => boolean, entry: Entry): Entry | undefined {
+  if (!("says" in entry)) return isOwn(entry.part) ? entry : undefined;
+  const parts = entry.parts.filter(isOwn);
+  return parts.length > 0 ? { ...entry, parts } : undefined;
 }
 
 /** An answer or a correction with other names for its Parts. */

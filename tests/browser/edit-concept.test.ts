@@ -181,6 +181,35 @@ test("a Concept is merged into another once the Learner has seen the result, and
   await page.waitForSelector(button("Cosets partition the group"));
 });
 
+test("a Concept is split once the Learner has seen both halves, and the split is undone", async () => {
+  const page = await openSample("computer");
+  await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
+  await page.locator(button("Each coset has as many elements as H")).click();
+  await page.locator(button("I know this")).click();
+  await page.locator(button("Edit this Concept")).click();
+  await page.locator(button("Split this Concept")).click();
+  await waitForText(page, "Choose at least one Part to move, and leave at least one.");
+  const move = (part: string) => page.locator(`::-p-aria([role='checkbox'][name='${part}'])`).click();
+  await move("using cancellation to show the map is one-to-one");
+  await move("why the bijection means gH and H have equal size");
+  await write(page, "Name of the new Concept", "Equal size");
+  const after = (label: string) => page.$$eval(`ul[aria-label='${label}'] > li`, (all) => all.map((one) => one.innerText));
+  await expect.poll(() => after("Parts that move")).toHaveLength(2);
+  expect(await after("Parts that stay")).toHaveLength(1);
+  expect((await panel(page)).match(/Mastered/g)).toHaveLength(2);
+  await waitForText(page, "9 new Concepts are on your map.");
+
+  await page.locator(button("Split")).click();
+  await waitForText(page, "Split. The other Parts went to “Equal size”.");
+  await waitForText(page, "10 new Concepts are on your map.");
+  await expect.poll(() => page.$(box("Part 2"))).toBeNull();
+  await page.locator(button("Undo")).click();
+  await waitForText(page, "9 new Concepts are on your map.");
+  await page.waitForSelector(box("Part 3"));
+  await page.locator(button("Each coset has as many elements as H")).click();
+  await page.locator(button("I don't know this")).click();
+});
+
 test("on a phone, a long Part takes two lines, and nothing is wider than the screen", async () => {
   const page = await openSample("phone");
   await page.locator(button("Open the book and Concepts")).click();

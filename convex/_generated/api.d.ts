@@ -69,6 +69,7 @@ import type * as settings from "../settings.js";
 import type * as sleep from "../sleep.js";
 import type * as sourceText from "../sourceText.js";
 import type * as sources from "../sources.js";
+import type * as splitStep from "../splitStep.js";
 import type * as tableCheck from "../tableCheck.js";
 import type * as teachingSettings from "../teachingSettings.js";
 import type * as threads from "../threads.js";
@@ -143,6 +144,7 @@ declare const fullApi: ApiFromModules<{
   sleep: typeof sleep;
   sourceText: typeof sourceText;
   sources: typeof sources;
+  splitStep: typeof splitStep;
   tableCheck: typeof tableCheck;
   teachingSettings: typeof teachingSettings;
   threads: typeof threads;

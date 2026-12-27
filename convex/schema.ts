@@ -81,6 +81,17 @@ const mergeChange = {
   dropped,
 };
 
+const splitChange = {
+  // The new Concept, what it was called, and the Parts that went to it.
+  other: v.id("concepts"),
+  name: v.string(),
+  moved: v.array(partId),
+  // The Parts and the "Can ..." sentence of the whole.
+  parts: v.array(v.object({ id: partId, text: v.string() })),
+  can: v.string(),
+  dropped,
+};
+
 /** What an edit changes on a Concept. With what there was before, so that it can be taken back. */
 export const change = v.union(
   v.object({ does: v.literal("rename"), from: v.string(), to: v.string() }),
@@ -92,6 +103,9 @@ export const change = v.union(
   // Another Concept was merged into this one, and came apart from it again.
   v.object({ does: v.literal("merge"), ...mergeChange }),
   v.object({ does: v.literal("unmerge"), ...mergeChange }),
+  // Some of its Parts went to a new Concept, and came back.
+  v.object({ does: v.literal("split"), ...splitChange }),
+  v.object({ does: v.literal("unsplit"), ...splitChange }),
   // The Concept itself, which is only ever undone by bringing it back.
   v.object({ does: v.literal("delete"), dropped }),
   v.object({ does: v.literal("bring_back"), dropped }),
@@ -405,7 +419,8 @@ export default defineSchema({
         says: v.union(v.literal("i_know_this"), v.literal("i_dont_know_this")),
         // The Parts the Concept had then.
         parts: v.array(partId),
-        // The one that this is a copy of, for the other of two Concepts that were merged when it was said.
+        // The one that this is a copy of, for the other of two Concepts that were merged when it was said, or for
+        // the whole of one that was split then.
         copyOf: v.optional(v.id("log")),
       }),
       // A question was done with, whether or not it had given its result before. It changes nothing
@@ -463,11 +478,16 @@ export default defineSchema({
     deleted: v.optional(v.literal(true)),
     // It was merged into another one, which goes by what this has as well. Everything else here stays as
     // it was, for when that is undone.
+    // One that was split off and isn't any more is merged into what it came from.
     merged: v.optional(v.object({ into: v.id("concepts"), pairs, at: v.number() })),
+    // It was split off another one with these Parts. What is answered on them goes on being logged where it was before.
+    split: v.optional(v.object({ from: v.id("concepts"), parts: v.array(partId), at: v.number() })),
   })
     .index("by_project", ["project"])
     // Tells those on the map from the deleted ones and from those that were merged into another.
-    .index("by_shown", ["project", "merged.into", "deleted"]),
+    .index("by_shown", ["project", "merged.into", "deleted"])
+    // Finds those that were split off another.
+    .index("by_split", ["project", "split.from"]),
 
   links: ownedTable({
     project: v.id("projects"),
@@ -484,6 +504,8 @@ export default defineSchema({
     // so no Chapter adds it again, or the app dropped it until it closes no loop any more.
     // One of a deleted Concept isn't on the map either, but that isn't noted here.
     gone: v.optional(v.union(v.literal("removed"), v.literal("dropped"))),
+    // The one that this was made from when a Concept was split, so that both halves have it.
+    copyOf: v.optional(v.id("links")),
   })
     .index("by_project", ["project"])
     // Finds the links that wait for a Chapter's Concepts.

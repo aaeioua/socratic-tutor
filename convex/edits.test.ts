@@ -1,12 +1,13 @@
 import { expect, test } from "vitest";
 import { changed, lastEdit, takingBack, withoutUndone, wordsOfRemoved } from "./edits";
 import type { Change, Editable } from "./edits";
+import type { Id } from "./_generated/dataModel";
 import { standingFrom } from "./mastery";
 import type { Correction, Logged } from "./mastery";
 import { reviewDatesFrom, startOfDay } from "./reviewDates";
 import type { Dated } from "./reviewDates";
 
-const COSETS: Editable = { name: "Cosets", parts: [{ id: "a", text: "left" }, { id: "b", text: "right" }, { id: "c", text: "size" }] };
+const COSETS: Editable = { name: "Cosets", can: "Can count them.", parts: [{ id: "a", text: "left" }, { id: "b", text: "right" }, { id: "c", text: "size" }] };
 
 const pass = (part: string): Logged => ({ part, kind: "right", outcome: "pass" });
 const miss = (part: string): Logged => ({ part, kind: "wrong", outcome: "miss" });
@@ -33,6 +34,11 @@ test.each<[string, Change, Editable]>([
     "a Part less",
     { does: "remove", part: "b", text: "right", place: 1 },
     { ...COSETS, parts: [{ id: "a", text: "left" }, { id: "c", text: "size" }] },
+  ],
+  [
+    "a split",
+    { does: "split", other: "new" as Id<"concepts">, name: "Sizes", moved: ["b", "c"], parts: COSETS.parts, can: COSETS.can, dropped: [] },
+    { name: "Cosets", can: "Can show an understanding of this: left.", parts: [{ id: "a", text: "left" }] },
   ],
 ])("%s changes only that, and taking it back gives what there was", (_, change, expected) => {
   expect(changed(COSETS, change)).toEqual(expected);

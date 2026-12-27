@@ -54,7 +54,7 @@ export async function clearBridges(ctx: MutationCtx, project: Id<"projects">) {
 }
 
 /** Whether this is one that the app keeps in line. One that the Learner removed stays as a note of that. */
-function isKept({ bridge, gone }: Doc<"links">) {
+export function isKept({ bridge, gone }: Pick<Doc<"links">, "bridge" | "gone">) {
   return bridge === true && gone !== "removed";
 }
 

@@ -84,12 +84,13 @@ export const get = query({
     const owner = await requireOwner(ctx);
     const concept = await conceptNow(ctx, await requireConceptOrDeleted(ctx, owner, args.concept));
     const merges = await mergesIn(ctx, concept.project);
-    const log = await logNow(ctx, concept);
+    const all = await logOn(ctx, concept);
+    const log = hereIn(all, concept, merges);
     const own = log.filter((one) => one.concept === concept._id);
-    const standing = standingOn(concept, log);
-    const all = resultsIn(log).map((one) => ({ ...one, part: merges.partNow(one.part) }));
+    const standing = standingOn(concept, all);
+    const results = resultsIn(log).map((one) => ({ ...one, part: merges.partNow(one.part) }));
     const resultsOn = (id: PartId) =>
-      all
+      results
         .filter(({ part }) => part === id)
         .map(({ _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy }) => ({
           _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy,
@@ -100,7 +101,7 @@ export const get = query({
       .flatMap(({ _id, at, entry }) => (entry.type === "correction" ? [{ _id: entry.copyOf ?? _id, at, says: entry.says }] : []))
       // Undoing a merge gave each of the two what the Learner had said of both. Merged again, they said it once.
       .filter((one, i, all) => all.findIndex(({ _id }) => _id === one._id) === i);
-    const said = saidIn(countingOn(concept, log));
+    const said = saidIn(countingOn(concept, all));
     const since = said.slice(said.findLastIndex((entry) => "says" in entry) + 1);
     return {
       status: standing.status,
@@ -158,7 +159,8 @@ function saidIn({ log }: Counting): (Logged | Correction)[] {
   const place = log.findLastIndex((entry) => "joins" in entry);
   const last = log[place];
   const before = last && "joins" in last ? last.said : [];
-  return [...before, ...log.slice(place + 1).flatMap((entry) => ("does" in entry || "joins" in entry ? [] : [entry]))];
+  const isSaid = (entry: Counting["log"][number]) => "says" in entry || "outcome" in entry;
+  return [...before, ...log.slice(place + 1).filter(isSaid)];
 }
 
 /** What a line in the Thread says about a result. */
@@ -179,8 +181,9 @@ export async function resultFrom(ctx: QueryCtx, reply: Doc<"messages">) {
   const { outcome, withdrawn } = logged;
   const saved = await ctx.db.get(logged.concept);
   if (!saved) return undefined;
-  const concept = await conceptNow(ctx, saved);
-  const text = await wordsOfPart(ctx, concept, (await mergesIn(ctx, concept.project)).partNow(logged.part));
+  const { holderNow, partNow } = await mergesIn(ctx, saved.project);
+  const concept = sure(await ctx.db.get(holderNow(saved._id, logged.part)));
+  const text = await wordsOfPart(ctx, concept, partNow(logged.part));
   if (text === undefined) return undefined;
   const hadPhoto = (await isFromPhoto(ctx, logged.answerFrom)) ? (true as const) : undefined;
   return { concept: concept._id, part: text, outcome, withdrawn, hadPhoto };
@@ -279,8 +282,8 @@ function startsWith(answer: string, words: string) {
 }
 
 /**
- * The log of a Concept, oldest entry first, with those of all that were ever merged into it: where it stood
- * at some time may go by one that has come apart from it since.
+ * The log of a Concept, oldest entry first, with those of all that were ever merged into it and of what it was
+ * split off: where it stood at some time may go by one that has come apart from it since.
  */
 export async function logOn(ctx: QueryCtx, concept: Doc<"concepts">) {
   const logs: Doc<"log">[] = [];
@@ -288,6 +291,8 @@ export async function logOn(ctx: QueryCtx, concept: Doc<"concepts">) {
   // A set goes on to what is added to it on the way.
   for (const id of members) {
     const own = await ownLog(ctx, id);
+    const { split } = sure(await ctx.db.get(id));
+    if (split) members.add(split.from);
     for (const change of changesIn(own)) if (change.does === "merge") members.add(change.other);
     logs.push(...own);
   }
@@ -299,10 +304,18 @@ export function inTime(log: Doc<"log">[]) {
   return log.toSorted((a, b) => a.at - b.at || a._creationTime - b._creationTime);
 }
 
-/** The same without those that have come apart from it. */
+/** Those entries of its log that are on what a Concept has now, or that the Learner has removed from it. */
+function hereIn(log: Doc<"log">[], { _id }: Doc<"concepts">, { holderNow, membersOf }: Awaited<ReturnType<typeof mergesIn>>) {
+  const members = membersOf(_id);
+  return log.filter(({ concept, entry }) => {
+    if (entry.type === "result") return holderNow(concept, entry.part) === _id;
+    if (entry.type === "correction") return entry.parts.some((part) => holderNow(concept, part) === _id);
+    return entry.type === "withdrawal" || members.includes(concept);
+  });
+}
+
 async function logNow(ctx: QueryCtx, concept: Doc<"concepts">) {
-  const members = (await mergesIn(ctx, concept.project)).membersOf(concept._id);
-  return (await logOn(ctx, concept)).filter((one) => members.includes(one.concept));
+  return hereIn(await logOn(ctx, concept), concept, await mergesIn(ctx, concept.project));
 }
 
 /** The entries that were logged on this very Concept. */
@@ -316,14 +329,16 @@ export async function ownLog(ctx: QueryCtx, concept: Id<"concepts">) {
 }
 
 /**
- * The Concept that a Part belongs to by itself. That is another one if it came by a merge, also by one
- * that has been undone since.
+ * The Concept that a Part belongs to by itself, whichever has it now. That is another one if it came by a
+ * merge or a split, also by one that has been undone since.
  */
-export async function ownerOf(ctx: QueryCtx, concept: Doc<"concepts">, part: PartId): Promise<Doc<"concepts">> {
-  const merge = changesIn(await ownLog(ctx, concept._id)).findLast(
-    (change) => change.does === "merge" && change.parts.some(({ id }) => id === part),
-  );
-  return merge && "other" in merge ? await ownerOf(ctx, sure(await ctx.db.get(merge.other)), part) : concept;
+export async function ownerOf(ctx: QueryCtx, concept: Doc<"concepts">, part: PartId, until = Infinity): Promise<Doc<"concepts">> {
+  const { split } = concept;
+  if (split?.parts.includes(part)) return await ownerOf(ctx, sure(await ctx.db.get(split.from)), part, split.at);
+  const merge = (await ownLog(ctx, concept._id))
+    .flatMap(({ at, entry }) => (at < until && entry.type === "edit" && entry.change.does === "merge" ? [{ at, ...entry.change }] : []))
+    .findLast(({ parts }) => parts.some(({ id }) => id === part));
+  return merge ? await ownerOf(ctx, sure(await ctx.db.get(merge.other)), part, merge.at) : concept;
 }
 
 function resultsIn(log: Doc<"log">[]) {
@@ -340,9 +355,9 @@ type AskedOnConcept = AskedBefore & { part?: PartId };
 
 /** The questions asked on a Concept in any Thread, and how each went if anything came of it. */
 export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<AskedOnConcept[]> {
-  const { membersOf, partNow } = await mergesIn(ctx, concept.project);
+  const { familyOf, isOn, partNow } = await mergesIn(ctx, concept.project);
   const onEach = await Promise.all(
-    membersOf(concept._id).map((id) =>
+    familyOf(concept._id).map((id) =>
       ctx.db
         .query("messages")
         .withIndex("by_asked", (q) => q.eq("asked.concept", id))
@@ -350,7 +365,8 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
         .take(MAX_ASKED),
     ),
   );
-  const replies = onEach.flat().toSorted((a, b) => b._creationTime - a._creationTime).slice(0, MAX_ASKED);
+  const own = onEach.flat().filter(({ asked }) => asked && isOn(concept._id, asked));
+  const replies = own.toSorted((a, b) => b._creationTime - a._creationTime).slice(0, MAX_ASKED);
   const went = new Map<string, Omit<AskedOnConcept, "question">>();
   for (const { root, question, part, kind, outcome, withdrawn } of resultsIn(await logNow(ctx, concept))) {
     if (withdrawn) continue;
@@ -408,7 +424,7 @@ export function lastEditIn(log: Doc<"log">[]) {
 }
 
 /** A Concept's Parts in its order, each with its state. */
-export function partsShown({ parts }: Doc<"concepts">, standing: Standing): Infer<typeof partShown>[] {
+export function partsShown({ parts }: Pick<Doc<"concepts">, "parts">, standing: Standing): Infer<typeof partShown>[] {
   return parts.map(({ id, text }, i) => ({
     id,
     text,
@@ -469,11 +485,12 @@ export async function takeBack(ctx: MutationCtx, reply: Id<"messages">) {
   }
 }
 
-/** Adds an entry to the log, and saves where the Concept stands after it, or the one that it is part of now. */
-export async function addToLog(ctx: MutationCtx, concept: Doc<"concepts">, at: number, entry: Doc<"log">["entry"]) {
+/** Adds an entry to the log, and saves where each Concept stands that it counts for. After a merge or a split, that can be others. */
+export async function addToLog(ctx: MutationCtx, concept: Pick<Doc<"concepts">, "_id" | "owner" | "project">, at: number, entry: Doc<"log">["entry"]) {
   const { _id, owner, project } = concept;
   await ctx.db.insert("log", { owner, project, concept: _id, at, entry });
-  await saveStanding(ctx, await conceptNow(ctx, concept));
+  const { affectedBy } = await mergesIn(ctx, project);
+  for (const id of affectedBy(_id)) await saveStanding(ctx, sure(await ctx.db.get(id)));
 }
 
 export async function saveStanding(ctx: MutationCtx, concept: Doc<"concepts">) {

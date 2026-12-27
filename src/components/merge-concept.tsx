@@ -6,9 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ConceptPicker } from "@/components/concept-picker";
-import { EstimateText, PartLine, StatusText } from "@/components/mastery";
+import { ConceptAfter, StepButtons } from "@/components/concept-step";
 import { ProblemText } from "@/components/problem";
-import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 import { nothingToLose } from "@/lib/unsaved";
 
@@ -140,41 +139,15 @@ export function MergeStep(props: { concept: Concept; other: Concept; suggested?:
       </ul>
 
       <h3 className="mt-6 mb-2 font-semibold">After the merge</h3>
-      {after && (
-        <>
-          <div className="flex items-baseline gap-3">
-            <p className="min-w-0 flex-1 wrap-anywhere">{concept.name}</p>
-            <StatusText status={after.status} isDue={false} />
-          </div>
-          <p className="text-sm text-muted-foreground">
-            <EstimateText estimate={after.estimate} />
-          </p>
-          <ul aria-label="Parts after the merge" className="mt-2 divide-y">
-            {after.parts.map((part) => (
-              <li key={part.id} className="py-2">
-                <PartLine {...part} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {after && <ConceptAfter name={concept.name} label="Parts after the merge" {...after} />}
 
-      {/* It stays in view, down to the panel's edge, with why the merge was refused. */}
-      <div className="sticky -bottom-6 mt-6 border-t bg-background py-3 max-md:-bottom-4">
-        {problem && (
-          <p role="alert" className="mb-3 text-sm wrap-anywhere text-destructive">
-            {problem}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onDone}>
-            Cancel
-          </Button>
-          <Button disabled={merging || !now || !(own || suggested)} onClick={() => void confirm()}>
-            Merge
-          </Button>
-        </div>
-      </div>
+      <StepButtons
+        act="Merge"
+        disabled={merging || !now || !(own || suggested)}
+        problem={problem}
+        onCancel={onDone}
+        onConfirm={() => void confirm()}
+      />
     </>
   );
 }

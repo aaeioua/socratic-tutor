@@ -533,6 +533,38 @@ test("a Chapter that teaches a merged Concept adds its pages to the one that it 
   expect(await app.needs(project)).toEqual({ Groups: [], Subgroups: [], Ideals: ["Subgroups"] });
 });
 
+test("a Chapter that teaches one half of a split Concept adds its pages to that, and to the whole after an undo", async () => {
+  const app = learnerApp();
+  const { project, groups, rings, fields } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  const [whole] = await app.concepts(project);
+  await app.learner.mutation(api.conceptEdits.split, { concept: whole!._id, moved: [whole!.parts[1]!.id], name: "Orders" });
+  app.answerWith(finds([ideal], [must("Orders", "c2")], [], { matched: [again("Orders", 5)] }), partsFor(1));
+  expect(await app.reaches(await app.start(rings), "found")).toMatchObject({ added: 1, matched: 1 });
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 9)] }));
+  await app.reaches(await app.start(fields), "found");
+  const listed = async () => (await app.concepts(project)).map(({ name, alsoIn }) => [name, alsoIn]);
+  expect(await listed()).toEqual([["Groups", [fields]], ["Orders", [rings]], ["Subgroups", []], ["Ideals", []]]);
+  expect(await app.needs(project)).toMatchObject({ Ideals: ["Orders"] });
+
+  await (await editorOf(app, project, "Groups")).undo();
+  expect(await listed()).toEqual([["Groups", [fields, rings]], ["Subgroups", []], ["Ideals", []]]);
+  expect(await app.needs(project)).toMatchObject({ Ideals: ["Groups"] });
+});
+
+test("an idea that a Concept waits for becomes its Concept for both halves of a split", async () => {
+  const app = learnerApp();
+  const { project, rings } = await withWaiting(app, { "a set with laws": ["c1"] });
+  const [f] = await app.concepts(project);
+  await app.learner.mutation(api.conceptEdits.split, { concept: f!._id, moved: [f!.parts[1]!.id], name: "Half" });
+  app.answerWith(finds([concept("c1", "X", 6)], [], [], { reliedOn: { "a set with laws": "c1" } }), partsFor(1));
+  await app.reaches(await app.start(rings), "found");
+  expect(await app.needs(project)).toMatchObject({ F: ["X"], Half: ["X"] });
+  await (await editorOf(app, project, "F")).undo();
+  expect(await app.needs(project)).toMatchObject({ F: ["X"] });
+});
+
 test("the tutor has the pages of both from their own books after a merge, and those of the kept one after an undo", async () => {
   const app = learnerApp();
   const { project, groups } = await app.withBook();

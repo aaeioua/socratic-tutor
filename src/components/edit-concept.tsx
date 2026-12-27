@@ -11,6 +11,7 @@ import { ActionButton } from "@/components/action-button";
 import { ConceptPicker } from "@/components/concept-picker";
 import { DeleteConcept } from "@/components/delete-concept";
 import { MergeStep, MergeWith, useMergeStep } from "@/components/merge-concept";
+import { SplitInTwo, SplitStep } from "@/components/split-concept";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 import { useRename } from "@/lib/use-rename";
@@ -22,7 +23,7 @@ type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 const BOX =
   "field-sizing-content w-full resize-none rounded-md border border-input bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
-/** Where the Learner changes a Concept's name, its Parts and what it needs, merges another into it, or deletes it. Each change is saved as it is made. */
+/** Where the Learner changes a Concept's name, its Parts and what it needs, merges another into it, splits it, or deletes it. Each change is saved as it is made. */
 export function EditConcept(props: Concept & { concepts: Concept[]; onDeleted: () => void }) {
   const { _id: concept, name, status, parts, concepts, onDeleted } = props;
   const nameId = useId();
@@ -30,8 +31,11 @@ export function EditConcept(props: Concept & { concepts: Concept[]; onDeleted: (
   const reword = useMutation(api.conceptEdits.reword);
   const removePart = useMutation(api.conceptEdits.removePart);
   const { other, suggested, choose, leave } = useMergeStep(props);
+  const [splitting, setSplitting] = useState(false);
 
   if (other) return <MergeStep key={other._id} concept={props} other={other} suggested={suggested} onDone={leave} />;
+  // Another tab may have removed a Part since.
+  if (splitting && parts.length > 1) return <SplitStep concept={props} onDone={() => setSplitting(false)} />;
   return (
     <>
       <h2 className="text-lg font-semibold">Edit this Concept</h2>
@@ -70,6 +74,7 @@ export function EditConcept(props: Concept & { concepts: Concept[]; onDeleted: (
       )}
       <Prerequisites {...props} />
       {parts.length > 0 && <MergeWith {...props} choose={choose} />}
+      {parts.length > 1 && <SplitInTwo onBegin={() => setSplitting(true)} />}
       <DeleteConcept concept={concept} name={name} onDeleted={onDeleted} />
       <LastEdit concept={concept} concepts={concepts} />
     </>
@@ -253,8 +258,11 @@ function wordsFor(change: LastEdit["change"], concepts: Concept[]) {
       return `No longer needs ${nameOfNeeded(change.prerequisite, concepts)}.`;
     case "merge":
       return `Merged with “${change.name}”.`;
+    case "split":
+      return `Split. The other Parts went to “${change.name}”.`;
     // Undoing is never the last edit.
     case "unmerge":
+    case "unsplit":
       return null;
     // Not undone here, but by bringing the Concept back.
     case "delete":

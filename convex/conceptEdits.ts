@@ -7,16 +7,17 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { bridge } from "./bridges";
+import { bridge, isKept } from "./bridges";
 import { sure } from "./checks";
-import { allLinksOf, betweenConcepts, linksBetweenShown, linksOf } from "./concepts";
+import { allLinksOf, betweenConcepts, linksBetweenShown, linksOf, savedLinksOf } from "./concepts";
 import { isTaught } from "./bookList";
-import { changed, movedBy, takingBack } from "./edits";
+import { canFrom, changed, halvesOf, movedBy, takingBack } from "./edits";
 import type { Change, Dropped, Pairs } from "./edits";
 import { addToLog, lastEditIn, ownLog, saveStanding } from "./learnerModel";
 import { isSame, loopIn, unfit } from "./loops";
 import type { Link } from "./loops";
 import { lastMessage } from "./messages";
+import { conceptNow, mergesIn } from "./merges";
 import { requireConcept, requireConceptOrDeleted, requireOwner } from "./owner";
 import { checkedName } from "./projects";
 import { isUnfinished } from "./reply";
@@ -31,6 +32,8 @@ const { id: part } = schema.tables.concepts.validator.fields.parts.element.field
 const { pairs } = schema.tables.concepts.validator.fields.merged.fields;
 /** A Concept, one to merge into it, and which Parts of that are taken for the same as one of its own. */
 export const toMerge = { concept, other: concept, pairs };
+/** A Concept, and which of its Parts go to a new one. */
+export const toSplit = { concept, moved: v.array(part) };
 
 export const rename = mutation({
   args: { concept, name: v.string() },
@@ -203,6 +206,78 @@ export function mergeOf({ _id, name, parts }: Doc<"concepts">, pairs: Pairs, dro
   return { does: "merge" as const, other: _id, name, parts, pairs, dropped };
 }
 
+/**
+ * Splits a Concept: these Parts go to a new one, with their answers. Both have the pages and the links, and
+ * start from the estimate that there was.
+ */
+export const split = mutation({
+  args: { ...toSplit, name: v.string() },
+  returns: v.id("concepts"),
+  handler: async (ctx, args) => {
+    const { concept, moving } = await requireSplit(ctx, args);
+    const name = checkedName(onOneLine(args.name), "Concept");
+    const { _id, owner, project, can, parts, quotes, taughtFrom, status, estimate } = concept;
+    const moved = moving.map(({ id }) => id);
+    const other = await ctx.db.insert("concepts", {
+      owner,
+      project,
+      name,
+      can: canFrom(moving),
+      parts: moving,
+      quotes,
+      taughtFrom,
+      status,
+      estimate,
+      split: { from: _id, parts: moved, at: Date.now() },
+    });
+    await copyLinks(ctx, concept, other);
+    const dropped = await settle(ctx, project);
+    await edit(ctx, concept, { does: "split", other, name, moved, parts, can, dropped });
+    await takeThreadsApart(ctx, concept);
+    return other;
+  },
+});
+
+/** The Concept of a split with the Parts of each half, or a refusal if it can't be split like this. */
+export async function requireSplit(ctx: QueryCtx, args: { concept: Id<"concepts">; moved: string[] }) {
+  const concept = await requireOwn(ctx, args.concept);
+  for (const id of args.moved) requirePart(concept, id);
+  const { kept, moving } = halvesOf({ parts: concept.parts, moved: args.moved });
+  if (kept.length === 0 || moving.length === 0) {
+    throw new ConvexError({ code: "EMPTY_HALF", message: "Each of the two Concepts needs at least one Part." });
+  }
+  return { concept, kept, moving };
+}
+
+/**
+ * Gives a new Concept the links of the one that it is split off, also those that are gone, so that no Chapter
+ * adds one again that the Learner removed. Those past deleted Concepts are made by `settle`.
+ */
+async function copyLinks(ctx: MutationCtx, { _id, project }: Doc<"concepts">, other: Id<"concepts">) {
+  for (const { _id: copyOf, _creationTime, concept, prerequisite, ...link } of await allLinksOf(ctx, project)) {
+    if (isKept(link)) continue;
+    if (concept === _id) await ctx.db.insert("links", { ...link, concept: other, prerequisite, copyOf });
+    else if ("concept" in prerequisite && prerequisite.concept === _id) {
+      await ctx.db.insert("links", { ...link, concept, prerequisite: { concept: other }, copyOf });
+    }
+  }
+}
+
+/** The copies of a link that splits have made, also of those copies. */
+async function copiesOf(ctx: QueryCtx, project: Id<"projects">, link: Id<"links">) {
+  const all = await savedLinksOf(ctx, project);
+  const copies: Doc<"links">[] = [];
+  const from = new Set([link]);
+  // A set goes on to what is added to it on the way.
+  for (const id of from) {
+    for (const one of all.filter(({ copyOf }) => copyOf === id)) {
+      copies.push(one);
+      from.add(one._id);
+    }
+  }
+  return copies;
+}
+
 /** Has a deleted Concept back as it was, but for links that would close a loop by now. */
 export const bringBack = mutation({
   args: { concept },
@@ -235,10 +310,13 @@ export const undo = mutation({
     const { change } = last;
     let dropped: Dropped = [];
     if (change.does === "link" || change.does === "unlink") {
-      if (change.does === "link") await ctx.db.delete(change.link);
-      else await restoreLink(ctx, concept.project, change);
+      if (change.does === "link") {
+        for (const { _id } of await copiesOf(ctx, concept.project, change.link)) await ctx.db.delete(_id);
+        await ctx.db.delete(change.link);
+      } else await restoreLink(ctx, concept.project, change);
     }
     if (change.does === "merge") await takeApart(ctx, concept, last);
+    if (change.does === "split") await rejoin(ctx, concept, change);
     if ("dropped" in change) dropped = await settle(ctx, concept.project, change.dropped.map(({ link }) => link));
     await save(ctx, concept, { type: "undo", edit: last._id, change: takingBack(last.change, dropped) });
     if (change.does === "merge") await takeThreadsApart(ctx, concept);
@@ -268,17 +346,59 @@ async function takeApart(ctx: MutationCtx, concept: Doc<"concepts">, { _id, chan
   await saveStanding(ctx, { ...other, merged: undefined });
 }
 
-/** Has each open question go to the Concept that has its Part, now that a merge is undone. */
+/**
+ * Has the Concept that was split off this one be part of it again, with the pages that it got and what the Learner
+ * said of it since. The answers are logged on the whole already. What refers to it keeps its ID.
+ */
+async function rejoin(ctx: MutationCtx, concept: Doc<"concepts">, { other: id }: Extract<Change, { does: "split" }>) {
+  const other = sure(await ctx.db.get(id));
+  await refuseChangedHalf(ctx, other);
+  await ctx.db.patch(id, { merged: { into: concept._id, pairs: [], at: Date.now() } });
+  await ctx.db.patch(concept._id, { quotes: [...concept.quotes, ...without(other.quotes, concept.quotes)] });
+  await takeCopiesAway(ctx, other);
+  for (const { _id: said, at, entry } of await ownLog(ctx, id)) {
+    if (entry.type !== "correction") continue;
+    const copy = { ...entry, copyOf: entry.copyOf ?? said };
+    await ctx.db.insert("log", { owner: concept.owner, project: concept.project, concept: concept._id, at, entry: copy });
+  }
+}
+
+/** Leaves only the whole's own links. What needs one half, because the Learner removed its link to the other, needs the whole. */
+async function takeCopiesAway(ctx: MutationCtx, { _id, project }: Doc<"concepts">) {
+  for (const { _id: copy, concept, prerequisite, gone, copyOf } of await savedLinksOf(ctx, project)) {
+    const isItsOwn = concept === _id || ("concept" in prerequisite && prerequisite.concept === _id);
+    const original = isItsOwn && copyOf && (await ctx.db.get(copyOf));
+    if (!original) continue;
+    if (!gone && original.gone === "removed") await ctx.db.patch(original._id, { gone: undefined });
+    await ctx.db.delete(copy);
+  }
+}
+
+/** Refuses to undo a split if the new Concept was changed since, because that has to be undone first. */
+async function refuseChangedHalf(ctx: QueryCtx, other: Doc<"concepts">) {
+  const refusal = (what: string) =>
+    new ConvexError({ code: "HALF_CHANGED", message: `The split can't be undone yet, because ${what} first.` });
+  if (other.merged) {
+    const { name } = await conceptNow(ctx, other);
+    throw refusal(`“${other.name}” has been merged into “${name}”. Undo that`);
+  }
+  if (other.deleted) throw refusal(`you have deleted “${other.name}”. Bring it back`);
+  if (lastEditIn(await ownLog(ctx, other._id))) throw refusal(`“${other.name}” has been edited since. Undo that`);
+}
+
+/** Has each open question go to the Concept that has its Part, now that a merge is undone or this one is split. */
 async function takeThreadsApart(ctx: MutationCtx, concept: Doc<"concepts">) {
   const threads = await ctx.db
     .query("threads")
     .withIndex("by_project", (q) => q.eq("project", concept.project))
     .order("desc")
     .take(MAX_THREADS);
+  const { conceptNow } = await mergesIn(ctx, concept.project);
+  const isOnIt = (id?: Id<"concepts">) => id !== undefined && conceptNow(id) === concept._id;
   for (const thread of threads) {
-    if (thread.concept === concept._id || thread.before?.concept === concept._id || thread.review) {
+    if (isOnIt(thread.concept) || isOnIt(thread.before?.concept) || thread.review) {
       const last = await lastMessage(ctx, thread._id);
-      // A reply that is being written goes by the merged Concept, so its Thread follows when that ends.
+      // A reply that is being written goes by the Concept as it was, so its Thread follows when that ends.
       if (!last || !isUnfinished(last)) await saveApart(ctx, thread);
     }
   }
@@ -357,8 +477,13 @@ async function loopRefusal(ctx: QueryCtx, loop: Id<"concepts">[], what: string) 
   });
 }
 
-/** Puts a link that the Learner removed back on the map. */
-async function restoreLink(ctx: MutationCtx, project: Id<"projects">, { link: id, also = [] }: Extract<Change, { does: "unlink" }>) {
+/** Puts a link that the Learner removed back on the map, for both halves if a Concept was split since. */
+async function restoreLink(ctx: MutationCtx, project: Id<"projects">, { link, also = [] }: Extract<Change, { does: "unlink" }>) {
+  await restoreOne(ctx, project, link, also);
+  for (const one of [link, ...also]) for (const { _id } of await copiesOf(ctx, project, one)) await restoreOne(ctx, project, _id);
+}
+
+async function restoreOne(ctx: MutationCtx, project: Id<"projects">, id: Id<"links">, also: Id<"links">[] = []) {
   const link = await ctx.db.get(id);
   // It was an idea, and its Chapter turned out to have no Concept for it.
   if (!link) return;

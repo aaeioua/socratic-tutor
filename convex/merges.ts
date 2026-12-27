@@ -1,41 +1,91 @@
 /**
- * Which Concept and Part one is now that Concepts were merged. What refers to the merged one, such as
+ * Which Concept and Part one is now that Concepts were merged or split. What refers to a merged one, such as
  * a Thread, a link or a result, goes on doing so, and is read by this. So undoing a merge brings
- * everything back as it was. What a merge does to the answers is in edits.ts and mastery.ts.
+ * everything back as it was. The answers before a split stay with the whole in the same way. What both do to
+ * the answers is in edits.ts and mastery.ts.
  */
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { sure } from "./checks";
+import { partAfter } from "./edits";
 import type { PartId } from "./policy";
 
 const MAX_MERGED = 2000;
+const MAX_SPLIT = 2000;
 
 type Concept = Id<"concepts">;
 type Teaching = NonNullable<Doc<"threads">["before"]>;
 type Review = NonNullable<Doc<"threads">["review"]>;
 
-/** Tells what the Concepts and Parts of a Project are now. */
+/** Tells what the Concepts and Parts of a Project are now, and what they were. */
 export async function mergesIn(ctx: QueryCtx, project: Id<"projects">) {
   const merged = await ctx.db
     .query("concepts")
     .withIndex("by_shown", (q) => q.eq("project", project).gt("merged.into", undefined))
     .take(MAX_MERGED);
+  const halves = await ctx.db
+    .query("concepts")
+    .withIndex("by_split", (q) => q.eq("project", project).gt("split.from", undefined))
+    .take(MAX_SPLIT);
   const merges = merged.map(({ _id, merged }) => ({ _id, ...sure(merged) }));
+  const splits = halves.map(({ _id, split }) => ({ _id, ...sure(split) }));
   const into = new Map(merges.map((one) => [one._id, one.into]));
   const same = new Map(merges.flatMap(({ pairs }) => pairs.map((pair) => [pair.part, pair.same])));
+  const conceptNow = (id: Concept) => last(into, id);
+
+  /** The Concept that a Part is in now, from one that has it or had it. It goes through what was done since, in order. */
+  const holderNow = (id: Concept, part: PartId) => {
+    let [now, name, since] = [id, part, 0];
+    for (;;) {
+      const merge = merges.find(({ _id, at }) => _id === now && at > since);
+      const split = splits
+        .filter(({ from, parts, at }) => from === now && parts.includes(name) && at > since)
+        .toSorted((a, b) => a.at - b.at)[0];
+      if (split && !(merge && merge.at < split.at)) [now, since] = [split._id, split.at];
+      else if (merge) [now, name, since] = [merge.into, partAfter(merge.pairs, name), merge.at];
+      else return now;
+    }
+  };
+
+  /** A Concept with those merged into it, also by way of others, by a time. */
+  const membersOf = (id: Concept, until = Infinity) => {
+    const members = new Set([id]);
+    // A set goes on to what is added to it on the way.
+    for (const one of members) for (const { _id, into, at } of merges) if (into === one && at < until) members.add(_id);
+    return [...members];
+  };
+
+  /** The same with those that these were split off, as they were then. What was asked on its Parts, and taught of them, is with one of these. */
+  const familyOf = (id: Concept, until = Infinity): Concept[] => {
+    const members = membersOf(id, until);
+    const origins = splits.filter(({ _id, at }) => members.includes(_id) && at < until);
+    return [...new Set([...members, ...origins.flatMap(({ from, at }) => familyOf(from, at))])];
+  };
+
   return {
-    isAny: merges.length > 0,
-    conceptNow: (id: Concept) => last(into, id),
+    isAnyMerged: merges.length > 0,
+    conceptNow,
     partNow: (id: PartId) => last(same, id),
-    /** A Concept with those merged into it, also by way of others. */
-    membersOf: (id: Concept) => {
-      const members = new Set([id]);
-      // A set goes on to what is added to it on the way.
-      for (const one of members) for (const { _id, into } of merges) if (into === one) members.add(_id);
-      return [...members];
+    holderNow,
+    membersOf,
+    familyOf,
+    /** Whether a question was on a Concept as it is now. Which Part it was on isn't known of one from before the app kept that. */
+    isOn: (id: Concept, { concept, part }: { concept: Concept; part?: PartId }) =>
+      (part === undefined ? conceptNow(concept) : holderNow(concept, part)) === id,
+    /** When one was last merged into this one, by a time. */
+    mergedAt: (id: Concept, until = Infinity) => Math.max(0, ...merges.filter(({ into, at }) => into === id && at < until).map(({ at }) => at)),
+    /** What this one was split off, and when. */
+    originOf: (id: Concept) => splits.find(({ _id }) => _id === id),
+    /** Those that an answer on this one can count for: it is part of them, or they were split off it. */
+    affectedBy: (id: Concept) => {
+      const all = new Set([id]);
+      for (const one of all) {
+        const merge = into.get(one);
+        if (merge) all.add(merge);
+        for (const { _id, from } of splits) if (from === one) all.add(_id);
+      }
+      return [...all].filter((one) => !into.has(one));
     },
-    /** When one was last merged into this one. */
-    mergedAt: (id: Concept) => Math.max(0, ...merges.filter(({ into }) => into === id).map(({ at }) => at)),
   };
 }
 type Merges = Awaited<ReturnType<typeof mergesIn>>;
@@ -63,7 +113,7 @@ export async function withHolders(ctx: QueryCtx, id: Concept) {
 /** A Thread with its Concepts and Parts as they are now. An open question keeps its Part, and a Review its place. */
 export async function threadNow(ctx: QueryCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
   const merges = await mergesIn(ctx, thread.project);
-  if (!merges.isAny) return thread;
+  if (!merges.isAnyMerged) return thread;
   return {
     ...thread,
     ...teachingNow(thread, merges),

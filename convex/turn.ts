@@ -15,7 +15,7 @@ import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
 import { newInstructions } from "./instructions";
 import { asOf, askedOn, misjudgedIn, logEnding, logOn, logResult, ownerOf, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
-import { conceptNow, mergesIn } from "./merges";
+import { mergesIn } from "./merges";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { after, askedAgain, DEFAULT_STEPS, JUST_TELL_ME, mayMoveOn } from "./policy";
@@ -128,17 +128,15 @@ async function nextUpFor(
 /** Whether the Learner was asked about a Concept in another Thread since the last reply in this one. */
 async function isAskedSince(ctx: QueryCtx, { _id: thread, project }: Doc<"threads">, { _id: concept }: Doc<"concepts">) {
   const last = await lastReply(ctx, thread);
-  const { membersOf } = await mergesIn(ctx, project);
-  const asked = await Promise.all(
-    membersOf(concept).map((id) =>
-      ctx.db
-        .query("messages")
-        .withIndex("by_asked", (q) => q.eq("asked.concept", id).gt("_creationTime", last?._creationTime ?? 0))
-        .filter((q) => q.neq(q.field("thread"), thread))
-        .first(),
-    ),
-  );
-  return asked.some((one) => one !== null);
+  const { familyOf, isOn } = await mergesIn(ctx, project);
+  for (const id of familyOf(concept)) {
+    const replies = ctx.db
+      .query("messages")
+      .withIndex("by_asked", (q) => q.eq("asked.concept", id).gt("_creationTime", last?._creationTime ?? 0))
+      .filter((q) => q.neq(q.field("thread"), thread));
+    for await (const { asked } of replies) if (asked && isOn(concept, asked)) return true;
+  }
+  return false;
 }
 
 /** What a Thread knows of the others: what is mastered, and the questions asked on this Concept. */
@@ -178,39 +176,41 @@ async function saveNow(ctx: MutationCtx, thread: Doc<"threads">) {
   await ctx.db.patch(thread._id, { ...teachingIn(thread), before: thread.before, review: thread.review });
 }
 
-/** Saves a Thread as it is once a merge was undone. */
+/** Saves a Thread as it is once a merge was undone, or a Concept split. */
 export async function saveApart(ctx: MutationCtx, thread: Doc<"threads">) {
   await saveNow(ctx, await threadApart(ctx, thread));
 }
 
 /**
- * Where a Thread stands if a merge has been undone since it was saved: its open question goes to the
- * Concept that has its Part, and so do those of a Review, which has back what the merge had left out.
+ * Where a Thread stands if a merge has been undone since it was saved, or a Concept split: its open question
+ * goes to the Concept that has its Part, and so do those of a Review, which has back what a merge had left out.
  */
 async function threadApart(ctx: QueryCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
   const { review } = thread;
+  const merges = await mergesIn(ctx, thread.project);
   const ownerNow = async (id: Id<"concepts">, part: string) => {
-    const concept = sure(await ctx.db.get(id));
-    if (concept.parts.some((one) => one.id === part)) return id;
-    const owner = await ownerOf(ctx, concept, part);
-    // The Learner may only have removed it.
-    return (await conceptNow(ctx, owner))._id === id ? id : owner._id;
+    const { _id: owner } = await ownerOf(ctx, sure(await ctx.db.get(id)), part);
+    const holder = merges.holderNow(owner, part);
+    if (holder === merges.conceptNow(id)) return id;
+    // If that is merged, it comes back with an undo.
+    return merges.conceptNow(owner) === holder ? owner : holder;
   };
   const items = await Promise.all((review?.items ?? []).map(async ({ concept, part }) => ({ concept: await ownerNow(concept, part), part })));
-  const conceptAt = async ({ concept, openQuestion }: NonNullable<Doc<"threads">["before"]>) => {
+  const conceptAt = async ({ concept, openQuestion, reviewDone }: NonNullable<Doc<"threads">["before"]>) => {
     if (!concept) return undefined;
     // The place that a Review has got to goes by its Concept.
-    const item = review && items[review.items.findLastIndex((one) => one.concept === concept)];
+    // Once it is done, that no longer matters.
+    const item = review && !reviewDone ? items[review.items.findLastIndex((one) => one.concept === concept)] : undefined;
     return item?.concept ?? (openQuestion ? await ownerNow(concept, openQuestion.part) : concept);
   };
   const concept = await conceptAt(thread);
   const before = thread.before && { ...thread.before, concept: await conceptAt(thread.before) };
   if (!review) return { ...thread, concept, before };
 
-  const merges = await mergesIn(ctx, thread.project);
   const asked = new Set(items.map((one) => merges.conceptNow(one.concept)));
   const repeats = [];
-  for (const one of review.repeats ?? []) {
+  for (const { concept, part } of review.repeats ?? []) {
+    const one = { concept: await ownerNow(concept, part), part };
     const now = merges.conceptNow(one.concept);
     if (thread.reviewDone || asked.has(now)) repeats.push(one);
     else {
@@ -557,12 +557,30 @@ function inWords({ name, can, parts }: Doc<"concepts">) {
  * Concept was merged into it since, or if they were those of one that is part of it now.
  */
 async function pagesHadOf(ctx: QueryCtx, { restart, messages }: History, { _id, project }: Doc<"concepts">): Promise<"all" | "some" | "none"> {
-  const { membersOf, mergedAt } = await mergesIn(ctx, project);
-  const isWith = (id: Id<"concepts">, since: number) =>
-    (restart?.pagesOf === id && restart._creationTime > since) ||
-    messages.some((message) => message._creationTime > since && isWithPages(message, id));
-  if (isWith(_id, mergedAt(_id))) return "all";
-  return membersOf(_id).some((id) => isWith(id, 0)) ? "some" : "none";
+  const merges = await mergesIn(ctx, project);
+  const all = allPagesOf(merges, _id);
+  const isWith = (id: Id<"concepts">, { since, until }: Between) =>
+    (restart?.pagesOf === id && isBetween(restart, { since, until })) ||
+    messages.some((message) => isBetween(message, { since, until }) && isWithPages(message, id));
+  if (all.some(({ id, ...times }) => isWith(id, times))) return "all";
+  return merges.familyOf(_id).some((id) => isWith(id, { since: 0, until: Infinity })) ? "some" : "none";
+}
+
+type Between = { since: number; until: number };
+type PagesOf = Between & { id: Id<"concepts"> };
+
+/**
+ * The Concepts whose pages are all that this one has, and between which times. One that was split off another
+ * has the pages of that, unless something was merged into it since.
+ */
+function allPagesOf(merges: Awaited<ReturnType<typeof mergesIn>>, id: Id<"concepts">, until = Infinity): PagesOf[] {
+  const since = merges.mergedAt(id, until);
+  const origin = merges.originOf(id);
+  return [{ id, since, until }, ...(origin && since === 0 ? allPagesOf(merges, origin.from, origin.at) : [])];
+}
+
+function isBetween({ _creationTime }: { _creationTime: number }, { since, until }: Between) {
+  return _creationTime > since && _creationTime < until;
 }
 
 /** Whether the Concept's pages went to the model with a message, or with what was looked up for it. */
@@ -577,8 +595,8 @@ function isWithPages({ role, pagesOf, next, lookups = [] }: Doc<"messages">, con
 export async function pagesHad(ctx: QueryCtx, thread: Doc<"threads">, history: History) {
   const concept = await conceptOf(ctx, thread);
   if (!concept || (await pagesHadOf(ctx, history, concept)) !== "all") return undefined;
-  const { mergedAt } = await mergesIn(ctx, concept.project);
-  const isWith = (message: Doc<"messages">) => message._creationTime > mergedAt(concept._id) && isWithPages(message, concept._id);
+  const all = allPagesOf(await mergesIn(ctx, concept.project), concept._id);
+  const isWith = (message: Doc<"messages">) => all.some(({ id, ...times }) => isBetween(message, times) && isWithPages(message, id));
   const record = await recordOn(ctx, thread, concept);
   return { concept, isWith, record, ...(await conceptPages(ctx, concept)) };
 }
@@ -589,10 +607,10 @@ async function conceptPages(ctx: QueryCtx, concept: Doc<"concepts">) {
   return { taught: await asTaught(ctx, concept.project, pages), given: pages.map(asGiven) };
 }
 
-/** The pages that a Concept is taught from, with those of the ones merged into it, which can be from other Sources. */
+/** The pages that a Concept is taught from, with those of the ones merged into it or into what it was split off, which can be from other Sources. */
 async function pagesOf(ctx: QueryCtx, { _id, project, quotes, taughtFrom }: Doc<"concepts">) {
-  const { membersOf } = await mergesIn(ctx, project);
-  const members = await Promise.all(membersOf(_id).map(async (id) => sure(await ctx.db.get(id))));
+  const { familyOf } = await mergesIn(ctx, project);
+  const members = await Promise.all(familyOf(_id).map(async (id) => sure(await ctx.db.get(id))));
   const sources = new Set([taughtFrom, ...members.map((one) => one.taughtFrom)]);
   const places = [...sources].flatMap((from) => {
     const numbers = quotes.filter(({ source }) => source === from).flatMap(({ pages }) => pages);

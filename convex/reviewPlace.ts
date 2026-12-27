@@ -45,5 +45,7 @@ export function reviewedPart({ review }: Doc<"threads">, { _id, parts }: Doc<"co
 /** How far a Review has got, for the page. */
 export function progressOf(thread: Doc<"threads">) {
   if (!thread.review) return undefined;
-  return { n: placeIn(thread) + 1, of: thread.review.items.length, isDone: thread.reviewDone === true };
+  const of = thread.review.items.length;
+  // Once it is done, a split can have taken its last question to another Concept.
+  return { n: placeIn(thread) + 1 || of, of, isDone: thread.reviewDone === true };
 }
