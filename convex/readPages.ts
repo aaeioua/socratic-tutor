@@ -6,13 +6,12 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { sure } from "./checks";
 import { askForJob, attempt } from "./jobs";
+import { MOST_IMAGE_BYTES } from "./model";
 import { needsVision, PROMPT, SYSTEM, transcriptIn } from "./pageReading";
 
 // Enough for small subscripts. Models make anything larger smaller again.
 const DOTS_PER_INCH = 150;
 const LONGEST_SIDE = 2000;
-// Claude takes 5 MB, counted after the picture has been written as text.
-const MOST_BYTES = 3_500_000;
 
 /** Picks the pages of a job's Chapter that the vision model has to read. */
 export const choose = internalAction({
@@ -70,6 +69,6 @@ async function pictureOf(bytes: Buffer, page: number) {
   for (let dpi = DOTS_PER_INCH; ; dpi *= 0.7) {
     const [picture] = await new LiteParse({ dpi, quiet: true }).screenshot(bytes, [page]);
     const { width, height, imageBuffer } = sure(picture);
-    if (Math.max(width, height) <= LONGEST_SIDE && imageBuffer.length <= MOST_BYTES) return imageBuffer;
+    if (Math.max(width, height) <= LONGEST_SIDE && imageBuffer.length <= MOST_IMAGE_BYTES) return imageBuffer;
   }
 }

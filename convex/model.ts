@@ -11,8 +11,9 @@ export type ModelRequest = {
   // Which model does a job, and how, is decided behind the address.
   // "concept_map" covers all that builds the Concept Map, from finding the Chapters on.
   // "reading" is for pictures of pages.
+  // "photos" is for those of the Learner's handwriting.
   // "judging" is for a message whose reply doesn't say how it was judged.
-  job: "tutoring" | "judging" | "concept_map" | "reading";
+  job: "tutoring" | "judging" | "concept_map" | "reading" | "photos";
   system: string;
   // The Thread so far, ending with the message to answer. Other jobs have one message.
   messages: ModelMessage[];
@@ -23,6 +24,9 @@ export type ModelMessage = {
   text: string;
   images?: Image[];
 };
+
+/** What a picture may hold. Claude takes 5 MB, counted after it has been written as text. */
+export const MOST_IMAGE_BYTES = 3_500_000;
 
 type Image = { type: "image/png" | "image/jpeg" | "image/webp"; base64: string };
 
@@ -123,7 +127,7 @@ export type WholeRequest = { system: string; text: string; images?: Image[] };
 
 /** Asks for a reply that is only of use when it is whole. */
 export async function askForWhole(
-  job: "judging" | "concept_map" | "reading",
+  job: "judging" | "concept_map" | "reading" | "photos",
   request: WholeRequest,
   signal: AbortSignal,
 ): Promise<WholeReply | NoReply> {

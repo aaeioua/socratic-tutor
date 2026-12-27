@@ -18,8 +18,8 @@ export function NewThread({ project }: { project: Id<"projects"> }) {
         <p>Write a message to start a Thread.</p>
       </div>
       <MessageBox
-        onSend={async (text) => {
-          router.push(`/projects/${project}/threads/${await start({ project, text })}`);
+        onSend={async (text, photos) => {
+          router.push(`/projects/${project}/threads/${await start({ project, text, photos })}`);
         }}
       />
     </>

@@ -7,6 +7,7 @@ import { deleteThread } from "./deletion";
 import { logOn, partShown, partsShown, standingOn } from "./learnerModel";
 import { checkedText, sendMessage } from "./messages";
 import { requireConcept, requireOwner, requireProject, requireThread } from "./owner";
+import { takePhotos } from "./photos";
 import { checkedName } from "./projects";
 import { progressOf } from "./reviewPlace";
 import schema from "./schema";
@@ -22,7 +23,7 @@ const named = v.object({ _id: v.id("concepts"), name });
 
 /** Begins a Thread with the Learner's first message and returns its ID. */
 export const start = mutation({
-  args: { project: v.id("projects"), text: v.string() },
+  args: { project: v.id("projects"), text: v.string(), photos: v.optional(v.array(v.id("unsentPhotos"))) },
   returns: v.id("threads"),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
@@ -35,7 +36,7 @@ export const start = mutation({
       lead: await leadForNew(ctx, { owner, project: args.project }),
       usedAt: Date.now(),
     });
-    await sendMessage(ctx, sure(await ctx.db.get(thread)), { text });
+    await sendMessage(ctx, sure(await ctx.db.get(thread)), { text }, await takePhotos(ctx, owner, args.photos));
     return thread;
   },
 });

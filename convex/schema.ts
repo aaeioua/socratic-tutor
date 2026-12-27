@@ -236,6 +236,8 @@ export default defineSchema({
     ),
     // How the message it answers was judged, once the reply has ended.
     judged: v.optional(judged),
+    // Photos of the Learner's work, which `shown` has the checked text of.
+    photos: v.optional(v.array(v.id("_storage"))),
     // The reply that the Learner disputes with this message, by the button under it.
     disputes: v.optional(v.id("messages")),
     // What the Learner said is wrong with this reply. The record of it is in flaggedReplies.
@@ -269,6 +271,9 @@ export default defineSchema({
     .index("by_asked", ["asked.concept"])
     // Finds a reply that hasn't ended.
     .index("by_writing", ["writing.attempt"]),
+
+  // Photos that were read and not sent yet. They are kept for a day. Those of a message are in it.
+  unsentPhotos: ownedTable({ file: v.id("_storage") }),
 
   // One each time a Thread got too long for the model. The last one counts.
   restarts: ownedTable({

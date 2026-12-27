@@ -104,8 +104,8 @@ test("without a sign-in, nothing is handed out or accepted", async () => {
   expect(page.body).toContain("<button>Open</button>");
   expect(page.headers["cache-control"]).toBe("no-store");
 
-  const file = `/file/${"a".repeat(36)}`;
-  for (const url of ["/", "/auth/token", "/_next/static/app.js", "/pdfjs/pdf.worker.min.mjs", file, "/nothing"]) {
+  const [file, photo] = [`/file/${"a".repeat(36)}`, `/photo/${"a".repeat(36)}`];
+  for (const url of ["/", "/auth/token", "/_next/static/app.js", "/pdfjs/pdf.worker.min.mjs", file, photo, "/nothing"]) {
     expect([url, (await ask(url)).status]).toEqual([url, 401]);
   }
   expect((await ask("/upload?token=a", { method: "POST", body: "book" })).status).toBe(401);

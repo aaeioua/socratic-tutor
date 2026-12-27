@@ -66,7 +66,8 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `pick <name> <option>` | Chooses in a list, by the start of what the option says: `pick "Explain in full" "After 1"`. |
 | `project <name>` | Starts a Project from a small PDF with this name, waits until its Chapter is found, and opens it ready for a message. |
 | `pdf <name> [kind] [pages]` | Makes a PDF and prints where it is. Kinds: `text`, `book` (with an outline: Preface, Groups, Rings, Answers, Index), `scan`, `formulas` (on every page), `large` (67 MB), `dense` (9,000 pieces of text on a page), `heavy` (pages that are fetched one by one), and `password`, `protected`, `damaged`, `no-text` and `other`, which the app refuses. |
-| `choose <file>` | Picks a file, as the window behind `Choose a PDF` does. Any PDF on this computer works. |
+| `photo <name> [kind]` | Makes a large photo and prints where it is. Kinds: `upright`, `wide`, in which the scripted model reads nothing, and `square`, for which the request fails. |
+| `choose <file>` | Picks a file, as the window behind `Choose a PDF` or `Add photos` does. Any PDF or photo on this computer works. |
 | `drop <file>...` | Drops files on the place for a PDF. |
 | `press <keys>` | `press Enter`, `press Shift+Enter` |
 | `send <text> [script]...` | Fills in the message, presses Send and waits until it is saved. |
@@ -97,6 +98,8 @@ A reply on a Concept begins with a hidden line that says how the message was jud
 For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list. For a started Chapter, it makes one Concept of each page after three seconds, each needing the one before it, and gives them two Parts a second later. If the map has Concepts already, the Chapter's first page matches the first of them, and what later Chapters were waiting for becomes its first new Concept.
 
 For a picture of a page, it gives the same short text after two seconds, and refuses one that is wider than it is high, such as the second page of `formulas`.
+
+In an upright photo of the Learner's work, it reads the same two lines after a second, the second with a gap.
 
 The script shows on the page as part of the Learner's message. So `wait` can find a reply's text there before the tutor has written a word: use `reply` for anything that is in the script.
 

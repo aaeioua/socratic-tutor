@@ -33,8 +33,8 @@ export default defineConfig({
       files: ["**/*.test.ts", "tests/**", "cases/**"],
       rules: { "typescript/no-non-null-assertion": "off", "typescript/no-unsafe-type-assertion": "off" },
     },
-    // The Learner opens a Thread to write in it, and presses Edit to edit.
-    { files: ["src/components/{message-box,own-message}.tsx"], rules: { "jsx-a11y/no-autofocus": "off" } },
+    // The Learner opens a Thread to write in it, and presses Edit or a line to edit.
+    { files: ["src/components/{message-box,own-message,checked-lines}.tsx"], rules: { "jsx-a11y/no-autofocus": "off" } },
     // From shadcn, whose command writes them again.
     { files: ["src/components/ui/**"], rules: { "import/no-namespace": "off" } },
   ],

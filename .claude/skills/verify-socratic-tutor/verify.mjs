@@ -39,6 +39,7 @@ const commands = {
   fill: (name, text) => act((page) => fill(page, name, text)),
   pick: (name, option) => act((page) => pick(page, name, option)),
   pdf: (name, kind, pages) => console.log(pdf(name, kind, pages)),
+  photo: (name, kind) => act(async (page) => console.log(await photo(page, name, kind))),
   choose: (file) => act((page) => choose(page, file)),
   drop: (...files) => act((page) => drop(page, files)),
   project,
@@ -450,7 +451,29 @@ function pdf(name, kind = "text", pages = "3") {
   return file;
 }
 
-/** As if picked in the window that "Choose a PDF" opens. */
+/** Has the browser make a large photo of made-up handwriting, and returns where it is. */
+async function photo(page, name, kind = "upright") {
+  const kinds = { upright: [3000, 4000], wide: [4000, 3000], square: [3000, 3000] };
+  if (!name || !Object.hasOwn(kinds, kind)) throw new Error(`Use: photo <name> [${Object.keys(kinds).join("|")}]`);
+  const base64 = await page.evaluate((width, height) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width, height });
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#e9e4d6";
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#1d2a5c";
+    context.font = "italic 300px cursive";
+    context.fillText("From x² = 9", 300, 900);
+    context.fillText("so x = ~", 300, 1500);
+    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }, ...kinds[kind]);
+  const folder = path.join(TEMP, "files");
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, `${name}.jpg`);
+  fs.writeFileSync(file, Buffer.from(base64, "base64"));
+  return file;
+}
+
+/** As if picked in the window that "Choose a PDF" or "Add photos" opens. */
 async function choose(page, file) {
   const input = await page.waitForSelector("main input[type=file]");
   await input.uploadFile(path.resolve(file));

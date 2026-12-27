@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
+import type { Id } from "../../convex/_generated/dataModel";
+import { AddedPhotos } from "@/components/added-photos";
+import { PhotoPicker } from "@/components/photo-picker";
 import { Button } from "@/components/ui/button";
+import { forgetDraft, keepDraft, keptDraft } from "@/lib/draft";
 import { messageOf } from "@/lib/message-of";
 import { useTouch } from "@/lib/phone";
 
@@ -11,16 +16,29 @@ import { useTouch } from "@/lib/phone";
  * written, which is when there is an `onStop`, Stop takes the place of Send.
  */
 export function MessageBox(props: {
-  onSend: (text: string) => Promise<unknown>;
+  onSend: (text: string, photos: Id<"unsentPhotos">[]) => Promise<unknown>;
   onStop?: () => Promise<unknown>;
   /** What stands above it. */
   children?: ReactNode;
 }) {
   const isTouch = useTouch();
-  const [text, setText] = useState("");
+  const path = usePathname();
+  const [kept] = useState(() => keptDraft(path));
+  const [text, setText] = useState(kept.text);
+  const [photos, setPhotos] = useState(kept.photos);
+  const [isAdding, setIsAdding] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const blocked = props.onStop !== undefined || sending || text.trim() === "";
+  // What they typed, then what each photo says.
+  const whole = [text.trim(), ...photos.map(({ read }) => textOf(read?.lines ?? []))].filter(Boolean).join("\n\n");
+  const readPhotos = photos.flatMap(({ read }) => read?.photo ?? []);
+  const blocked = props.onStop !== undefined || sending || isAdding || whole === "" || readPhotos.length < photos.length;
+
+  // A page that the phone drops doesn't get to the second, so only then is the draft still there.
+  useEffect(() => {
+    forgetDraft(path);
+    return () => forgetDraft(path);
+  }, [path]);
 
   async function send(event: SyntheticEvent) {
     event.preventDefault();
@@ -28,8 +46,10 @@ export function MessageBox(props: {
     setSending(true);
     setProblem(undefined);
     try {
-      await props.onSend(text);
+      await props.onSend(whole, readPhotos);
       setText("");
+      setPhotos([]);
+      forgetDraft(path);
     } catch (error) {
       setProblem(messageOf(error, "Your message couldn't be sent. Try again."));
     } finally {
@@ -57,12 +77,23 @@ export function MessageBox(props: {
     <form onSubmit={(event) => void send(event)} className="border-t px-4 py-3">
       <div className="mx-auto max-w-2xl">
         {props.children && <div className="mb-2 flex min-h-8 flex-wrap items-center gap-2">{props.children}</div>}
+        <AddedPhotos photos={photos} onChange={setPhotos} disabled={sending} />
         {problem && (
           <p role="alert" className="mb-2 text-sm text-destructive">
             {problem}
           </p>
         )}
         <div className="flex items-end gap-2">
+          <PhotoPicker
+            photos={photos}
+            onChange={setPhotos}
+            onOpen={() => keepDraft(path, { text, photos })}
+            onDone={() => forgetDraft(path)}
+            isAdding={isAdding}
+            onAdding={setIsAdding}
+            onProblem={setProblem}
+            disabled={sending}
+          />
           <textarea
             // On a touch screen it would bring up the keyboard, over what there is to read.
             autoFocus={!isTouch}
@@ -89,4 +120,13 @@ export function MessageBox(props: {
       </div>
     </form>
   );
+}
+
+/** The checked lines of a photo, without those that were emptied. */
+function textOf(lines: string[]) {
+  return lines
+    .flatMap((line) => line.split("\n"))
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
 }

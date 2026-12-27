@@ -8,6 +8,7 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { carryOnDeleting } from "./deletion";
 import { carryOnJobs, endTries } from "./jobs";
+import { carryOnDropping } from "./photos";
 import { carryOnReplies, endWriting } from "./reply";
 
 const LOOKED_AT_ONCE = 500;
@@ -20,6 +21,7 @@ export const start = internalMutation({
     await carryOnReplies(ctx);
     await carryOnDeleting(ctx);
     await carryOnJobs(ctx);
+    await carryOnDropping(ctx);
     return null;
   },
 });

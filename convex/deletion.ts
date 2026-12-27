@@ -161,6 +161,7 @@ async function deleteSome(ctx: MutationCtx, records: AsyncIterable<Doc<TableName
   let count = 0;
   for await (const record of records) {
     if ("file" in record) await ctx.storage.delete(record.file);
+    if ("photos" in record) for (const photo of record.photos ?? []) await ctx.storage.delete(photo);
     await ctx.db.delete(record._id);
     count++;
     if (count === MOST_AT_ONCE || (await isHalfUsed(ctx))) return true;

@@ -111,6 +111,7 @@ function scriptIn({ job, messages }: ModelRequest): Step[] | undefined {
 /** What it answers when no script says otherwise. */
 function usual({ job, messages }: ModelRequest): Step[] {
   const { text, images } = messages.at(-1)!;
+  if (job === "photos") return photosRead(images!.map(({ base64 }) => base64));
   if (images) return transcribed(images[0]!.base64);
   if (job === "concept_map") return mapped(text);
   return [judged("other"), ...(job === "tutoring" ? ["Go on."] : [])];
@@ -139,6 +140,27 @@ export function asks(part: number, question: string, expects = "The right answer
 function transcribed(picture: string): Step[] {
   const { width, height } = sizeOf(picture);
   return [2000, width > height ? "I can't transcribe this page." : "A formula, $x^2 + y^2 = z^2$, and some words around it."];
+}
+
+/**
+ * Reads photos in a second: nothing in one that is wider than it is high, and the same two
+ * lines, with a gap, in any other. A square one makes the request fail.
+ */
+function photosRead(photos: string[]): Step[] {
+  const sizes = photos.map(jpegSize);
+  if (sizes.some(({ width, height }) => width === height)) return [1000, { message: "Claude is busy or out of order." }];
+  const texts = sizes.map(({ width, height }, i) => {
+    return `<photo n="${i + 1}">\n${width > height ? "" : "From $x^2 = 9$\nso $x = [?]$"}\n</photo>`;
+  });
+  return [1000, texts.join("\n")];
+}
+
+/** The size in dots that a JPEG gives in the first of its parts that has one. */
+export function jpegSize(photo: string) {
+  const bytes = Buffer.from(photo, "base64");
+  let at = 2;
+  while (![0xc0, 0xc1, 0xc2].includes(bytes[at + 1]!)) at += 2 + bytes.readUInt16BE(at + 2);
+  return { width: bytes.readUInt16BE(at + 7), height: bytes.readUInt16BE(at + 5) };
 }
 
 /** The size in dots that a PNG gives at its start. */

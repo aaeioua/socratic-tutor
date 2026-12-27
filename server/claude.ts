@@ -13,6 +13,8 @@ const JOBS = {
   tutoring: { model: "claude-sonnet-5-6", effort: "low" },
   judging: { model: "claude-sonnet-5-6", effort: "low" },
   concept_map: { model: "claude-sonnet-5-6", effort: "low" },
+  // The same model as for tutoring. With less, it put a mistake right and marked fewer of the signs it wasn't sure of.
+  photos: { model: "claude-sonnet-5-6", effort: "high" },
   // With less, it got a table wrong and wrote remarks of its own into the page.
   reading: { model: "claude-haiku-5-5", effort: "high" },
 } satisfies Record<ModelRequest["job"], Pick<Options, "model" | "effort">>;

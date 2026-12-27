@@ -1,4 +1,6 @@
 import { sure } from "../../convex/checks";
+import { fromApp } from "@/lib/stored-file";
+
 // The Dockerfile puts these files there.
 const FILES = "/pdfjs/";
 // What pdf.js asks for at a time, unless it needs several parts in a row.
@@ -16,7 +18,7 @@ type Options = {
  * parts that a page needs are fetched, when it is drawn.
  */
 export async function openPdf(fileUrl: string, { signal, onFail }: Options) {
-  const url = `/file/${new URL(fileUrl).pathname.split("/").at(-1)}`;
+  const url = fromApp("file", fileUrl);
   const [pdfjs, first] = await Promise.all([
     // Only when a book is opened, because it is large and needs a browser.
     // Its build for older browsers, because the other needs the newest, which many phones lack.

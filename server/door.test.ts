@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { once } from "node:events";
+import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { openDoor } from "./door";
@@ -66,4 +67,27 @@ test("each page says what happened, that nothing is lost and what to do", () => 
 
   expect(text({ kind: "missing", copy: COPY, newer: false })).toContain("Your data is missing");
   expect(text({ kind: "missing", copy: undefined, newer: false })).not.toContain("Restore that backup");
+});
+
+test("a stored file is only ever a book or a picture, whatever it was sent as", async () => {
+  const page = { "content-type": "text/html" };
+  const convex = http.createServer((req, res) => res.writeHead(200, page).end(req.url)).listen(0, "127.0.0.1");
+  await once(convex, "listening");
+  const behind = { host: "127.0.0.1", port: (convex.address() as AddressInfo).port };
+  const open = openDoor(0, behind, restore);
+  open.openTo({ host: "127.0.0.1", port: 1 });
+  if (!open.server.listening) await once(open.server, "listening");
+  const id = "a".repeat(36);
+  const got = async (kind: string) => {
+    const answer = await fetch(`http://127.0.0.1:${(open.server.address() as AddressInfo).port}/${kind}/${id}`);
+    const { headers } = answer;
+    return [await answer.text(), headers.get("content-type"), headers.get("x-content-type-options")];
+  };
+  try {
+    expect(await got("photo")).toEqual([`/api/storage/${id}`, "image/jpeg", "nosniff"]);
+    expect(await got("file")).toEqual([`/api/storage/${id}`, "application/pdf", "nosniff"]);
+  } finally {
+    open.server.close();
+    convex.close();
+  }
 });

@@ -13,6 +13,7 @@ import { CurrentConcept, ResultLine } from "@/components/mastery";
 import { NextStep } from "@/components/next-step";
 import { SentMessage, WaitingMessage } from "@/components/own-message";
 import type { Message } from "@/components/own-message";
+import { SentPhotos } from "@/components/photo";
 import { ProblemText } from "@/components/problem";
 import { ReportReply } from "@/components/report-reply";
 import { FiveMore, ReviewNotBegun, ReviewOffer, ReviewProgress } from "@/components/review";
@@ -92,7 +93,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
         </div>
       </div>
       <MessageBox
-        onSend={(text) => send({ thread: id, text })}
+        onSend={(text, photos) => send({ thread: id, text, photos })}
         onStop={unfinished ? () => stop({ thread: id }) : undefined}
       >
         {thread && !thread.review && <WhoLeads thread={id} lead={thread.lead} />}
@@ -120,7 +121,7 @@ function changesLead(message: Message, messages: Message[]) {
 const MessageText = memo(Markdown);
 
 function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean }) {
-  const { _id, role, shown, status, problem, startsAgain, citations, beginsReview } = props.message;
+  const { _id, role, shown, photos, status, problem, startsAgain, citations, beginsReview } = props.message;
   const writeAgain = useMutation(api.messages.writeAgain);
   if (beginsReview) {
     return (
@@ -135,6 +136,7 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
       aria-label={role === "learner" ? "You" : "Tutor"}
       className={cn(role === "learner" && "ml-auto w-fit max-w-[85%] rounded-lg bg-accent px-4 py-2")}
     >
+      {photos && <SentPhotos urls={photos} />}
       {status === "waiting" ? (
         <WaitingMessage {...props.message} busy={props.busy}>
           <MessageText text={shown} />

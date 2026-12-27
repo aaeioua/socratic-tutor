@@ -8,6 +8,7 @@ import { messageFor } from "./history";
 import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
 import { turnWithRoom } from "./restart";
+import { photoUrls, takePhotos } from "./photos";
 import schema from "./schema";
 import { beginTurn, goBack } from "./turn";
 import type { Said } from "./turn";
@@ -18,12 +19,13 @@ const { role, shown, lead, model, status, problem, citations, flagged, beginsRev
 
 /** Adds the Learner's message to a Thread. The reply writes itself from there. */
 export const send = mutation({
-  args: { thread: v.id("threads"), text: v.string() },
+  args: { thread: v.id("threads"), text: v.string(), photos: v.optional(v.array(v.id("unsentPhotos"))) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const text = checkedText(args.text);
-    await sendMessage(ctx, await requireThread(ctx, owner, args.thread), { text });
+    const thread = await requireThread(ctx, owner, args.thread);
+    await sendMessage(ctx, thread, { text }, await takePhotos(ctx, owner, args.photos));
     await ctx.db.patch(args.thread, { usedAt: Date.now() });
     return null;
   },
@@ -117,6 +119,8 @@ export const list = query({
       _id: v.id("messages"),
       role,
       shown,
+      // Where its photos are.
+      photos: v.optional(v.array(v.string())),
       // Who led when the Learner sent it. Not on the tutor's.
       lead,
       model,
@@ -167,7 +171,8 @@ async function asShown(ctx: QueryCtx, { writing, lookups, ...message }: Doc<"mes
   const startsAgain = status === "cut_off" && writing ? (true as const) : undefined;
   const isLookingUp = status === "writing" && lookups && shown === "" ? (true as const) : undefined;
   const result = await resultFrom(ctx, message);
-  return { _id, role, shown, lead, model, status, problem, startsAgain, isLookingUp, beginsReview, citations, flagged, result };
+  const photos = await photoUrls(ctx, message);
+  return { _id, role, shown, photos, lead, model, status, problem, startsAgain, isLookingUp, beginsReview, citations, flagged, result };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */
@@ -185,8 +190,8 @@ export function checkedText(text: string) {
   return clean;
 }
 
-/** Saves the message and has a reply written to it. */
-export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, said: Said) {
+/** Saves the message with its photos and has a reply written to it. */
+export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, said: Said, photos: Id<"_storage">[] = []) {
   const n = await nextPlace(ctx, before._id);
   const thread = await beginTurn(ctx, before, said);
   await ctx.db.insert("messages", {
@@ -195,6 +200,7 @@ export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, said
     n,
     role: "learner",
     shown: said.text,
+    photos: photos.length > 0 ? photos : undefined,
     disputes: said.disputes,
     beginsReview: said.beginsReview,
     ...(await turnWithRoom(ctx, thread, said)),
