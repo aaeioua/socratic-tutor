@@ -9,6 +9,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
 import { ConceptPicker } from "@/components/concept-picker";
+import { DeleteConcept } from "@/components/delete-concept";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 import { useRename } from "@/lib/use-rename";
@@ -20,9 +21,9 @@ type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 const BOX =
   "field-sizing-content w-full resize-none rounded-md border border-input bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
-/** Where the Learner changes a Concept's name, its Parts and what it needs. Each change is saved as it is made. */
-export function EditConcept(props: Concept & { concepts: Concept[] }) {
-  const { _id: concept, name, status, parts, concepts } = props;
+/** Where the Learner changes a Concept's name, its Parts and what it needs, or deletes it. Each change is saved as it is made. */
+export function EditConcept(props: Concept & { concepts: Concept[]; onDeleted: () => void }) {
+  const { _id: concept, name, status, parts, concepts, onDeleted } = props;
   const nameId = useId();
   const rename = useMutation(api.conceptEdits.rename);
   const reword = useMutation(api.conceptEdits.reword);
@@ -65,6 +66,7 @@ export function EditConcept(props: Concept & { concepts: Concept[] }) {
         </p>
       )}
       <Prerequisites {...props} />
+      <DeleteConcept concept={concept} name={name} onDeleted={onDeleted} />
       <LastEdit concept={concept} concepts={concepts} />
     </>
   );
@@ -73,7 +75,11 @@ export function EditConcept(props: Concept & { concepts: Concept[] }) {
 function Prerequisites({ _id: concept, needs, needsAhead, concepts }: Concept & { concepts: Concept[] }) {
   const add = useMutation(api.conceptEdits.addPrerequisite);
   const remove = useMutation(api.conceptEdits.removePrerequisite);
-  const dropped = useQuery(api.learnerModel.get, { concept })?.dropped ?? [];
+  const isShown = (id: Id<"concepts">) => concepts.some(({ _id }) => _id === id);
+  const dropped = (useQuery(api.learnerModel.get, { concept })?.dropped ?? []).filter(
+    // One of them may have been deleted since.
+    (link) => isShown(link.concept) && isShown(link.prerequisite),
+  );
   const needed = [
     ...concepts
       .filter(({ _id }) => needs.includes(_id))
@@ -108,8 +114,8 @@ function Prerequisites({ _id: concept, needs, needsAhead, concepts }: Concept & 
       </ul>
       {dropped.map((link) => (
         <p key={`${link.concept} ${link.prerequisite}`} role="status" className="mt-2 text-sm wrap-anywhere">
-          That would have gone round in a circle, so the app dropped its own link: “{nameIn(concepts, link.concept)}” no
-          longer needs “{nameIn(concepts, link.prerequisite)}”.
+          That would have gone round in a circle, so the app dropped {link.addedBy === "app" ? "its own" : "your older"}{" "}
+          link: “{nameIn(concepts, link.concept)}” no longer needs “{nameIn(concepts, link.prerequisite)}”.
         </p>
       ))}
       <ConceptPicker
@@ -238,12 +244,17 @@ function wordsFor(change: LastEdit["change"], concepts: Concept[]) {
     case "remove":
       return `Part removed: “${change.text}”.`;
     case "link":
-      return `Now needs “${nameOfNeeded(change.prerequisite, concepts)}”.`;
+      return `Now needs ${nameOfNeeded(change.prerequisite, concepts)}.`;
     case "unlink":
-      return `No longer needs “${nameOfNeeded(change.prerequisite, concepts)}”.`;
+      return `No longer needs ${nameOfNeeded(change.prerequisite, concepts)}.`;
+    // Not undone here, but by bringing the Concept back.
+    case "delete":
+    case "bring_back":
+      return null;
   }
 }
 
 function nameOfNeeded(one: Extract<LastEdit["change"], { does: "link" }>["prerequisite"], concepts: Concept[]) {
-  return "idea" in one ? one.idea : nameIn(concepts, one.concept);
+  const name = "idea" in one ? one.idea : nameIn(concepts, one.concept);
+  return name === undefined ? "a Concept that you have deleted" : `“${name}”`;
 }

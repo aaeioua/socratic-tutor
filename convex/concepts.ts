@@ -3,6 +3,7 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
+import { bridge, clearBridges, ideaKey } from "./bridges";
 import { chaptersOf } from "./chapters";
 import {
   attempt,
@@ -95,7 +96,40 @@ export async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
   return [...Map.groupBy(concepts, place)].sort(([a], [b]) => a - b).flatMap(([, some]) => some);
 }
 
+/** The Learner's deleted Concepts, in the order they were found. */
+export const deleted = query({
+  args: { project: v.id("projects") },
+  returns: v.array(v.object({ _id: v.id("concepts"), name })),
+  handler: async (ctx, { project }) => {
+    const owner = await requireOwner(ctx);
+    await requireProject(ctx, owner, project);
+    return (await deletedOf(ctx, project)).map(({ _id, name }) => ({ _id, name }));
+  },
+});
+
+/** The Concepts on the map. Whatever the Learner or the tutor sees goes by these. */
 export function conceptsOf(ctx: QueryCtx, project: Id<"projects">) {
+  return ctx.db
+    .query("concepts")
+    .withIndex("by_deleted", (q) => q.eq("project", project).eq("deleted", undefined))
+    .take(MAX_CONCEPTS);
+}
+
+/** This Concept, unless it is deleted. */
+export async function conceptOnMap(ctx: QueryCtx, id?: Id<"concepts">) {
+  const concept = id && (await ctx.db.get(id));
+  return concept && !concept.deleted ? concept : null;
+}
+
+export function deletedOf(ctx: QueryCtx, project: Id<"projects">) {
+  return ctx.db
+    .query("concepts")
+    .withIndex("by_deleted", (q) => q.eq("project", project).eq("deleted", true))
+    .take(MAX_CONCEPTS);
+}
+
+/** Also the deleted ones, all in the order they were found, which deleting one doesn't change. */
+export function allConceptsOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("concepts")
     .withIndex("by_project", (q) => q.eq("project", project))
@@ -104,10 +138,25 @@ export function conceptsOf(ctx: QueryCtx, project: Id<"projects">) {
 
 /** The links on the map. */
 export async function linksOf(ctx: QueryCtx, project: Id<"projects">) {
-  return (await allLinksOf(ctx, project)).filter(({ gone }) => !gone);
+  return (await linksBetweenShown(ctx, project)).filter(({ gone }) => !gone);
 }
 
-/** Also those that are gone and may come back. */
+export async function deletedIds(ctx: QueryCtx, project: Id<"projects">) {
+  return new Set((await deletedOf(ctx, project)).map(({ _id }) => _id));
+}
+
+/** Whether neither end of a link is deleted. */
+export function isShown({ concept, prerequisite }: Pick<Doc<"links">, "concept" | "prerequisite">, deleted: Set<Id<"concepts">>) {
+  return !deleted.has(concept) && !("concept" in prerequisite && deleted.has(prerequisite.concept));
+}
+
+/** Those of no deleted Concept, also if they are gone and may come back. */
+export async function linksBetweenShown(ctx: QueryCtx, project: Id<"projects">) {
+  const deleted = await deletedIds(ctx, project);
+  return (await allLinksOf(ctx, project)).filter((link) => isShown(link, deleted));
+}
+
+/** Also those that are gone, and those of deleted Concepts. */
 export function allLinksOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("links")
@@ -133,7 +182,7 @@ function waitingFor(ctx: QueryCtx, chapter: Id<"chapters">) {
 /** The ideas that links wait for, each once. */
 function ideasIn(links: Doc<"links">[]) {
   const ideas = links.flatMap(({ _id, prerequisite }) => ("idea" in prerequisite ? [{ _id, ...prerequisite }] : []));
-  const same = Map.groupBy(ideas, ({ section, idea }) => JSON.stringify([section, idea]));
+  const same = Map.groupBy(ideas, ideaKey);
   return [...same.values()].map((some) => ({
     idea: sure(some[0]).idea,
     section: sure(some[0]).section,
@@ -216,8 +265,10 @@ export const find = mutation({
 const chapterFields = { _id: v.id("chapters"), title, kind, firstPage, lastPage };
 
 /**
- * What a job needs to know: the Chapter and its book, the Concepts on the map,
- * the ideas that wait for this Chapter, and what earlier tries have got done.
+ * What a job needs to know: the Chapter and its book, the Concepts on the map and the
+ * deleted ones, so that those aren't made anew, the ideas that wait for this Chapter, and
+ * what earlier tries have got done. The first reply gives a Concept by its place among these,
+ * which stays the same when one is deleted or brought back.
  */
 export const work = internalQuery({
   args: attempt,
@@ -235,7 +286,7 @@ export const work = internalQuery({
     const { project, source: id, chapter, firstReply, fromPage } = await requireWork(ctx, args);
     const { file, pageCount } = sure(await ctx.db.get(id));
     const book = await chaptersOf(ctx, id);
-    const map = await conceptsOf(ctx, project);
+    const map = await allConceptsOf(ctx, project);
     return {
       chapter,
       book: book.map(({ _id, title, kind, firstPage, lastPage }) => ({
@@ -284,8 +335,8 @@ const taught = { words: v.string(), page: v.optional(v.number()), pages: v.array
 
 /**
  * Puts a Chapter's new Concepts on the map and attaches its pages to the matched
- * ones, all at once. After a stretch of a long Chapter, the job goes on from the
- * page given as `next`.
+ * ones, all at once. A deleted one that it teaches stays deleted. After a stretch of
+ * a long Chapter, the job goes on from the page given as `next`.
  */
 export const finish = internalMutation({
   args: {
@@ -332,15 +383,20 @@ export const finish = internalMutation({
     const idOf = (one: Infer<typeof end>) => (typeof one === "number" ? sure(ids[one]) : one);
     const add = (link: Pick<Doc<"links">, "concept" | "prerequisite" | "reason" | "quote">) =>
       ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
-    const foundFor = new Map(reliedOn.flatMap(({ links, concept }) => links.map((id) => [id, idOf(concept)])));
+    // They are made again at the end, from what this Chapter adds to the links that they stand for.
+    await clearBridges(ctx, project);
     const waiting = await waitingFor(ctx, chapter);
+    const foundFor = foundForLinks(
+      waiting,
+      reliedOn.map(({ links, concept }) => ({ links, concept: idOf(concept) })),
+    );
     // One that the Learner removed gets its Concept too. So it isn't added again, and can still be brought back.
     for (const { _id, concept } of waiting.filter(({ gone }) => gone)) {
       const found = foundFor.get(_id);
       if (found && found !== concept) {
         await ctx.db.patch(_id, { prerequisite: { concept: found } });
         // An earlier stretch may have added it before it was known to be the same.
-        for (const one of betweenConcepts(await linksOf(ctx, project))) {
+        for (const one of betweenConcepts(await allLinksOf(ctx, project)).filter(({ gone }) => !gone)) {
           const isFromHere = one.addedBy === "app" && one._creationTime > job._creationTime;
           if (isFromHere && isSame(one, { concept, prerequisite: found })) await ctx.db.delete(one._id);
         }
@@ -367,6 +423,8 @@ export const finish = internalMutation({
       await add({ concept: sure(ids[concept]), prerequisite: { chapter, section, idea }, ...because });
     }
 
+    await bridge(ctx, project);
+
     await forgetFirstReplies(ctx, project);
     if (next !== undefined) await goOnFrom(ctx, job, next);
     else {
@@ -376,6 +434,22 @@ export const finish = internalMutation({
     return null;
   },
 });
+
+/**
+ * The Concept that each waiting link turned out to need. Deleting a Concept may have added links
+ * since the model was asked, so those go by the others with the same idea.
+ */
+function foundForLinks(waiting: Doc<"links">[], reliedOn: { links: Id<"links">[]; concept: Id<"concepts"> }[]) {
+  const asked = new Map(reliedOn.flatMap(({ links, concept }) => links.map((id) => [id, concept])));
+  const keyed = waiting.flatMap(({ _id, prerequisite }) => ("idea" in prerequisite ? [{ _id, key: ideaKey(prerequisite) }] : []));
+  const byIdea = new Map(
+    keyed.flatMap(({ _id, key }) => {
+      const concept = asked.get(_id);
+      return concept ? [[key, concept]] : [];
+    }),
+  );
+  return new Map(keyed.map(({ _id, key }) => [_id, byIdea.get(key)]));
+}
 
 /** The job of this try, with its Chapter. */
 async function requireWork(ctx: QueryCtx, args: Attempt) {

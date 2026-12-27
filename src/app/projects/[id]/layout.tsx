@@ -73,7 +73,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       setCited({ source, page, words });
       show({ ...shown, tab: "book" });
     },
-    openConcepts: (chapter: ChapterShown) => show({ tab: "concepts", chapter }),
+    openConcepts: (chapter?: ChapterShown) => show({ tab: "concepts", chapter }),
     openConcept: (concept: Id<"concepts">) => show({ tab: "concepts", concept }),
     closePanel: () => setPanelOpen(false),
   };

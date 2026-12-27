@@ -3,6 +3,7 @@ import { mutation, query } from "./_generated/server";
 import { isTaught } from "./bookList";
 import { sure } from "./checks";
 import { aheadIn } from "./comesNext";
+import { conceptOnMap } from "./concepts";
 import { deleteThread } from "./deletion";
 import { logOn, partShown, partsShown, standingOn } from "./learnerModel";
 import { checkedText, sendMessage } from "./messages";
@@ -113,14 +114,14 @@ export const get = query({
     const owner = await requireOwner(ctx);
     const thread = await requireThread(ctx, owner, args.thread);
     const { lead, openQuestion } = thread;
-    const concept = thread.concept && (await ctx.db.get(thread.concept));
-    const chosen = thread.chosen && thread.chosen !== thread.concept ? await ctx.db.get(thread.chosen) : null;
+    const concept = await conceptOnMap(ctx, thread.concept);
+    const chosen = thread.chosen === thread.concept ? null : await conceptOnMap(ctx, thread.chosen);
     const chapter = concept || !thread.chapter ? null : await ctx.db.get(thread.chapter);
     const offer = chapter && !chosen ? (await aheadIn(ctx, thread)).next : undefined;
     return {
       lead,
       review: progressOf(thread),
-      // The next message drops it if they chose another Concept, or removed the Part that it is on.
+      // The next message drops it if they chose another Concept, deleted this one, or removed the Part that it is on.
       isAsking: !chosen && concept?.parts.some(({ id }) => id === openQuestion?.part) === true,
       chosen: chosen ? { _id: chosen._id, name: chosen.name } : undefined,
       chapter: chapter?.title,

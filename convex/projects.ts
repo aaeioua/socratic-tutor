@@ -94,7 +94,9 @@ export const countSome = internalQuery({
             .query(what)
             .withIndex("by_project", (q) => q.eq("project", project))
             .paginate(some);
-    return { count: page.length, next: isDone ? null : continueCursor };
+    // The Learner counts only the Concepts on the map.
+    const shown = page.filter((one) => !("deleted" in one && one.deleted));
+    return { count: shown.length, next: isDone ? null : continueCursor };
   },
 });
 

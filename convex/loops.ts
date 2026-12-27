@@ -25,12 +25,13 @@ export function loopIn(links: Link[], { concept, prerequisite }: Link): Concept[
 }
 
 /**
- * The links of the app that have to go for the Learner's to stand. It is given its own oldest
- * first and each stays if it can, so the one that goes from a loop is the newest in it.
+ * Those of some links that have to go for the `fixed` ones to stand, which are the Learner's. Each
+ * stays if it can, the first ones first. So if they are given oldest first, the one that goes from
+ * a loop is the newest in it.
  */
-export function unfit<One extends Link>(ofApp: One[], ofLearner: Link[]): One[] {
-  const mayJoin = linkCheck(ofLearner);
-  return ofApp.filter((link) => !mayJoin(link));
+export function unfit<One extends Link>(some: One[], fixed: Link[]): One[] {
+  const mayJoin = linkCheck(fixed);
+  return some.filter((link) => !mayJoin(link));
 }
 
 /**

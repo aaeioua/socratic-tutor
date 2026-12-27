@@ -4,7 +4,7 @@ import type { Infer } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, internalQuery } from "./_generated/server";
-import { conceptsOf } from "./concepts";
+import { allConceptsOf } from "./concepts";
 import { countingOf } from "./edits";
 import { requireOwner } from "./owner";
 import { FIRST_GAP, LATER_GAPS, reviewsFrom, verdictOn } from "./reviewDates";
@@ -106,7 +106,8 @@ export const neededForReviews = internalQuery({
     const owner = (await ctx.db.get(project))?.owner;
     // It has been deleted since the count began.
     if (owner === undefined) return { timeZone: "UTC", concepts: [] };
-    const concepts = await conceptsOf(ctx, project);
+    // Also the deleted ones, because their answers still say how the tutoring went.
+    const concepts = await allConceptsOf(ctx, project);
     return {
       timeZone: await timeZoneOf(ctx.db, owner),
       concepts: concepts.map(({ _id, parts }) => ({ _id, parts })),

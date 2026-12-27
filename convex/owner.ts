@@ -46,7 +46,16 @@ export async function requireChapter(ctx: QueryCtx, owner: string, id: Id<"chapt
   return chapter;
 }
 
+/** A Concept on the map. */
 export async function requireConcept(ctx: QueryCtx, owner: string, id: Id<"concepts">) {
+  const concept = await requireConceptOrDeleted(ctx, owner, id);
+  if (concept.deleted) {
+    throw new ConvexError({ code: "CONCEPT_DELETED", message: "You have deleted this Concept. Bring it back first." });
+  }
+  return concept;
+}
+
+export async function requireConceptOrDeleted(ctx: QueryCtx, owner: string, id: Id<"concepts">) {
   const concept = await ctx.db.get(id);
   if (!concept || !(await isInProject(ctx, owner, concept))) {
     throw new ConvexError({ code: "NO_CONCEPT", message: "This Concept doesn't exist." });

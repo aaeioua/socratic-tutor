@@ -12,6 +12,7 @@ import type * as access from "../access.js";
 import type * as backups from "../backups.js";
 import type * as bookContents from "../bookContents.js";
 import type * as bookList from "../bookList.js";
+import type * as bridges from "../bridges.js";
 import type * as carryOn from "../carryOn.js";
 import type * as chapterConcepts from "../chapterConcepts.js";
 import type * as chapters from "../chapters.js";
@@ -83,6 +84,7 @@ declare const fullApi: ApiFromModules<{
   backups: typeof backups;
   bookContents: typeof bookContents;
   bookList: typeof bookList;
+  bridges: typeof bridges;
   carryOn: typeof carryOn;
   chapterConcepts: typeof chapterConcepts;
   chapters: typeof chapters;

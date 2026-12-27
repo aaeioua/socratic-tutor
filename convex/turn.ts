@@ -10,6 +10,7 @@ import type { GivenPage } from "./citations";
 import { sure } from "./checks";
 import { aheadIn, aheadOf, masteredIn } from "./comesNext";
 import type { Ahead } from "./comesNext";
+import { conceptOnMap } from "./concepts";
 import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
 import { newInstructions } from "./instructions";
@@ -45,7 +46,8 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
   const disputed = disputes && (await disputedBy(ctx, disputes));
   const concept = await conceptOf(ctx, thread);
   if (!concept) {
-    const ahead = await aheadIn(ctx, thread);
+    // A Review keeps to its own Concepts, also once the last of them was deleted.
+    const ahead = thread.review ? { missing: [] } : await aheadIn(ctx, thread);
     const mastered = namesOf(await masteredIn(ctx, thread.project));
     const sent = freeTurnText({ lead, contents, instructions, ahead: inNames(ahead), mastered, disputed }, message);
     return { lead, steps, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, given: undefined, next: undefined };
@@ -153,10 +155,11 @@ function namesOf(concepts: Doc<"concepts">[]) {
   return concepts.map(({ name }) => name);
 }
 
-/** Has the Thread go by what the Learner corrected or chose since the last reply was begun, now that they send a message. */
+/** Has the Thread go by what the Learner corrected, deleted or chose since the last reply was begun, now that they send a message. */
 export async function beginTurn(ctx: MutationCtx, before: Doc<"threads">, { disputes }: Said): Promise<Doc<"threads">> {
   await ctx.db.patch(before._id, { before: teachingIn(before) });
-  const thread = await withoutReviewed(ctx, await afterCorrections(ctx, before), disputes !== undefined);
+  const left = await withoutDeleted(ctx, before);
+  const thread = await withoutReviewed(ctx, await afterCorrections(ctx, left), disputes !== undefined);
   // A dispute is about what came before, so what they chose waits for the message after it.
   return disputes ? thread : await beginChosen(ctx, thread);
 }
@@ -181,6 +184,17 @@ export async function goBack(ctx: MutationCtx, thread: Doc<"threads">, reply: Do
   await ctx.db.delete(reply._id);
   await ctx.db.patch(thread._id, before);
   return { ...thread, ...before };
+}
+
+/** Has a Thread leave a Concept that the Learner deleted, with the question that was open on it. A Review still needs it to know its place. */
+async function withoutDeleted(ctx: MutationCtx, thread: Doc<"threads">): Promise<Doc<"threads">> {
+  const isDeleted = async (id?: Id<"concepts">) => id !== undefined && (await conceptOnMap(ctx, id)) === null;
+  const left = {
+    ...((await isDeleted(thread.chosen)) && { chosen: undefined }),
+    ...((await isDeleted(thread.concept)) && { ...NOT_KEPT, concept: thread.review && thread.concept }),
+  };
+  await ctx.db.patch(thread._id, left);
+  return { ...thread, ...left };
 }
 
 /**
@@ -214,12 +228,12 @@ function lastReply(ctx: QueryCtx, thread: Id<"threads">, before = Infinity) {
 
 /**
  * Has a Review with no question open go past what the Learner has shown in another Thread since. With
- * one open, or in a dispute, it stays where it is, unless they removed the Part that it asks about.
+ * one open, or in a dispute, it stays where it is, unless they removed the Part that it asks about or deleted its Concept.
  */
 async function withoutReviewed(ctx: MutationCtx, thread: Doc<"threads">, inDispute: boolean): Promise<Doc<"threads">> {
   if (!thread.review || thread.reviewDone) return thread;
-  const concept = thread.concept && (await ctx.db.get(thread.concept));
-  const isRemoved = concept && reviewedPart(thread, concept) === -1;
+  const concept = await conceptOnMap(ctx, thread.concept);
+  const isRemoved = !concept || reviewedPart(thread, concept) === -1;
   if ((thread.openQuestion || inDispute) && !isRemoved) return thread;
   const [left] = await leftInReview(ctx, thread);
   if (left?.concept === thread.concept) return thread;
@@ -317,7 +331,11 @@ export async function recordTurn(
   const withdrawn = judged?.misjudged ? await withdrawMisjudged(ctx, message, judged) : undefined;
   const thread = await threadFor(ctx, reply);
   const concept = await conceptOf(ctx, thread);
-  if (!concept) return;
+  if (!concept) {
+    // It was deleted while the reply was written, which may have moved there. Nothing stays open, also if it is brought back.
+    await ctx.db.patch(thread._id, { ...NOT_KEPT, concept: thread.concept });
+    return;
+  }
   const next = message.next && !reply.pagesOf ? await ctx.db.get(message.next.concept) : null;
   const then = { ...stateThen(thread, message, reply), next: next ?? undefined };
   const state = await stateOf(ctx, thread, concept, then);
@@ -391,9 +409,9 @@ export async function withdrawMisread(ctx: MutationCtx, thread: Doc<"threads">, 
   });
 }
 
-/** The Concept being taught, if the Thread has one that can be asked about. */
+/** The Concept being taught, if the Thread has one that can be asked about. If it was deleted while a reply was written, that counts for nothing. */
 async function conceptOf(ctx: QueryCtx, thread: Doc<"threads">) {
-  const concept = thread.concept && (await ctx.db.get(thread.concept));
+  const concept = await conceptOnMap(ctx, thread.concept);
   return concept && isTaught(concept) ? concept : null;
 }
 

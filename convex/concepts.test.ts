@@ -452,6 +452,58 @@ test("what the Learner edits while a Chapter is read stays, on a Concept that it
   expect(edited).toMatchObject({ name: "Symmetries", parts: [expect.anything()] });
 });
 
+test("a deleted Concept that a Chapter teaches gets its pages, stays deleted, and isn't made anew or counted", async () => {
+  const app = learnerApp();
+  const { project, groups, rings, fields } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  const first = await app.start(groups);
+  await app.reaches(first, "found");
+  const { _id: concept } = (await app.concepts(project))[0]!;
+  await app.learner.mutation(api.conceptEdits.remove, { concept });
+  expect(await app.progress(first)).toMatchObject({ added: 1, matched: 0 });
+
+  app.answerWith(finds([ideal], [], [], { matched: [again("Groups", 5)] }), partsFor(1));
+  const thread = await app.start(rings);
+  expect(await app.reaches(thread, "found")).toMatchObject({ added: 1, matched: 0 });
+  expect((await app.concepts(project)).map(({ name }) => name)).toEqual(["Subgroups", "Ideals"]);
+
+  // It is all that this one teaches, and the Thread offers something else.
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 9)] }));
+  const last = await app.start(fields);
+  expect(await app.reaches(last, "found")).toMatchObject({ added: 0, matched: 0 });
+  expect((await app.learner.query(api.threads.get, { thread: last })).offer).toMatchObject({ name: "Subgroups" });
+
+  await app.learner.mutation(api.conceptEdits.bringBack, { concept });
+  expect((await app.concepts(project)).map(({ name, alsoIn }) => [name, alsoIn])).toEqual([
+    ["Groups", [rings, fields]],
+    ["Subgroups", []],
+    ["Ideals", []],
+  ]);
+  expect(await app.pagesGiven(project, rings)).toEqual({ Groups: [5], Subgroups: [], Ideals: [7] });
+  expect(await app.progress(thread)).toMatchObject({ added: 1, matched: 1 });
+});
+
+test("a Chapter's first reply still means the same Concepts after one was deleted", async () => {
+  const app = learnerApp();
+  const { project, groups, rings } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  const [first] = await app.concepts(project);
+  app.answerWith(finds([ideal], [must("Subgroups", "c2")], [], { matched: [again("Subgroups", 5)] }), [
+    { message: "Busy.", until: Date.now() + 60 * 60_000 },
+  ]);
+  const thread = await app.start(rings);
+  await app.reaches(thread, "waiting");
+
+  await app.learner.mutation(api.conceptEdits.remove, { concept: first!._id });
+  app.answerWith(partsFor(1));
+  await app.learner.mutation(api.concepts.find, { chapter: rings });
+
+  expect(await app.reaches(thread, "found")).toMatchObject({ added: 1, matched: 1 });
+  expect(await app.needs(project)).toEqual({ Subgroups: [], Ideals: ["Subgroups"] });
+  expect(await app.pagesGiven(project, rings)).toEqual({ Groups: [], Subgroups: [5], Ideals: [7] });
+});
+
 test("a Concept keeps its status when another book teaches it, and is taught from the book started last", async () => {
   const app = learnerApp();
   const { project, source, groups } = await app.withBook();
@@ -655,6 +707,46 @@ test("a link that the Learner added stays, and a later Chapter's that would clos
   );
   await app.reaches(await app.start(rings), "found");
   expect(await app.needs(project)).toEqual({ X: [], F: ["G"], G: [] });
+});
+
+test("what a new Concept needs of a deleted one is what that needs, until it is back", async () => {
+  const app = learnerApp();
+  const { project, groups, rings } = await app.withBook();
+  app.answerWith(finds([concept("c1", "A", 1), concept("c2", "B", 2)], [must("c1", "c2")]), partsFor(2));
+  await app.reaches(await app.start(groups), "found");
+  const b = (await app.concepts(project))[1]!._id;
+  await app.learner.mutation(api.conceptEdits.remove, { concept: b });
+  const links = [must("B", "c1"), must("c2", "B")];
+  app.answerWith(finds([concept("c1", "X", 6), concept("c2", "Y", 7)], links, [], { matched: [again("B", 5)] }), partsFor(2));
+  await app.reaches(await app.start(rings), "found");
+
+  expect(await app.needs(project)).toEqual({ A: [], X: ["A", "Y"], Y: [] });
+  await app.learner.mutation(api.conceptEdits.bringBack, { concept: b });
+  expect(await app.needs(project)).toEqual({ A: [], B: ["A", "Y"], X: ["B"], Y: [] });
+});
+
+test.each([
+  ["becomes its Concept for what needs the deleted one too", false, ["X"]],
+  ["stays away if the Learner removed it while the Chapter was read", true, []],
+])("an idea that a deleted Concept waits for %s", async (_, isRemoved, needed) => {
+  const app = learnerApp();
+  const { project, rings } = await withWaiting(app, { "a set with laws": ["c1"] });
+  const [f] = await app.concepts(project);
+  const ofG = await editorOf(app, project, "G");
+  await ofG.add("F");
+  const answer = finds([concept("c1", "X", 6)], [], [], { reliedOn: { "a set with laws": "c1" } });
+  app.answerWith((request) => [2000, ...(answer as (request: ModelRequest) => Step[])(request)], partsFor(1));
+  const thread = await app.start(rings);
+  await app.until(async () => vi.mocked(fetch).mock.calls.length, (asked) => asked === 1);
+
+  await app.learner.mutation(api.conceptEdits.remove, { concept: f!._id });
+  expect(await app.needs(project)).toEqual({ G: ["ahead: a set with laws"] });
+  if (isRemoved) await ofG.removeIdea("a set with laws");
+  await app.reaches(thread, "found");
+
+  expect(await app.needs(project)).toEqual({ X: [], G: needed });
+  await app.learner.mutation(api.conceptEdits.bringBack, { concept: f!._id });
+  expect(await app.needs(project)).toEqual({ X: [], F: ["X"], G: ["F"] });
 });
 
 test("the app's own marks are taken out of the book before a model reads it", async () => {

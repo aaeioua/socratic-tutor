@@ -10,7 +10,7 @@ import { before, countingOf, lastEdit, wordsOfRemoved } from "./edits";
 import { messageFor } from "./history";
 import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
-import { requireConcept, requireOwner } from "./owner";
+import { requireConcept, requireConceptOrDeleted, requireOwner } from "./owner";
 import type { PartId } from "./policy";
 import { reviewDatesFrom } from "./reviewDates";
 import type { ReviewDate } from "./reviewDates";
@@ -34,6 +34,7 @@ const { status, estimate } = schema.tables.concepts.validator.fields;
 const [resultEntry, withdrawalEntry, correctionEntry, endingEntry] = schema.tables.log.validator.fields.entry.members;
 const { part, root, question, answer, kind, outcome, replySeen } = resultEntry.fields;
 const { says } = correctionEntry.fields;
+const { addedBy } = schema.tables.links.validator.fields;
 const withdrawn = v.optional(v.literal(true));
 // What the Learner did that withdrew it. Otherwise the tutor agreed that it had judged the answer wrongly.
 const withdrawnBy = withdrawalEntry.fields.by;
@@ -54,7 +55,7 @@ const results = v.array(
   }),
 );
 
-/** Where a Concept stands, worked out from the log, with the answers behind each Part. */
+/** Where a Concept stands, worked out from the log, with the answers behind each Part. Also a deleted one, which may still be on the page. */
 export const get = query({
   args: { concept: v.id("concepts") },
   returns: v.object({
@@ -72,11 +73,11 @@ export const get = query({
     // The edit that can be undone now.
     lastEdit: v.optional(v.object({ _id: v.id("log"), change })),
     // The links that the app dropped for the last edit or undo, because they would have closed a loop.
-    dropped: v.array(v.object({ concept: v.id("concepts"), prerequisite: v.id("concepts") })),
+    dropped: v.array(v.object({ concept: v.id("concepts"), prerequisite: v.id("concepts"), addedBy })),
   }),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
-    const concept = await requireConcept(ctx, owner, args.concept);
+    const concept = await requireConceptOrDeleted(ctx, owner, args.concept);
     const log = await logOn(ctx, concept);
     const standing = standingOn(concept, log);
     const all = resultsIn(log);
@@ -104,10 +105,13 @@ export const get = query({
         .map(([id, text]) => ({ id, text, results: resultsOn(id) }))
         .filter(({ results }) => results.length > 0),
       lastEdit: last && { _id: last._id, change: last.change },
-      dropped:
-        latest && "dropped" in latest
-          ? latest.dropped.map(({ concept, prerequisite }) => ({ concept, prerequisite }))
-          : [],
+      dropped: await Promise.all(
+        (latest && "dropped" in latest ? latest.dropped : []).map(async ({ link, concept, prerequisite }) => ({
+          concept,
+          prerequisite,
+          addedBy: (await ctx.db.get(link))?.addedBy ?? "app",
+        })),
+      ),
     };
   },
 });

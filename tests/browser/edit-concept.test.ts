@@ -122,6 +122,26 @@ test("what a Concept needs is found by typing, and loops are dealt with where it
   expect(await panel(page)).toMatch(/Leads to[^]*Factor \(quotient\) groups/);
 });
 
+test("a Concept is deleted after a question, and brought back from the end of the list", async () => {
+  const page = await openSample("computer");
+  await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
+  await page.locator(button("Index of a subgroup")).click();
+  await page.locator(button("Edit this Concept")).click();
+  await page.locator(button("Delete this Concept")).click();
+  await waitForText(page, "You haven't answered anything on it yet.");
+  await page.locator(button("Cancel")).click();
+  await page.locator(button("Delete this Concept")).click();
+  await page.locator(button("Delete Concept")).click();
+  await waitForText(page, "8 new Concepts are on your map.");
+  // The list is open, not a Concept that is gone.
+  await page.locator("::-p-text(1 deleted Concept)").click();
+  await expect.poll(() => page.$(button("Index of a subgroup"))).toBeNull();
+  await page.locator(button("Bring back Index of a subgroup")).click();
+  await waitForText(page, "9 new Concepts are on your map.");
+  await page.waitForSelector(button("Index of a subgroup"));
+  expect(await panel(page)).not.toContain("deleted Concept");
+});
+
 test("on a phone, a long Part takes two lines, and nothing is wider than the screen", async () => {
   const page = await openSample("phone");
   await page.locator(button("Open the book and Concepts")).click();

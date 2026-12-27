@@ -42,8 +42,8 @@ type Panel = {
   openBook: (source: Id<"sources">, page?: number) => void;
   /** Shows the page of a Citation, or on a phone its text, with the lines that it points to. */
   openCitation: (cited: Cited) => void;
-  /** Shows the Concepts of one Chapter. */
-  openConcepts: (chapter: ChapterShown) => void;
+  /** Shows the Concepts of one Chapter, or all of them. */
+  openConcepts: (chapter?: ChapterShown) => void;
   /** Shows the details of one Concept. */
   openConcept: (concept: Id<"concepts">) => void;
   /** Puts the book and the Concepts away. */

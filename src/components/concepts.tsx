@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { nextReview } from "../../convex/reviewDates";
+import { DeletedConcepts } from "@/components/delete-concept";
 import { EditConcept } from "@/components/edit-concept";
 import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
 import { WorkOnThis } from "@/components/next-step";
@@ -37,7 +38,7 @@ export function Concepts(props: {
     return (
       <article key={concept._id}>
         <BackButton to={concept.name} onClick={() => onEdit(false)} />
-        <EditConcept {...concept} concepts={concepts} />
+        <EditConcept {...concept} concepts={concepts} onDeleted={() => onChoose()} />
       </article>
     );
   }
@@ -58,15 +59,20 @@ export function Concepts(props: {
   if (sources.length === 0) {
     return <p className="text-muted-foreground">Concepts come from a book, and this Project has none yet.</p>;
   }
-  return sources.map((source) => (
-    <ChapterList
-      key={source._id}
-      source={source}
-      isOnly={sources.length === 1}
-      concepts={concepts}
-      onChoose={onChoose}
-    />
-  ));
+  return (
+    <>
+      {sources.map((source) => (
+        <ChapterList
+          key={source._id}
+          source={source}
+          isOnly={sources.length === 1}
+          concepts={concepts}
+          onChoose={onChoose}
+        />
+      ))}
+      <DeletedConcepts project={props.project} />
+    </>
+  );
 }
 
 /** What a Chapter brought: the Concepts it shares with the map as it was, and the new ones. */
@@ -85,6 +91,7 @@ function OneChapter(
     <section>
       <BackButton to="All Concepts" onClick={onShowAll} />
       <h2 className="text-lg font-semibold">{title}</h2>
+      {matched.length + added.length === 0 && <p className="mt-6 text-muted-foreground">None of its Concepts are on your map.</p>}
       {matched.length > 0 && (
         <>
           <h3 className="mt-6 font-semibold">Already on your map</h3>

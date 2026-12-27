@@ -7,14 +7,15 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { bridge } from "./bridges";
 import { sure } from "./checks";
-import { allLinksOf, betweenConcepts, linksOf } from "./concepts";
+import { betweenConcepts, linksBetweenShown, linksOf } from "./concepts";
 import { changed, takingBack } from "./edits";
 import type { Change, Dropped } from "./edits";
 import { addToLog, lastEditIn, logOn } from "./learnerModel";
 import { isSame, loopIn, unfit } from "./loops";
 import type { Link } from "./loops";
-import { requireConcept, requireOwner } from "./owner";
+import { requireConcept, requireConceptOrDeleted, requireOwner } from "./owner";
 import { checkedName } from "./projects";
 import schema from "./schema";
 
@@ -87,7 +88,8 @@ export const addPrerequisite = mutation({
       throw new ConvexError({ code: "NEEDS_ITSELF", message: "A Concept can't need itself." });
     }
     const added = { concept: concept._id, prerequisite };
-    if (betweenConcepts(await linksOf(ctx, project)).some((one) => isSame(one, added))) return null;
+    // One that stands for a way through deleted Concepts makes room for the Learner's own.
+    if (betweenConcepts(await linksOf(ctx, project)).some((one) => !one.bridge && isSame(one, added))) return null;
     await refuseLoop(ctx, project, added);
     const link = await ctx.db.insert("links", {
       owner: concept.owner,
@@ -123,6 +125,40 @@ export const removePrerequisite = mutation({
   },
 });
 
+/**
+ * Deletes a Concept. It keeps all it has, out of sight. What needed it now needs what it needed.
+ * A Thread leaves it with the Learner's next message there.
+ */
+export const remove = mutation({
+  args: { concept },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const concept = await requireOwn(ctx, args.concept);
+    await ctx.db.patch(concept._id, { deleted: true });
+    await edit(ctx, concept, { does: "delete", dropped: await settle(ctx, concept.project) });
+    return null;
+  },
+});
+
+/** Has a deleted Concept back as it was, but for links that would close a loop by now. */
+export const bringBack = mutation({
+  args: { concept },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const concept = await requireConceptOrDeleted(ctx, await requireOwner(ctx), args.concept);
+    // It is back already, for example from another tab.
+    if (!concept.deleted) return null;
+    // A deleted Concept can't be edited, so this is what deleted it.
+    const last = sure(lastEditIn(await logOn(ctx, concept)));
+    const before = "dropped" in last.change ? last.change.dropped.map(({ link }) => link) : [];
+    await ctx.db.patch(concept._id, { deleted: undefined });
+    const closing = await dropClosing(ctx, concept);
+    const dropped = await settle(ctx, concept.project, [...before, ...closing]);
+    await save(ctx, concept, { type: "undo", edit: last._id, change: takingBack(last.change, dropped) });
+    return null;
+  },
+});
+
 /** Takes back the latest edit that hasn't been undone. It is given, so that pressing twice doesn't undo two. */
 export const undo = mutation({
   args: { concept, edit: v.id("log") },
@@ -137,7 +173,7 @@ export const undo = mutation({
     let dropped: Dropped = [];
     if (change.does === "link" || change.does === "unlink") {
       if (change.does === "link") await ctx.db.delete(change.link);
-      else await bringBack(ctx, concept.project, change.link);
+      else await restoreLink(ctx, concept.project, change.link);
       dropped = await settle(ctx, concept.project, change.dropped.map(({ link }) => link));
     }
     await save(ctx, concept, { type: "undo", edit: last._id, change: takingBack(last.change, dropped) });
@@ -193,7 +229,7 @@ async function refuseLoop(ctx: QueryCtx, project: Id<"projects">, added: Link) {
 }
 
 /** Puts a link that the Learner removed back on the map. */
-async function bringBack(ctx: MutationCtx, project: Id<"projects">, id: Id<"links">) {
+async function restoreLink(ctx: MutationCtx, project: Id<"projects">, id: Id<"links">) {
   const link = await ctx.db.get(id);
   // It was an idea, and its Chapter turned out to have no Concept for it.
   if (!link) return;
@@ -205,20 +241,36 @@ async function bringBack(ctx: MutationCtx, project: Id<"projects">, id: Id<"link
 }
 
 /**
- * Drops the app's links that close a loop, the newest in each, and has those back that no longer
- * do. Returns the ones that this change took off the map, or that were `expected` back in vain.
+ * Drops the Learner's own links of a Concept that is back if they close a loop with those that the
+ * Learner has added since. Returns them.
+ */
+async function dropClosing(ctx: MutationCtx, { _id, project }: Doc<"concepts">) {
+  const ofLearner = betweenConcepts(await linksOf(ctx, project)).filter(({ addedBy }) => addedBy === "learner");
+  const isBack = ({ concept, prerequisite }: Link) => concept === _id || prerequisite === _id;
+  const closing = unfit(ofLearner.filter(isBack), ofLearner.filter((one) => !isBack(one)));
+  for (const one of closing) await ctx.db.patch(one._id, { gone: "dropped" });
+  return closing.map(({ _id }) => _id);
+}
+
+/**
+ * Has what needs a deleted Concept need what that needed. Then drops the app's links that close a loop,
+ * the newest in each, and has those back that no longer do, also the Learner's from `dropClosing`.
+ * Returns the ones that this change took off the map, or that were `expected` back in vain.
  */
 async function settle(ctx: MutationCtx, project: Id<"projects">, expected: Id<"links">[] = []): Promise<Dropped> {
-  const all = betweenConcepts(await allLinksOf(ctx, project));
+  await bridge(ctx, project);
+  const all = betweenConcepts(await linksBetweenShown(ctx, project));
   const others = all.filter(({ gone }) => gone !== "dropped");
   const ofLearner = others.filter(({ addedBy, gone }) => addedBy === "learner" && !gone);
-  const ofApp = all.filter((one) => {
+  const mayGo = all.filter((one) => {
     // The Learner may have added a dropped one themselves since, or have removed it.
     if (one.gone === "dropped") return !others.some((other) => isSame(one, other));
     return one.addedBy === "app" && !one.gone;
   });
-  const dropped = unfit(ofApp, ofLearner);
-  for (const one of ofApp) {
+  // One of the Learner's that had to go when its Concept came back is the first to return.
+  const inOrder = mayGo.toSorted((a, b) => Number(b.addedBy === "learner") - Number(a.addedBy === "learner"));
+  const dropped = unfit(inOrder, ofLearner);
+  for (const one of mayGo) {
     const gone = dropped.includes(one) ? "dropped" : undefined;
     if (gone !== one.gone) await ctx.db.patch(one._id, { gone });
   }

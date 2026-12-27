@@ -16,12 +16,18 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
   if (!progress) return null;
 
   const { state, problem, chapter, title, source, firstPage, added, matched } = progress;
+  // A Chapter always teaches something, so the Learner has deleted it.
+  const allDeleted = state === "found" && added + matched === 0;
   return (
     <div role="status" className="mb-6 rounded-lg border p-4">
       {state === "queued" && <p>Waiting for another Chapter&apos;s Concepts to be found first.</p>}
       {state === "finding" && <p>Finding this Chapter&apos;s Concepts… This takes about a minute.</p>}
       {state === "found" && (
-        <p>{summary(added, matched)}</p>
+        <p>
+          {allDeleted
+            ? "You have deleted every Concept that this Chapter teaches. You can bring them back at the end of the Concepts tab."
+            : summary(added, matched)}
+        </p>
       )}
       {(state === "waiting" || state === "not_found") && (
         <>
@@ -44,8 +50,8 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
           </ActionButton>
         )}
         {state === "found" ? (
-          <Button variant="outline" size="sm" onClick={() => openConcepts({ id: chapter, title })}>
-            See them
+          <Button variant="outline" size="sm" onClick={() => openConcepts(allDeleted ? undefined : { id: chapter, title })}>
+            {allDeleted ? "All Concepts" : "See them"}
           </Button>
         ) : (
           <Button variant="outline" size="sm" onClick={() => openBook(source, firstPage)}>

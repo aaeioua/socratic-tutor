@@ -59,12 +59,10 @@ const prerequisite = v.union(
   // An idea from a section of a Chapter whose Concepts haven't been found yet.
   v.object({ chapter: v.id("chapters"), section: v.string(), idea: v.string() }),
 );
-const linkChange = {
-  link: v.id("links"),
-  prerequisite,
-  // The app's own links that would have closed a loop, so it dropped them.
-  dropped: v.array(v.object({ link: v.id("links"), concept: v.id("concepts"), prerequisite: v.id("concepts") })),
-};
+// The links that would have closed a loop, so the app dropped them. They are its own, but one of the
+// Learner's can be among them when a Concept is brought back.
+const dropped = v.array(v.object({ link: v.id("links"), concept: v.id("concepts"), prerequisite: v.id("concepts") }));
+const linkChange = { link: v.id("links"), prerequisite, dropped };
 
 /** What an edit changes on a Concept. With what there was before, so that it can be taken back. */
 export const change = v.union(
@@ -74,6 +72,9 @@ export const change = v.union(
   v.object({ does: v.literal("remove"), part: partId, text: v.string(), place }),
   v.object({ does: v.literal("link"), ...linkChange }),
   v.object({ does: v.literal("unlink"), ...linkChange }),
+  // The Concept itself, which is only ever undone by bringing it back.
+  v.object({ does: v.literal("delete"), dropped }),
+  v.object({ does: v.literal("bring_back"), dropped }),
 );
 
 /** The ways in which the Learner's message can be judged. */
@@ -416,7 +417,12 @@ export default defineSchema({
     // Since it was first mastered, the day from which each Part is Due, in days from 1 January 1970
     // on the Learner's calendar. Without a day, the Part was missed and not passed since.
     reviewDates: v.optional(v.array(v.object({ part: partId, on: v.optional(v.number()) }))),
-  }).index("by_project", ["project"]),
+    // The Learner deleted it. It is out of sight until they bring it back, and no Chapter makes it anew.
+    deleted: v.optional(v.literal(true)),
+  })
+    .index("by_project", ["project"])
+    // Tells those on the map from the deleted ones.
+    .index("by_deleted", ["project", "deleted"]),
 
   links: ownedTable({
     project: v.id("projects"),
@@ -427,8 +433,11 @@ export default defineSchema({
     reason: v.string(),
     quote: v.string(),
     addedBy: v.union(v.literal("app"), v.literal("learner")),
+    // It stands for a way through deleted Concepts, and goes once they are back. bridges.ts keeps these.
+    bridge: v.optional(v.literal(true)),
     // It isn't on the map any more, but an undo can bring it back: the Learner removed it,
     // so no Chapter adds it again, or the app dropped it until it closes no loop any more.
+    // One of a deleted Concept isn't on the map either, but that isn't noted here.
     gone: v.optional(v.union(v.literal("removed"), v.literal("dropped"))),
   })
     .index("by_project", ["project"])

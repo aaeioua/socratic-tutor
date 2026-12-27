@@ -23,9 +23,11 @@ export function changed({ name, parts }: Editable, change: Change): Editable {
       return { name, parts: parts.toSpliced(change.place, 0, { id: change.part, text: change.text }) };
     case "remove":
       return { name, parts: parts.filter(({ id }) => id !== change.part) };
-    // What it needs isn't on the Concept itself.
+    // What it needs isn't on the Concept itself, and a deleted one keeps all it has.
     case "link":
     case "unlink":
+    case "delete":
+    case "bring_back":
       return { name, parts };
   }
 }
@@ -33,7 +35,7 @@ export function changed({ name, parts }: Editable, change: Change): Editable {
 /** The links that the app dropped for a change. */
 export type Dropped = Extract<Change, { does: "link" }>["dropped"];
 
-/** The change that takes this one back. With a link, the app may have to drop others for that. */
+/** The change that takes this one back. With links, the app may have to drop others for that. */
 export function takingBack(change: Change, dropped: Dropped = []): Change {
   switch (change.does) {
     case "rename":
@@ -47,6 +49,10 @@ export function takingBack(change: Change, dropped: Dropped = []): Change {
       return { ...change, does: "unlink", dropped };
     case "unlink":
       return { ...change, does: "link", dropped };
+    case "delete":
+      return { does: "bring_back", dropped };
+    case "bring_back":
+      return { does: "delete", dropped };
   }
 }
 

@@ -7,12 +7,12 @@ import { toReview } from "./reviewDates";
 type Review = NonNullable<Doc<"threads">["review"]>;
 export type Item = Review["items"][number];
 
-/** Those that nothing has come of since the Review began, in another Thread or by the Learner's own word. */
+/** Those that nothing has come of since the Review began, in another Thread or by the Learner's own word, and whose Concept isn't deleted. */
 async function stillToReview(ctx: QueryCtx, { day }: Review, items: Item[]) {
   const isLeft = await Promise.all(
     items.map(async ({ concept, part }) => {
-      const dates = (await ctx.db.get(concept))?.reviewDates;
-      return toReview(dates, day).some((date) => date.part === part);
+      const { reviewDates, deleted } = sure(await ctx.db.get(concept));
+      return !deleted && toReview(reviewDates, day).some((date) => date.part === part);
     }),
   );
   return items.filter((_, i) => isLeft[i]);
