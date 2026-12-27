@@ -11,7 +11,7 @@ export type ModelRequest = {
   // Which model does a job, and how, is decided behind the address.
   // "concept_map" covers all that builds the Concept Map, from finding the Chapters on.
   // "reading" is for pictures of pages.
-  // "photos" is for those of the Learner's handwriting.
+  // "photos" is for reading those of the Learner's handwriting. With "tutoring", they go with their messages.
   // "judging" is for a message whose reply doesn't say how it was judged.
   job: "tutoring" | "judging" | "concept_map" | "reading" | "photos";
   system: string;
@@ -69,10 +69,12 @@ export const MOST_TOKENS = 300_000;
 
 // Measured on Sonnet 5.6: 2.5 to 2.6 for whole Threads on maths, and 2.1 for the book's pages alone.
 const CHARACTERS_A_TOKEN = 2.5;
+// Measured on Sonnet 5.6, for one of 1,500 by 1,125 px. The page makes none larger, but a square one takes 2,900.
+const TOKENS_A_PHOTO = 2200;
 
-/** About how many tokens a model makes of these texts. Asking it would take a request. */
-export function tokensIn(texts: string[]) {
-  return Math.ceil(texts.reduce((sum, { length }) => sum + length, 0) / CHARACTERS_A_TOKEN);
+/** About how many tokens a model makes of these texts and so many photos. Asking it would take a request. */
+export function tokensIn(texts: string[], photos: number) {
+  return Math.ceil(texts.reduce((sum, { length }) => sum + length, 0) / CHARACTERS_A_TOKEN) + photos * TOKENS_A_PHOTO;
 }
 
 const LONGEST_REPLY_MS = 5 * 60_000;

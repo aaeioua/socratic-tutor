@@ -360,3 +360,15 @@ describe("a dispute in the Learner's own words", () => {
     expect(lastSent(app)).not.toContain("answered wrongly");
   });
 });
+
+test("an exported reply says how many photos went with a message, and has none of them", async () => {
+  const app = await learnerWithQuestion();
+  await app.saysWithPhoto("Yes, as drawn.", [judged("right"), "Right."]);
+  await app.learner.mutation(api.flags.flag, { reply: (await replyTo(app, "Yes, as drawn."))._id, reason: "not_helpful" });
+
+  const { request } = await exported(app, "Yes, as drawn.");
+
+  const sent = app.requests.at(-1)!.messages;
+  expect(request.messages).toEqual(sent.map(({ role, text, images }) => ({ role, text, ...(images && { photos: 1 }) })));
+  expect(request.messages.at(-1)).toMatchObject({ photos: 1 });
+});

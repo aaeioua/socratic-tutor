@@ -7,7 +7,7 @@ import { TURNS } from "./turns";
 
 test("the set is the one that was agreed on", () => {
   const sizes = GROUPS.map((group) => CASES.filter((one) => one.group === group).length);
-  expect(sizes).toEqual([24, 12, 17, 19, 7, 3, 10, 11, 6]);
+  expect(sizes).toEqual([24, 12, 17, 19, 7, 3, 10, 11, 8, 6]);
   expect(PAIRS).toHaveLength(14);
   const ids = CASES.map(({ id }) => id);
   expect(new Set(ids).size).toBe(ids.length);

@@ -25,7 +25,7 @@ export const send = mutation({
     const owner = await requireOwner(ctx);
     const text = checkedText(args.text);
     const thread = await requireThread(ctx, owner, args.thread);
-    await sendMessage(ctx, thread, { text }, await takePhotos(ctx, owner, args.photos));
+    await sendMessage(ctx, thread, { text, photos: await takePhotos(ctx, owner, args.photos) });
     await ctx.db.patch(args.thread, { usedAt: Date.now() });
     return null;
   },
@@ -210,7 +210,7 @@ export function checkedText(text: string) {
 }
 
 /** Saves the message with its photos and has a reply written to it. */
-export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, said: Said, photos: Id<"_storage">[] = []) {
+export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, said: Said) {
   const n = await nextPlace(ctx, before._id);
   const thread = await beginTurn(ctx, before, said);
   await ctx.db.insert("messages", {
@@ -219,7 +219,7 @@ export async function sendMessage(ctx: MutationCtx, before: Doc<"threads">, said
     n,
     role: "learner",
     shown: said.text,
-    photos: photos.length > 0 ? photos : undefined,
+    photos: said.photos,
     disputes: said.disputes,
     beginsReview: said.beginsReview,
     ...(await turnWithRoom(ctx, thread, said)),
@@ -235,7 +235,7 @@ async function sendWaiting(ctx: MutationCtx, before: Doc<"threads">, { _id, show
   const disputes = text === shown ? message.disputes : undefined;
   const thread = await beginTurn(ctx, before, { text, disputes });
   // What it is sent with is made anew, because the Thread may have gone on since.
-  const turn = await turnWithRoom(ctx, thread, { text, disputes, beginsReview: message.beginsReview });
+  const turn = await turnWithRoom(ctx, thread, { text, photos: message.photos, disputes, beginsReview: message.beginsReview });
   await ctx.db.patch(_id, { n, shown: text, disputes, ...turn, status: "complete", problem: undefined });
   await addReply(ctx, thread, n + 1);
   await ctx.db.patch(thread._id, { usedAt: Date.now() });

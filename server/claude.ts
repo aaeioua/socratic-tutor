@@ -54,7 +54,7 @@ const SIGNED_OUT: Problem = {
 // Using a sign-in doesn't extend it, so the Learner hears of its end this long before.
 const WARN_BEFORE_MS = 3 * 24 * 60 * 60_000;
 
-const THREAD_FORMAT = `The Thread so far comes in one message: each turn you were given is in <turn> tags, and each reply you gave is in <reply> tags. Answer only the last <turn>, and don't put <reply> tags around it.`;
+const THREAD_FORMAT = `The Thread so far comes in one message: each turn you were given is in <turn> tags, and each reply you gave is in <reply> tags. The photos of a turn come right before it. Answer only the last <turn>, and don't put <reply> tags around it.`;
 
 /**
  * The address that Convex calls to reach Claude Pro. compose.yaml doesn't open

@@ -30,10 +30,10 @@ const MAX_PAGES = 40;
 const WANTS_ANSWER = new RegExp(`^${JUST_TELL_ME}[.!]*$`, "i");
 
 /**
- * What the Learner says, and the reply that they dispute with it if they pressed the button for that.
+ * What the Learner says, with its photos, and the reply that they dispute with it if they pressed the button for that.
  * Or it has no text, and is the app's own message that begins a Review or has it go on.
  */
-export type Said = { text: string; disputes?: Id<"messages">; beginsReview?: true };
+export type Said = { text: string; photos?: Id<"_storage">[]; disputes?: Id<"messages">; beginsReview?: true };
 
 /** What to save with the Learner's message when it is sent. */
 export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: message, disputes, beginsReview }: Said, history: History) {
@@ -88,10 +88,16 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
 async function disputedBy(ctx: QueryCtx, id: Id<"messages">): Promise<Disputed> {
   const reply = sure(await ctx.db.get(id));
   const result = await resultOf(ctx, id);
-  const asked = await lastReply(ctx, reply.thread, reply.n);
+  const answer = [(await messageFor(ctx, reply)).shown];
+  let asked = await lastReply(ctx, reply.thread, reply.n);
+  // The message only said what a gap is, in the answer before it.
+  while (asked?.judged?.kind === "unreadable") {
+    answer.unshift((await messageFor(ctx, asked)).shown);
+    asked = await lastReply(ctx, reply.thread, asked.n);
+  }
   return {
     question: result?.question ?? askedIn(asked?.sent ?? "")?.question,
-    answer: (await messageFor(ctx, reply)).shown,
+    answer: answer.join("\n\n"),
     kind: reply.judged?.kind,
     reply: reply.shown,
   };

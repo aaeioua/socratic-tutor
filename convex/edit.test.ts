@@ -275,11 +275,8 @@ test("the model gets only the new version, also if the Thread was shortened when
   expect(sent.slice(0, -1)).toEqual(messages.slice(0, -1));
   expect(sent.at(-1)!.text).toBe(messages.at(-1)!.text.replace(last.shown, "New."));
   // Nor does a later shortening bring it back.
-  size = 0;
-  for (let i = 0; JSON.stringify(app.requests.at(-1)).length > size; i++) {
-    size = JSON.stringify(app.requests.at(-1)).length;
-    await app.says(`Later ${i}.`, reply("other", "", long));
-  }
+  const isWhole = () => app.requests.at(-1)!.messages.some(({ text }) => text.includes("<learner>\nNew.\n"));
+  for (let i = 0; isWhole() && i < 40; i++) await app.says(`Later ${i}.`, reply("other", "", long));
   const text = JSON.stringify(app.requests.at(-1));
   expect(text).toContain("- New.");
   expect(text).not.toContain(last.shown);

@@ -152,16 +152,31 @@ export async function resultFrom(ctx: QueryCtx, reply: Doc<"messages">) {
 export async function isFromPhoto(ctx: QueryCtx, reply: Doc<"messages">, answer: string) {
   const message = await messageFor(ctx, reply);
   if (message.photos) return true;
-  if (answer === message.shown) return false;
-  // The message only gave the reason, which policy.ts puts after the answer it is for. That has a message of its own.
-  const first = answer.slice(0, -`\n\n${message.shown}`.length);
-  const earlier = await ctx.db
+  // The message may only give the reason, or fill a gap. policy.ts puts the messages before it that belong to the answer in front.
+  let rest = withoutLast(answer, message.shown);
+  if (rest === undefined) return false;
+  const earlier = ctx.db
     .query("messages")
     .withIndex("by_thread", (q) => q.eq("thread", reply.thread).lt("n", message.n))
-    .order("desc")
-    .filter((q) => q.and(q.eq(q.field("role"), "learner"), q.eq(q.field("shown"), first)))
-    .first();
-  return earlier?.photos !== undefined;
+    .order("desc");
+  let isPart = false;
+  for await (const { role, shown, photos, judged } of earlier) {
+    if (role === "tutor") {
+      // The reply asked for the rest of the answer. An aside in between may have the same words.
+      isPart = judged?.kind === "right_no_reason" || judged?.kind === "unreadable";
+      continue;
+    }
+    if (!isPart || (rest !== shown && !rest.endsWith(`\n\n${shown}`))) continue;
+    if (photos) return true;
+    rest = withoutLast(rest, shown);
+    if (rest === undefined) return false;
+  }
+  return false;
+}
+
+/** What an answer has in front of the last of its messages, if anything. */
+function withoutLast(answer: string, last: string) {
+  return answer === last ? undefined : answer.slice(0, -`\n\n${last}`.length);
 }
 
 /** What the log got from a reply, if anything. */

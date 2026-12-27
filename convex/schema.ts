@@ -62,6 +62,7 @@ const kind = v.union(
   v.literal("asks_why"),
   v.literal("wants_answer"),
   v.literal("pushback"),
+  v.literal("unreadable"),
   v.literal("other"),
 );
 
@@ -118,6 +119,8 @@ const teaching = {
       askedWhy: v.boolean(),
       // The right answer that the reason was asked for, until the reason comes or doesn't.
       answered: v.optional(v.string()),
+      // An answer with a gap from a photo that the tutor has asked about, until it is judged.
+      withGap: v.optional(v.string()),
       // Asked straight after an explanation of this Part.
       justTaught: v.boolean(),
       // Its one result is in the log already, because that of a wrong answer is logged at once.
@@ -561,7 +564,8 @@ export default defineSchema({
     // What the model was sent for the reply, with what it looked up. The system prompt is the one in use when it was flagged.
     request: v.object({
       system: v.string(),
-      messages: v.array(v.object({ role, text: v.string() })),
+      // With how many photos went with each. They themselves aren't kept.
+      messages: v.array(v.object({ role, text: v.string(), photos: v.optional(v.number()) })),
     }),
   })
     .index("by_project", ["project"])

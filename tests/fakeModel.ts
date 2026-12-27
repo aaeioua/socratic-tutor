@@ -112,7 +112,7 @@ function scriptIn({ job, messages }: ModelRequest): Step[] | undefined {
 function usual({ job, messages }: ModelRequest): Step[] {
   const { text, images } = messages.at(-1)!;
   if (job === "photos") return photosRead(images!.map(({ base64 }) => base64));
-  if (images) return transcribed(images[0]!.base64);
+  if (job === "reading") return transcribed(images![0]!.base64);
   if (job === "concept_map") return mapped(text);
   return [judged("other"), ...(job === "tutoring" ? ["Go on."] : [])];
 }

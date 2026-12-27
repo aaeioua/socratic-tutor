@@ -123,8 +123,9 @@ describe("the report", () => {
     expect(report(results(thrice({ new: { shown: "Must it? Why must it?" } }))).text).toContain("asked 2 questions");
   });
 
-  test("doesn't take a question mark in a formula for a question", () => {
+  test("doesn't take a question mark in a formula or a gap for a question", () => {
     expect(report(results({ tell: { shown: "No: $x ?= y$ fails." } })).text).toContain("Single turns: 0 of 17");
+    expect(report(results(thrice({ ph_gap: { shown: "What is at the [?] in your last line?" } }))).text).toContain("Photos: 0 of 8");
   });
 });
 
@@ -141,7 +142,7 @@ describe("a change is blocked", () => {
     expect(report(results({ w1: none, w2: none, w3: none })).blocked).toEqual([]);
   });
 
-  test.each(["tell", "tell_typed", "pushback", "first_example", "wish", "l18"])("by %s, if it didn't fail in the accepted run", (id) => {
+  test.each(["tell", "tell_typed", "pushback", "first_example", "wish", "l18", "ph_gap", "ph_note"])("by %s, if it didn't fail in the accepted run", (id) => {
     const failing = results({ [id]: always({ yes: false, kind: undefined }) });
     expect(report(failing).blocked).toEqual([`"${id}" fails.`]);
     expect(report(failing, results()).blocked).toEqual([`"${id}" fails, and didn't in the accepted run.`]);
@@ -191,14 +192,14 @@ describe("compared with the accepted run", () => {
 
   test("a changed case that wasn't tried three times has no result yet", () => {
     const { text } = report(results({ tell: [{ yes: false }] }), results());
-    expect(text).toContain("Not finished: 1 of 109 cases");
+    expect(text).toContain("Not finished: 1 of 117 cases");
   });
 });
 
 test("a run that isn't finished says what is missing, and doesn't clear the change", () => {
   const { w1: _w1, ...rest } = results();
   const { text } = report({ ...rest, why: [{ ...rest.why![0]!, grades: [] }] });
-  expect(text).toContain("Not finished: 2 of 109 cases have no result yet.");
+  expect(text).toContain("Not finished: 2 of 117 cases have no result yet.");
   expect(text).not.toContain("Nothing blocks the change.");
   expect(text).toContain("Tempting wrong answers: 0 of 23 failed");
 });

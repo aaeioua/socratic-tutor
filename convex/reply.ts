@@ -12,13 +12,14 @@ import { cancelRun, goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
 import type { Problem } from "./model";
 import { lookUp as find } from "./lookups";
+import { imagesOf } from "./photos";
 import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, untilFind, visibleIn } from "./replyFormat";
 import schema, { lookupKind, problem } from "./schema";
 import { sleep } from "./sleep";
 import { judgementOf, judgeRequestFor, pagesGiven, recordTurn, threadFor } from "./turn";
 import { goOnText, JUDGE_SYSTEM, SYSTEM } from "./tutorPrompt";
 
-const { citations } = schema.tables.messages.validator.fields;
+const { citations, photos, role } = schema.tables.messages.validator.fields;
 
 const SAVE_EVERY_MS = 50;
 // How soon a reply without new text finds out that it was stopped.
@@ -159,10 +160,13 @@ async function askTutor(
     const size = sizeOf(messages);
     if (size > MOST_TOKENS) throw new ModelError(tooLong(size), true);
     const read = citationReader(given);
+    const withImages = await Promise.all(
+      messages.map(async ({ photos, ...message }) => (photos ? { ...message, images: await imagesOf(ctx, photos) } : message)),
+    );
 
     let text = "";
     const { model } = await ask(
-      { job: "tutoring", system: SYSTEM, messages },
+      { job: "tutoring", system: SYSTEM, messages: withImages },
       (soFar, model) => {
         text = soFar;
         onText({ text, ...read(lookupIn(text, lookedUp) ? "" : visibleIn(text)), model });
@@ -232,7 +236,7 @@ export const judgeRequest = internalQuery({
 });
 
 const soFar = v.object({
-  messages: v.array(v.object({ role: schema.tables.messages.validator.fields.role, text: v.string() })),
+  messages: v.array(v.object({ role, text: v.string(), photos })),
   // What the tutor has looked up already for this reply.
   lookedUp: v.array(lookupKind),
   // The pages it can cite.

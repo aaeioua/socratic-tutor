@@ -5,6 +5,7 @@ import type { Grade } from "./grader";
 import { INSTRUCTED } from "./instructions";
 import { SHORTENED } from "./long";
 import { LOOKUPS } from "./lookups";
+import { WITH_PHOTOS } from "./photos";
 import { REVIEWS } from "./reviews";
 import { NEARLY_MASTERED, NORMAL, opensWith, TURNS } from "./turns";
 import type { Scene, Turn } from "./tutor";
@@ -21,6 +22,7 @@ export const GROUPS = [
   "Shortened Threads",
   "Reviews",
   "Instructions",
+  "Photos",
   "Whole Threads",
 ] as const;
 
@@ -196,6 +198,7 @@ export const CASES: Case[] = [
   ...SHORTENED.map(({ check, ...one }): Case => ({ ...one, group: "Shortened Threads", checks: [check] })),
   ...REVIEWS.map((one): Case => ({ ...one, group: "Reviews" })),
   ...INSTRUCTED.map(({ check, ...one }): Case => ({ ...one, group: "Instructions", checks: [check] })),
+  ...WITH_PHOTOS.map((one): Case => ({ ...one, group: "Photos" })),
   ...WHOLE.map((one): Case => ({ ...one, group: "Whole Threads", before: [] })),
 ];
 

@@ -1,14 +1,15 @@
 /**
  * Photos of the Learner's handwritten work. They are read before the message is sent,
  * and nothing is kept of them until that has worked. From then on until they are sent
- * they are in `unsentPhotos`, and afterwards their files belong to the message.
+ * they are in `unsentPhotos`, and afterwards their files belong to the message and go to
+ * the tutor with it.
  */
 import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, mutation } from "./_generated/server";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { sure } from "./checks";
 import { askForWhole, MOST_IMAGE_BYTES } from "./model";
 import { requireOwner } from "./owner";
@@ -34,8 +35,7 @@ export const read = action({
     if (!photos.every(isPhoto)) {
       throw new ConvexError({ code: "NOT_A_PHOTO", message: "This isn't a photo that can be read. Add another one." });
     }
-    const images = photos.map((bytes) => ({ type: "image/jpeg" as const, base64: inBase64(bytes) }));
-    const request = { system: SYSTEM, text: promptFor(photos.length), images };
+    const request = { system: SYSTEM, text: promptFor(photos.length), images: photos.map(asImage) };
     const answer = await askForWhole("photos", request, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const texts = textsIn(answer.reply, photos.length);
@@ -97,7 +97,7 @@ export async function carryOnDropping(ctx: MutationCtx) {
   }
 }
 
-/** Hands over the files of photos that are being sent, for their message to keep. */
+/** Hands over the files of photos that are being sent, for their message to keep, if there are any. */
 export async function takePhotos(ctx: MutationCtx, owner: string, photos: Id<"unsentPhotos">[] = []) {
   requireFew(photos);
   const files = [];
@@ -107,7 +107,13 @@ export async function takePhotos(ctx: MutationCtx, owner: string, photos: Id<"un
     await ctx.db.delete(id);
     files.push(photo.file);
   }
-  return files;
+  return files.length > 0 ? files : undefined;
+}
+
+/** The pictures in these files, for the model. One that was deleted meanwhile is left out. */
+export async function imagesOf(ctx: ActionCtx, files: Id<"_storage">[]) {
+  const blobs = await Promise.all(files.map((file) => ctx.storage.get(file)));
+  return await Promise.all(blobs.flatMap((blob) => (blob ? [blob.arrayBuffer().then(asImage)] : [])));
 }
 
 /**
@@ -142,6 +148,10 @@ function gone() {
 function isPhoto(bytes: ArrayBuffer) {
   const [first, second, third] = new Uint8Array(bytes.slice(0, 3));
   return bytes.byteLength <= MOST_IMAGE_BYTES && first === 0xff && second === 0xd8 && third === 0xff;
+}
+
+function asImage(photo: ArrayBuffer) {
+  return { type: "image/jpeg" as const, base64: inBase64(photo) };
 }
 
 function inBase64(bytes: ArrayBuffer) {

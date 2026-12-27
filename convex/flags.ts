@@ -129,12 +129,14 @@ function recordOf(ctx: QueryCtx, message: Id<"messages">) {
 async function copyOf(ctx: QueryCtx, reply: Doc<"messages">) {
   const history = await historyOf(ctx, reply.thread, reply);
   const { shown, sent, judged, citations, model } = reply;
+  // The photos are the Learner's, and may be gone before this is. Only their text is judged.
+  const messages = [...asSent(history), ...lookupsOf(reply)].map(({ photos, ...message }) => ({ ...message, ...(photos && { photos: photos.length }) }));
   return {
     message: reply._id,
     repliedAt: reply._creationTime,
     model,
     reply: { shown, sent, judged, citations },
     turnsBefore: history.messages.map(({ role, shown, judged }) => ({ role, shown, judged })),
-    request: { system: SYSTEM, messages: [...asSent(history), ...lookupsOf(reply)] },
+    request: { system: SYSTEM, messages },
   };
 }

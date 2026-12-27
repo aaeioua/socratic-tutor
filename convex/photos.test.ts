@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { judged } from "../tests/fakeModel";
+import { asks, finds, judged } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
 import { learnerInThread, learnerWithQuestion, seconds } from "../tests/learnerInThread";
 import { api, internal } from "./_generated/api";
@@ -46,6 +46,12 @@ const stored = (app: App) =>
 /** How many photos each of the Learner's messages shows. */
 const shownWith = async (app: App) =>
   (await app.read()).filter(({ role }) => role === "learner").map(({ photos = [] }) => photos.length);
+
+/** Which photos the last request has, by the message they are with, and the Learner's words in that. */
+const withPhotos = (app: App) =>
+  app.requests.at(-1)!.messages.flatMap(({ role, text, images }) =>
+    images ? [[role, /<learner>\n(.*?)\n<\/learner>/s.exec(text)?.[1], images.map(({ base64 }) => base64)]] : [],
+  );
 
 const settle = (app: App) => app.t.finishAllScheduledFunctions(vi.runAllTimers);
 
@@ -127,7 +133,6 @@ test("the checked text is judged like a typed answer, and the log holds only tha
   await send(app, "Yes, it is.", photos);
   await app.replyEnds();
 
-  expect(app.requests.at(-1)!.messages.some(({ images }) => images)).toBe(false);
   expect(await app.log()).toMatchObject([{ answer: "Yes, it is.", outcome: "pass" }]);
   expect(await shownWith(app)).toEqual([0, 2]);
   expect(await stored(app)).toEqual(["a", "b"]);
@@ -223,4 +228,46 @@ test("a photo that is never sent goes after a day, also if a Backup was restored
   expect(await stored(app)).toEqual(["b"]);
   await hours(2);
   expect(await stored(app)).toEqual([]);
+});
+
+test("the tutor gets the photos with the message they belong to, in the same place from then on", async () => {
+  const app = await learnerWithQuestion();
+  const [first, second, third] = await added(app, "a", "b", "c");
+  app.willAnswer([finds({ search: ["cosets"] })], [judged("wrong"), "Not so.", asks(1, "How many cosets?")]);
+  await send(app, "No, as drawn.", [first!, second!]);
+  await app.replyEnds();
+  expect(withPhotos(app)).toEqual([["learner", "No, as drawn.", [asSent("a"), asSent("b")]]]);
+  const { messages: before } = app.requests.at(-1)!;
+
+  app.willAnswer([judged("other"), "Go on."]);
+  await send(app, "Two.", [third!]);
+  await app.replyEnds();
+
+  expect(withPhotos(app)).toEqual([
+    ["learner", "No, as drawn.", [asSent("a"), asSent("b")]],
+    ["learner", "Two.", [asSent("c")]],
+  ]);
+  expect(app.requests.at(-1)!.messages.slice(0, before.length)).toEqual(before);
+});
+
+test("the tutor gets them again when the message is edited, and once", async () => {
+  const app = await learnerWithQuestion();
+  const photos = await added(app, "a");
+  app.willAnswer([judged("other"), "Go on."], [judged("other"), "Go on."]);
+  await send(app, "Yse.", photos);
+  await app.replyEnds();
+  const { _id: message } = (await app.read()).at(-2)!;
+  await app.learner.mutation(api.messages.edit, { message, text: "Yes." });
+  await app.replyEnds();
+  expect(withPhotos(app)).toEqual([["learner", "Yes.", [asSent("a")]]]);
+});
+
+test("a message is judged apart by its text alone", async () => {
+  const app = await learnerWithQuestion();
+  const photos = await added(app, "a");
+  app.willAnswer(["Right."], [judged("right")]);
+  await send(app, "Yes.", photos);
+  await app.replyEnds();
+  expect(app.requests.at(-1)!.job).toBe("judging");
+  expect(withPhotos(app)).toEqual([]);
 });

@@ -56,7 +56,7 @@ describe("the judgement", () => {
     }
   });
 
-  test("is missing if there is none, or none of the eleven kinds", () => {
+  test("is missing if there is none, or none of the twelve kinds", () => {
     expect(judgementIn("Right.")).toBeUndefined();
     expect(judgementIn(judge.replace('"right"', '"correct"'))).toBeUndefined();
   });

@@ -205,3 +205,22 @@ test("a message that can't fit waits, and says how much room it needs", async ()
   expect(last.problem!.message).toMatch(/about 3\d\d,000 tokens/);
   await app.says("Then not.", [judged("other"), "Fine."]);
 });
+
+test("photos count towards the length, and go when only the text of their message is kept", async () => {
+  const app = await learnerWithQuestion();
+  const photos = (request: ModelRequest) => request.messages.flatMap(({ images = [] }) => images).length;
+  // Their texts alone come to about a tenth of what has a Thread shortened.
+  let last = 0;
+  do {
+    last++;
+    await app.saysWithPhoto(`Work ${last}.`, [judged("other"), `Reply ${last}.`]);
+  } while (count(app.requests.at(-1)!, "Reply 1.") > 0 || last === 1);
+
+  const request = app.requests.at(-1)!;
+  expect(textOf(request).length).toBeLessThan(60_000);
+  expect(textOf(request)).toContain("- Work 1.\n");
+  // Those of the last exchanges stay, and that of the message to answer.
+  expect(photos(request)).toBe(7);
+  expect(photos(app.requests.at(-2)!)).toBe(last - 1);
+  expect((await app.read()).filter(({ photos }) => photos)).toHaveLength(last);
+});

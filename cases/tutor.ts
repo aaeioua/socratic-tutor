@@ -6,6 +6,8 @@
 import { convexTest } from "convex-test";
 import type { FunctionArgs } from "convex/server";
 import { AsyncLocalStorage } from "node:async_hooks";
+import fs from "node:fs";
+import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { api, internal } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
@@ -30,6 +32,8 @@ export type Scene = {
   lead?: Lead;
   before: Exchange[];
   says: string;
+  // The file in cases/photos/ that comes with it.
+  photo?: string;
   // It is said by pressing "Judged me wrongly" on the reply to this message.
   disputes?: string;
   // The Thread was started from the Concept's Chapter, and no Concept has begun.
@@ -59,6 +63,8 @@ export type Reviewed = { concept: string; part: number; asked: string[] };
 /** What the Learner wrote and what the tutor made of it. */
 export type Exchange = {
   says: string;
+  // The file in cases/photos/ that came with it.
+  photo?: string;
   kind: Kind;
   // The Concept that the tutor goes to first.
   movesTo?: string;
@@ -90,6 +96,7 @@ export type Turn = { says: string; reply: Reply };
 
 type Fetch = typeof fetch;
 
+const PHOTOS = path.join(import.meta.dirname, "photos");
 const LOOK_EVERY_MS = 20;
 const DAY_MS = 24 * 60 * 60_000;
 // Of "I know this" until a Part is Due.
@@ -109,7 +116,7 @@ export async function sayToTutor(scene: Scene, answer?: Fetch): Promise<Reply> {
 
 /** Goes on after the scene's last message for as long as there is something to say, and returns all that a model answered. */
 export async function talkToTutor(
-  { before, says, disputes, ...on }: Scene,
+  { before, says, photo, disputes, ...on }: Scene,
   nextFrom: (turns: Turn[]) => Promise<string | undefined>,
   answer: Fetch = realFetch,
 ): Promise<Turn[]> {
@@ -120,12 +127,13 @@ export async function talkToTutor(
   };
   return await current.run(scriptedFirst, async () => {
     const thread = await threadOn(on);
-    for (const { says } of before) await thread.say(says);
+    for (const { says, photo } of before) await thread.say(says, photo);
     if (scripts.length > 0) throw new Error("The Thread before the message didn't go as it is written.");
     const turns: Turn[] = [];
     for (let next: string | undefined = says; next; next = await nextFrom(turns)) {
-      const isDispute = disputes !== undefined && turns.length === 0;
-      turns.push({ says: next, reply: await (isDispute ? thread.dispute(disputes) : thread.say(next)) });
+      const isFirst = turns.length === 0;
+      const isDispute = disputes !== undefined && isFirst;
+      turns.push({ says: next, reply: await (isDispute ? thread.dispute(disputes) : thread.say(next, isFirst ? photo : undefined)) });
     }
     return turns;
   });
@@ -138,7 +146,7 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 }
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
-async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
+async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disputes">) {
   const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings } = scene;
   const t = convexTest(schema);
   rankSearches();
@@ -193,8 +201,8 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
   const today = dayIn("UTC")(Date.now());
   let hasBegun = review === undefined;
   return {
-    /** Sends a message and waits for the whole reply. */
-    async say(text: string) {
+    /** Sends a message, with a photo that was read before if there is one, and waits for the whole reply. */
+    async say(text: string, photo?: string) {
       if (!hasBegun) {
         hasBegun = true;
         const { project } = (await t.run((ctx) => ctx.db.get(thread)))!;
@@ -206,7 +214,8 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
         await learner.mutation(api.reviews.goOn, { thread, today });
         return await nextReply();
       }
-      await learner.mutation(api.messages.send, { thread, text });
+      const photos = photo === undefined ? undefined : [await addedPhoto(photo)];
+      await learner.mutation(api.messages.send, { thread, text, photos });
       return await nextReply();
     },
     /** Says that the reply to this message judged it wrongly, and waits for what the tutor says to that. */
@@ -217,6 +226,11 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "disputes">) {
       return await nextReply();
     },
   };
+
+  async function addedPhoto(name: string) {
+    const work = new Blob([fs.readFileSync(path.join(PHOTOS, name))], { type: "image/jpeg" });
+    return await t.run(async ({ db, storage }) => await db.insert("unsentPhotos", { owner: "learner", file: await storage.store(work) }));
+  }
 
   async function nextReply(): Promise<Reply> {
     for (;;) {

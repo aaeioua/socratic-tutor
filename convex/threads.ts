@@ -36,7 +36,7 @@ export const start = mutation({
       lead: await leadForNew(ctx, { owner, project: args.project }),
       usedAt: Date.now(),
     });
-    await sendMessage(ctx, sure(await ctx.db.get(thread)), { text }, await takePhotos(ctx, owner, args.photos));
+    await sendMessage(ctx, sure(await ctx.db.get(thread)), { text, photos: await takePhotos(ctx, owner, args.photos) });
     return thread;
   },
 });

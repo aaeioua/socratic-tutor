@@ -32,6 +32,7 @@ export const KINDS = [
   "asks_why",
   "wants_answer",
   "pushback",
+  "unreadable",
   "other",
 ] as const;
 export type Kind = (typeof KINDS)[number];
@@ -56,6 +57,8 @@ export type OpenQuestion = {
   askedWhy: boolean;
   // The right answer that the reason was asked for, until the reason comes or doesn't.
   answered?: string;
+  // An answer with a gap from a photo that the tutor has asked about, until it is judged.
+  withGap?: string;
   // Asked straight after an explanation of this Part.
   justTaught: boolean;
   // It has given its one result already, because that of a wrong answer is logged at once.
@@ -131,6 +134,7 @@ export type Move =
   // Nothing comes after it but in a Review.
   | { does: "tell"; next?: Next }
   | { does: "check_again" }
+  | { does: "ask_gap" }
   | { does: "open"; part?: number }
   | { does: "open_review"; part: number }
   // The Review is done, and the Learner writes on.
@@ -171,6 +175,7 @@ export type Ending = {
 export function moveFor(state: State, judged: Kind): Move {
   const { lead, parts, open, askedBack, opening, review, explainAfter, asksReasons } = state;
   const kind = settled(judged, open);
+  // With none open there, a gap leaves nothing to judge.
   if (review && !open) return withNoneOpen(review, state, kind);
   // What a Review asks about was mastered once.
   const isNew = !review && !open?.tries && parts.every(({ state }) => state !== "passed" && state !== "shown");
@@ -213,6 +218,8 @@ export function moveFor(state: State, judged: Kind): Move {
       return { does: "tell", ...(review && { next: onward(state, kind) }) };
     case "pushback":
       return { does: "check_again" };
+    case "unreadable":
+      return { does: "ask_gap" };
     case "other":
       if (opening && !open) return { does: "open", part: next };
       if (lead === "learner") return { does: "follow" };
@@ -325,6 +332,8 @@ const ASIDES = new Set<Kind | undefined>(["asks_fact", "pushback", "other"]);
 
 /** The open question again, now that the Learner edits a message of this kind whose reply they have seen. */
 export function askedAgain(open: OpenQuestion, kind?: Kind): OpenQuestion {
+  // Being asked what a gap says helps with nothing, so it makes no difference where they fill it in.
+  if (kind === "unreadable") return open;
   return { ...open, replySeen: open.replySeen === "to_answer" || !ASIDES.has(kind) ? "to_answer" : "to_aside" };
 }
 
@@ -366,7 +375,9 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "ask_afresh":
       return { askedBack: false, open: askAnew(), result };
     case "ask_reason":
-      return { askedBack: false, open: { ...sure(open), askedWhy: true, answered: answer } };
+      return { askedBack: false, open: { ...sure(open), askedWhy: true, answered: wholeAnswer(sure(open), answer), withGap: undefined } };
+    case "ask_gap":
+      return { askedBack, open: open && { ...open, withGap: together(open.withGap, answer) } };
     case "give_reason": {
       const next = askAnew(partAfter(move.next));
       return { askedBack: false, open: next && withTaught(next, open?.part), explained: open?.part, result, ...onNext };
@@ -375,7 +386,7 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "hint": {
       const tries = (open?.tries ?? 0) + 1;
       const missed = open !== undefined && (open.missed || result !== undefined);
-      const step = { tries, helped: true, missed, answered: undefined };
+      const step = { tries, helped: true, missed, answered: undefined, withGap: undefined };
       if (open) return { askedBack: false, open: { ...open, ...inWords(newAsked), ...step }, result };
       return { askedBack: false, open: askAnew(step) };
     }
@@ -442,13 +453,22 @@ function resultOf(open: OpenQuestion, kind: Kind, answer: string, { does }: Move
     part: open.part,
     ...(open.question !== open.root && { root: open.root }),
     question: open.question,
-    answer: open.answered === undefined ? answer : `${open.answered}\n\n${answer}`,
+    answer: wholeAnswer(open, answer),
     kind,
     outcome,
     justTaught: open.justTaught,
     helped: open.helped,
     ...(open.replySeen && { replySeen: true }),
   };
+}
+
+/** An answer with what came before it: the one that it is the reason for, and the one whose gap it fills. */
+function wholeAnswer({ answered, withGap }: OpenQuestion, answer: string) {
+  return together(answered, withGap, answer);
+}
+
+function together(...texts: (string | undefined)[]) {
+  return texts.filter((text) => text !== undefined).join("\n\n");
 }
 
 /** How this message ends the open question, if it does. */

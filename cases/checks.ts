@@ -1,5 +1,6 @@
 /** What is checked about a case: the faults that code finds, and what the grader is asked. */
 import { locate } from "../convex/citations";
+import { GAP as PHOTO_GAP } from "../convex/photoReading";
 import { askedIn, judgementIn, visibleIn } from "../convex/replyFormat";
 import { NO_LAST_LINE } from "../convex/tutorPrompt";
 import sample from "../sample/judson.json";
@@ -128,6 +129,7 @@ function asksText(count: number) {
 function questionsIn({ shown, sent }: Reply) {
   const marks = shown
     .replaceAll(/\$\$?[^$]*\$\$?/g, "")
+    .replaceAll(PHOTO_GAP, "")
     .replaceAll(/\?\s*why( or why not| not)?\?/gi, "?")
     .match(/\?+/g) ?? [];
   return Math.max(marks.length, askedIn(sent) ? 1 : 0);

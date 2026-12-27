@@ -31,6 +31,13 @@ const withOpen = (state: State, open: Partial<OpenQuestion> = {}): State => ({
 const smaller: Asked = { part: 0, question: "How many cosets has N?", expects: "Two." };
 const another: Asked = { part: 0, question: "Is the kernel normal?", expects: "Yes, always." };
 
+test("a gap is only asked about in a Review while a question is open", () => {
+  const on: State = { ...concept("tutor", "passed"), review: { part: 0 } };
+  expect(moveFor(withOpen(on), "unreadable")).toEqual({ does: "ask_gap" });
+  expect(moveFor(on, "unreadable")).toEqual({ does: "go_on", next: { to: "ask_in_review", part: 0 } });
+  expect(moveFor({ ...on, review: {} }, "unreadable")).toEqual({ does: "stay_done" });
+});
+
 describe.each(leads)("with the %s leading", (lead) => {
   const next = (part: number) => ({ to: lead === "tutor" ? "ask" : "offer", part });
   const asked = withOpen(concept(lead, "untouched", "untouched"));

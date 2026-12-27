@@ -1,7 +1,7 @@
 /**
  * Starts the model again when a Thread gets too long for it, from a text that holds
- * what matters of the older messages. The Learner still sees them all. The words of
- * that text are in tutorPrompt.ts.
+ * what matters of the older messages, without their photos. The Learner still sees
+ * them all. The words of that text are in tutorPrompt.ts.
  */
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -35,7 +35,7 @@ export async function turnWithRoom(ctx: MutationCtx, thread: Doc<"threads">, sai
   const history = await historyOf(ctx, thread._id);
   const turn = await turnFor(ctx, thread, said, history);
   const sizeWith = (start: Parameters<typeof asSent>[0]) =>
-    sizeOf([...asSent(start), { role: "learner", text: turn.sent }]);
+    sizeOf([...asSent(start), { role: "learner", text: turn.sent, photos: said.photos }]);
   const size = sizeWith(history);
   if (size <= LONG) return turn;
 

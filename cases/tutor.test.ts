@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
-import { asks, FAKE_MODEL, fakeFetch, finds, judged } from "../tests/fakeModel";
+import { asks, FAKE_MODEL, fakeFetch, finds, jpegSize, judged } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
 import { ModelError } from "../convex/model";
 import type { ModelRequest } from "../convex/model";
@@ -141,6 +141,14 @@ describe("a message to the tutor", () => {
       expect(sent.length / 2.5).toBeLessThan(60_000);
     },
   );
+
+  test("has the photo of its case with it, and those of the messages before", async () => {
+    const filled = CASES.find(({ id }) => id === "ph_gap_filled")!;
+    const { requests } = await said({ ...filled, photo: "two.jpg" }, judged("right"), "Right.");
+    const photos = requests[0]!.messages.map(({ images }) => images?.map(({ base64 }) => jpegSize(base64).width));
+    expect(photos).toEqual([undefined, undefined, [1200], undefined, [1200]]);
+    expect(requests[0]!.messages.at(-1)!.text).toContain(String.raw`so $5 + H = \{5, [?]\}$`);
+  });
 
   test("fails with the reason when the model gives none", async () => {
     const problem = { message: "Your Claude allowance is used up.", until: 5 };
