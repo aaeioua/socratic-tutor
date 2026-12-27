@@ -6,7 +6,7 @@
 import type { Id } from "./_generated/dataModel";
 import { fieldsIn, headingsOf, lettersOf, shortened, withChapters } from "./bookContents";
 import type { BookPage, Entry, OutlineEntry } from "./bookContents";
-import { conceptsPrompt } from "./conceptPrompt";
+import { conceptsPrompt, PART_RULES } from "./conceptPrompt";
 import type { Asked, Section } from "./conceptPrompt";
 import { withoutMarkers } from "./markers";
 import { isRecord, sure } from "./checks";
@@ -54,7 +54,7 @@ const MAX_EARLIER = 400;
 // A longer Chapter is read in stretches of so many characters at most. Maths came to 2.1 characters
 // a token, so this is about 120,000 tokens, which leaves room for the outline, the map and the
 // reply in the 200,000 that a model takes.
-const LONGEST_STRETCH = 250_000;
+export const LONGEST_STRETCH = 250_000;
 // A shorter quote could stand anywhere.
 const FEWEST_LETTERS = 6;
 const FEWEST_PARTS = 2;
@@ -257,7 +257,7 @@ function plainLetters(text: string) {
 
 /** Asks for the few things that make up each Concept, one list for each. */
 export function partsRequest(concepts: { name: string; can: string }[]): Request<string[][]> {
-  const text = `Split each Concept into the 2 to 4 parts a learner could get right or wrong separately. A part is a short phrase of at most 12 words, such as "why any two cosets have the same size". Together the parts must cover the "Can ..." sentence and nothing beyond it. Put them in teaching order. Write maths as plain Unicode, not LaTeX.
+  const text = `Split each Concept into the 2 to 4 parts a learner could get right or wrong separately. ${PART_RULES} Write maths as plain Unicode, not LaTeX.
 
 ${concepts.map(({ name, can }, i) => `c${i + 1}: ${name}. ${can}`).join("\n")}
 
@@ -270,12 +270,17 @@ Return {"concepts": [{"id": "c1", "parts": ["...", "..."]}, ...]}, with every Co
       if (!Array.isArray(split)) return null;
       const lists = concepts.map((_, i) => {
         const found: unknown = split.find((one) => isRecord(one) && one.id === `c${i + 1}`);
-        return isRecord(found) && Array.isArray(found.parts) ? found.parts.filter(isText) : [];
+        return isRecord(found) ? partsIn(found.parts) : null;
       });
-      const isRight = ({ length }: string[]) => FEWEST_PARTS <= length && length <= MOST_PARTS;
-      return lists.every(isRight) ? lists : null;
+      return lists.every((parts) => parts !== null) ? lists : null;
     },
   };
+}
+
+/** The Parts in a reply, or null if they are too few or too many. */
+export function partsIn(value: unknown) {
+  const parts = Array.isArray(value) ? value.filter(isText) : [];
+  return FEWEST_PARTS <= parts.length && parts.length <= MOST_PARTS ? parts : null;
 }
 
 /** Whether a link says that one Concept can't be understood without the other, and why. */
@@ -288,6 +293,6 @@ function listOf(value: unknown) {
   return Array.isArray(value) ? value.filter(isRecord) : [];
 }
 
-function isText(value: unknown): value is string {
+export function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }

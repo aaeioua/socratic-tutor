@@ -553,8 +553,8 @@ function inWords({ name, can, parts }: Doc<"concepts">) {
 }
 
 /**
- * Whether the model has been given the Concept's pages in this Thread. It has only some if another
- * Concept was merged into it since, or if they were those of one that is part of it now.
+ * Whether the model has been given the Concept's pages in this Thread. It has only some, or too many, if another
+ * Concept was merged into it or a Chapter's match undone since, or if they were those of one that is part of it now.
  */
 async function pagesHadOf(ctx: QueryCtx, { restart, messages }: History, { _id, project }: Doc<"concepts">): Promise<"all" | "some" | "none"> {
   const merges = await mergesIn(ctx, project);
@@ -571,10 +571,10 @@ type PagesOf = Between & { id: Id<"concepts"> };
 
 /**
  * The Concepts whose pages are all that this one has, and between which times. One that was split off another
- * has the pages of that, unless something was merged into it since.
+ * has the pages of that, unless its own have changed since.
  */
 function allPagesOf(merges: Awaited<ReturnType<typeof mergesIn>>, id: Id<"concepts">, until = Infinity): PagesOf[] {
-  const since = merges.mergedAt(id, until);
+  const since = merges.pagesChangedAt(id, until);
   const origin = merges.originOf(id);
   return [{ id, since, until }, ...(origin && since === 0 ? allPagesOf(merges, origin.from, origin.at) : [])];
 }

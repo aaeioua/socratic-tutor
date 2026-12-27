@@ -626,6 +626,187 @@ test("a Chapter that is read during a merge still means the same Concepts", asyn
   expect(await app.needs(project)).toEqual({ Groups: [], Ideals: ["Groups"] });
 });
 
+/** What a model writes when a match is undone. */
+const version = (name: string): Step[] => [JSON.stringify({ name, shows: `Can explain ${name}.`, parts: ["what it is", "why it matters"] })];
+
+/** Two Concepts of the first Chapter, of which the second Chapter teaches "Groups" again, besides Ideals. */
+async function withMatch(app: ReturnType<typeof learnerApp>, links: Link[] = []) {
+  const { project, source, groups, rings, fields } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  app.answerWith(finds([ideal], links, [], { matched: [again("Groups", 5)] }), partsFor(1));
+  const thread = await app.start(rings);
+  await app.reaches(thread, "found");
+  const [old] = await app.concepts(project);
+  const notTheSame = () => app.learner.action(api.unmatchStep.notTheSame, { concept: old!._id, chapter: rings });
+  const listed = async () => (await app.concepts(project)).map(({ name, chapter, alsoIn }) => [name, chapter, alsoIn]);
+  return { project, source, groups, rings, fields, thread, old: old!._id, notTheSame, listed };
+}
+
+test("a match that isn't the same becomes a Concept of its own, with the Chapter's pages and links, until that is undone", async () => {
+  const app = learnerApp();
+  const { project, groups, rings, thread, old, notTheSame, listed } = await withMatch(app, [must("Groups", "c2"), must("c2", "Subgroups")]);
+  const before = await app.concepts(project);
+  const chapters = () => app.learner.query(api.unmatchStep.chapters, { concept: old });
+  expect(await chapters()).toMatchObject([
+    { _id: groups, title: "Groups", source: "Algebra", isMatch: false },
+    { _id: rings, title: "Rings", isMatch: true },
+  ]);
+
+  app.answerWith(version("Additive groups"));
+  const made = await notTheSame();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(await listed()).toEqual([
+    ["Groups", groups, []],
+    ["Subgroups", groups, []],
+    ["Ideals", rings, []],
+    ["Additive groups", rings, []],
+  ]);
+  const after = await app.concepts(project);
+  expect(after[3]).toMatchObject({
+    can: "Can explain Additive groups.",
+    status: "not_started",
+    parts: [{ text: "what it is" }, { text: "why it matters" }],
+  });
+  expect(made).toEqual({ concept: after[3]!._id });
+  expect(after[0]!.parts).toEqual(before[0]!.parts);
+  expect(await app.pagesGiven(project)).toEqual({ Groups: [1], Subgroups: [3], Ideals: [7], "Additive groups": [5] });
+  expect(await app.needs(project)).toEqual({ Groups: [], Subgroups: [], Ideals: ["Additive groups"], "Additive groups": [] });
+  expect(await app.progress(thread)).toMatchObject({ added: 2, matched: 0 });
+  expect(await chapters()).toMatchObject([{ _id: groups, isMatch: false }]);
+  // A second press, from another tab.
+  await expect(notTheSame()).rejects.toMatchObject({ data: { code: "NO_MATCH" } });
+  await expect(app.learner.action(api.unmatchStep.notTheSame, { concept: old, chapter: groups })).rejects.toMatchObject({ data: { code: "NO_MATCH" } });
+
+  const { undo } = await editorOf(app, project, "Groups");
+  await undo();
+  expect(await app.concepts(project)).toEqual(before);
+  expect(await app.needs(project)).toEqual({ Groups: [], Subgroups: [], Ideals: ["Groups"] });
+  expect(await app.progress(thread)).toMatchObject({ added: 1, matched: 1 });
+  expect(await chapters()).toMatchObject([{ isMatch: false }, { _id: rings, isMatch: true }]);
+
+  app.answerWith(version("Groups with a plus"));
+  await notTheSame();
+  expect(await app.needs(project)).toMatchObject({ Groups: [], Ideals: ["Groups with a plus"] });
+});
+
+test.each<[string, Step[], string]>([
+  ["can answer", [{ message: "The allowance is used up.", until: 5 }], "The allowance is used up."],
+  ["writes a whole Concept", [JSON.stringify({ name: "Additive groups", shows: "Can.", parts: ["one"] })], "The model's answer made no sense."],
+])("a match stays, with the reason, if no model %s, and can be undone later", async (_, reply, message) => {
+  const app = learnerApp();
+  const { project, notTheSame, listed } = await withMatch(app, [must("Groups", "c2")]);
+  const before = [await app.concepts(project), await listed()];
+  app.answerWith(reply);
+  expect(await notTheSame()).toMatchObject({ problem: { message } });
+  expect([await app.concepts(project), await listed()]).toEqual(before);
+  app.answerWith(version("Additive groups"));
+  await notTheSame();
+  expect(await listed()).toHaveLength(4);
+});
+
+test("an idea that a Chapter found in a match goes with its version", async () => {
+  const app = learnerApp();
+  const { project, rings } = await withWaiting(app, { "a set with laws": ["c1"] });
+  app.answerWith(finds([ideal], [], [], { matched: [again("G", 5)], reliedOn: { "a set with laws": "G" } }), partsFor(1));
+  await app.reaches(await app.start(rings), "found");
+  expect(await app.needs(project)).toMatchObject({ F: ["G"] });
+  const concept = (await app.concepts(project)).find(({ name }) => name === "G")!._id;
+  app.answerWith(version("Rings"));
+  await app.learner.action(api.unmatchStep.notTheSame, { concept, chapter: rings });
+  expect(await app.needs(project)).toMatchObject({ F: ["Rings"] });
+});
+
+test("a Chapter whose match was undone isn't matched to that Concept again, whatever the model says, until it is undone", async () => {
+  const app = learnerApp();
+  const { project, source, groups, rings, fields } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  await app.lengthen(source, { 5: 80_000, 6: 80_000, 7: 80_000, 8: 80_000 });
+  const nonsense = ["Here are the Concepts."];
+  app.answerWith(finds([definition], [], [], { matched: [again("Groups", 5)] }), partsFor(1), nonsense);
+  const thread = await app.start(rings);
+  await app.reaches(thread, "waiting");
+  const [old] = await app.concepts(project);
+  app.answerWith(version("Additive groups"));
+  await app.learner.action(api.unmatchStep.notTheSame, { concept: old!._id, chapter: rings });
+
+  // The rest of the Chapter is looked at now.
+  app.answerWith(finds([ideal], [must("Groups", "c2")], [], { matched: [again("Groups", 8)] }), partsFor(1));
+  await app.learner.mutation(api.concepts.find, { chapter: rings });
+  expect(await app.reaches(thread, "found")).toMatchObject({ added: 3, matched: 0 });
+  expect((await app.concepts(project)).map(({ name, alsoIn }) => [name, alsoIn])).toEqual([
+    ["Groups", []], ["Subgroups", []], ["Rings", []], ["Additive groups", []], ["Ideals", []],
+  ]);
+  expect(await app.pagesGiven(project, rings)).toMatchObject({ Groups: [], "Additive groups": [5, 8] });
+  expect(await app.needs(project)).toMatchObject({ Ideals: ["Additive groups"] });
+
+  // Another Chapter can still teach the old one.
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 9)] }));
+  await app.reaches(await app.start(fields), "found");
+  expect((await app.concepts(project))[0]).toMatchObject({ name: "Groups", alsoIn: [fields] });
+
+  await (await editorOf(app, project, "Groups")).undo();
+  expect((await app.concepts(project))[0]).toMatchObject({ name: "Groups", alsoIn: [rings, fields] });
+  expect(await app.pagesGiven(project, rings)).toMatchObject({ Groups: [5, 8] });
+  expect(await app.needs(project)).toMatchObject({ Ideals: ["Groups"] });
+});
+
+test("a Chapter that is matched both to the Concept and to its own version teaches only that", async () => {
+  const app = learnerApp();
+  const { project, source, groups, rings } = await app.withBook();
+  app.answerWith(finds([group]), partsFor(1));
+  await app.reaches(await app.start(groups), "found");
+  await app.lengthen(source, { 5: 80_000, 6: 80_000, 7: 80_000, 8: 80_000 });
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 5)] }), ["Nonsense."]);
+  const thread = await app.start(rings);
+  await app.reaches(thread, "waiting");
+  const [old] = await app.concepts(project);
+  app.answerWith(version("Additive groups"));
+  await app.learner.action(api.unmatchStep.notTheSame, { concept: old!._id, chapter: rings });
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 7), again("Additive groups", 8)] }));
+  await app.learner.mutation(api.concepts.find, { chapter: rings });
+  await app.reaches(thread, "found");
+  expect(await app.pagesGiven(project, rings)).toEqual({ Groups: [], "Additive groups": [5, 8] });
+});
+
+test("a Chapter may be matched to a Concept again once that it isn't the same was undone", async () => {
+  const app = learnerApp();
+  const { project, source, groups, rings } = await app.withBook();
+  app.answerWith(finds([group]), partsFor(1));
+  await app.reaches(await app.start(groups), "found");
+  await app.lengthen(source, { 5: 80_000, 6: 80_000, 7: 80_000, 8: 80_000 });
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 5)] }), ["Nonsense."]);
+  const thread = await app.start(rings);
+  await app.reaches(thread, "waiting");
+  const [old] = await app.concepts(project);
+  app.answerWith(version("Additive groups"));
+  await app.learner.action(api.unmatchStep.notTheSame, { concept: old!._id, chapter: rings });
+  await (await editorOf(app, project, "Groups")).undo();
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 8)] }));
+  await app.learner.mutation(api.concepts.find, { chapter: rings });
+  expect(await app.reaches(thread, "found")).toMatchObject({ added: 0, matched: 1 });
+  expect(await app.concepts(project)).toMatchObject([{ name: "Groups", alsoIn: [rings] }]);
+  expect(await app.pagesGiven(project, rings)).toMatchObject({ Groups: [5, 8] });
+});
+
+test("a Concept whose only pages in a book are gone is taught from another", async () => {
+  const app = learnerApp();
+  const { project, source, groups } = await app.withBook();
+  app.answerWith(finds([group, subgroup]), twoParts);
+  await app.reaches(await app.start(groups), "found");
+  const other = await app.addBook(project);
+  app.answerWith(finds([], [], [], { matched: [again("Groups", 5)] }));
+  await app.reaches(await app.start(other.rings), "found");
+  const [old] = await app.concepts(project);
+  const taughtFrom = async () => (await app.saved(project)).map(({ name, taughtFrom }) => [name, taughtFrom]);
+  app.answerWith(version("Additive groups"));
+  await app.learner.action(api.unmatchStep.notTheSame, { concept: old!._id, chapter: other.rings });
+  expect(await taughtFrom()).toEqual([["Groups", source], ["Subgroups", source], ["Additive groups", other.source]]);
+  await (await editorOf(app, project, "Groups")).undo();
+  expect((await taughtFrom())[0]).toEqual(["Groups", other.source]);
+});
+
 test("a Concept keeps its status when another book teaches it, and is taught from the book started last", async () => {
   const app = learnerApp();
   const { project, source, groups } = await app.withBook();

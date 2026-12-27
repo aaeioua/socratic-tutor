@@ -260,9 +260,12 @@ function wordsFor(change: LastEdit["change"], concepts: Concept[]) {
       return `Merged with “${change.name}”.`;
     case "split":
       return `Split. The other Parts went to “${change.name}”.`;
+    case "unmatch":
+      return `“${nameIn(concepts, change.other) ?? change.name}” is a Concept of its own now.`;
     // Undoing is never the last edit.
     case "unmerge":
     case "unsplit":
+    case "rematch":
       return null;
     // Not undone here, but by bringing the Concept back.
     case "delete":

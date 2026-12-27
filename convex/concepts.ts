@@ -21,7 +21,7 @@ import type { Attempt } from "./jobs";
 import { isSame, linkCheck } from "./loops";
 import type { Link } from "./loops";
 import { PRIOR } from "./mastery";
-import { conceptNow, mergesIn, withHolders } from "./merges";
+import { conceptNow, keptApartFrom, mergesIn, withHolders } from "./merges";
 import { requireChapter, requireOwner, requireProject, requireThread } from "./owner";
 import schema, { problem } from "./schema";
 
@@ -368,8 +368,8 @@ const taught = { words: v.string(), page: v.optional(v.number()), pages: v.array
 /**
  * Puts a Chapter's new Concepts on the map and attaches its pages to the matched
  * ones, all at once. A deleted one that it teaches stays deleted, and what it says of one that
- * was merged goes to the one that this is part of now too. After a stretch of
- * a long Chapter, the job goes on from the page given as `next`.
+ * was merged goes to the one that this is part of now too. What it says of one that the Learner said
+ * isn't the same goes to its own version of that. After a stretch of a long Chapter, the job goes on from the page given as `next`.
  */
 export const finish = internalMutation({
   args: {
@@ -386,7 +386,23 @@ export const finish = internalMutation({
     const job = await requireWork(ctx, args);
     const { owner, project, source, chapter } = job;
 
-    for (const { concept, ...taught } of matched) {
+    const versionOf = await keptApartFrom(ctx, project, chapter);
+    const taken = new Map(matched.flatMap(({ concept }) => {
+      const version = versionOf(concept);
+      return version ? [[concept, version] as const] : [];
+    }));
+    const meant = (id: Id<"concepts">) => taken.get(id) ?? id;
+    // Each version is taught once, also if the model matched the version itself too, or a half of the old one.
+    const seen = new Set(matched.flatMap(({ concept }) => (taken.has(concept) ? [] : [concept])));
+    const teaches = matched.filter(({ concept }) => {
+      const version = taken.get(concept);
+      if (!version) return true;
+      const isFirst = !seen.has(version);
+      seen.add(version);
+      return isFirst;
+    });
+    for (const { concept: said, ...taught } of teaches) {
+      const concept = meant(said);
       for (const { _id, quotes, taughtFrom } of await withHolders(ctx, concept)) {
         const others = await Promise.all(quotes.map((quote) => conceptsJob(ctx, quote.chapter)));
         // A Chapter that was put off can be done after one that was started later.
@@ -415,9 +431,9 @@ export const finish = internalMutation({
       ids.push(id);
     }
 
-    const idOf = (one: Infer<typeof end>) => (typeof one === "number" ? sure(ids[one]) : one);
+    const idOf = (one: Infer<typeof end>) => (typeof one === "number" ? sure(ids[one]) : meant(one));
     const add = (link: Pick<Doc<"links">, "concept" | "prerequisite" | "reason" | "quote">) =>
-      ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
+      ctx.db.insert("links", { owner, project, ...link, addedBy: "app", givenBy: chapter });
     // They are made again at the end, from what this Chapter adds to the links that they stand for.
     await clearBridges(ctx, project);
     const waiting = await waitingFor(ctx, chapter);
@@ -431,7 +447,7 @@ export const finish = internalMutation({
     for (const { _id, concept } of waiting.filter(({ gone }) => gone)) {
       const found = foundFor.get(_id);
       if (found && found !== concept) {
-        await ctx.db.patch(_id, { prerequisite: { concept: found } });
+        await ctx.db.patch(_id, { prerequisite: { concept: found }, givenBy: chapter });
         // An earlier stretch may have added it before it was known to be the same.
         for (const one of betweenConcepts(await allLinksOf(ctx, project)).filter(({ gone }) => !gone)) {
           const isFromHere = one.addedBy === "app" && one._creationTime > job._creationTime;
@@ -453,9 +469,9 @@ export const finish = internalMutation({
     for (const { _id, concept } of waiting.filter(({ gone }) => !gone)) {
       const found = foundFor.get(_id);
       const link = found && { concept, prerequisite: found };
-      if (link && mayJoin(now(link))) await ctx.db.patch(_id, { prerequisite: { concept: found } });
+      if (link && mayJoin(now(link))) await ctx.db.patch(_id, { prerequisite: { concept: found }, givenBy: chapter });
       // It is wanted again once the merge is undone.
-      else if (link && isRepeatByMerge(link)) await ctx.db.patch(_id, { prerequisite: { concept: found }, gone: "dropped" });
+      else if (link && isRepeatByMerge(link)) await ctx.db.patch(_id, { prerequisite: { concept: found }, givenBy: chapter, gone: "dropped" });
       // One that no Concept was found for may belong to the rest of the Chapter.
       else if (found || next === undefined) await ctx.db.delete(_id);
       if (link) saved.push(link);

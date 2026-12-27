@@ -10,10 +10,12 @@ import { DeletedConcepts } from "@/components/delete-concept";
 import { EditConcept } from "@/components/edit-concept";
 import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
 import { WorkOnThis } from "@/components/next-step";
+import { NotTheSameIn, TaughtIn } from "@/components/not-the-same";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
 import { useToday } from "@/lib/calendar";
 import type { ChapterShown } from "@/lib/reader";
+import { cn } from "@/lib/utils";
 
 type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 type Source = FunctionReturnType<typeof api.sources.list>[number];
@@ -95,7 +97,7 @@ function OneChapter(
       {matched.length > 0 && (
         <>
           <h3 className="mt-6 font-semibold">Already on your map</h3>
-          <ConceptList concepts={matched} onChoose={onChoose} />
+          <ConceptList concepts={matched} onChoose={onChoose} matchedTo={id} />
         </>
       )}
       {added.length > 0 && (
@@ -158,13 +160,19 @@ function ChapterList(props: {
   );
 }
 
-function ConceptList({ concepts, onChoose }: Pick<Parameters<typeof ChapterList>[0], "concepts" | "onChoose">) {
+function ConceptList(props: {
+  concepts: Concept[];
+  onChoose: (concept: Id<"concepts">) => void;
+  /** The Chapter that they were matched to, if that can be undone here. */
+  matchedTo?: Id<"chapters">;
+}) {
+  const { concepts, onChoose, matchedTo } = props;
   const today = useToday();
   if (concepts.length === 0) return null;
   return (
     <ul className="mt-2">
       {concepts.map(({ _id, name, status, reviewDates }) => (
-        <li key={_id} className="flex items-baseline gap-3">
+        <li key={_id} className={cn("flex items-baseline gap-3", matchedTo && "flex-wrap gap-y-1 not-last:mb-2")}>
           <button
             type="button"
             onClick={() => onChoose(_id)}
@@ -173,6 +181,7 @@ function ConceptList({ concepts, onChoose }: Pick<Parameters<typeof ChapterList>
             {name}
           </button>
           <StatusText status={status} isDue={nextReview(reviewDates, today) === "due"} />
+          {matchedTo && <NotTheSameIn _id={_id} name={name} chapter={matchedTo} />}
         </li>
       ))}
     </ul>
@@ -208,6 +217,8 @@ function Details(
       {parts.length > 0 && <WorkOnThis concept={_id} />}
 
       <ConceptRecord concept={_id} />
+
+      <TaughtIn concept={_id} concepts={concepts} />
 
       <h3 className="mt-6 mb-2 font-semibold">Needs</h3>
       <ConceptList concepts={withIds(needs)} onChoose={onChoose} />

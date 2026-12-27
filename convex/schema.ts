@@ -53,6 +53,17 @@ const partId = v.string();
 // Among a Concept's Parts, from 0.
 const place = v.number();
 
+/** Where a Chapter teaches a Concept. */
+const quote = v.object({
+  source: v.id("sources"),
+  chapter: v.id("chapters"),
+  // Where the words were found, if they were.
+  page: v.optional(v.number()),
+  words: v.string(),
+  // What the tutor is given.
+  pages: v.array(v.number()),
+});
+
 /** What a Concept needs. */
 const prerequisite = v.union(
   v.object({ concept: v.id("concepts") }),
@@ -92,6 +103,19 @@ const splitChange = {
   dropped,
 };
 
+const unmatchChange = {
+  // The Concept that a matched Chapter's version became, and what it was called.
+  other: v.id("concepts"),
+  name: v.string(),
+  chapter: v.id("chapters"),
+  // All the quotes that there were before.
+  quotes: v.array(quote),
+  taughtFrom: v.object({ from: v.id("sources"), to: v.id("sources") }),
+  // The links that went to the other, with the Concept that each had at this end.
+  links: v.array(v.object({ link: v.id("links"), end: v.union(v.literal("concept"), v.literal("prerequisite")), was: v.id("concepts") })),
+  dropped,
+};
+
 /** What an edit changes on a Concept. With what there was before, so that it can be taken back. */
 export const change = v.union(
   v.object({ does: v.literal("rename"), from: v.string(), to: v.string() }),
@@ -106,6 +130,9 @@ export const change = v.union(
   // Some of its Parts went to a new Concept, and came back.
   v.object({ does: v.literal("split"), ...splitChange }),
   v.object({ does: v.literal("unsplit"), ...splitChange }),
+  // A Chapter had been taken for this Concept, and its version became one of its own, and was taken for the same again.
+  v.object({ does: v.literal("unmatch"), ...unmatchChange }),
+  v.object({ does: v.literal("rematch"), ...unmatchChange }),
   // The Concept itself, which is only ever undone by bringing it back.
   v.object({ does: v.literal("delete"), dropped }),
   v.object({ does: v.literal("bring_back"), dropped }),
@@ -279,7 +306,7 @@ export default defineSchema({
     // The Concept whose pages went to the model with it: the first message on it that was answered,
     // or the reply that moved the Thread to it.
     pagesOf: v.optional(v.id("concepts")),
-    // The Thread was on that Concept already. The pages went again because another was merged into it.
+    // The Thread was on that Concept already. The pages went again because another was merged into it or a match undone.
     pagesAgain: v.optional(v.literal(true)),
     // The Concept that the reply goes on to if this message has the current one mastered,
     // and whether its pages went to the model with it.
@@ -457,17 +484,7 @@ export default defineSchema({
     // The "Can ..." sentence, which says what a good answer shows.
     can: v.string(),
     parts: v.array(v.object({ id: partId, text: v.string() })),
-    quotes: v.array(
-      v.object({
-        source: v.id("sources"),
-        chapter: v.id("chapters"),
-        // Where the words were found, if they were.
-        page: v.optional(v.number()),
-        words: v.string(),
-        // What the tutor is given.
-        pages: v.array(v.number()),
-      }),
-    ),
+    quotes: v.array(quote),
     taughtFrom: v.id("sources"),
     status: v.union(v.literal("not_started"), v.literal("learning"), v.literal("mastered")),
     estimate: v.number(),
@@ -482,12 +499,19 @@ export default defineSchema({
     merged: v.optional(v.object({ into: v.id("concepts"), pairs, at: v.number() })),
     // It was split off another one with these Parts. What is answered on them goes on being logged where it was before.
     split: v.optional(v.object({ from: v.id("concepts"), parts: v.array(partId), at: v.number() })),
+    // It is a Chapter's version of what had been matched to another one, which the Learner said isn't the same.
+    // The Chapter isn't matched to that again. Once this was undone, it may be.
+    unmatched: v.optional(
+      v.object({ from: v.id("concepts"), chapter: v.id("chapters"), at: v.number(), undone: v.optional(v.literal(true)) }),
+    ),
   })
     .index("by_project", ["project"])
     // Tells those on the map from the deleted ones and from those that were merged into another.
     .index("by_shown", ["project", "merged.into", "deleted"])
     // Finds those that were split off another.
-    .index("by_split", ["project", "split.from"]),
+    .index("by_split", ["project", "split.from"])
+    // Finds those that the Learner said aren't the same as another.
+    .index("by_unmatched", ["project", "unmatched.from"]),
 
   links: ownedTable({
     project: v.id("projects"),
@@ -498,6 +522,8 @@ export default defineSchema({
     reason: v.string(),
     quote: v.string(),
     addedBy: v.union(v.literal("app"), v.literal("learner")),
+    // The Chapter that it came with, or that said which Concept the idea is. Not on one from before the app kept it.
+    givenBy: v.optional(v.id("chapters")),
     // It stands for a way through deleted Concepts, and goes once they are back. bridges.ts keeps these.
     bridge: v.optional(v.literal(true)),
     // It isn't on the map any more, but an undo can bring it back: the Learner removed it,

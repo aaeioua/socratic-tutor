@@ -44,10 +44,12 @@ function partsAfter(parts: Part[], change: Change): Part[] {
       return halvesOf(change).kept;
     case "unsplit":
       return change.parts;
-    // What it needs isn't on the Concept itself, and a deleted one keeps all it has.
+    // Neither what it needs nor its pages are among what can be edited here, and a deleted one keeps all it has.
     case "rename":
     case "link":
     case "unlink":
+    case "unmatch":
+    case "rematch":
     case "delete":
     case "bring_back":
       return parts;
@@ -96,6 +98,10 @@ export function takingBack(change: Change, dropped: Dropped = []): Change {
       return { ...change, does: "unsplit", dropped };
     case "unsplit":
       return { ...change, does: "split", dropped };
+    case "unmatch":
+      return { ...change, does: "rematch", dropped };
+    case "rematch":
+      return { ...change, does: "unmatch", dropped };
     case "delete":
       return { does: "bring_back", dropped };
     case "bring_back":

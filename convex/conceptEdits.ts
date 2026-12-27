@@ -5,7 +5,7 @@
  */
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation } from "./_generated/server";
+import { internalMutation, mutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { bridge, isKept } from "./bridges";
 import { sure } from "./checks";
@@ -14,11 +14,13 @@ import { isTaught } from "./bookList";
 import { canFrom, changed, halvesOf, movedBy, takingBack } from "./edits";
 import type { Change, Dropped, Pairs } from "./edits";
 import { addToLog, lastEditIn, ownLog, saveStanding } from "./learnerModel";
+import { conceptsJob } from "./jobs";
 import { isSame, loopIn, unfit } from "./loops";
 import type { Link } from "./loops";
 import { lastMessage } from "./messages";
-import { conceptNow, mergesIn } from "./merges";
-import { requireConcept, requireConceptOrDeleted, requireOwner } from "./owner";
+import { PRIOR } from "./mastery";
+import { conceptNow, matchesOf, mergesIn } from "./merges";
+import { requireChapter, requireConcept, requireConceptOrDeleted, requireOwner } from "./owner";
 import { checkedName } from "./projects";
 import { isUnfinished } from "./reply";
 import schema from "./schema";
@@ -34,6 +36,8 @@ const { pairs } = schema.tables.concepts.validator.fields.merged.fields;
 export const toMerge = { concept, other: concept, pairs };
 /** A Concept, and which of its Parts go to a new one. */
 export const toSplit = { concept, moved: v.array(part) };
+/** A Concept, and a Chapter that was matched to it. */
+export const toUnmatch = { concept, chapter: v.id("chapters") };
 
 export const rename = mutation({
   args: { concept, name: v.string() },
@@ -170,7 +174,7 @@ export const merge = mutation({
   handler: async (ctx, args) => {
     const { concept, other } = await requireMerge(ctx, args);
     await ctx.db.patch(other._id, { merged: { into: concept._id, pairs: args.pairs, at: Date.now() } });
-    await refuseMergeLoops(ctx, concept.project);
+    await refuseOwnLoops(ctx, concept.project, "Not merged");
     await ctx.db.patch(concept._id, { quotes: [...concept.quotes, ...other.quotes] });
     const dropped = await settle(ctx, concept.project);
     await edit(ctx, concept, mergeOf(other, args.pairs, dropped));
@@ -278,6 +282,85 @@ async function copiesOf(ctx: QueryCtx, project: Id<"projects">, link: Id<"links"
   return copies;
 }
 
+/**
+ * Has a Chapter's version of a Concept be one of its own, which a model has written, because the two aren't the
+ * same. It gets the Chapter's pages and links, and no answers. The Chapter isn't matched to the old one again.
+ */
+export const unmatch = internalMutation({
+  args: { ...toUnmatch, name: v.string(), can: v.string(), parts: v.array(v.string()) },
+  returns: v.id("concepts"),
+  handler: async (ctx, { can, parts, ...args }) => {
+    const { concept, chapter, matched } = await requireMatch(ctx, args);
+    const { _id, owner, project, quotes, taughtFrom: from } = concept;
+    const name = onOneLine(args.name);
+    const other = await ctx.db.insert("concepts", {
+      owner,
+      project,
+      name,
+      can: onOneLine(can),
+      parts: parts.map((text) => ({ id: crypto.randomUUID(), text: onOneLine(text) })),
+      quotes: matched,
+      taughtFrom: chapter.source,
+      status: "not_started",
+      estimate: PRIOR,
+      unmatched: { from: _id, chapter: chapter._id, at: Date.now() },
+    });
+    const left = quotes.filter((one) => one.chapter !== chapter._id);
+    const isLeft = from !== chapter.source || left.some(({ source }) => source === from);
+    const to = isLeft ? from : await startedLast(ctx, left);
+    await ctx.db.patch(_id, { quotes: left, taughtFrom: to });
+    const links = await moveLinks(ctx, concept, chapter._id, other);
+    const dropped = await settle(ctx, project);
+    await edit(ctx, concept, { does: "unmatch", other, name, chapter: chapter._id, quotes, taughtFrom: { from, to }, links, dropped });
+    return other;
+  },
+});
+
+/** A Concept with a Chapter that was matched to it, and the quotes from that, or a refusal if it isn't. */
+export async function requireMatch(ctx: QueryCtx, args: { concept: Id<"concepts">; chapter: Id<"chapters"> }) {
+  const concept = await requireOwn(ctx, args.concept);
+  const chapter = await requireChapter(ctx, concept.owner, args.chapter);
+  if (!(await matchesOf(ctx, concept)).includes(chapter._id)) {
+    throw new ConvexError({ code: "NO_MATCH", message: "This Chapter isn't matched to this Concept any more." });
+  }
+  return { concept, chapter, matched: concept.quotes.filter((one) => one.chapter === chapter._id) };
+}
+
+/** The Source of the Chapter that was started last among these. */
+async function startedLast(ctx: QueryCtx, quotes: Doc<"concepts">["quotes"]) {
+  const started = await Promise.all(
+    quotes.map(async ({ source, chapter }) => ({ source, at: (await conceptsJob(ctx, chapter))?._creationTime ?? 0 })),
+  );
+  return started.reduce((last, one) => (one.at > last.at ? one : last)).source;
+}
+
+/**
+ * Gives a new Concept the links that a Chapter gave the one that had been matched to it. One that the Learner
+ * removed stays, so that it isn't added again. Returns them with the Concept that each had.
+ */
+async function moveLinks(ctx: MutationCtx, { _id, project }: Doc<"concepts">, chapter: Id<"chapters">, other: Id<"concepts">) {
+  const { conceptNow } = await mergesIn(ctx, project);
+  const isOnIt = (id?: Id<"concepts">) => id !== undefined && conceptNow(id) === _id;
+  const moved: Extract<Change, { does: "unmatch" }>["links"] = [];
+  for (const { _id: link, concept, prerequisite, addedBy, bridge, gone, givenBy } of await savedLinksOf(ctx, project)) {
+    if (addedBy !== "app" || bridge || gone === "removed") continue;
+    const needed = "concept" in prerequisite ? prerequisite.concept : undefined;
+    if (isOnIt(concept) === isOnIt(needed)) continue;
+    const far = isOnIt(concept) ? needed : concept;
+    // Of two Concepts, one was new when a Chapter linked them. If this one was matched, that was the other.
+    const from = givenBy ?? (far && (await ctx.db.get(far))?.quotes[0]?.chapter);
+    if (from !== chapter) continue;
+    if (isOnIt(concept)) {
+      await ctx.db.patch(link, { concept: other });
+      moved.push({ link, end: "concept", was: concept });
+    } else if (needed) {
+      await ctx.db.patch(link, { prerequisite: { concept: other } });
+      moved.push({ link, end: "prerequisite", was: needed });
+    }
+  }
+  return moved;
+}
+
 /** Has a deleted Concept back as it was, but for links that would close a loop by now. */
 export const bringBack = mutation({
   args: { concept },
@@ -317,6 +400,7 @@ export const undo = mutation({
     }
     if (change.does === "merge") await takeApart(ctx, concept, last);
     if (change.does === "split") await rejoin(ctx, concept, change);
+    if (change.does === "unmatch") await matchAgain(ctx, concept, change);
     if ("dropped" in change) dropped = await settle(ctx, concept.project, change.dropped.map(({ link }) => link));
     await save(ctx, concept, { type: "undo", edit: last._id, change: takingBack(last.change, dropped) });
     if (change.does === "merge") await takeThreadsApart(ctx, concept);
@@ -352,7 +436,7 @@ async function takeApart(ctx: MutationCtx, concept: Doc<"concepts">, { _id, chan
  */
 async function rejoin(ctx: MutationCtx, concept: Doc<"concepts">, { other: id }: Extract<Change, { does: "split" }>) {
   const other = sure(await ctx.db.get(id));
-  await refuseChangedHalf(ctx, other);
+  await refuseChanged(ctx, other, "The split");
   await ctx.db.patch(id, { merged: { into: concept._id, pairs: [], at: Date.now() } });
   await ctx.db.patch(concept._id, { quotes: [...concept.quotes, ...without(other.quotes, concept.quotes)] });
   await takeCopiesAway(ctx, other);
@@ -360,6 +444,52 @@ async function rejoin(ctx: MutationCtx, concept: Doc<"concepts">, { other: id }:
     if (entry.type !== "correction") continue;
     const copy = { ...entry, copyOf: entry.copyOf ?? said };
     await ctx.db.insert("log", { owner: concept.owner, project: concept.project, concept: concept._id, at, entry: copy });
+  }
+}
+
+/**
+ * Has the Chapter's version be part of this one again, with the pages and links that either has got since. What
+ * refers to it keeps its ID.
+ */
+async function matchAgain(ctx: MutationCtx, concept: Doc<"concepts">, change: Extract<Change, { does: "unmatch" }>) {
+  const other = sure(await ctx.db.get(change.other));
+  await refuseAnswered(ctx, concept, other);
+  await refuseWhileWriting(ctx, other);
+  await refuseChanged(ctx, other, "This");
+  const taughtFrom = concept.taughtFrom === change.taughtFrom.to ? change.taughtFrom.from : concept.taughtFrom;
+  await ctx.db.patch(other._id, {
+    merged: { into: concept._id, pairs: [], at: Date.now() },
+    unmatched: { ...sure(other.unmatched), undone: true },
+    taughtFrom,
+  });
+  const own = [...change.quotes, ...without(concept.quotes, change.quotes)];
+  await ctx.db.patch(concept._id, { quotes: [...own, ...without(other.quotes, own)], taughtFrom });
+  for (const { link, end, was } of change.links) {
+    if (await ctx.db.get(link)) await ctx.db.patch(link, end === "concept" ? { concept: was } : { prerequisite: { concept: was } });
+  }
+  await refuseOwnLoops(ctx, concept.project, "Not undone");
+}
+
+/** Refuses to match a Chapter again once its version has answers, which no Part of the old Concept could have. */
+async function refuseAnswered(ctx: QueryCtx, { name }: Doc<"concepts">, other: Doc<"concepts">) {
+  const log = await ownLog(ctx, other._id);
+  if (!log.some(({ entry }) => entry.type === "result" || entry.type === "correction")) return;
+  throw new ConvexError({
+    code: "ANSWERED",
+    message: `This can't be undone any more, because “${other.name}” has a record of its own by now. Merge it into “${name}” instead.`,
+  });
+}
+
+/** Refuses to match a Chapter again while a reply is being written on its version, because that may judge an answer. */
+async function refuseWhileWriting(ctx: QueryCtx, { _id, project, name }: Doc<"concepts">) {
+  const { conceptNow } = await mergesIn(ctx, project);
+  for (const { _id: thread, concept, before } of await latestThreads(ctx, project)) {
+    if (![concept, before?.concept].some((id) => id && conceptNow(id) === _id)) continue;
+    const last = await lastMessage(ctx, thread);
+    if (last && isUnfinished(last)) {
+      const message = `This can't be undone while the tutor is writing a reply on “${name}”. Try again when it is done.`;
+      throw new ConvexError({ code: "STILL_WRITING", message });
+    }
   }
 }
 
@@ -374,10 +504,10 @@ async function takeCopiesAway(ctx: MutationCtx, { _id, project }: Doc<"concepts"
   }
 }
 
-/** Refuses to undo a split if the new Concept was changed since, because that has to be undone first. */
-async function refuseChangedHalf(ctx: QueryCtx, other: Doc<"concepts">) {
+/** Refuses to undo what made a new Concept if that was changed since, because that has to be undone first. */
+async function refuseChanged(ctx: QueryCtx, other: Doc<"concepts">, undoing: string) {
   const refusal = (what: string) =>
-    new ConvexError({ code: "HALF_CHANGED", message: `The split can't be undone yet, because ${what} first.` });
+    new ConvexError({ code: "HALF_CHANGED", message: `${undoing} can't be undone yet, because ${what} first.` });
   if (other.merged) {
     const { name } = await conceptNow(ctx, other);
     throw refusal(`“${other.name}” has been merged into “${name}”. Undo that`);
@@ -386,16 +516,19 @@ async function refuseChangedHalf(ctx: QueryCtx, other: Doc<"concepts">) {
   if (lastEditIn(await ownLog(ctx, other._id))) throw refusal(`“${other.name}” has been edited since. Undo that`);
 }
 
-/** Has each open question go to the Concept that has its Part, now that a merge is undone or this one is split. */
-async function takeThreadsApart(ctx: MutationCtx, concept: Doc<"concepts">) {
-  const threads = await ctx.db
+async function latestThreads(ctx: QueryCtx, project: Id<"projects">) {
+  return await ctx.db
     .query("threads")
-    .withIndex("by_project", (q) => q.eq("project", concept.project))
+    .withIndex("by_project", (q) => q.eq("project", project))
     .order("desc")
     .take(MAX_THREADS);
+}
+
+/** Has each open question go to the Concept that has its Part, now that a merge is undone or this one is split. */
+async function takeThreadsApart(ctx: MutationCtx, concept: Doc<"concepts">) {
   const { conceptNow } = await mergesIn(ctx, concept.project);
   const isOnIt = (id?: Id<"concepts">) => id !== undefined && conceptNow(id) === concept._id;
-  for (const thread of threads) {
+  for (const thread of await latestThreads(ctx, concept.project)) {
     if (isOnIt(thread.concept) || isOnIt(thread.before?.concept) || thread.review) {
       const last = await lastMessage(ctx, thread._id);
       // A reply that is being written goes by the Concept as it was, so its Thread follows when that ends.
@@ -459,12 +592,12 @@ async function refuseLoop(ctx: QueryCtx, project: Id<"projects">, added: Link) {
   if (loop) throw await loopRefusal(ctx, loop, "Not saved");
 }
 
-/** Refuses a merge by which the Learner's own links close a loop. */
-async function refuseMergeLoops(ctx: QueryCtx, project: Id<"projects">) {
+/** Refuses to make one Concept of two if the Learner's own links then close a loop. */
+async function refuseOwnLoops(ctx: QueryCtx, project: Id<"projects">, what: string) {
   const ofLearner = betweenConcepts(await linksOf(ctx, project)).filter(({ addedBy }) => addedBy === "learner");
   for (const [i, link] of ofLearner.entries()) {
     const loop = loopIn(ofLearner.slice(0, i), link);
-    if (loop) throw await loopRefusal(ctx, loop, "Not merged");
+    if (loop) throw await loopRefusal(ctx, loop, what);
   }
 }
 

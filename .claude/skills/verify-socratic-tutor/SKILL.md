@@ -97,6 +97,8 @@ A reply on a Concept begins with a hidden line that says how the message was jud
 
 For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list. For a started Chapter, it makes one Concept of each page after three seconds, each needing the one before it, and gives them two Parts a second later. If the map has Concepts already, the Chapter's first page matches the first of them, and what later Chapters were waiting for becomes its first new Concept.
 
+For "Not the same", it writes a Concept named after the first matched page, after three seconds.
+
 For a picture of a page, it gives the same short text after two seconds, and refuses one that is wider than it is high, such as the second page of `formulas`.
 
 In an upright photo of the Learner's work, it reads the same two lines after a second, the second with a gap.

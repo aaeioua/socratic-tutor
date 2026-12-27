@@ -169,10 +169,11 @@ export function sizeOf(picture: string) {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-/** Answers any request for the Concept Map: for the Chapters, a Chapter's Concepts, their Parts, or those that two have in common. */
+/** Answers any request for the Concept Map: for the Chapters, a Chapter's Concepts, their Parts, its own version of one, or those that two have in common. */
 function mapped(request: string): Step[] {
   // Of two Concepts to be merged, the first Parts are the same.
   if (idsOf("b", request).length > 0) return [1000, JSON.stringify({ pairs: [{ second: "b1", first: "a1" }] })];
+  if (request.includes('Return {"name":')) return ownVersion(request);
   if (request.includes('<page n="')) return onePerPage(request);
   const concepts = idsOf("c", request).map((id) => ({
     id,
@@ -203,6 +204,13 @@ function onePerPage(request: string): Step[] {
   const concepts = all.filter(({ id }) => id !== onMap);
   const relied_on = idsOf("p", request).map((pid) => ({ pid, concept: concepts[0]?.id ?? null }));
   return [3000, JSON.stringify({ matched, concepts, links, earlier, relied_on })];
+}
+
+/** Writes a Concept from the first of these pages. */
+function ownVersion(request: string): Step[] {
+  const n = /<page n="(\d+)">/.exec(request)![1];
+  const concept = { name: `Another idea on page ${n}`, shows: `Can explain the other idea on page ${n}.`, parts: ["what it means", "where it is used"] };
+  return [3000, JSON.stringify(concept)];
 }
 
 /** The names, such as m1, that a request gives to the entries of a list. */

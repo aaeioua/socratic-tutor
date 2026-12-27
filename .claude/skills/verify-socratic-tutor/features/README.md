@@ -53,6 +53,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Delete a Concept](delete-a-concept.md): delete one with a confirmation, go on in its Thread, and bring it back.
 - [Merge two Concepts](merge-two-concepts.md): choose one to merge into another, change which Parts are the same, see the result first, and undo it.
 - [Split a Concept](split-a-concept.md): move some Parts to a new one, see both first, and undo it.
+- [Not the same](not-the-same.md): have a Chapter's version of a matched Concept be one of its own, and undo it.
 - [Due](due.md): when a mastered Concept is next to be reviewed, and the mark on one that is Due.
 - [Review](review.md): the line that offers a Review, its questions one Concept at a time, leaving it and going on.
 - [Report a reply](report-a-reply.md): say what is wrong with a reply, have the tutor check a judgement again, and export the reply.

@@ -12,6 +12,7 @@ import type { PartId } from "./policy";
 
 const MAX_MERGED = 2000;
 const MAX_SPLIT = 2000;
+const MAX_UNMATCHED = 2000;
 
 type Concept = Id<"concepts">;
 type Teaching = NonNullable<Doc<"threads">["before"]>;
@@ -27,6 +28,7 @@ export async function mergesIn(ctx: QueryCtx, project: Id<"projects">) {
     .query("concepts")
     .withIndex("by_split", (q) => q.eq("project", project).gt("split.from", undefined))
     .take(MAX_SPLIT);
+  const unmatched = await unmatchedIn(ctx, project);
   const merges = merged.map(({ _id, merged }) => ({ _id, ...sure(merged) }));
   const splits = halves.map(({ _id, split }) => ({ _id, ...sure(split) }));
   const into = new Map(merges.map((one) => [one._id, one.into]));
@@ -64,6 +66,7 @@ export async function mergesIn(ctx: QueryCtx, project: Id<"projects">) {
 
   return {
     isAnyMerged: merges.length > 0,
+    unmatched,
     conceptNow,
     partNow: (id: PartId) => last(same, id),
     holderNow,
@@ -72,8 +75,12 @@ export async function mergesIn(ctx: QueryCtx, project: Id<"projects">) {
     /** Whether a question was on a Concept as it is now. Which Part it was on isn't known of one from before the app kept that. */
     isOn: (id: Concept, { concept, part }: { concept: Concept; part?: PartId }) =>
       (part === undefined ? conceptNow(concept) : holderNow(concept, part)) === id,
-    /** When one was last merged into this one, by a time. */
-    mergedAt: (id: Concept, until = Infinity) => Math.max(0, ...merges.filter(({ into, at }) => into === id && at < until).map(({ at }) => at)),
+    /** When its pages last changed because one was merged into it or a Chapter's match was undone, by a time. */
+    pagesChangedAt: (id: Concept, until = Infinity) => {
+      const merged = merges.filter(({ into }) => into === id);
+      const apart = unmatched.filter(({ from }) => from === id);
+      return Math.max(0, ...[...merged, ...apart].map(({ at }) => at).filter((at) => at < until));
+    },
     /** What this one was split off, and when. */
     originOf: (id: Concept) => splits.find(({ _id }) => _id === id),
     /** Those that an answer on this one can count for: it is part of them, or they were split off it. */
@@ -89,6 +96,46 @@ export async function mergesIn(ctx: QueryCtx, project: Id<"projects">) {
   };
 }
 type Merges = Awaited<ReturnType<typeof mergesIn>>;
+
+/** The Concepts that the Learner said aren't the same as another, with that one and the Chapter that had been matched to it. */
+async function unmatchedIn(ctx: QueryCtx, project: Id<"projects">) {
+  const concepts = await ctx.db
+    .query("concepts")
+    .withIndex("by_unmatched", (q) => q.eq("project", project).gt("unmatched.from", undefined))
+    .take(MAX_UNMATCHED);
+  return concepts.map(({ _id, unmatched }) => ({ _id, ...sure(unmatched) }));
+}
+
+/**
+ * Tells what a Chapter means by a Concept that it isn't to be matched to, because the Learner said that its
+ * version isn't the same: that version. A half that was split off since isn't the same either. Once the Learner
+ * has merged the two, they are.
+ */
+export async function keptApartFrom(ctx: QueryCtx, project: Id<"projects">, chapter: Id<"chapters">) {
+  const { conceptNow, originOf, unmatched } = await mergesIn(ctx, project);
+  const apart = unmatched.filter((one) => one.chapter === chapter && !one.undone);
+  const isPartOf = (id: Concept, from: Concept, since: number): boolean => {
+    if (conceptNow(id) === conceptNow(from)) return true;
+    const origin = originOf(conceptNow(id));
+    return origin !== undefined && origin.at > since && isPartOf(origin.from, from, since);
+  };
+  return (id: Concept) =>
+    apart.find(({ _id, from, at }) => conceptNow(_id) !== conceptNow(id) && isPartOf(id, from, at))?._id;
+}
+
+/**
+ * The Chapters that were matched to a Concept: those that teach it besides the one it was found in first. One
+ * that came with a merge is no match, because that was the Learner's doing.
+ */
+export async function matchesOf(ctx: QueryCtx, { _id, project, quotes }: Doc<"concepts">) {
+  const { familyOf } = await mergesIn(ctx, project);
+  const ids = familyOf(_id);
+  const family = await Promise.all(ids.map(async (id) => sure(await ctx.db.get(id))));
+  // A half was found where the whole was. One whose "Not the same" was undone is a match again.
+  const found = family.filter(({ split, unmatched }) => !(split && ids.includes(split.from)) && !unmatched?.undone);
+  const own = new Set(found.map(({ quotes }) => quotes[0]?.chapter));
+  return [...new Set(quotes.map(({ chapter }) => chapter))].filter((id) => !own.has(id));
+}
 
 function last<One>(next: Map<One, One>, first: One) {
   let now = first;
