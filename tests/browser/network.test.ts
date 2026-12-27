@@ -68,6 +68,7 @@ test("over plain http from the network, the Learner signs in, adds a PDF, talks,
   await chooseFile(page, "Algebra.pdf", makePdf([words, [...words, cited]]));
   await waitForText(page, ", 1 Chapter");
   await press("button", "Read");
+  await press("button", "Original");
   await page.waitForSelector(`${PANEL} [aria-label="The book's page"][aria-busy=false] canvas`, SOON);
   await press("button", "Close the panel");
 
@@ -80,6 +81,8 @@ test("over plain http from the network, the Learner signs in, adds a PDF, talks,
   await vi.waitFor(async () => expect(await latestReply(page)).toContain("They match"), SOON);
   await waitForText(page, "Something's wrong with this reply");
   await page.locator("li[aria-label='Tutor'] .markdown button").click();
+  await press("button", "Read the page");
+  await press("button", "Original");
   await page.waitForSelector(`${PANEL} [aria-label='The cited lines'] > *`, SOON);
   expect(problems).toEqual([]);
 }, 200_000);
