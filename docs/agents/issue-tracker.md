@@ -24,7 +24,7 @@ Create a new file under `.scratch/<feature-slug>/` (creating the directory if ne
 
 Read the file at the referenced path. The user will normally pass the path or the issue number directly.
 
-Of the spec, read only the sections that the ticket's `Spec:` line names, and "Rules for every ticket split from this spec". `grep -n '^#' spec.md` gives their lines. Open any other section, ticket or source file when a step of the work needs it: a build session that reads the whole spec first fills its context before the work is done.
+Of the spec, read only the sections that the ticket's `Spec:` line names. `grep -n '^#' spec.md` gives their lines. The rules for every ticket are in `CODING_STANDARDS.md`. Open any other section, ticket or source file when a step of the work needs it: a build session that reads the whole spec first fills its context before the work is done.
 
 ## Wayfinding operations
 
