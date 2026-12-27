@@ -3,7 +3,6 @@ import type { Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import { linkCheck } from "./chapterConcepts";
 import { chaptersOf } from "./chapters";
 import {
   attempt,
@@ -18,6 +17,7 @@ import {
 } from "./jobs";
 import { sure } from "./checks";
 import type { Attempt } from "./jobs";
+import { isSame, linkCheck } from "./loops";
 import { PRIOR } from "./mastery";
 import { requireChapter, requireOwner, requireProject, requireThread } from "./owner";
 import schema, { problem } from "./schema";
@@ -102,14 +102,27 @@ export function conceptsOf(ctx: QueryCtx, project: Id<"projects">) {
     .take(MAX_CONCEPTS);
 }
 
-export function linksOf(ctx: QueryCtx, project: Id<"projects">) {
+/** The links on the map. */
+export async function linksOf(ctx: QueryCtx, project: Id<"projects">) {
+  return (await allLinksOf(ctx, project)).filter(({ gone }) => !gone);
+}
+
+/** Also those that are gone and may come back. */
+export function allLinksOf(ctx: QueryCtx, project: Id<"projects">) {
   return ctx.db
     .query("links")
     .withIndex("by_project", (q) => q.eq("project", project))
     .take(MAX_LINKS);
 }
 
-/** The links that need an idea from a Chapter, until its Concepts are found. */
+/** Those that lead to another Concept, not to an idea. Oldest first, if the links are. */
+export function betweenConcepts(links: Doc<"links">[]) {
+  return links.flatMap(({ prerequisite, ...link }) =>
+    "concept" in prerequisite ? [{ ...link, prerequisite: prerequisite.concept }] : [],
+  );
+}
+
+/** The links that need an idea from a Chapter, also those that are gone, until its Concepts are found. */
 function waitingFor(ctx: QueryCtx, chapter: Id<"chapters">) {
   return ctx.db
     .query("links")
@@ -316,24 +329,37 @@ export const finish = internalMutation({
       ids.push(id);
     }
 
-    const mayJoin = linkCheck(
-      (await linksOf(ctx, project)).flatMap(({ concept, prerequisite }) =>
-        "concept" in prerequisite ? [{ concept, prerequisite: prerequisite.concept }] : [],
-      ),
-    );
     const idOf = (one: Infer<typeof end>) => (typeof one === "number" ? sure(ids[one]) : one);
     const add = (link: Pick<Doc<"links">, "concept" | "prerequisite" | "reason" | "quote">) =>
       ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
     const foundFor = new Map(reliedOn.flatMap(({ links, concept }) => links.map((id) => [id, idOf(concept)])));
-    for (const { _id, concept } of await waitingFor(ctx, chapter)) {
+    const waiting = await waitingFor(ctx, chapter);
+    // One that the Learner removed gets its Concept too. So it isn't added again, and can still be brought back.
+    for (const { _id, concept } of waiting.filter(({ gone }) => gone)) {
       const found = foundFor.get(_id);
-      if (found && mayJoin(concept, found)) await ctx.db.patch(_id, { prerequisite: { concept: found } });
+      if (found && found !== concept) {
+        await ctx.db.patch(_id, { prerequisite: { concept: found } });
+        // An earlier stretch may have added it before it was known to be the same.
+        for (const one of betweenConcepts(await linksOf(ctx, project))) {
+          const isFromHere = one.addedBy === "app" && one._creationTime > job._creationTime;
+          if (isFromHere && isSame(one, { concept, prerequisite: found })) await ctx.db.delete(one._id);
+        }
+      } else if (found || next === undefined) await ctx.db.delete(_id);
+    }
+    const all = betweenConcepts(await allLinksOf(ctx, project));
+    const mayJoin = linkCheck(
+      all.filter(({ gone }) => !gone),
+      all.filter(({ gone }) => gone === "removed"),
+    );
+    for (const { _id, concept } of waiting.filter(({ gone }) => !gone)) {
+      const found = foundFor.get(_id);
+      if (found && mayJoin({ concept, prerequisite: found })) await ctx.db.patch(_id, { prerequisite: { concept: found } });
       // One that no Concept was found for may belong to the rest of the Chapter.
       else if (found || next === undefined) await ctx.db.delete(_id);
     }
     for (const link of links) {
       const [concept, needed] = [idOf(link.concept), idOf(link.prerequisite)];
-      if (mayJoin(concept, needed)) await add({ ...link, concept, prerequisite: { concept: needed } });
+      if (mayJoin({ concept, prerequisite: needed })) await add({ ...link, concept, prerequisite: { concept: needed } });
     }
     for (const { concept, chapter, section, idea, ...because } of earlier) {
       // Which of a started Chapter's Concepts it is can't be told here.

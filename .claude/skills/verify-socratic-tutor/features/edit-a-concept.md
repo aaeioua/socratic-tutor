@@ -1,6 +1,6 @@
 # Edit a Concept
 
-"Edit" in a Concept's details opens a screen in the right panel, beside the Thread, where the Learner renames the Concept and adds, rewords or removes its Parts. Each change is saved as it is made, holds for the tutor from the next message, and can be undone, the latest first, also days later. Answers are kept: those on a removed Part stay readable under "Removed Parts".
+"Edit" in a Concept's details opens a screen in the right panel, beside the Thread, where the Learner renames the Concept and adds, rewords or removes its Parts. What it needs is in [Change what a Concept needs](change-what-a-concept-needs.md). Each change is saved as it is made, holds for the tutor from the next message, and can be undone, the latest first, also days later. Answers are kept: those on a removed Part stay readable under "Removed Parts".
 
 ## Sub-features
 

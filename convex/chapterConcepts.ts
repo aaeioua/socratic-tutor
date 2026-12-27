@@ -1,7 +1,7 @@
 /**
  * What a model is asked about a Chapter, and what is made of its replies. The
- * model finds the Concepts. Where its quotes stand, which pages belong to a
- * Concept and which links fit together is worked out here.
+ * model finds the Concepts. Where its quotes stand and which pages belong to a
+ * Concept is worked out here.
  */
 import type { Id } from "./_generated/dataModel";
 import { fieldsIn, headingsOf, lettersOf, shortened, withChapters } from "./bookContents";
@@ -253,28 +253,6 @@ function placesIn(words: string, pages: BookPage[]) {
 /** Also without raised and lowered text's tags and LaTeX's commands, and with joined letters such as "ﬁ" apart. */
 function plainLetters(text: string) {
   return lettersOf(text.replaceAll(/<\/?su[bp]>|\\[a-z]+/gi, "").normalize("NFKD"));
-}
-
-/**
- * Says of one link after another whether it may join those on the map: not if it
- * would close a loop with them or repeats one. One that may counts for the next.
- */
-export function linkCheck(onMap: { concept: Id<"concepts">; prerequisite: Id<"concepts"> }[]) {
-  const needs = new Map<Id<"concepts">, Set<Id<"concepts">>>();
-  const add = (concept: Id<"concepts">, prerequisite: Id<"concepts">) =>
-    needs.set(concept, (needs.get(concept) ?? new Set()).add(prerequisite));
-  const isBuiltOn = (concept: Id<"concepts">, other: Id<"concepts">) => {
-    // A set goes on to what is added to it on the way, and holds each Concept once.
-    const seen = new Set([concept]);
-    for (const one of seen) for (const next of needs.get(one) ?? []) seen.add(next);
-    return seen.has(other);
-  };
-  for (const { concept, prerequisite } of onMap) add(concept, prerequisite);
-  return (concept: Id<"concepts">, prerequisite: Id<"concepts">) => {
-    if (needs.get(concept)?.has(prerequisite) || isBuiltOn(prerequisite, concept)) return false;
-    add(concept, prerequisite);
-    return true;
-  };
 }
 
 /** Asks for the few things that make up each Concept, one list for each. */

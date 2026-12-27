@@ -36,6 +36,7 @@ import type * as jobs from "../jobs.js";
 import type * as learnerModel from "../learnerModel.js";
 import type * as limits from "../limits.js";
 import type * as lookups from "../lookups.js";
+import type * as loops from "../loops.js";
 import type * as markers from "../markers.js";
 import type * as mastery from "../mastery.js";
 import type * as measures from "../measures.js";
@@ -106,6 +107,7 @@ declare const fullApi: ApiFromModules<{
   learnerModel: typeof learnerModel;
   limits: typeof limits;
   lookups: typeof lookups;
+  loops: typeof loops;
   markers: typeof markers;
   mastery: typeof mastery;
   measures: typeof measures;

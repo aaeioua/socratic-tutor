@@ -37,7 +37,7 @@ export function Concepts(props: {
     return (
       <article key={concept._id}>
         <BackButton to={concept.name} onClick={() => onEdit(false)} />
-        <EditConcept {...concept} />
+        <EditConcept {...concept} concepts={concepts} />
       </article>
     );
   }

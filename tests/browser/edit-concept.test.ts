@@ -87,6 +87,41 @@ test("a Concept is edited beside its Thread, and each edit can be undone after t
   await expect.poll(() => page.$(button("Undo"))).toBeNull();
 });
 
+test("what a Concept needs is found by typing, and loops are dealt with where it was added", async () => {
+  const page = await openSample("computer");
+  const add = async (typed: string, name: string) => {
+    await write(page, "Add a Concept that it needs", typed);
+    await page.locator(`ul[aria-label='Concepts found'] ${button(name)}`).click();
+  };
+  await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
+  await page.locator(button("Normal subgroups")).click();
+  await page.locator(button("Edit this Concept")).click();
+  await write(page, "Add a Concept that it needs", "nowhere");
+  await waitForText(page, "No other Concept has that in its name.");
+  await add("GROUPS factor", "Factor (quotient) groups");
+  await waitForText(page, "Now needs “Factor (quotient) groups”.");
+  await waitForText(page, "the app dropped its own link: “Factor (quotient) groups” no longer needs “Normal subgroups”.");
+
+  await page.locator(button("Normal subgroups")).click();
+  await page.locator(button("Factor (quotient) groups")).click();
+  await page.locator(button("Edit this Concept")).click();
+  await add("normal sub", "Normal subgroups");
+  await waitForText(page, "“Factor (quotient) groups” needs “Normal subgroups”, which needs “Factor (quotient) groups”.");
+
+  await page.locator(button("Factor (quotient) groups")).click();
+  await page.locator(button("All Concepts")).click();
+  await page.locator(button("Normal subgroups")).click();
+  await page.locator(button("Edit this Concept")).click();
+  await page.locator(button("Remove Factor (quotient) groups")).click();
+  await waitForText(page, "No longer needs “Factor (quotient) groups”.");
+  await page.locator(button("Undo")).click();
+  await waitForText(page, "Now needs “Factor (quotient) groups”.");
+  await page.locator(button("Undo")).click();
+  await expect.poll(() => page.$(button("Undo"))).toBeNull();
+  await page.locator(button("Normal subgroups")).click();
+  expect(await panel(page)).toMatch(/Leads to[^]*Factor \(quotient\) groups/);
+});
+
 test("on a phone, a long Part takes two lines, and nothing is wider than the screen", async () => {
   const page = await openSample("phone");
   await page.locator(button("Open the book and Concepts")).click();

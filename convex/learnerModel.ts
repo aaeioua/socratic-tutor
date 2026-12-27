@@ -71,6 +71,8 @@ export const get = query({
     removed: v.array(v.object({ id: part, text: v.string(), results })),
     // The edit that can be undone now.
     lastEdit: v.optional(v.object({ _id: v.id("log"), change })),
+    // The links that the app dropped for the last edit or undo, because they would have closed a loop.
+    dropped: v.array(v.object({ concept: v.id("concepts"), prerequisite: v.id("concepts") })),
   }),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
@@ -85,6 +87,7 @@ export const get = query({
           _id, at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy,
         }));
     const last = lastEditIn(log);
+    const latest = changesIn(log).at(-1);
     const corrections = log.flatMap(({ _id, at, entry }) =>
       entry.type === "correction" ? [{ _id, at, says: entry.says }] : [],
     );
@@ -101,6 +104,10 @@ export const get = query({
         .map(([id, text]) => ({ id, text, results: resultsOn(id) }))
         .filter(({ results }) => results.length > 0),
       lastEdit: last && { _id: last._id, change: last.change },
+      dropped:
+        latest && "dropped" in latest
+          ? latest.dropped.map(({ concept, prerequisite }) => ({ concept, prerequisite }))
+          : [],
     };
   },
 });

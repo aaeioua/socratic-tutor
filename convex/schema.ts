@@ -53,12 +53,27 @@ const partId = v.string();
 // Among a Concept's Parts, from 0.
 const place = v.number();
 
+/** What a Concept needs. */
+const prerequisite = v.union(
+  v.object({ concept: v.id("concepts") }),
+  // An idea from a section of a Chapter whose Concepts haven't been found yet.
+  v.object({ chapter: v.id("chapters"), section: v.string(), idea: v.string() }),
+);
+const linkChange = {
+  link: v.id("links"),
+  prerequisite,
+  // The app's own links that would have closed a loop, so it dropped them.
+  dropped: v.array(v.object({ link: v.id("links"), concept: v.id("concepts"), prerequisite: v.id("concepts") })),
+};
+
 /** What an edit changes on a Concept. With what there was before, so that it can be taken back. */
 export const change = v.union(
   v.object({ does: v.literal("rename"), from: v.string(), to: v.string() }),
   v.object({ does: v.literal("reword"), part: partId, from: v.string(), to: v.string() }),
   v.object({ does: v.literal("add"), part: partId, text: v.string(), place }),
   v.object({ does: v.literal("remove"), part: partId, text: v.string(), place }),
+  v.object({ does: v.literal("link"), ...linkChange }),
+  v.object({ does: v.literal("unlink"), ...linkChange }),
 );
 
 /** The ways in which the Learner's message can be judged. */
@@ -407,14 +422,14 @@ export default defineSchema({
     project: v.id("projects"),
     // The Concept that needs the Prerequisite.
     concept: v.id("concepts"),
-    prerequisite: v.union(
-      v.object({ concept: v.id("concepts") }),
-      // An idea from a section of a Chapter whose Concepts haven't been found yet.
-      v.object({ chapter: v.id("chapters"), section: v.string(), idea: v.string() }),
-    ),
+    prerequisite,
+    // Both are empty if the Learner added it.
     reason: v.string(),
     quote: v.string(),
     addedBy: v.union(v.literal("app"), v.literal("learner")),
+    // It isn't on the map any more, but an undo can bring it back: the Learner removed it,
+    // so no Chapter adds it again, or the app dropped it until it closes no loop any more.
+    gone: v.optional(v.union(v.literal("removed"), v.literal("dropped"))),
   })
     .index("by_project", ["project"])
     // Finds the links that wait for a Chapter's Concepts.

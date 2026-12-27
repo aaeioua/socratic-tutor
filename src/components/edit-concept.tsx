@@ -8,19 +8,21 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
+import { ConceptPicker } from "@/components/concept-picker";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 import { useRename } from "@/lib/use-rename";
 import { cn } from "@/lib/utils";
 
 type LastEdit = NonNullable<FunctionReturnType<typeof api.learnerModel.get>["lastEdit"]>;
+type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 
 const BOX =
   "field-sizing-content w-full resize-none rounded-md border border-input bg-background px-3 py-2 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
-/** Where the Learner changes a Concept's name and Parts. Each change is saved as it is made. */
-export function EditConcept(props: { _id: Id<"concepts">; name: string; status: string; parts: { id: string; text: string }[] }) {
-  const { _id: concept, name, status, parts } = props;
+/** Where the Learner changes a Concept's name, its Parts and what it needs. Each change is saved as it is made. */
+export function EditConcept(props: Concept & { concepts: Concept[] }) {
+  const { _id: concept, name, status, parts, concepts } = props;
   const nameId = useId();
   const rename = useMutation(api.conceptEdits.rename);
   const reword = useMutation(api.conceptEdits.reword);
@@ -62,9 +64,66 @@ export function EditConcept(props: { _id: Id<"concepts">; name: string; status: 
           If you add a Part, this Concept goes back to learning until you pass it.
         </p>
       )}
-      <LastEdit concept={concept} />
+      <Prerequisites {...props} />
+      <LastEdit concept={concept} concepts={concepts} />
     </>
   );
+}
+
+function Prerequisites({ _id: concept, needs, needsAhead, concepts }: Concept & { concepts: Concept[] }) {
+  const add = useMutation(api.conceptEdits.addPrerequisite);
+  const remove = useMutation(api.conceptEdits.removePrerequisite);
+  const dropped = useQuery(api.learnerModel.get, { concept })?.dropped ?? [];
+  const needed = [
+    ...concepts
+      .filter(({ _id }) => needs.includes(_id))
+      .map(({ _id, name }) => ({ key: _id, name, from: undefined, prerequisite: { concept: _id } })),
+    ...needsAhead.map((ahead) => ({
+      key: `${ahead.section} ${ahead.idea}`,
+      name: ahead.idea,
+      from: ahead.section,
+      prerequisite: ahead,
+    })),
+  ];
+
+  return (
+    <>
+      <h3 className="mt-6 mb-2 font-semibold">Needs</h3>
+      {needed.length === 0 && <p className="text-muted-foreground">Nothing on your map.</p>}
+      <ul className="space-y-2">
+        {needed.map(({ key, name, from, prerequisite }) => (
+          <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="min-w-0 flex-1 wrap-anywhere">
+              {name} {from && <span className="text-sm text-muted-foreground">from {from}</span>}
+            </p>
+            <ActionButton
+              act={() => remove({ concept, prerequisite })}
+              otherwise="It couldn't be removed. Try again."
+              label={`Remove ${name}`}
+            >
+              <X />
+            </ActionButton>
+          </li>
+        ))}
+      </ul>
+      {dropped.map((link) => (
+        <p key={`${link.concept} ${link.prerequisite}`} role="status" className="mt-2 text-sm wrap-anywhere">
+          That would have gone round in a circle, so the app dropped its own link: “{nameIn(concepts, link.concept)}” no
+          longer needs “{nameIn(concepts, link.prerequisite)}”.
+        </p>
+      ))}
+      <ConceptPicker
+        label="Add a Concept that it needs"
+        concepts={concepts.filter(({ _id }) => _id !== concept && !needs.includes(_id))}
+        pick={(prerequisite) => add({ concept, prerequisite })}
+        otherwise="It couldn't be added. Try again."
+      />
+    </>
+  );
+}
+
+function nameIn(concepts: Concept[], id: Id<"concepts">) {
+  return concepts.find(({ _id }) => _id === id)?.name;
 }
 
 /** A text that is saved when the Learner leaves its box or presses Enter. Escape puts back what was there. */
@@ -152,14 +211,14 @@ function Problem({ text }: { text: string }) {
 }
 
 /** The edit that can be undone now. It stays in view below the boxes, which it mustn't move. */
-function LastEdit({ concept }: { concept: Id<"concepts"> }) {
+function LastEdit({ concept, concepts }: { concept: Id<"concepts">; concepts: Concept[] }) {
   const last = useQuery(api.learnerModel.get, { concept })?.lastEdit;
   const undo = useMutation(api.conceptEdits.undo);
   if (!last) return null;
   return (
     <div className="sticky bottom-0 mt-6 flex flex-wrap items-center gap-2 border-t bg-background py-3 text-sm">
       <p role="status" className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
-        {wordsFor(last.change)}
+        {wordsFor(last.change, concepts)}
       </p>
       <ActionButton act={() => undo({ concept, edit: last._id })} otherwise="That couldn't be undone. Try again.">
         Undo
@@ -168,7 +227,7 @@ function LastEdit({ concept }: { concept: Id<"concepts"> }) {
   );
 }
 
-function wordsFor(change: LastEdit["change"]) {
+function wordsFor(change: LastEdit["change"], concepts: Concept[]) {
   switch (change.does) {
     case "rename":
       return `Renamed. It was “${change.from}”.`;
@@ -178,5 +237,13 @@ function wordsFor(change: LastEdit["change"]) {
       return `Part added: “${change.text}”.`;
     case "remove":
       return `Part removed: “${change.text}”.`;
+    case "link":
+      return `Now needs “${nameOfNeeded(change.prerequisite, concepts)}”.`;
+    case "unlink":
+      return `No longer needs “${nameOfNeeded(change.prerequisite, concepts)}”.`;
   }
+}
+
+function nameOfNeeded(one: Extract<LastEdit["change"], { does: "link" }>["prerequisite"], concepts: Concept[]) {
+  return "idea" in one ? one.idea : nameIn(concepts, one.concept);
 }

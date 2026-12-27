@@ -442,8 +442,7 @@ test("what the Learner edits while a Chapter is read stays, on a Concept that it
 
   const thread = await app.start(rings);
   await app.reaches(thread, "finding");
-  await vi.advanceTimersByTimeAsync(500);
-  expect(fetch).toHaveBeenCalledTimes(1);
+  await app.until(async () => vi.mocked(fetch).mock.calls.length, (asked) => asked === 1);
   await app.learner.mutation(api.conceptEdits.rename, { concept, name: "Symmetries" });
   await app.learner.mutation(api.conceptEdits.removePart, { concept, part: first!.id });
   const [edited] = await app.concepts(project);
@@ -584,6 +583,78 @@ test("an idea that waited goes if its Concept would close a loop, and comes befo
   await app.reaches(await app.start(rings), "found");
 
   expect(await app.needs(project)).toEqual({ X: [], F: ["X"], G: ["F"] });
+});
+
+/** What the Learner does to what a Concept needs. Concepts are found by their names. */
+async function editorOf(app: ReturnType<typeof learnerApp>, project: Id<"projects">, name: string) {
+  const idOf = async (one: string) => (await app.concepts(project)).find((concept) => concept.name === one)!._id;
+  const concept = await idOf(name);
+  const { conceptEdits, learnerModel } = api;
+  return {
+    add: async (needed: string) =>
+      app.learner.mutation(conceptEdits.addPrerequisite, { concept, prerequisite: await idOf(needed) }),
+    remove: async (needed: string) =>
+      app.learner.mutation(conceptEdits.removePrerequisite, { concept, prerequisite: { concept: await idOf(needed) } }),
+    removeIdea: (idea: string) =>
+      app.learner.mutation(conceptEdits.removePrerequisite, {
+        concept,
+        prerequisite: { idea, section: "2.1 Definition of a ring" },
+      }),
+    async undo() {
+      const { lastEdit } = await app.learner.query(learnerModel.get, { concept });
+      await app.learner.mutation(conceptEdits.undo, { concept, edit: lastEdit!._id });
+    },
+  };
+}
+
+test("an idea that the Learner removed isn't added again by its Chapter, and comes back as its Concept", async () => {
+  const app = learnerApp();
+  const { project, rings } = await withWaiting(app, { "a set with laws": ["c1", "c2"], "not taught": ["c2"] });
+  const [f, g] = [await editorOf(app, project, "F"), await editorOf(app, project, "G")];
+  await f.removeIdea("a set with laws");
+  await g.removeIdea("not taught");
+  expect(await app.needs(project)).toEqual({ F: [], G: ["ahead: a set with laws"] });
+  app.answerWith(
+    // The Chapter teaches F too, and says itself that it needs the new one.
+    finds([concept("c1", "X", 6)], [must("c1", "F")], [], {
+      matched: [again("F", 5)],
+      reliedOn: { "a set with laws": "c1", "not taught": null },
+    }),
+    partsFor(1),
+  );
+
+  await app.reaches(await app.start(rings), "found");
+
+  expect(await app.needs(project)).toEqual({ X: [], F: [], G: ["X"] });
+  await f.undo();
+  await g.undo();
+  expect(await app.needs(project)).toEqual({ X: [], F: ["X"], G: ["X"] });
+});
+
+test("a link that the Learner removed isn't added again for an idea that turns out to be the same", async () => {
+  const app = learnerApp();
+  const { project, rings } = await withWaiting(app, { "the first": ["c2"] });
+  const g = await editorOf(app, project, "G");
+  await g.add("F");
+  await g.remove("F");
+  app.answerWith(
+    finds([concept("c1", "X", 6)], [], [], { matched: [again("F", 5)], reliedOn: { "the first": "F" } }),
+    partsFor(1),
+  );
+  await app.reaches(await app.start(rings), "found");
+  expect(await app.needs(project)).toEqual({ X: [], F: [], G: [] });
+});
+
+test("a link that the Learner added stays, and a later Chapter's that would close a loop with it isn't added", async () => {
+  const app = learnerApp();
+  const { project, rings } = await withWaiting(app, { "the first": ["c2"] });
+  await (await editorOf(app, project, "F")).add("G");
+  app.answerWith(
+    finds([concept("c1", "X", 6)], [], [], { matched: [again("F", 5)], reliedOn: { "the first": "F" } }),
+    partsFor(1),
+  );
+  await app.reaches(await app.start(rings), "found");
+  expect(await app.needs(project)).toEqual({ X: [], F: ["G"], G: [] });
 });
 
 test("the app's own marks are taken out of the book before a model reads it", async () => {
@@ -769,6 +840,26 @@ test("a Chapter too long for one request is read in stretches, each matched agai
     ["F", []],
     ["G", [rings]],
   ]);
+});
+
+test("a removed idea stays away if only a later stretch says which Concept of the first one it is", async () => {
+  const app = learnerApp();
+  const { project, source, rings } = await withWaiting(app, { "a set with laws": ["c1"] });
+  const f = await editorOf(app, project, "F");
+  await f.removeIdea("a set with laws");
+  await app.lengthen(source, { 5: 80_000, 6: 80_000, 7: 80_000, 8: 80_000 });
+  app.answerWith(
+    finds([definition], [must("c1", "F")], [], { matched: [again("F", 6)], reliedOn: { "a set with laws": null } }),
+    partsFor(1),
+    finds([ideal], [], [], { reliedOn: { "a set with laws": "Rings" } }),
+    partsFor(1),
+  );
+
+  await app.reaches(await app.start(rings), "found");
+
+  expect(await app.needs(project)).toEqual({ Rings: [], Ideals: [], F: [], G: [] });
+  await f.undo();
+  expect(await app.needs(project)).toEqual({ Rings: [], Ideals: [], F: ["Rings"], G: [] });
 });
 
 test("after a restart, the stretches of a long Chapter that were done aren't read again", async () => {
