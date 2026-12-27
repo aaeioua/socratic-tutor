@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { withResult } from "./mastery";
-import { after, DEFAULT_STEPS, KINDS, moveFor, nextPart } from "./policy";
+import type { Id } from "./_generated/dataModel";
+import { after as leftAfter, DEFAULT_STEPS, KINDS, moveFor, nextPart } from "./policy";
 import type { Asked, Kind, Lead, OpenQuestion, PartState, State } from "./policy";
 
 const leads: Lead[] = ["learner", "tutor"];
@@ -13,7 +14,14 @@ function concept(lead: Lead, ...states: PartState[]): State {
   return { ...DEFAULT_STEPS, lead, status: "learning", estimate: 0.2, parts, asked, onWord: [], askedBack: false, opening: false };
 }
 
+const message = "message" as Id<"messages">;
+const reply = "reply" as Id<"messages">;
+type Turn = Parameters<typeof leftAfter>[1];
+/** What a message and the reply to it leave behind, whatever their IDs are. */
+const after = (state: State, turn: Omit<Turn, "message" | "reply">) => leftAfter(state, { message, reply, ...turn });
+
 const first: OpenQuestion = {
+  id: "first",
   part: "a",
   root: "Is N normal?",
   question: "Is N normal?",
@@ -47,15 +55,17 @@ describe.each(leads)("with the %s leading", (lead) => {
     expect(after(asked, { kind: "right", answer: "Yes, its index is 2." })).toEqual({
       askedBack: false,
       result: {
+        questionId: "first",
         part: "a",
         question: "Is N normal?",
         answer: "Yes, its index is 2.",
+        answerFrom: [message],
         kind: "right",
         outcome: "pass",
         justTaught: false,
         helped: false,
       },
-      ending: { part: "a", question: "Is N normal?", by: "answer" },
+      ending: { questionId: "first", part: "a", question: "Is N normal?", by: "answer" },
     });
   });
 
@@ -65,6 +75,7 @@ describe.each(leads)("with the %s leading", (lead) => {
     expect(moveFor(helped, "right")).toEqual({ does: "ask_afresh", part: 0, unfinished: "Is N normal?" });
     expect(after(helped, { kind: "right", answer: "Two.", asked: another }).open).toEqual({
       ...first,
+      id: reply,
       root: another.question,
       question: another.question,
       expects: another.expects,
@@ -79,7 +90,7 @@ describe.each(leads)("with the %s leading", (lead) => {
   test("the reason is asked for once, then given", () => {
     expect(moveFor(asked, "right_no_reason")).toEqual({ does: "ask_reason" });
     const { open, result } = after(asked, { kind: "right_no_reason", answer: "Yes.", asked: smaller });
-    expect(open).toEqual({ ...first, askedWhy: true, answered: "Yes." });
+    expect(open).toEqual({ ...first, askedWhy: true, answered: "Yes.", answerFrom: [message] });
     expect(result).toBeUndefined();
 
     const waiting = withOpen(asked, open);
@@ -192,15 +203,17 @@ describe.each(leads)("with the %s leading", (lead) => {
       explained: "a",
       taught: "a",
       result: {
+        questionId: "first",
         part: "a",
         question: "Is N normal?",
         answer: "Just tell me",
+        answerFrom: [message],
         kind: "wants_answer",
         outcome: "not_counted",
         justTaught: false,
         helped: false,
       },
-      ending: { part: "a", question: "Is N normal?", by: "just_tell_me" },
+      ending: { questionId: "first", part: "a", question: "Is N normal?", by: "just_tell_me" },
     });
   });
 
@@ -398,10 +411,12 @@ describe("what a question gives", () => {
   test("an answer to a hint's smaller question also names the question first asked", () => {
     const { open } = after(start, { kind: "partial", answer: "Maybe.", asked: smaller });
     expect(after(withOpen(start, open), { kind: "wrong", answer: "Three." }).result).toEqual({
+      questionId: "first",
       part: "a",
       root: "Is N normal?",
       question: smaller.question,
       answer: "Three.",
+      answerFrom: [message],
       kind: "wrong",
       outcome: "miss",
       justTaught: false,
@@ -523,7 +538,7 @@ describe("once a Concept is mastered", () => {
     expect(moveFor(nearly("tutor"), "right")).toEqual({ does: "confirm", next: { to: "next_concept", part: 1 } });
     const left = after(nearly("tutor"), { kind: "right", answer: "Yes.", asked: { ...another, part: 1 } });
     expect(left).toMatchObject({ movesOn: true, result: { part: "a", outcome: "pass" } });
-    expect(left.open).toEqual({ ...first, part: "y", root: another.question, question: another.question, expects: another.expects });
+    expect(left.open).toEqual({ ...first, id: reply, part: "y", root: another.question, question: another.question, expects: another.expects });
   });
 
   test("a question there without the number of its Part is on the one that was meant", () => {

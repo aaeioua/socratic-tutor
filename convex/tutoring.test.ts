@@ -91,6 +91,9 @@ test("a result can be read without its Thread", async () => {
       helped: true,
       model: "claude-exact-1",
       message: (await app.read()).at(-1)!._id,
+      // The reply that first asked it.
+      questionId: (await app.read())[1]!._id,
+      answerFrom: [(await app.read()).at(-2)!._id],
     },
   ]);
 });
@@ -117,7 +120,7 @@ test("a pass in another Thread meanwhile doesn't change what this one's reply di
   await app.t.run(async (ctx) => {
     const { owner, project, concept } = (await ctx.db.get(app.thread))!;
     const answered = { question: "Why?", answer: "Because.", kind: "right", outcome: "pass", model: FAKE_MODEL } as const;
-    const entry = { type: "result", part: "part-b", ...answered } as const;
+    const entry = { type: "result" as const, part: "part-b", questionId: "q", answerFrom: [], ...answered };
     await ctx.db.insert("log", { owner, project, concept: concept!, at: Date.now(), entry });
   });
   await app.replyEnds();

@@ -82,9 +82,10 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
   const results = await resultsOf(ctx, history.messages);
   // What went before the last restart was kept as it stood then.
   const withdrawn = await questionsWithdrawn(ctx, thread.project);
-  const before = (history.restart?.questions ?? []).map(({ question, went }) => ({
+  const before = (history.restart?.questions ?? []).map(({ question, questionId, went }) => ({
     question,
-    went: withdrawn.has(question) ? undefined : went,
+    questionId,
+    went: questionId !== undefined && withdrawn.has(questionId) ? undefined : went,
   }));
   const starts = history.messages.filter(({ role }) => role === "learner").map(({ n }) => n);
 
@@ -139,13 +140,15 @@ async function resultsOf(ctx: QueryCtx, messages: Doc<"messages">[]) {
 
 /** Each question once, those from before the last restart first, with how it went if that is known by now. */
 function askedBefore(before: AskedBefore[], replies: Doc<"messages">[], results: Result[]): AskedBefore[] {
-  const asked = new Map(before.map(({ question, went }) => [question, went]));
+  const asked = new Map(before.map((one) => [one.question, one]));
   for (const { role, sent } of replies) {
     const question = role === "tutor" ? askedIn(sent)?.question : undefined;
-    if (question !== undefined && !asked.has(question)) asked.set(question, undefined);
+    if (question !== undefined && !asked.has(question)) asked.set(question, { question });
   }
-  for (const { root, question, kind, outcome } of results) {
-    for (const one of [root, question]) if (one !== undefined && asked.has(one)) asked.set(one, { kind, outcome });
+  for (const { root, question, questionId, kind, outcome } of results) {
+    for (const one of [root, question]) {
+      if (one !== undefined && asked.has(one)) asked.set(one, { question: one, questionId, went: { kind, outcome } });
+    }
   }
-  return [...asked].map(([question, went]) => ({ question, went }));
+  return [...asked.values()];
 }

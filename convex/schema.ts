@@ -133,6 +133,8 @@ const teaching = {
   stays: v.optional(v.literal(true)),
   openQuestion: v.optional(
     v.object({
+      // policy.ts says how it is made.
+      id: v.string(),
       part: partId,
       // The question first asked, which a hint's smaller question must not replace.
       root: v.string(),
@@ -148,6 +150,8 @@ const teaching = {
       answered: v.optional(v.string()),
       // An answer with a gap from a photo that the tutor has asked about, until it is judged.
       withGap: v.optional(v.string()),
+      // The messages that those two came from.
+      answerFrom: v.optional(v.array(v.id("messages"))),
       // Asked straight after an explanation of this Part.
       justTaught: v.boolean(),
       // Its one result is in the log already, because that of a wrong answer is logged at once.
@@ -316,7 +320,10 @@ export default defineSchema({
     // What the Learner wrote in those, and the questions with how they went, for the next restart.
     wrote: v.array(v.string()),
     // Without how it went if nothing had come of a question by then.
-    questions: v.array(v.object({ question: v.string(), went: v.optional(v.object({ kind, outcome })) })),
+    // The ID is there with how it went: that of the question whose result says so.
+    questions: v.array(
+      v.object({ question: v.string(), questionId: v.optional(v.string()), went: v.optional(v.object({ kind, outcome })) }),
+    ),
     // The Concept whose pages are in the text, and which those are.
     pagesOf: v.optional(v.id("concepts")),
     given: v.optional(v.array(givenPage)),
@@ -334,10 +341,15 @@ export default defineSchema({
       v.object({
         type: v.literal("result"),
         part: partId,
+        // The ID that the question had while it was open.
+        questionId: v.string(),
         // The question first asked, if the one answered was only a step towards it.
         root: v.optional(v.string()),
         question: v.string(),
         answer: v.string(),
+        // The Learner's messages that it is made of, oldest first. Those of a deleted Thread are gone,
+        // and one from before the app kept them may have none.
+        answerFrom: v.array(v.id("messages")),
         // How the answer was judged.
         kind,
         outcome,
@@ -372,6 +384,7 @@ export default defineSchema({
       v.object({
         type: v.literal("ending"),
         part: partId,
+        questionId: v.string(),
         // The question first asked.
         question: v.string(),
         // In the last two cases the tutor explained the Part in full.

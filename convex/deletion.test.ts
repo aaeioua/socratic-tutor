@@ -54,7 +54,7 @@ async function fill(ctx: MutationCtx, name: string) {
   const message = await db.insert("messages", { ...said, n: 2, role: "tutor" });
   await db.insert("restarts", { owner, thread, from: 1, text: "", wrote: [], questions: [] });
   const answered = { question: "What is it?", answer: "A set.", kind: "wrong", outcome: "miss", model: "fake-1", message } as const;
-  await db.insert("log", { owner, project, concept, at: 0, entry: { type: "result", part: parts[0]!.id, ...answered } });
+  await db.insert("log", { owner, project, concept, at: 0, entry: { type: "result", part: parts[0]!.id, questionId: "q", answerFrom: [message], ...answered } });
   const flagged = { reasons: [], reply: { shown: "Hi", sent: "Hi" }, turnsBefore: [], request: { system: "", messages: [] } };
   await db.insert("flaggedReplies", { owner, project, message, ...flagged });
   return { project, source, chapter, concept, thread, message };
@@ -175,7 +175,7 @@ test("the Learner is told how much a Project holds, and nobody else is", async (
   const answered = { question: "What is it?", answer: long, kind: "wrong", outcome: "miss", model: "fake-1" } as const;
   for (let at = 1; at <= 25; at++) {
     await t.run(async ({ db }) => {
-      await db.insert("log", { owner, project, concept, at, entry: { type: "result", part: "a", ...answered } });
+      await db.insert("log", { owner, project, concept, at, entry: { type: "result", part: "a", questionId: "q", answerFrom: [], ...answered } });
       await db.insert("log", { owner, project, concept, at, entry: { type: "correction", says: "i_know_this", parts: [] } });
     });
   }

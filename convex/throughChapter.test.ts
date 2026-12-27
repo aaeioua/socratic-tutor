@@ -435,7 +435,8 @@ describe("a new Thread", () => {
       for (let n = 1; n <= 100; n++) {
         const question = `Question ${n}.`;
         const message = await ctx.db.insert("messages", { ...reply, n: 1000 + n, asked: { concept, question } });
-        const result = { type: "result", part: part!.id, question, answer: "So.", kind: "right", outcome: "not_counted", model: "none", message } as const;
+        const about = { type: "result" as const, part: part!.id, questionId: question, question, answer: "So.", answerFrom: [] };
+        const result = { ...about, kind: "right" as const, outcome: "not_counted" as const, model: "none", message };
         await ctx.db.insert("log", { owner, project, concept, at: n, entry: result });
       }
     });

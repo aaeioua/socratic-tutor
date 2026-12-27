@@ -345,6 +345,8 @@ export async function recordTurn(
     ...turn,
     kind: judged?.kind,
     answer: message.shown,
+    message: message._id,
+    reply: reply._id,
   });
   const on = movesOn ? sure(next)._id : concept._id;
   await ctx.db.patch(thread._id, {
@@ -391,8 +393,8 @@ async function withdrawMisjudged(ctx: MutationCtx, { thread: id, disputes }: Doc
   return result;
 }
 
-function isAbout({ part, root, question }: Pick<Result, "part" | "root" | "question">, open: OpenQuestion) {
-  return part === open.part && (root ?? question) === open.root;
+function isAbout({ questionId }: Pick<Result, "questionId">, open: OpenQuestion) {
+  return questionId === open.id;
 }
 
 /**
@@ -400,7 +402,7 @@ function isAbout({ part, root, question }: Pick<Result, "part" | "root" | "quest
  * reply, so if the question is still open, no later answer to it counts, also if their
  * last message is edited.
  */
-export async function withdrawMisread(ctx: MutationCtx, thread: Doc<"threads">, result: Pick<Result, "part" | "root" | "question"> & Pick<Doc<"log">, "_id" | "concept">) {
+export async function withdrawMisread(ctx: MutationCtx, thread: Doc<"threads">, result: Pick<Result, "questionId"> & Pick<Doc<"log">, "_id" | "concept">) {
   await withdraw(ctx, result, "misread");
   const uncounted = (open?: OpenQuestion) => (open && isAbout(result, open) ? { ...open, missed: false, replySeen: "to_answer" as const } : open);
   await ctx.db.patch(thread._id, {

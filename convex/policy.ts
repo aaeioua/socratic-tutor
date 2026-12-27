@@ -4,6 +4,7 @@
  * model or the time. The words for the model are in tutorPrompt.ts, and the rules
  * for what the results amount to in mastery.ts.
  */
+import type { Id } from "./_generated/dataModel";
 import { sure } from "./checks";
 import { withResult } from "./mastery";
 import type { Standing } from "./mastery";
@@ -42,7 +43,11 @@ export type PartId = string;
 /** "shown" was explained to the Learner, and "shaky" was asked about without a pass that still holds. */
 export type PartState = "untouched" | "shown" | "shaky" | "passed";
 
+type MessageId = Id<"messages">;
+
 export type OpenQuestion = {
+  // Stays the same through hints and rewordings. It is that of the reply that first asked it, unless the question is older than that.
+  id: string;
   part: PartId;
   // The question first asked, which a hint's smaller question must not replace.
   root: string;
@@ -59,6 +64,8 @@ export type OpenQuestion = {
   answered?: string;
   // An answer with a gap from a photo that the tutor has asked about, until it is judged.
   withGap?: string;
+  // The Learner's messages that `answered` and `withGap` came from, oldest first.
+  answerFrom?: MessageId[];
   // Asked straight after an explanation of this Part.
   justTaught: boolean;
   // It has given its one result already, because that of a wrong answer is logged at once.
@@ -147,11 +154,14 @@ export type Outcome = "pass" | "miss" | "not_counted";
 
 /** What a question gives for the log. */
 export type Result = {
+  questionId: string;
   part: PartId;
   // The question first asked, if the answer is to a hint's smaller one.
   root?: string;
   question: string;
   answer: string;
+  // The Learner's messages that it is made of, oldest first.
+  answerFrom: MessageId[];
   kind: Kind;
   outcome: Outcome;
   // Asked straight after an explanation of its Part.
@@ -164,6 +174,7 @@ export type Result = {
 
 /** How a question ended, also one that had given its result before. */
 export type Ending = {
+  questionId: string;
   part: PartId;
   // The one first asked.
   question: string;
@@ -300,6 +311,9 @@ type Turn = {
   kind?: Kind;
   // What the Learner wrote.
   answer: string;
+  // That message, and the reply to it.
+  message: MessageId;
+  reply: MessageId;
   // The question that the reply ends on.
   asked?: Asked;
   // The Learner stopped the reply, so it asks nothing new.
@@ -343,18 +357,18 @@ function sinceEdit(open: OpenQuestion, kind?: Kind): OpenQuestion {
   return { ...open, replySeen: ASIDES.has(kind) ? undefined : "to_answer" };
 }
 
-function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: Turn): Left {
+function leftBy(state: State, { kind: judged, answer, message, reply, asked, stopped = false }: Turn): Left {
   const { open, askedBack, review } = state;
   const newAsked = stopped || endsReview(state, judged) ? undefined : asked;
   if (!judged) {
     // Nobody knows what help the reply gave, so the answer to come isn't one without help.
-    const from = open ?? (newAsked && started(state, newAsked, review?.part));
+    const from = open ?? (newAsked && started(state, reply, newAsked, review?.part));
     return { askedBack, open: from && { ...from, ...inWords(newAsked), helped: true } };
   }
 
   const kind = settled(judged, open);
   const move = moveFor(state, judged);
-  const result = open && resultOf(open, kind, answer, move);
+  const result = open && resultOf(open, kind, { answer, message }, move);
   const onNext = {
     // A Review never comes back to a question that is done with, also if it hasn't asked the next one yet.
     ...((!stopped || review) && movesOn(move) && { movesOn: true as const }),
@@ -363,7 +377,7 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
   // Where a new question belongs.
   const on = onNext.movesOn ? { ...state, ...sure(state.next), open: undefined } : state;
   const askAnew = (more: Partial<OpenQuestion> = {}) =>
-    newAsked ? { ...started(on, newAsked, "part" in move ? move.part : undefined), ...more } : undefined;
+    newAsked ? { ...started(on, reply, newAsked, "part" in move ? move.part : undefined), ...more } : undefined;
   // In a Review, the next Concept's question comes straight after what was explained of this one.
   if ((move.does === "tell" || move.does === "explain_in_full") && move.next) {
     return { askedBack: false, open: askAnew(partAfter(move.next)), explained: open?.part, result, ...onNext };
@@ -375,9 +389,9 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "ask_afresh":
       return { askedBack: false, open: askAnew(), result };
     case "ask_reason":
-      return { askedBack: false, open: { ...sure(open), askedWhy: true, answered: wholeAnswer(sure(open), answer), withGap: undefined } };
+      return { askedBack: false, open: { ...sure(open), askedWhy: true, answered: wholeAnswer(sure(open), answer), withGap: undefined, answerFrom: messagesOf(sure(open), message) } };
     case "ask_gap":
-      return { askedBack, open: open && { ...open, withGap: together(open.withGap, answer) } };
+      return { askedBack, open: open && { ...open, withGap: together(open.withGap, answer), answerFrom: messagesOf(open, message) } };
     case "give_reason": {
       const next = askAnew(partAfter(move.next));
       return { askedBack: false, open: next && withTaught(next, open?.part), explained: open?.part, result, ...onNext };
@@ -386,7 +400,7 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "hint": {
       const tries = (open?.tries ?? 0) + 1;
       const missed = open !== undefined && (open.missed || result !== undefined);
-      const step = { tries, helped: true, missed, answered: undefined, withGap: undefined };
+      const step = { tries, helped: true, missed, answered: undefined, withGap: undefined, answerFrom: undefined };
       if (open) return { askedBack: false, open: { ...open, ...inWords(newAsked), ...step }, result };
       return { askedBack: false, open: askAnew(step) };
     }
@@ -394,7 +408,10 @@ function leftBy(state: State, { kind: judged, answer, asked, stopped = false }: 
     case "explain_first":
     case "explain_why": {
       const again = move.does === "explain_first" && open && !stopped ? newQuestion(open) : undefined;
-      const next = askAnew() ?? again;
+      const put = askAnew() ?? again;
+      // After explaining first, a question on the same Part is the open one put again, also in other words.
+      const isAgain = move.does === "explain_first" && open && put?.part === open.part;
+      const next = isAgain ? { ...put, id: open.id, ...(open.replySeen && { replySeen: open.replySeen }) } : put;
       const part = open?.part ?? next?.part ?? state.parts[move.part ?? -1]?.id;
       return { askedBack: false, open: next && withTaught(next, part), explained: part, result };
     }
@@ -445,15 +462,17 @@ function endsReview(state: State, kind?: Kind) {
 }
 
 /** The one result of a question, if this message is what gives it. */
-function resultOf(open: OpenQuestion, kind: Kind, answer: string, { does }: Move): Result | undefined {
+function resultOf(open: OpenQuestion, kind: Kind, { answer, message }: Pick<Turn, "answer" | "message">, { does }: Move): Result | undefined {
   if (open.missed) return undefined;
   const outcome = outcomeOf(open, kind, does);
   if (!outcome) return undefined;
   return {
+    questionId: open.id,
     part: open.part,
     ...(open.question !== open.root && { root: open.root }),
     question: open.question,
     answer: wholeAnswer(open, answer),
+    answerFrom: messagesOf(open, message),
     kind,
     outcome,
     justTaught: open.justTaught,
@@ -467,6 +486,10 @@ function wholeAnswer({ answered, withGap }: OpenQuestion, answer: string) {
   return together(answered, withGap, answer);
 }
 
+function messagesOf({ answerFrom = [] }: OpenQuestion, message: MessageId) {
+  return [...answerFrom, message];
+}
+
 function together(...texts: (string | undefined)[]) {
   return texts.filter((text) => text !== undefined).join("\n\n");
 }
@@ -475,7 +498,7 @@ function together(...texts: (string | undefined)[]) {
 function endingOf(state: State, judged?: Kind): Ending | undefined {
   const { open } = state;
   const by = open && judged && ENDS[moveFor(state, judged).does];
-  return by && { part: open.part, question: open.root, by };
+  return by && { questionId: open.id, part: open.part, question: open.root, by };
 }
 
 /** A wrong answer is logged at once, and anything else only when it closes the question. */
@@ -501,11 +524,11 @@ function isPass(kind: Kind, { helped, justTaught, replySeen }: OpenQuestion) {
 }
 
 /** The start of a question that the reply asks, on the Part it names, else the one that was meant. */
-function started(state: State, { part, ...asked }: Asked, meant?: number): OpenQuestion {
+function started(state: State, id: string, { part, ...asked }: Asked, meant?: number): OpenQuestion {
   const { parts, open, taught } = state;
   const named = part === undefined ? undefined : parts[part]?.id;
-  const id = named ?? parts[meant ?? -1]?.id ?? open?.part ?? sure(parts[nextPart(state) ?? 0]).id;
-  return withTaught(newQuestion({ part: id, root: asked.question, ...asked }), taught);
+  const on = named ?? parts[meant ?? -1]?.id ?? open?.part ?? sure(parts[nextPart(state) ?? 0]).id;
+  return withTaught(newQuestion({ id, part: on, root: asked.question, ...asked }), taught);
 }
 
 /** An explanation explains its own Part, and no other. */
@@ -513,9 +536,9 @@ function withTaught(question: OpenQuestion, taught?: PartId): OpenQuestion {
   return { ...question, justTaught: question.part === taught };
 }
 
-function newQuestion({ part, root, question, expects }: Pick<OpenQuestion, "part" | "root" | "question" | "expects">) {
+function newQuestion({ id, part, root, question, expects }: Pick<OpenQuestion, "id" | "part" | "root" | "question" | "expects">) {
   const fresh = { tries: 0, helped: false, askedWhy: false, justTaught: false, missed: false };
-  return { part, root, question, expects, ...fresh } satisfies OpenQuestion;
+  return { id, part, root, question, expects, ...fresh } satisfies OpenQuestion;
 }
 
 /** The words of a question that goes on from the open one. */

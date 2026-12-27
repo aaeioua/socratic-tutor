@@ -7,7 +7,6 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { isTaught } from "./bookList";
 import { before, countingOf, lastEdit, wordsOfRemoved } from "./edits";
-import { messageFor } from "./history";
 import { standingFrom } from "./mastery";
 import type { Standing } from "./mastery";
 import { requireConcept, requireConceptOrDeleted, requireOwner } from "./owner";
@@ -162,7 +161,7 @@ export async function resultFrom(ctx: QueryCtx, reply: Doc<"messages">) {
   const { concept, part: id, outcome, withdrawn } = logged;
   const text = await wordsOfPart(ctx, concept, id);
   if (text === undefined) return undefined;
-  const hadPhoto = (await isFromPhoto(ctx, reply, logged.answer)) ? (true as const) : undefined;
+  const hadPhoto = (await isFromPhoto(ctx, logged.answerFrom)) ? (true as const) : undefined;
   return { concept, part: text, outcome, withdrawn, hadPhoto };
 }
 
@@ -174,35 +173,10 @@ async function wordsOfPart(ctx: QueryCtx, id: Id<"concepts">, part: PartId) {
   return now ? now.text : wordsOfRemoved(changesIn(await logOn(ctx, concept))).get(part);
 }
 
-/** Whether a photo came with the answer that this reply gave a result for. */
-export async function isFromPhoto(ctx: QueryCtx, reply: Doc<"messages">, answer: string) {
-  const message = await messageFor(ctx, reply);
-  if (message.photos) return true;
-  // The message may only give the reason, or fill a gap. policy.ts puts the messages before it that belong to the answer in front.
-  let rest = withoutLast(answer, message.shown);
-  if (rest === undefined) return false;
-  const earlier = ctx.db
-    .query("messages")
-    .withIndex("by_thread", (q) => q.eq("thread", reply.thread).lt("n", message.n))
-    .order("desc");
-  let isPart = false;
-  for await (const { role, shown, photos, judged } of earlier) {
-    if (role === "tutor") {
-      // The reply asked for the rest of the answer. An aside in between may have the same words.
-      isPart = judged?.kind === "right_no_reason" || judged?.kind === "unreadable";
-      continue;
-    }
-    if (!isPart || (rest !== shown && !rest.endsWith(`\n\n${shown}`))) continue;
-    if (photos) return true;
-    rest = withoutLast(rest, shown);
-    if (rest === undefined) return false;
-  }
-  return false;
-}
-
-/** What an answer has in front of the last of its messages, if anything. */
-function withoutLast(answer: string, last: string) {
-  return answer === last ? undefined : answer.slice(0, -`\n\n${last}`.length);
+/** Whether a photo came with any of the messages that an answer is made of. */
+export async function isFromPhoto(ctx: QueryCtx, answerFrom: Id<"messages">[]) {
+  const messages = await Promise.all(answerFrom.map((id) => ctx.db.get(id)));
+  return messages.some((message) => message?.photos !== undefined);
 }
 
 /** What the log got from a reply, if anything. */
@@ -276,7 +250,7 @@ export async function questionsWithdrawn(ctx: QueryCtx, project: Id<"projects">)
     .take(MAX_ENTRIES);
   const withdrawn = log.flatMap(({ entry }) => (entry.type === "withdrawal" && entry.by !== "edit" ? [entry.result] : []));
   const results = await Promise.all(withdrawn.map((id) => ctx.db.get(id)));
-  return new Set(results.flatMap((one) => (one?.entry.type === "result" ? [one.entry.root, one.entry.question] : [])));
+  return new Set(results.flatMap((one) => (one?.entry.type === "result" ? [one.entry.questionId] : [])));
 }
 
 /** Whether an answer starts with these words as a model may copy them, or the reason that was given after it does. */

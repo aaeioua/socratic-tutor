@@ -99,7 +99,7 @@ export const photoWasMisread = mutation({
     const owner = await requireOwner(ctx);
     const reply = await requireMessage(ctx, owner, args.reply);
     const result = await resultOf(ctx, reply._id);
-    if (!result || !(await isFromPhoto(ctx, reply, result.answer))) {
+    if (!result || !(await isFromPhoto(ctx, result.answerFrom))) {
       throw new ConvexError({ code: "NO_PHOTO_RESULT", message: "There is no result here that came from a photo." });
     }
     if (result.withdrawn) {

@@ -171,7 +171,7 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
     const { _id, owner, project, parts } = concept;
     for (const question of askedBefore) {
       const answered = { question, answer: "(in another Thread)", kind: "right", outcome: "not_counted", model: "none" } as const;
-      const entry = { type: "result", part: parts[0]!.id, ...answered } as const;
+      const entry = { type: "result" as const, part: parts[0]!.id, questionId: question, answerFrom: [], ...answered };
       await ctx.db.insert("log", { owner, project, concept: _id, at: 0, entry });
     }
     if (notStarted) {
@@ -275,7 +275,7 @@ async function makeDue({ db }: MutationCtx, review: Reviewed[]) {
     const add = (daysAgo: number, entry: Doc<"log">["entry"]) =>
       db.insert("log", { owner, project, concept, at: Date.now() - daysAgo * DAY_MS, entry });
     for (const question of asked) {
-      await add(300, { type: "result", part: id, question, answer: "(in another Thread)", kind: "right", outcome: "pass", model: "none" });
+      await add(300, { type: "result", part: id, questionId: question, answerFrom: [], question, answer: "(in another Thread)", kind: "right", outcome: "pass", model: "none" });
     }
     // The first one is the longest Due.
     await add(DUE_AFTER + 50 - i, { type: "correction", says: "i_know_this", parts: [id] });

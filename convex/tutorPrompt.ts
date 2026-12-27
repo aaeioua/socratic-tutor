@@ -126,7 +126,7 @@ ${JUDGING}
 "misjudged" is always false here.`;
 
 /** A question from an older message, with how it went if anything came of it. */
-export type AskedBefore = { question: string; went?: Pick<Result, "kind" | "outcome"> };
+export type AskedBefore = { question: string; questionId?: string; went?: Pick<Result, "kind" | "outcome"> };
 
 /**
  * What takes the place of a long Thread's older messages. Tried in
