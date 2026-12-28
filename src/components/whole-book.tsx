@@ -11,6 +11,7 @@ import { AskDialog } from "@/components/ask-dialog";
 import { ProblemText } from "@/components/problem";
 import { Button } from "@/components/ui/button";
 import { counted } from "@/lib/counted";
+import { nothingToLose } from "@/lib/unsaved";
 
 type Book = FunctionReturnType<typeof api.wholeBook.get>;
 type Progress = NonNullable<Book["pages"]["progress"]>;
@@ -18,7 +19,7 @@ type Progress = NonNullable<Book["pages"]["progress"]>;
 /** What the Learner can have done for a whole book at once, or how far that is. A button with nothing left to do isn't there. */
 export function WholeBook({ source }: { source: Id<"sources"> }) {
   const book = useQuery(api.wholeBook.get, { source });
-  const countPages = useMutation(api.wholeBook.countPages);
+  const count = useMutation(api.wholeBook.countPages);
   const readPages = useMutation(api.wholeBook.readPages);
   const findConcepts = useMutation(api.wholeBook.findConcepts);
   const [isAsking, setIsAsking] = useState(false);
@@ -28,8 +29,8 @@ export function WholeBook({ source }: { source: Id<"sources"> }) {
   const mustCount = book !== undefined && book.pages.left === undefined && book.pages.problem === undefined;
   useEffect(() => {
     // If that can't be asked for, the question shows why.
-    if (mustCount) countPages({ source }).catch(() => setHasTried(true));
-  }, [mustCount, countPages, source]);
+    if (mustCount) nothingToLose(count({ source })).catch(() => setHasTried(true));
+  }, [mustCount, count, source]);
   if (!book) return null;
 
   const { pages, chapters } = book;
@@ -72,7 +73,7 @@ export function WholeBook({ source }: { source: Id<"sources"> }) {
               isReady={pages.left !== undefined && pages.left > 0}
               onOpen={async (isOpen) => {
                 setIsAsking(isOpen);
-                if (isOpen) await countPages({ source });
+                if (isOpen) await nothingToLose(count({ source }));
               }}
               act={() => readPages({ source })}
             >
