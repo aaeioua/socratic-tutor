@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SyntheticEvent } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { PageMarks } from "@/components/concept-marks";
 import { PageText } from "@/components/page-text";
 import { AgainNote, ReadPageAgain } from "@/components/read-again";
 import { Button } from "@/components/ui/button";
@@ -103,6 +104,7 @@ export function Book({ source, name, pageCount, page: asked, cited, onTurn }: Bo
         </div>
       ) : (
         <PageDrawing
+          source={source}
           pdf={pdf}
           page={page}
           cited={citedHere}
@@ -151,6 +153,7 @@ const MOST_DOTS = 16_000_000;
 const MOST_TIMES = 3;
 
 function PageDrawing(props: {
+  source: Id<"sources">;
   pdf?: PDFDocumentProxy;
   page: number;
   cited?: Cited;
@@ -158,7 +161,7 @@ function PageDrawing(props: {
   canEnlarge: boolean;
   onFail: (page: number) => void;
 }) {
-  const { pdf, page, cited, canEnlarge, onFail } = props;
+  const { source, pdf, page, cited, canEnlarge, onFail } = props;
   const holder = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -253,7 +256,7 @@ function PageDrawing(props: {
   return (
     <div className="relative flex min-h-0 flex-1">
       {/* Always with its scroll bar. Coming and going, it would change the width. */}
-      <div ref={scroller} className="min-w-0 flex-1 overflow-y-scroll p-4 max-md:p-2">
+      <div ref={scroller} className="min-w-0 flex-1 overflow-y-scroll py-4 pr-4 pl-9 max-md:py-2 max-md:pr-2 thumb:pl-11">
         {drawn === undefined && (
           <p role="status" className="text-muted-foreground">
             Opening the book…
@@ -271,6 +274,7 @@ function PageDrawing(props: {
               !isDrawn && "opacity-30 transition-opacity delay-300",
             )}
           />
+          {isDrawn && <PageMarks source={source} page={page} scale={width / drawn.width} />}
           {isDrawn && lines && lines.length > 0 && (
             // Blended as one, so that lines that touch don't darken each other.
             <div

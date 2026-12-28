@@ -1,6 +1,6 @@
 # Book
 
-The Learner reads a Source's original pages in the right panel, beside the Thread. A large book opens as fast as a small one. On a phone the book opens as text, with the original one tap away. A Markdown or text file opens as typeset text, one Chapter at a time. An EPUB opens as its own pages, one at a time. A web page opens as the copy that was saved of it.
+The Learner reads a Source's original pages in the right panel, beside the Thread. A large book opens as fast as a small one. On a phone the book opens as text, with the original one tap away. A Markdown or text file opens as typeset text, one Chapter at a time. An EPUB opens as its own pages, one at a time. A web page opens as the copy that was saved of it. Beside each of them, a mark shows where a Concept is introduced and how the Learner stands with it.
 
 ## Sub-features
 
@@ -14,6 +14,7 @@ The Learner reads a Source's original pages in the right panel, beside the Threa
 - `book-headings` reads a Markdown or text file, and goes to one of its headings.
 - `book-epub` reads an EPUB's own pages, goes on to the next, follows a link in the book and comes back.
 - `book-web` reads the saved copy of a web page, and shows where a link in it leads.
+- `book-marks` shows a mark wherever a Concept is introduced, opens the Concept and comes back to the same place.
 
 ## How to get to it (user POV)
 
@@ -42,6 +43,8 @@ Preconditions:
 - **A web page.** This fetches one from Wikipedia. Run `$V click link "Add a Source"`, `$V fill "Or paste the address of a web page" "https://en.wikipedia.org/wiki/Quotient_group"`, `$V click button "Add the page"`, `$V wait "Web page, 1 Chapter" 60`, `$V click button "Read"`, `$V wait "Saved on"`, `sleep 2` and `$V look`. Prints `link "https://en.wikipedia.org/wiki/Quotient_group"`.
 - **To a heading in it.** Run `$V pick "Go to a heading" "Complex integer roots"`, `sleep 1` and `$V proof book-web`. The picture shows that heading at the top, a circle with coloured points and typeset maths.
 - **A link in it.** Run `$V eval 'document.querySelector("iframe").contentDocument.querySelector("a").click()'`, `$V wait "https://en.wikipedia.org/wiki/Mathematics"` and `$V look`. Prints `link "Open"` and `button "Close the link"`.
+- **Marks beside a page.** Run `$V resize 1400 900`, `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"`, `$V fill "Page number" 76`, `$V press Enter`, `$V click button "Lagrange's Theorem: Not started"`, `$V click button "I know this"`, `$V wait "Mastered on your own word."`, `$V click button "The book"`, `sleep 1`, `$V proof book-marks` and `$V look`. Prints `textbox "Page number" value="76"` and `button "Lagrange's Theorem: Mastered"`. The picture shows a green mark with a tick left of the page beside Theorem 6.10, and two empty circles.
+- **Marks beside an EPUB.** Run `$V project "Marks"`, `$V click link "Add a Source"`, `$V choose "$($V epub Marked)"`, `$V wait "EPUB, 2 Chapters"`, `$V click button "Start Groups"`, `$V wait "on your map." 60`, `$V click link "Marked EPUB"`, `$V click button "Read"`, `$V wait "Next page"`, `sleep 1`, `$V proof book-marks-epub` and `$V look`. Prints `button "Idea on page 1: Not started"`. The picture shows a mark left of the text, beside its first line.
 
 ## Gotchas
 

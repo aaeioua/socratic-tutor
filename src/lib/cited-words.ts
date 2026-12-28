@@ -6,8 +6,8 @@ export type Leaf<Node> = { node?: Node; text: string };
 /** The part of a text, from one sign up to another, that belongs to the cited words. */
 export type Marked<Node> = { node: Node; from: number; to: number };
 
-/** Where the words of a Citation stand. As on the server, only their letters and digits count. */
-export function findWords<Node>(leaves: Leaf<Node>[], words: string): Marked<Node>[] {
+/** Where the words of a Citation stand, or those that a text ends with. As on the server, only their letters and digits count. */
+export function findWords<Node>(leaves: Leaf<Node>[], words: string, isAtEnd = false): Marked<Node>[] {
   const wanted = lettersIn(words).letters;
   let letters = "";
   const all = leaves.map(({ node, text }) => {
@@ -16,7 +16,8 @@ export function findWords<Node>(leaves: Leaf<Node>[], words: string): Marked<Nod
     letters += own.letters;
     return { node, text, places: own.places, start };
   });
-  const from = wanted === "" ? -1 : letters.indexOf(wanted);
+  const start = isAtEnd ? letters.length - wanted.length : 0;
+  const from = wanted === "" ? -1 : letters.indexOf(wanted, start);
   if (from === -1) return [];
   const to = from + wanted.length;
   return all.flatMap(({ node, text, places, start }) => {

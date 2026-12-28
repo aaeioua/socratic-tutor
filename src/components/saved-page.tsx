@@ -5,6 +5,7 @@ import { useLayoutEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { PageOrigin } from "../../convex/savedCopy";
+import { TextMarks } from "@/components/concept-marks";
 import { Frame, headingInCopy, leavesOf, LinkBar, mark, pieceOf, useCopy } from "@/components/copy-frame";
 import { GoTo } from "@/components/go-to";
 import type { Entry } from "@/components/go-to";
@@ -111,7 +112,13 @@ export function SavedPage({ source, name, origin, isReady, place: asked, cited, 
             </Button>
           </div>
         )}
-        {copy && <Frame title="The saved page" copy={copy} onReady={setFrame} onLink={setAddress} />}
+        {copy && (
+          // With the space around the page in its frame, the strip is as wide as beside a text.
+          <div className="relative pl-5 thumb:pl-7">
+            <Frame title="The saved page" copy={copy} onReady={setFrame} onLink={setAddress} />
+            {frame && <TextMarks source={source} first={1} last={last} beside={frame} frame={frame} />}
+          </div>
+        )}
       </div>
       {address !== undefined && <LinkBar address={address} onClose={() => setAddress(undefined)} />}
     </div>

@@ -54,6 +54,11 @@ function shownOutcome({ outcome, withdrawn }: Pick<Result, "outcome" | "withdraw
   return withdrawn ? WITHDRAWN : OUTCOME[outcome];
 }
 
+/** The same in words alone. */
+export function statusLabel({ status, isDue }: { status: ConceptDetails["status"]; isDue: boolean }) {
+  return `${STATUS[status].text}${isDue ? ", Due" : ""}`;
+}
+
 /** Where a Concept stands, with a mark if it is Due. That takes nothing away from its status. */
 export function StatusText({ status, isDue }: { status: ConceptDetails["status"]; isDue: boolean }) {
   const { text, colour } = STATUS[status];

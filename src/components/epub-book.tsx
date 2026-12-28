@@ -6,6 +6,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { sure } from "../../convex/checks";
+import { TextMarks } from "@/components/concept-marks";
 import { Frame, headingInCopy, leavesOf, LinkBar, mark, pieceOf, useCopy } from "@/components/copy-frame";
 import type { BookPlace } from "@/components/copy-frame";
 import { GoTo } from "@/components/go-to";
@@ -159,7 +160,13 @@ function Reader({ source, name, contents, pages, place, cited, onMove }: ReaderP
             </Button>
           </div>
         )}
-        {copy && <Frame key={page.first} title="The book's page" copy={copy} onReady={setFrame} onLink={setAddress} onGo={onGo} />}
+        {copy && (
+          // With the space around the page in its frame, the strip is as wide as beside a text.
+          <div className="relative pl-5 thumb:pl-7">
+            <Frame key={page.first} title="The book's page" copy={copy} onReady={setFrame} onLink={setAddress} onGo={onGo} />
+            {frame && <TextMarks source={source} first={page.first} last={page.last} beside={frame} frame={frame} />}
+          </div>
+        )}
         {frame && after && (
           <div className="px-6 pb-6 max-md:px-4">
             <Button variant="outline" onClick={() => goTo(after.first)}>

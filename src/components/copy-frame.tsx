@@ -243,7 +243,7 @@ export function mark(piece: HTMLElement, words: string) {
   };
 }
 
-/** The texts and formulas of a piece, with the letters that its Markdown has for each. */
+/** The texts and formulas of a piece, in a copy or as the app sets it, with the letters that its Markdown has for each. */
 export function leavesOf(parent: Node): Leaf<Text | Element>[] {
   // In a cell of a table, the Markdown has no numbers.
   const isNumbered = isElement(parent) && parent.localName === "ol" && !parent.closest("td, th");
@@ -251,7 +251,8 @@ export function leavesOf(parent: Node): Leaf<Text | Element>[] {
   return [...parent.childNodes].flatMap((child): Leaf<Text | Element>[] => {
     if (isText(child)) return [{ node: child, text: child.data }];
     if (!isElement(child)) return [];
-    const latex = child.getAttribute("data-latex");
+    // The app's own typesetting has the letters more than once, and keeps the LaTeX with them.
+    const latex = child.getAttribute("data-latex") ?? (child.classList.contains("katex") ? (child.querySelector("annotation")?.textContent ?? "") : null);
     if (latex !== null) return [{ node: child, text: latex }];
     if (child.localName === "img") return [{ node: child, text: pictureOf(child.getAttribute("alt")) }];
     // The words may have it, but here the browser writes it.

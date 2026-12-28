@@ -32,11 +32,13 @@ export function Concepts(props: {
   chapter?: ChapterShown;
   chosen?: Id<"concepts">;
   isEditing: boolean;
+  /** Where the details lead back to, if that isn't the Chapter or all the Concepts. */
+  backTo?: string;
   onChoose: (concept?: Id<"concepts">) => void;
   onEdit: (isEditing: boolean) => void;
   onShowAll: () => void;
 }) {
-  const { sources, chapter, chosen, isEditing, onChoose, onEdit, onShowAll } = props;
+  const { sources, chapter, chosen, isEditing, backTo, onChoose, onEdit, onShowAll } = props;
   const concepts = useQuery(api.concepts.list, { project: props.project });
   const [view, chooseView] = useConceptsView();
   // A phone has no room for the map.
@@ -57,7 +59,7 @@ export function Concepts(props: {
       <Details
         {...concept}
         concepts={concepts}
-        backTo={chapter?.title ?? "All Concepts"}
+        backTo={backTo ?? chapter?.title ?? "All Concepts"}
         onChoose={onChoose}
         onEdit={() => onEdit(true)}
       />

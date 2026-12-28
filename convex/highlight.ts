@@ -3,8 +3,11 @@
  * place but are sorted from top to bottom, across columns. LiteParse's own text has
  * the same letters in reading order, so the words are found there first.
  */
+import { sure } from "./checks";
 import { lettersIn, locate } from "./citations";
 import { wordsIn } from "./pageReading";
+import { placeIn } from "./quotePlaces";
+import type { QuotePlace } from "./quotePlaces";
 import type { Doc } from "./_generated/dataModel";
 
 type Piece = Doc<"positions">["items"][number];
@@ -41,6 +44,41 @@ export function piecesWith(words: string, page: Pick<Doc<"pages">, "text" | "vis
   return paragraph === undefined ? [] : linesOf(paragraph, placed);
 }
 
+/**
+ * The piece of text that a Concept's quote begins in, from where it stands in the page's texts. If only another
+ * text than LiteParse's has it, that is the piece that the same letters, or else the most of its words, are in.
+ */
+export function pieceAt(places: QuotePlace[], page: Pick<Doc<"pages">, "text">, pieces: Piece[]): Piece | undefined {
+  const { letters } = lettersIn(page.text);
+  const placed = inReadingOrder(letters, pieces);
+  // Where the very words are is surer than where another text says that they would be.
+  const surestFirst = places.toSorted((a, b) => Number(b.text === page.text) - Number(a.text === page.text));
+  for (const place of surestFirst) {
+    const own = placeIn(place, page.text);
+    const [first] = own ? between(...own, placed) : [];
+    if (first) return first;
+  }
+  for (const { text, start, end } of places) {
+    const { places: signs } = lettersIn(text);
+    const [begin, finish] = [sure(signs[start]), sure(signs[end - 1]) + 1];
+    const line = mostAlike(text.slice(begin, finish), linesOf(paragraphAt(text, begin, finish), placed));
+    if (line) return line;
+  }
+  return undefined;
+}
+
+/** The line of a paragraph from which on the words are, as far as each is still there. They may go on in the next line. */
+function mostAlike(words: string, lines: Piece[]) {
+  const wanted = new Set(wordsIn(words));
+  const shared = lines.map((_, i) => {
+    const near = lines.slice(i, i + 2).flatMap(({ text }) => wordsIn(text));
+    return new Set(near.filter((word) => wanted.has(word))).size;
+  });
+  const most = Math.max(...shared);
+  // Of two that have the same words with the line after them, the later one has them itself.
+  return most > 0 ? lines[shared.lastIndexOf(most)] : lines[0];
+}
+
 function between(start: number, end: number, placed: Placed[]) {
   return placed.filter((one) => one.start < end && one.end > start).map(({ piece }) => piece);
 }
@@ -49,7 +87,10 @@ function between(start: number, end: number, placed: Placed[]) {
 function paragraphWith(words: string, text: string) {
   const place = locate(text, words);
   if (!place) return undefined;
-  const [start, end] = place;
+  return paragraphAt(text, ...place);
+}
+
+function paragraphAt(text: string, start: number, end: number) {
   const next = text.indexOf("\n\n", end);
   return text.slice(Math.max(0, text.lastIndexOf("\n\n", start)), next < 0 ? undefined : next);
 }

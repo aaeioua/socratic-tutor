@@ -11,6 +11,7 @@ import { locate } from "../../convex/citations";
 import { headingsIn, plainTitle } from "../../convex/headings";
 import { MOST_PIECES } from "../../convex/kinds";
 import { BookText } from "@/components/book-text";
+import { TextMarks } from "@/components/concept-marks";
 import { GoTo } from "@/components/go-to";
 import type { Contents, Entry } from "@/components/go-to";
 import { NotFound } from "@/components/quote";
@@ -116,23 +117,26 @@ function Reader({ source, name, place, contents, stretches, cited, onMove }: Rea
         // So that the keyboard can scroll it.
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A region that scrolls has to take the focus.
         tabIndex={0}
-        className="relative min-h-0 flex-1 overflow-y-auto bg-background p-6 outline-none max-md:p-4"
+        className="relative min-h-0 flex-1 overflow-y-auto bg-background py-6 pr-6 outline-none max-md:py-4 max-md:pr-4"
       >
-        {!pieces && (
-          <p role="status" className="text-muted-foreground">
-            Opening the text…
-          </p>
-        )}
-        {pieces?.map(({ n, text }) => (
-          <section key={n} data-piece={n} className="pb-4">
-            <Piece text={text} words={isFound && n === cited.page ? cited.words : undefined} />
-          </section>
-        ))}
-        {pieces && after && (
-          <Button variant="outline" onClick={() => goTo(after.first)}>
-            Read on
-          </Button>
-        )}
+        <div className="relative pl-9 thumb:pl-11">
+          {!pieces && (
+            <p role="status" className="text-muted-foreground">
+              Opening the text…
+            </p>
+          )}
+          {pieces?.map(({ n, text }) => (
+            <section key={n} data-piece={n} className="pb-4">
+              <Piece text={text} words={isFound && n === cited.page ? cited.words : undefined} />
+            </section>
+          ))}
+          {pieces && after && (
+            <Button variant="outline" onClick={() => goTo(after.first)}>
+              Read on
+            </Button>
+          )}
+          {pieces && <TextMarks source={source} {...stretch} beside={pieces} />}
+        </div>
       </div>
     </div>
   );

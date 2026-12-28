@@ -44,7 +44,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Page reading](page-reading.md): follow the closer reading of a started Chapter's pages, a pause, the pages that may have errors, and having a page or a Chapter read again.
 - [Find Concepts again](find-again.md): have a Chapter's Concepts looked for again, what stays and what goes, and what it says afterwards.
 - [The whole book](whole-book.md): read every page closely and find every Chapter's Concepts, how far that is, and stopping it.
-- [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page. Read a text by its headings, an EPUB by its own pages, and the saved copy of a web page.
+- [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page. Read a text by its headings, an EPUB by its own pages, and the saved copy of a web page. Press the mark of a Concept beside any of them.
 - [Threads](threads.md): start, list, reopen, read back a long one, rename, and delete.
 - [Replies](replies.md): text that appears as it is written, a closed page, stopping, crashes, failures, maths, code and links.
 - [Edit the last message](edit-last-message.md): change it, and have the tutor reply again in place of the old reply.

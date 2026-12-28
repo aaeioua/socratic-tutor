@@ -262,7 +262,7 @@ export function pageOf(ctx: QueryCtx, source: Id<"sources">, n: number) {
 }
 
 /** The pieces of text on a page, as LiteParse found them. */
-async function piecesOn(ctx: QueryCtx, source: Id<"sources">, page: number) {
+export async function piecesOn(ctx: QueryCtx, source: Id<"sources">, page: number) {
   const positions = await ctx.db
     .query("positions")
     .withIndex("by_source", (q) => q.eq("source", source).eq("page", page))

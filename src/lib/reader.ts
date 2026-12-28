@@ -48,6 +48,8 @@ type Panel = {
   openConcepts: (chapter?: ChapterShown) => void;
   /** Shows the details of one Concept. */
   openConcept: (concept: Id<"concepts">) => void;
+  /** The same over the open book, which is there again as it was when the Learner goes back. */
+  openConceptFromBook: (concept: Id<"concepts">) => void;
   /** Puts the book and the Concepts away. */
   closePanel: () => void;
 };
@@ -57,6 +59,7 @@ const PanelContext = createContext<Panel>({
   openCitation: () => undefined,
   openConcepts: () => undefined,
   openConcept: () => undefined,
+  openConceptFromBook: () => undefined,
   closePanel: () => undefined,
 });
 

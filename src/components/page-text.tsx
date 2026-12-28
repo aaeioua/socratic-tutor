@@ -6,6 +6,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { sure } from "../../convex/checks";
 import { BookText } from "@/components/book-text";
+import { TextMarks } from "@/components/concept-marks";
 import { NotFound, TextNote } from "@/components/quote";
 import type { Cited } from "@/lib/reader";
 
@@ -28,20 +29,29 @@ export function PageText(props: { source: Id<"sources">; page: number; cited?: C
   }, [isHere, cited]);
 
   return (
-    <div ref={scroller} role="document" aria-label="The page's text" className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-background p-4">
-      {page === undefined && (
-        <p role="status" className="text-muted-foreground">
-          Opening the page…
-        </p>
-      )}
-      {page === null && <p>This page&apos;s text hasn&apos;t been read yet. You can see the page itself under Original.</p>}
-      {page && (
-        <>
-          <TextNote state={page.state} />
-          {cited && !page.cited && <NotFound />}
-          {page.text.trim() === "" ? <p>No text was found on this page.</p> : <BookText text={page.text} words={page.cited?.words} />}
-        </>
-      )}
+    <div ref={scroller} role="document" aria-label="The page's text" className="min-h-0 flex-1 overflow-y-auto bg-background py-4 pr-4">
+      <div className="relative space-y-4 pl-9 thumb:pl-11">
+        {page === undefined && (
+          <p role="status" className="text-muted-foreground">
+            Opening the page…
+          </p>
+        )}
+        {page === null && <p>This page&apos;s text hasn&apos;t been read yet. You can see the page itself under Original.</p>}
+        {page && (
+          <>
+            <TextNote state={page.state} />
+            {cited && !page.cited && <NotFound />}
+            {page.text.trim() === "" ? (
+              <p>No text was found on this page.</p>
+            ) : (
+              <div data-piece={n}>
+                <BookText text={page.text} words={page.cited?.words} />
+              </div>
+            )}
+            <TextMarks source={source} first={n} last={n} beside={page} />
+          </>
+        )}
+      </div>
     </div>
   );
 }
