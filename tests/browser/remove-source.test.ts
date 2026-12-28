@@ -30,7 +30,9 @@ async function open(device: "computer" | "phone" = "computer"): Promise<{ page: 
 /** Waits for the one file in a folder, once all of it is there, and takes it away. */
 async function downloaded(folder: string, size: number) {
   const whole = () => fs.readdirSync(folder).map((name) => ({ name, size: fs.statSync(path.join(folder, name)).size }));
-  await expect.poll(whole, { timeout: 20_000 }).toEqual([{ name: expect.any(String) as string, size }]);
+  // Chrome can have written all of it before it gives the file its name.
+  const named = expect.not.stringMatching(/\.crdownload$/) as string;
+  await expect.poll(whole, { timeout: 20_000 }).toEqual([{ name: named, size }]);
   const [name] = fs.readdirSync(folder);
   const content = fs.readFileSync(path.join(folder, name!));
   fs.rmSync(path.join(folder, name!));

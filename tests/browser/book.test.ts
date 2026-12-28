@@ -82,7 +82,10 @@ test("a large book is read beside the Thread, under the page policy", async () =
 });
 
 test("a book opens while another is still being read, and before its own turn", async () => {
-  const long: PdfPage[] = Array.from({ length: 4000 }, () => book(1)[0]!);
+  // Each page has letters of its own. A line that is on every page is left out, also if only its numbers differ,
+  // and a book left with no text is taken for a scan, which OCR takes minutes to read.
+  const inLetters = (n: number) => String(n).replaceAll(/\d/g, (digit) => "abcdefghij"[Number(digit)]!);
+  const long: PdfPage[] = Array.from({ length: 4000 }, (_, i) => [{ text: `Set ${inLetters(i)} is a group.`, x: 72, y: 100 }]);
   await chooseFile(page, "Long.pdf", makePdf(long));
   await page.locator("::-p-aria([role='link'][name='Add a Source'])").click();
   await page.waitForFunction(() => location.pathname.endsWith("/sources/new"));

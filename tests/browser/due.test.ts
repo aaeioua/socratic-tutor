@@ -27,7 +27,8 @@ test("a page left open shows that a Concept is Due once its day has come, by the
   await press("Left and right cosets 0 of 3 Parts passed");
   await press("I know this");
   await waitForText(page, "Next Review: ");
-  const dateShown = async () => Date.parse(/Next Review: (.+)/.exec(await panel())![1]!);
+  // Read as UTC, or a day on which this computer's clocks change would be 23 hours long.
+  const dateShown = async () => Date.parse(`${/Next Review: (.+)/.exec(await panel())![1]!} UTC`);
   const day = 24 * 60 * 60 * 1000;
   const there = await dateShown();
 
