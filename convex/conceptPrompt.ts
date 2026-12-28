@@ -17,8 +17,11 @@ export type Section<Chapter extends Entry = Entry> = {
   chapter: Chapter;
 };
 
-/** A Concept that is on the map already. */
-export type OnMap = { _id: Id<"concepts">; name: string; can: string; parts: string[] };
+/** A new Concept from the stretches before of a Chapter that is looked through again, by its place among those. It isn't on the map yet. */
+export type Staged = { staged: number };
+
+/** A Concept that is on the map already, or is as good as there. */
+export type OnMap = { _id: Id<"concepts"> | Staged; name: string; can: string; parts: string[] };
 
 /** An idea from this Chapter that Concepts of later ones need, with the links that wait for it. */
 export type Waiting = { idea: string; section: string; links: Id<"links">[] };

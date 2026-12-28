@@ -238,7 +238,7 @@ export const split = mutation({
     });
     await copyLinks(ctx, concept, other);
     const dropped = await settle(ctx, project);
-    await edit(ctx, concept, { does: "split", other, name, moved, parts, can, dropped });
+    await edit(ctx, concept, { does: "split", other, name, moved, parts, can, quotes, dropped });
     await takeThreadsApart(ctx, concept);
     return other;
   },
@@ -433,11 +433,16 @@ async function takeApart(ctx: MutationCtx, concept: Doc<"concepts">, { _id, chan
  * Has the Concept that was split off this one be part of it again, with the pages that it got and what the Learner
  * said of it since, but for which Source it is taught from. The answers are logged on the whole already. What refers to it keeps its ID.
  */
-async function rejoin(ctx: MutationCtx, concept: Doc<"concepts">, { other: id }: Extract<Change, { does: "split" }>) {
+async function rejoin(ctx: MutationCtx, concept: Doc<"concepts">, { other: id, quotes: shared = [] }: Extract<Change, { does: "split" }>) {
   const other = sure(await ctx.db.get(id));
   await refuseChanged(ctx, other, "The split");
   await ctx.db.patch(id, { merged: { into: concept._id, pairs: [], at: Date.now() }, chosenSources: undefined });
-  await ctx.db.patch(concept._id, { quotes: [...concept.quotes, ...without(other.quotes, concept.quotes)] });
+  // Where a Chapter's Concepts were found again, one of the two may still have the pages that the other got new ones for.
+  const isReplaced = (one: Doc<"concepts">["quotes"][number], half: Doc<"concepts">) =>
+    shared.some((old) => isSameQuote(old, one)) && !half.quotes.some((now) => isSameQuote(now, one));
+  const kept = concept.quotes.filter((one) => !isReplaced(one, other));
+  const added = without(other.quotes, concept.quotes).filter((one) => !isReplaced(one, concept));
+  await ctx.db.patch(concept._id, { quotes: [...kept, ...added] });
   await takeCopiesAway(ctx, other);
   for (const { _id: said, at, entry } of await ownLog(ctx, id)) {
     if (entry.type !== "correction") continue;
@@ -456,11 +461,14 @@ async function matchAgain(ctx: MutationCtx, concept: Doc<"concepts">, change: Ex
   await refuseWhileWriting(ctx, other);
   await refuseChanged(ctx, other, "This");
   // One of their Sources can have been removed since.
-  const before = [];
+  const before: Doc<"concepts">["quotes"] = [];
   const now = [...concept.quotes, ...other.quotes];
   for (const quote of change.quotes) {
     // Its page may have been read again since, and the words found on another.
-    if (await ctx.db.get(quote.source)) before.push(now.find((one) => isSameQuote(one, quote)) ?? quote);
+    const same = now.find((one) => isSameQuote(one, quote));
+    // Or the Chapter's Concepts were found again, and there are others in its place.
+    const inPlace = now.filter((one) => one.chapter === quote.chapter && !before.includes(one) && !change.quotes.some((old) => isSameQuote(one, old)));
+    before.push(...(same ? [same] : inPlace));
   }
   const own = [...before, ...without(concept.quotes, before)];
   const quotes = [...own, ...without(other.quotes, own)];
@@ -552,7 +560,7 @@ function isSameQuote(a: Doc<"concepts">["quotes"][number], b: Doc<"concepts">["q
 }
 
 /** The first list without what is in the second, each as often as it is there. */
-function without<One>(all: One[], some: One[]) {
+export function without<One>(all: One[], some: One[]) {
   const left = some.map((one) => JSON.stringify(one));
   // From the end, because the others were added there.
   return all

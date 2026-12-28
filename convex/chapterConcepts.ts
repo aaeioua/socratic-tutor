@@ -7,7 +7,7 @@ import type { Id } from "./_generated/dataModel";
 import { fieldsIn, headingsOf, lettersOf, shortened, withChapters } from "./bookContents";
 import type { BookPage, Entry, OutlineEntry } from "./bookContents";
 import { conceptsPrompt, PART_RULES } from "./conceptPrompt";
-import type { Asked, Section } from "./conceptPrompt";
+import type { Asked, OnMap, Section } from "./conceptPrompt";
 import { withoutMarkers } from "./markers";
 import { isRecord, sure } from "./checks";
 
@@ -23,10 +23,10 @@ type Taught = {
 export type FoundConcept = { name: string; can: string } & Taught;
 
 /** A Concept on the map that the Chapter teaches too. */
-type Match = { concept: Id<"concepts"> } & Taught;
+type Match = { concept: OnMap["_id"] } & Taught;
 
 /** A new Concept, by its place in the list, or one that is on the map already. */
-type End = number | Id<"concepts">;
+type End = number | OnMap["_id"];
 
 /** A Concept needs another. */
 type FoundLink = { concept: End; prerequisite: End; reason: string; quote: string };

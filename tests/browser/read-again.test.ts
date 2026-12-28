@@ -31,6 +31,10 @@ async function open(device: "computer" | "phone"): Promise<Page> {
 }
 
 const choose = (page: Page, model: string) => page.locator(`[role='menuitem'] ::-p-text(With ${model})`).click();
+async function openAgain(page: Page) {
+  await page.locator(button("More for Algebra")).click();
+  await page.locator("[role='menuitem']::-p-text(Read its pages again…)").click();
+}
 const hasNo = (page: Page, text: string) =>
   page.waitForFunction((text) => !document.body.innerText.includes(text), { timeout: 30_000 }, text);
 
@@ -43,11 +47,11 @@ test("a page that may have errors is read again from the Source's page, and then
   await choose(page, "Sonnet");
   await hasNo(page, "Pages that may have errors");
 
-  await page.locator(button("Read Algebra again")).click();
+  await openAgain(page);
   await waitForText(page, "This reads 3 pages");
   await page.locator(button("Cancel")).click();
   await hasNo(page, "This reads 3 pages");
-  await page.locator(button("Read Algebra again")).click();
+  await openAgain(page);
   await waitForText(page, "This reads 3 pages");
   await page.locator(button("Read again")).click();
   await waitForText(page, "Reading pages again…");

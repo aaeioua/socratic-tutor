@@ -38,6 +38,10 @@ export const MAX_PAGES = 5000;
 export const attempt = v.object({ job: v.id("jobs"), attempt: v.number() });
 export type Attempt = Infer<typeof attempt>;
 
+/** How far finding a Chapter's Concepts has got, by the status of its job. */
+export const FINDING_STATES = { waiting: "queued", running: "finding", paused: "waiting", done: "found", failed: "not_found" } as const;
+export const findingState = v.union(v.literal("queued"), v.literal("finding"), v.literal("waiting"), v.literal("found"), v.literal("not_found"));
+
 type OfSource = { owner: string; project: Id<"projects">; source: Id<"sources"> };
 
 type Kind = Doc<"jobs">["task"]["kind"];
@@ -211,9 +215,14 @@ export function latestJob(ctx: QueryCtx, source: Id<"sources">, kind: Kind) {
     .first();
 }
 
-/** The job that finds a Chapter's Concepts, if they were ever looked for. */
+/** The job that finds a Chapter's Concepts for the first time, if they were ever looked for. */
 export function conceptsJob(ctx: QueryCtx, chapter: Id<"chapters">) {
-  return latestOfChapter(ctx, chapter, "find_concepts");
+  return ofChapter(ctx, chapter, "find_concepts").filter((q) => q.eq(q.field("task.again"), undefined)).first();
+}
+
+/** The job that finds them again, if the Learner asked for that and hasn't put its outcome away. */
+export function againJob(ctx: QueryCtx, chapter: Id<"chapters">) {
+  return ofChapter(ctx, chapter, "find_concepts").filter((q) => q.eq(q.field("task.again"), true)).first();
 }
 
 /** When the Learner started the Chapter of the job that finds its Concepts. Never, if only the whole book's button did. */
@@ -227,15 +236,15 @@ export function isStarted(job: Doc<"jobs"> | null) {
 
 /** The job that chooses which of a Chapter's pages the vision model reads. The sample's Chapters never had one. */
 export function choiceJob(ctx: QueryCtx, chapter: Id<"chapters">) {
-  return latestOfChapter(ctx, chapter, "choose_pages");
+  return ofChapter(ctx, chapter, "choose_pages").first();
 }
 
-function latestOfChapter(ctx: QueryCtx, chapter: Id<"chapters">, kind: Kind) {
+/** The jobs of a Chapter, the latest first. */
+function ofChapter(ctx: QueryCtx, chapter: Id<"chapters">, kind: Kind) {
   return ctx.db
     .query("jobs")
     .withIndex("by_chapter", (q) => q.eq("task.chapter", chapter).eq("task.kind", kind))
-    .order("desc")
-    .first();
+    .order("desc");
 }
 
 /** Why a job waits or failed, if it did. */
@@ -328,7 +337,8 @@ async function markPage(ctx: MutationCtx, source: Id<"sources">, n: number) {
 
 /**
  * Forgets the first replies kept for a Project's Chapters. Once a Chapter has
- * changed the map, they fit neither its Concepts nor its links any more.
+ * changed the map, they fit neither its Concepts nor its links any more. Neither does
+ * what a Chapter that is looked through again has found so far, so that starts over.
  */
 export async function forgetFirstReplies(ctx: MutationCtx, project: Id<"projects">) {
   for (const status of ["waiting", "running", "paused", "failed"] as const) {
@@ -337,7 +347,9 @@ export async function forgetFirstReplies(ctx: MutationCtx, project: Id<"projects
       .withIndex("by_status", (q) => q.eq("status", status).eq("task.kind", "find_concepts"))
       .take(MAX_UNFINISHED);
     for (const job of jobs) {
-      if (job.project === project && job.firstReply) await ctx.db.patch(job._id, { firstReply: undefined });
+      if (job.project !== project) continue;
+      if (job.found) await ctx.db.patch(job._id, { firstReply: undefined, found: undefined, fromPage: undefined });
+      else if (job.firstReply) await ctx.db.patch(job._id, { firstReply: undefined });
     }
   }
 }
@@ -529,7 +541,7 @@ export async function stopJobs(ctx: MutationCtx, of: { project: Id<"projects"> }
 
 /**
  * Has the Concepts of a Project's Chapters looked for anew where a model is at it, because it may match the
- * Chapter to a Concept that is gone. The stretches of a long Chapter that are done stay.
+ * Chapter to a Concept that is gone. The stretches of a long Chapter that are on the map stay.
  */
 export async function findConceptsAnew(ctx: MutationCtx, project: Id<"projects">) {
   await forgetFirstReplies(ctx, project);

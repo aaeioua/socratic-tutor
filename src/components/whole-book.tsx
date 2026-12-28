@@ -3,23 +3,14 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
+import { AskDialog } from "@/components/ask-dialog";
 import { ProblemText } from "@/components/problem";
-import {
-  AlertDialog,
-  AlertDialogButtons,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { counted } from "@/lib/counted";
-import { messageOf } from "@/lib/message-of";
 
 type Book = FunctionReturnType<typeof api.wholeBook.get>;
 type Progress = NonNullable<Book["pages"]["progress"]>;
@@ -108,68 +99,22 @@ function PagesLeft({ left, problem }: Book["pages"]) {
 }
 
 /** A button that does its work only once the Learner has seen how much that is. */
-function AskFirst(props: {
+function AskFirst({ label, onOpen, ...asked }: Omit<ComponentProps<typeof AskDialog>, "isOpen" | "onOpenChange" | "trigger"> & {
   label: string;
-  title: string;
-  confirm: string;
-  isReady: boolean;
   onOpen?: (isOpen: boolean) => Promise<void>;
-  act: () => Promise<unknown>;
-  children: ReactNode;
 }) {
-  const { label, title, confirm, isReady, onOpen, act, children } = props;
   const [isOpen, setIsOpen] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string>();
-
-  async function attempt(what: () => Promise<unknown> | undefined) {
-    setProblem(undefined);
-    try {
-      await what();
-      return true;
-    } catch (error) {
-      setProblem(messageOf(error, "That didn't work. Try again."));
-      return false;
-    }
-  }
-
-  function show(isOpen: boolean) {
-    setIsOpen(isOpen);
-    void attempt(() => onOpen?.(isOpen));
-  }
-
-  async function press() {
-    setSending(true);
-    if (await attempt(act)) show(false);
-    setSending(false);
-  }
-
   return (
     <div>
-      <AlertDialog open={isOpen} onOpenChange={show}>
-        <AlertDialogTrigger asChild>
-          <Button variant="outline">{label}</Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent onClose={() => show(false)}>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription asChild>
-            <div className="mt-3 space-y-2">{children}</div>
-          </AlertDialogDescription>
-          {problem && (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              {problem}
-            </p>
-          )}
-          <AlertDialogButtons>
-            <AlertDialogCancel asChild>
-              <Button variant="outline">Cancel</Button>
-            </AlertDialogCancel>
-            <Button disabled={!isReady || sending} onClick={() => void press()}>
-              {confirm}
-            </Button>
-          </AlertDialogButtons>
-        </AlertDialogContent>
-      </AlertDialog>
+      <AskDialog
+        {...asked}
+        isOpen={isOpen}
+        onOpenChange={async (isOpen) => {
+          setIsOpen(isOpen);
+          await onOpen?.(isOpen);
+        }}
+        trigger={<Button variant="outline">{label}</Button>}
+      />
     </div>
   );
 }

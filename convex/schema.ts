@@ -64,6 +64,22 @@ const quote = v.object({
   pages: v.array(v.number()),
 });
 
+/** A Concept that a model found in a Chapter: a new one by its place in the list, or one that is on the map. */
+const end = v.union(v.number(), v.id("concepts"));
+const because = { reason: v.string(), quote: v.string() };
+const taught = quote.omit("source", "chapter").fields;
+
+/** What a model found in a Chapter. What it says of a new Concept besides where it was found first is among the matched. */
+export const foundInChapter = v.object({
+  matched: v.array(v.object({ concept: end, ...taught })),
+  concepts: v.array(v.object({ name: v.string(), can: v.string(), parts: v.array(v.string()), ...taught })),
+  links: v.array(v.object({ concept: end, prerequisite: end, ...because })),
+  // What new ones need from Chapters whose Concepts haven't been found.
+  earlier: v.array(v.object({ concept: v.number(), ...because, chapter: v.id("chapters"), section: v.string(), idea: v.string() })),
+  // The Concepts that waiting links lead to.
+  reliedOn: v.array(v.object({ links: v.array(v.id("links")), concept: end })),
+});
+
 /** What a Concept needs. */
 const prerequisite = v.union(
   v.object({ concept: v.id("concepts") }),
@@ -100,6 +116,8 @@ const splitChange = {
   // The Parts and the "Can ..." sentence of the whole.
   parts: v.array(v.object({ id: partId, text: v.string() })),
   can: v.string(),
+  // The quotes that both had then. Older edits don't say.
+  quotes: v.optional(v.array(quote)),
   dropped,
 };
 
@@ -650,7 +668,12 @@ export default defineSchema({
     task: v.union(
       v.object({ kind: v.literal("read_text") }),
       v.object({ kind: v.literal("find_chapters") }),
-      v.object({ kind: v.literal("find_concepts"), chapter: v.id("chapters") }),
+      v.object({
+        kind: v.literal("find_concepts"),
+        chapter: v.id("chapters"),
+        // They were found before, and the Learner has them looked for again. The Chapter keeps its first job as well.
+        again: v.optional(v.literal(true)),
+      }),
       v.object({
         kind: v.literal("choose_pages"),
         chapter: v.id("chapters"),
@@ -691,6 +714,10 @@ export default defineSchema({
     firstReply: v.optional(v.string()),
     // In a Chapter too long for one request, the first page still to do.
     fromPage: v.optional(v.number()),
+    // What the pages before that gave, if the Concepts are looked for again. It goes on the map with the rest.
+    found: v.optional(foundInChapter),
+    // What finding the Concepts again has changed: how many are new, stayed and went.
+    outcome: v.optional(v.object({ added: v.number(), stayed: v.number(), went: v.number() })),
     // A page has been read badly once.
     misread: v.optional(v.literal(true)),
     // A page that got no answer, although others have since.

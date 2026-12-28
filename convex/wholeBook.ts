@@ -149,7 +149,7 @@ async function pagesLeft(ctx: QueryCtx, { _id, pagesToRead }: Doc<"sources">) {
 }
 
 async function chaptersLeft(ctx: QueryCtx, source: Id<"sources">) {
-  const jobs = await jobsOf(ctx, source, "find_concepts");
+  const jobs = (await jobsOf(ctx, source, "find_concepts")).filter(({ task }) => !("again" in task));
   const jobOf = new Map(jobs.map((job) => ["chapter" in job.task ? sure(job.task.chapter) : undefined, job]));
   return (await chaptersOf(ctx, source))
     .filter(({ kind }) => kind === "chapter")

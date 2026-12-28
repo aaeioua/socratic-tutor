@@ -56,9 +56,10 @@ export async function conceptsWithout(ctx: QueryCtx, { _id, project }: Pick<Doc<
 
 /**
  * Tells whether the Learner has answered, corrected or edited a Concept: it has something in the log, or it is in
- * an edit of another one, which can't be read or undone without it.
+ * an edit of another one, which can't be read or undone without it. A link that was removed may have been to an idea
+ * then, so the edit doesn't name the Concept that this turned out to be.
  */
-async function touchedIn(ctx: QueryCtx, project: Id<"projects">) {
+export async function touchedIn(ctx: QueryCtx, project: Id<"projects">) {
   const inEdits = new Set<Id<"concepts">>();
   for (const type of ["edit", "undo"] as const) {
     const entries = ctx.db.query("log").withIndex("by_type", (q) => q.eq("project", project).eq("entry.type", type));
@@ -68,6 +69,9 @@ async function touchedIn(ctx: QueryCtx, project: Id<"projects">) {
       if ("other" in change) inEdits.add(change.other);
       if ("prerequisite" in change && "concept" in change.prerequisite) inEdits.add(change.prerequisite.concept);
     }
+  }
+  for (const { gone, prerequisite } of await savedLinksOf(ctx, project)) {
+    if (gone === "removed" && "concept" in prerequisite) inEdits.add(prerequisite.concept);
   }
   return async ({ _id }: Pick<Concept, "_id">) => {
     if (inEdits.has(_id)) return true;
@@ -98,7 +102,7 @@ async function takePages(ctx: MutationCtx, concept: Concept, source: Id<"sources
 }
 
 /** Deletes the links of the Concepts that go, and those that waited for one of these Chapters. */
-async function clearLinks(ctx: MutationCtx, project: Id<"projects">, gone: Set<Id<"concepts">>, chapters: Set<Id<"chapters">>) {
+export async function clearLinks(ctx: MutationCtx, project: Id<"projects">, gone: Set<Id<"concepts">>, chapters: Set<Id<"chapters">>) {
   for (const { _id, concept, prerequisite } of await savedLinksOf(ctx, project)) {
     const isLost = "concept" in prerequisite ? gone.has(prerequisite.concept) : chapters.has(prerequisite.chapter);
     if (isLost || gone.has(concept)) await ctx.db.delete(_id);

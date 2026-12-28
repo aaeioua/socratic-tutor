@@ -4,10 +4,12 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import {
   addJob,
+  againJob,
   attempt,
   choiceJob,
   conceptsJob,
   endJob,
+  findingState,
   isOver,
   isStarted,
   latestJob,
@@ -18,6 +20,7 @@ import {
   repeatJob,
   requireAttempt,
   startFound,
+  FINDING_STATES,
 } from "./jobs";
 import { sure } from "./checks";
 import { requireChapter, requireOwner, requireSource } from "./owner";
@@ -33,6 +36,7 @@ const MAX_CHAPTERS = 2000;
 const MAX_THREADS = 1000;
 
 const { title, kind, firstPage, lastPage, first, last, sections } = schema.tables.chapters.validator.fields;
+const { outcome } = schema.tables.jobs.validator.fields;
 const state = v.union(
   v.literal("not_read"),
   v.literal("finding"),
@@ -63,6 +67,10 @@ export const list = query({
         thread: v.optional(v.id("threads")),
         // Also if that Thread was deleted.
         isStarted: v.boolean(),
+        conceptsFound: v.boolean(),
+        // How looking for its Concepts again stands, once the Learner has asked for that. When it is done, how many
+        // are new, stayed and went.
+        again: v.optional(v.object({ state: findingState, problem: v.optional(problem), outcome })),
       }),
     ),
   }),
@@ -77,12 +85,14 @@ export const list = query({
       .withIndex("by_chapter", (q) => q.eq("project", project).gt("chapter", undefined))
       .take(MAX_THREADS);
     const started = await Promise.all(chapters.map(async ({ _id }) => isStarted(await conceptsJob(ctx, _id))));
+    const again = await Promise.all(chapters.map(({ _id }) => againJob(ctx, _id)));
     return {
       state: stateOf(job),
       problem: problemOf(job),
-      chapters: chapters.map(({ _id, title, kind, first, last }, i) => {
+      chapters: chapters.map(({ _id, title, kind, first, last, conceptsFound }, i) => {
+        const job = again[i];
         const thread = threads.find(({ chapter }) => chapter === _id)?._id;
-        return { _id, title, kind, first, last, thread, isStarted: sure(started[i]) };
+        return { _id, title, kind, first, last, thread, isStarted: sure(started[i]), conceptsFound, again: job ? { state: FINDING_STATES[job.status], problem: problemOf(job), outcome: job.outcome } : undefined };
       }),
     };
   },

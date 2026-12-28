@@ -351,7 +351,7 @@ test("a Project whose last Source is removed goes on, and a new Source can teach
   });
   const matched = [{ concept, words: "two operations", page: 7, pages: [7] }];
   const rest = { concepts: [], links: [], earlier: [], reliedOn: [] };
-  await app.t.mutation(internal.concepts.finish, { job, attempt: 1, matched, ...rest });
+  await app.t.mutation(internal.foundConcepts.finish, { job, attempt: 1, matched, ...rest });
   await seconds(1);
 
   await app.says("Go on.", reply("other", 'See [S2 p. 7 "A ring has two operations"].'));

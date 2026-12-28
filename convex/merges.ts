@@ -141,6 +141,11 @@ export async function matchesOf(ctx: QueryCtx, { _id, project, quotes }: Doc<"co
   return chapters.length > 1 ? chapters.filter((id) => !own.has(id)) : [];
 }
 
+/** Whether an undo put a Concept back into this one, which has had all its quotes since, so it brings nothing of its own. */
+export function isPutBack({ split, unmatched }: Doc<"concepts">, into: Concept) {
+  return split?.from === into || unmatched?.undone === true;
+}
+
 function last<One>(next: Map<One, One>, first: One) {
   let now = first;
   for (let then = next.get(now); then !== undefined; then = next.get(now)) now = then;

@@ -5,8 +5,8 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { ChapterAgain, FoundAgain } from "@/components/find-again";
 import { ProblemText } from "@/components/problem";
-import { ReadChapterAgain } from "@/components/read-again";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
@@ -49,10 +49,13 @@ function EntryList({ entries, settled }: { entries: Found["chapters"]; settled?:
   return (
     <ul className="divide-y">
       {entries.map((entry) => (
-        <li key={entry._id} className="flex items-center gap-4 py-2.5">
-          <span className="min-w-0 flex-1">{entry.title}</span> <PageRange {...entry} />
-          {settled && <StartChapter {...entry} />}
-          {settled && entry.isStarted && <ReadChapterAgain {...entry} />}
+        <li key={entry._id} className="py-2.5">
+          <div className="flex items-center gap-4">
+            <span className="min-w-0 flex-1">{entry.title}</span> <PageRange {...entry} />
+            {settled && <StartChapter {...entry} />}
+            {settled && <ChapterAgain {...entry} />}
+          </div>
+          <FoundAgain {...entry} />
         </li>
       ))}
     </ul>

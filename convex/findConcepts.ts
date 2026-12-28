@@ -19,7 +19,7 @@ export const run = internalAction({
   args: attempt,
   returns: v.null(),
   handler: async (ctx, attempt): Promise<null> => {
-    const work = await ctx.runQuery(internal.concepts.work, attempt);
+    const work = await ctx.runQuery(internal.foundConcepts.work, attempt);
     const { book, file, pageCount, map, waiting } = work;
     const chapter = sure(book.find(({ _id }) => _id === work.chapter));
     const whole = await pagesOf(ctx, attempt, chapter.firstPage, chapter.lastPage);
@@ -27,7 +27,7 @@ export const run = internalAction({
     const outline = await outlineOf(bytes, pageCount);
 
     const putOff = async ({ problem, broken }: NoReply, nearLimit?: Problem) => {
-      await ctx.runMutation(internal.concepts.putOff, { ...attempt, problem, broken, nearLimit });
+      await ctx.runMutation(internal.foundConcepts.putOff, { ...attempt, problem, broken, nearLimit });
       return null;
     };
     const makesNoSense = async (what: string, { reply, nearLimit }: { reply: string; nearLimit?: Problem }) => {
@@ -52,7 +52,7 @@ export const run = internalAction({
     let { nearLimit } = first;
     let parts: string[][] = [];
     if (found.concepts.length > 0) {
-      await ctx.runMutation(internal.concepts.keepFirstReply, { ...attempt, firstReply: first.reply });
+      await ctx.runMutation(internal.foundConcepts.keepFirstReply, { ...attempt, firstReply: first.reply });
       const split = partsRequest(found.concepts);
       const second = await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: split.text });
       if ("problem" in second) return await putOff(second);
@@ -62,7 +62,7 @@ export const run = internalAction({
       nearLimit = second.nearLimit;
     }
 
-    await ctx.runMutation(internal.concepts.finish, {
+    await ctx.runMutation(internal.foundConcepts.finish, {
       ...attempt,
       matched: found.matched,
       concepts: found.concepts.map((concept, i) => ({ ...concept, parts: sure(parts[i]) })),

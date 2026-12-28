@@ -10,7 +10,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { sure } from "./checks";
 import { allConceptsOf } from "./concepts";
 import { conceptsJob, startedAt } from "./jobs";
-import { mergesIn } from "./merges";
+import { isPutBack, mergesIn } from "./merges";
 import { requireConcept, requireOwner } from "./owner";
 import schema from "./schema";
 
@@ -114,8 +114,7 @@ export async function sourcesUsed(ctx: QueryCtx, concept: Doc<"concepts">, { byC
     for (const { _id, at } of mergedInto(id)) {
       const other = sure(await ctx.db.get(_id));
       // One that an undo put back brings nothing of its own.
-      const isBack = other.split?.from === id || other.unmatched?.undone;
-      if (at >= until || at <= since || (choice && isBack)) continue;
+      if (at >= until || at <= since || (choice && isPutBack(other, id))) continue;
       others.push(...(await from(_id, byChoice ? choiceOn(other) : undefined, until)));
     }
     // A half was given the choice that there was, so it holds for what the whole had by then too.

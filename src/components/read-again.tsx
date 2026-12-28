@@ -6,21 +6,12 @@ import { ScanText } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { AskDialog } from "@/components/ask-dialog";
 import { Choice } from "@/components/choice";
-import {
-  AlertDialog,
-  AlertDialogButtons,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { counted } from "@/lib/counted";
 import { messageOf } from "@/lib/message-of";
-import { useNarrow } from "@/lib/phone";
 
 /** How a page's reading stands that the Learner may ask for, or has. */
 export type Again = FunctionReturnType<typeof api.pages.again>;
@@ -80,69 +71,31 @@ export function ReadPageAgain(props: { source: Id<"sources">; n: number; printed
 }
 
 /** Has a started Chapter's pages read again, once the Learner has seen how many that is. */
-export function ReadChapterAgain({ _id: chapter, title }: { _id: Id<"chapters">; title: string }) {
-  const isSmall = useNarrow();
-  const [isOpen, setIsOpen] = useState(false);
+export function ReadChapterAgain(props: { _id: Id<"chapters">; title: string; isOpen: boolean; onClose: () => void; onCloseAutoFocus: () => void }) {
+  const { _id: chapter, title, isOpen, onClose, onCloseAutoFocus } = props;
   const asked = useQuery(api.chapters.toReadAgain, isOpen ? { chapter } : "skip");
   const readAgain = useMutation(api.chapters.readAgain);
   const [model, setModel] = useState<keyof typeof MODELS>("Haiku");
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string>();
-
-  async function confirm() {
-    setSending(true);
-    setProblem(undefined);
-    try {
-      await readAgain({ chapter, stronger: MODELS[model].stronger });
-      setIsOpen(false);
-    } catch (error) {
-      setProblem(messageOf(error, "That didn't work. Try again."));
-    } finally {
-      setSending(false);
-    }
-  }
-
   return (
-    <AlertDialog
-      open={isOpen}
-      onOpenChange={(isOpen) => {
-        setIsOpen(isOpen);
-        setProblem(undefined);
-      }}
-    >
-      <AlertDialogTrigger asChild>
-        <Button variant="ghost" size={isSmall ? "icon" : "sm"} aria-label={`Read ${title} again`}>
-          {isSmall ? <ScanText /> : "Read again…"}
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent onClose={() => setIsOpen(false)}>
-        <AlertDialogTitle>Read &ldquo;{title}&rdquo; again?</AlertDialogTitle>
-        <AlertDialogDescription asChild>
-          <div className="mt-3 space-y-2">
-            {asked ? <WhatIsRead {...asked} /> : <p>Counting its pages…</p>}
-          </div>
-        </AlertDialogDescription>
-        {asked?.pages !== 0 && (
+    <AskDialog
+      isOpen={isOpen}
+      onOpenChange={onClose}
+      onCloseAutoFocus={onCloseAutoFocus}
+      title={`Read “${title}” again?`}
+      confirm="Read again"
+      isReady={asked !== undefined && asked.pages > 0}
+      act={() => readAgain({ chapter, stronger: MODELS[model].stronger })}
+      options={
+        asked?.pages !== 0 && (
           <div className="mt-4 space-y-2">
             <Choice name="Which model" options={NAMES.map((name) => [name, name])} chosen={model} onChoose={setModel} />
             <p className="text-sm text-muted-foreground">{MODELS[model].about}</p>
           </div>
-        )}
-        {problem && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {problem}
-          </p>
-        )}
-        <AlertDialogButtons>
-          <AlertDialogCancel asChild>
-            <Button variant="outline">Cancel</Button>
-          </AlertDialogCancel>
-          <Button disabled={!asked || asked.pages === 0 || sending} onClick={() => void confirm()}>
-            Read again
-          </Button>
-        </AlertDialogButtons>
-      </AlertDialogContent>
-    </AlertDialog>
+        )
+      }
+    >
+      {asked ? <WhatIsRead {...asked} /> : <p>Counting its pages…</p>}
+    </AskDialog>
   );
 }
 
