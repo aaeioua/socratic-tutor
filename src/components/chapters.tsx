@@ -37,7 +37,7 @@ export function Chapters({ source, state, problem, chapters }: Found & { source:
       )}
       {others.length > 0 && (
         <details className="mt-6 text-muted-foreground">
-          <summary className="cursor-pointer font-medium thumb:py-3">Contents, answers, index and other pages</summary>
+          <summary className="cursor-pointer font-medium thumb:py-3">Contents, answers, index and {others[0]?.first === undefined ? "the rest" : "other pages"}</summary>
           <EntryList entries={others} />
         </details>
       )}
@@ -53,7 +53,7 @@ function EntryList({ entries, settled }: { entries: Found["chapters"]; settled?:
           <div className="flex items-center gap-4">
             <span className="min-w-0 flex-1">{entry.title}</span> <PageRange {...entry} />
             {settled && <StartChapter {...entry} />}
-            {settled && <ChapterAgain {...entry} />}
+            {settled && <ChapterAgain {...entry} hasPages={entry.first !== undefined} />}
           </div>
           <FoundAgain {...entry} />
         </li>

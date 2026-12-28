@@ -4,10 +4,12 @@ import { useQuery } from "convex/react";
 import { X } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { hasPages } from "../../convex/kinds";
 import { BackCloses, uncoverPage } from "@/components/back-closes";
 import { Book } from "@/components/book";
 import { Concepts } from "@/components/concepts";
 import { RemovedCitation } from "@/components/removed-citation";
+import { TextBook } from "@/components/text-book";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePanel } from "@/lib/reader";
@@ -70,7 +72,19 @@ export function RightPanel(props: {
               )}
             </div>
           )}
-          {book && !removed && (
+          {book && !removed && !hasPages(book.kind) && (
+            <TextBook
+              key={book._id}
+              source={book._id}
+              name={book.name}
+              // It gets there all at once, so there is nothing to show before.
+              pieceCount={book.status === "ready" ? book.pageCount : undefined}
+              place={place.pages[book._id] ?? 1}
+              cited={cited?.source === book._id ? cited : undefined}
+              onMove={(at) => place.turnTo(book._id, at)}
+            />
+          )}
+          {book && !removed && hasPages(book.kind) && (
             <Book
               key={book._id}
               source={book._id}

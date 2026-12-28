@@ -7,8 +7,11 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { readyBooks, tagsOf } from "./bookList";
 import { sure } from "./checks";
+import { headingAt } from "./citations";
 import { pageNumbered, pageOf } from "./pages";
 import type { Lookup } from "./replyFormat";
+import { hasPages } from "./kinds";
+import { placeNamer } from "./placeNames";
 import { sourcesUsed } from "./taughtFrom";
 import { asGiven, asTaught, moveTo } from "./turn";
 import { pagesText, passagesText } from "./tutorPrompt";
@@ -48,10 +51,12 @@ export async function lookUp(
   const { words } = lookup;
   const passages = await search(ctx, thread.project, words.length > 0 ? words : [message.shown]);
   const tagOf = await tagsOf(ctx, thread.project);
+  const nameOf = placeNamer(ctx);
   const shown = await Promise.all(
-    passages.map(async ({ source, page, text }) => {
-      const { printed } = sure(await pageOf(ctx, source, page));
-      return { tag: tagOf(source), printed, text };
+    passages.map(async ({ source, page: n, text }) => {
+      const page = sure(await pageOf(ctx, source, n));
+      const place = await nameOf(page);
+      return { tag: tagOf(source), printed: page.printed, heading: place && headingAt(page.text, place, text), text };
     }),
   );
   return { answer: passagesText(shown), given: passages.map(({ source, page }) => ({ source, page })) };
@@ -66,7 +71,10 @@ async function pagesNumbered(ctx: QueryCtx, thread: Doc<"threads">, numbers: str
       const [, tag, number] = sure(PAGE_NUMBER.exec(written));
       const tagged = books.filter((book) => tag && book.tag === tag.toUpperCase());
       // Without a tag, it is most likely in the book that is being taught.
-      const inOrder = [...books.filter(({ source }) => taught.includes(source._id)), ...books];
+      // The Learner knows no numbers of a text, so the ones they name are a PDF's.
+      const inOrder = [...books.filter(({ source }) => taught.includes(source._id)), ...books].toSorted(
+        (a, b) => Number(hasPages(b.source.kind)) - Number(hasPages(a.source.kind)),
+      );
       // That of a removed one is on no book, and another mustn't be taken for it.
       const isTagged = tag && books.some((book) => book.tag);
       for (const { source } of isTagged ? tagged : inOrder) {

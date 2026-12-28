@@ -3,11 +3,13 @@
 import { LiteParse } from "@llamaindex/liteparse";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import {
   chaptersFrom,
   contentsRequest,
+  headingOutline,
   isUseful,
   SYSTEM,
   unsearchedPages,
@@ -18,6 +20,8 @@ import type { BookPage, OutlineEntry } from "./bookContents";
 import { sure } from "./checks";
 import { askForJob, attempt } from "./jobs";
 import type { Attempt } from "./jobs";
+import { hasPages } from "./kinds";
+import type { SourceKind } from "./kinds";
 import type { NoReply } from "./model";
 
 // A page has a few passages, or some dozens at most.
@@ -28,18 +32,23 @@ export const run = internalAction({
   args: attempt,
   returns: v.null(),
   handler: async (ctx, attempt) => {
-    const { file, name } = await ctx.runQuery(internal.chapters.book, attempt);
+    const { file, kind, name } = await ctx.runQuery(internal.chapters.book, attempt);
     const pages = await pagesOf(ctx, attempt, 1);
-    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
-    const outline = await outlineOf(bytes, pages.length);
+    const isText = !hasPages(kind);
+    const outline = await outlineOf(ctx, attempt, { file, kind, pageCount: pages.length });
 
     const makeDo = async ({ problem, broken }: NoReply) => {
-      const chapters = inFull(unsorted(outline, pages, name), outline, pages);
+      const chapters = inFull(unsorted(outline, pages, name, isText), outline, pages);
       await ctx.runMutation(internal.chapters.makeDo, { ...attempt, chapters, problem, broken });
       return null;
     };
 
-    const request = contentsRequest(outline, pages);
+    const request = contentsRequest(outline, pages, isText);
+    if (!request) {
+      const chapters = inFull(chaptersFrom([], pages, name, isText), outline, pages);
+      await ctx.runMutation(internal.chapters.finish, { ...attempt, chapters });
+      return null;
+    }
     const answer = await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: request.text });
     if ("problem" in answer) return await makeDo(answer);
 
@@ -50,7 +59,7 @@ export const run = internalAction({
       return await makeDo({ problem, broken: true });
     }
 
-    const chapters = chaptersFrom(starts, pages, name);
+    const chapters = chaptersFrom(starts, pages, name, isText);
     const listed =
       outline.length > 0
         ? outline.map(({ title, pageIndex }) => ({ title, firstPage: pageIndex + 1 }))
@@ -79,8 +88,16 @@ export async function pagesOf(ctx: ActionCtx, attempt: Attempt, first: number, l
   }
 }
 
-/** The PDF's own contents list. Reading the whole text again isn't needed for it. */
-export async function outlineOf(bytes: Buffer, pageCount: number): Promise<OutlineEntry[]> {
+type Book = { file: Id<"_storage">; kind: SourceKind; pageCount: number };
+
+/** A Source's own contents list: the PDF's outline, or the headings of a text. */
+export async function outlineOf(ctx: ActionCtx, attempt: Attempt, { file, kind, pageCount }: Book) {
+  if (!hasPages(kind)) return headingOutline(await pagesOf(ctx, attempt, 1));
+  return await pdfOutline(Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer()), pageCount);
+}
+
+/** Reading the whole text again isn't needed for it. */
+async function pdfOutline(bytes: Buffer, pageCount: number): Promise<OutlineEntry[]> {
   const parser = new LiteParse({ maxPages: 1, ocrEnabled: false, imageMode: "off", quiet: true });
   const { outline } = await parser.parse(bytes);
   const entries = outline

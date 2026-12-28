@@ -25,12 +25,15 @@ import {
 } from "./jobs";
 import { isContentsList } from "./bookContents";
 import { sure } from "./checks";
-import { chaptersOf } from "./chapters";
+import { chaptersOf, requirePages } from "./chapters";
+import { headingAt } from "./citations";
 import { findQuotesAgain } from "./concepts";
 import { piecesWith } from "./highlight";
 import type { Attempt } from "./jobs";
+import { hasPages } from "./kinds";
 import { requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
+import { placeNamer } from "./placeNames";
 import { quoteOf } from "./quote";
 import schema, { problem } from "./schema";
 import { passagesIn } from "./passages";
@@ -122,7 +125,7 @@ export const highlight = query({
 /**
  * The best text there is of a page, and how far it can be trusted: read by the vision
  * model, waiting for it, read badly by it, or not meant for it, as far as is known. With
- * the words of a Citation, also the lines around them, unless they aren't on the page.
+ * the words of a Citation, also the lines around them, unless they aren't on the page, and the heading above them in a text.
  * There is none until the page has been reached.
  */
 export const text = query({
@@ -132,6 +135,8 @@ export const text = query({
     v.object({
       book: v.string(),
       printed: v.string(),
+      // Of a text, in place of the number.
+      heading: v.optional(v.string()),
       text: v.string(),
       state: v.union(v.literal("read"), v.literal("waiting"), v.literal("may_have_errors"), v.literal("unread")),
       cited: v.union(v.null(), v.object({ words: v.string(), quote: v.string() })),
@@ -147,7 +152,9 @@ export const text = query({
     const isToBeRead = job !== null && !isOver(job);
     const state = status !== "waiting" ? status : isToBeRead ? ("waiting" as const) : ("unread" as const);
     const cited = words === undefined ? null : quoteOf(words, page);
-    return { book, printed, text: bestText(page).text, state, cited };
+    const place = await placeNamer(ctx)(page);
+    const heading = place && headingAt(page.text, place, words ?? "");
+    return { book, printed, heading, text: bestText(page).text, state, cited };
   },
 });
 
@@ -182,7 +189,8 @@ export const again = query({
   returns: v.union(v.null(), v.literal("can"), rereading),
   handler: async (ctx, { source, n }) => {
     const owner = await requireOwner(ctx);
-    if ((await requireSource(ctx, owner, source)).status !== "ready" || !(await pageOf(ctx, source, n))) return null;
+    const { status, kind } = await requireSource(ctx, owner, source);
+    if (status !== "ready" || !hasPages(kind) || !(await pageOf(ctx, source, n))) return null;
     const job = await pageJob(ctx, source, n);
     return rereadingOf(job) ?? (job && !isOver(job) ? null : "can");
   },
@@ -194,7 +202,8 @@ export const readAgain = mutation({
   returns: v.null(),
   handler: async (ctx, { source, n, stronger }) => {
     const owner = await requireOwner(ctx);
-    const { project, status } = await requireSource(ctx, owner, source);
+    const { project, status, kind } = await requireSource(ctx, owner, source);
+    requirePages(kind);
     if (status !== "ready" || !(await pageOf(ctx, source, n))) {
       throw new ConvexError({ code: "NOT_READ", message: "This page's text hasn't been read yet." });
     }

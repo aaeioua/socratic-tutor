@@ -248,6 +248,7 @@ const soFar = v.object({
       tag: v.optional(v.string()),
       n: v.number(),
       printed: v.string(),
+      heading: v.optional(v.string()),
       texts: v.array(v.string()),
     }),
   ),

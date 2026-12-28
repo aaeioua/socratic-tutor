@@ -10,7 +10,7 @@ import { useOpenProject } from "@/lib/use-open-project";
 type Place = {
   /** The Source last opened as the book. */
   book?: Id<"sources">;
-  /** The page each Source was left at, by its place in the file. */
+  /** The page each Source was left at, by its place in the file. In a text, the piece, and how far through it: 4.5 is halfway through the fourth. */
   pages: Partial<Record<Id<"sources">, number>>;
 };
 

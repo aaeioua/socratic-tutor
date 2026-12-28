@@ -348,7 +348,8 @@ test("if the last stretch of a long Chapter fails, nothing has changed", async (
   await ask();
   await reaches("not_found");
   expect(await app.saved(project)).toEqual(saved);
-});
+  // Several times what it takes alone, because all files run at the same time.
+}, 20_000);
 
 test("a long Chapter starts over if another one has changed the map between its stretches", async () => {
   const { app, project, source, fields, ask, names, reaches } = await withRings("A", "B");

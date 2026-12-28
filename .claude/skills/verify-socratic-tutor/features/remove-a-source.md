@@ -1,6 +1,6 @@
 # Remove a Source, or download it
 
-At the bottom of a Source's page, the Learner can save the original file, and remove the Source. Before it is removed, a window says how many of its Concepts go and how many stay. What they have shown they know stays, and so does every Thread. A Citation to the removed Source shows its sentence and says that its page is gone.
+At the bottom of a Source's page, the Learner can save the original file, and remove the Source. Before it is removed, a window says how many of its Concepts go and how many stay. What they have shown they know stays, and so does every Thread. A Citation to the removed Source shows its sentence and says that its place is gone.
 
 ## Sub-features
 
@@ -25,8 +25,8 @@ Preconditions:
 - **Asked.** Run `$V click button "Remove Source…"`, `$V wait "Of its Concepts, 1 goes and 1 stays."`, `$V wait "Copies stay in older Backups for about a month."` and `$V proof remove-source-asked`. The picture shows what goes and what stays, over the page.
 - **Cancelled.** Run `$V click button "Cancel"`, `$V gone "Of its Concepts"` and `$V look`. Prints `link "Download"`.
 - **Removed.** Run `$V click button "Remove Source…"`, `$V wait "Of its Concepts, 1 goes and 1 stays."`, `$V click button "Remove Source"`, `$V wait "Two operations make a ring"`, `$V click tab "Concepts"`, `$V wait "No Source teaches this any more."`, `$V click button "All Concepts"`, `$V proof remove-source-concepts` and `$V look`. Prints `No Source` and `Idea on page 5`. Prints no `Idea on page 6`. The picture shows the Concept under "No Source", beside the Thread.
-- **The Citation.** Run `$V click button "(p. 9)"`, `$V wait "has been removed, so its page is gone."` and `$V proof remove-source-citation`. The picture shows the cited sentence in the right panel, and that its Source is gone.
-- **On a phone.** Run `$V resize 390 844`, `$V open /`, `$V click link "Only"`, `$V wait "Two operations make a ring"`, `$V click button "(p. 9)"`, `$V wait "has been removed, so its page is gone."` and `$V proof remove-source-citation-phone`. The picture shows the same inside the Thread, and nothing wider than the screen. Run `$V resize 1400 900`, `$V send "And now?" "$($V turn other 'Now we go on.')"`, `$V reply "Now we go on."` and `$V finished`. The Thread goes on.
+- **The Citation.** Run `$V click button "(p. 9)"`, `$V wait "has been removed, so the place it points to is gone."` and `$V proof remove-source-citation`. The picture shows the cited sentence in the right panel, and that its Source is gone.
+- **On a phone.** Run `$V resize 390 844`, `$V open /`, `$V click link "Only"`, `$V wait "Two operations make a ring"`, `$V click button "(p. 9)"`, `$V wait "has been removed, so the place it points to is gone."` and `$V proof remove-source-citation-phone`. The picture shows the same inside the Thread, and nothing wider than the screen. Run `$V resize 1400 900`, `$V send "And now?" "$($V turn other 'Now we go on.')"`, `$V reply "Now we go on."` and `$V finished`. The Thread goes on.
 - **Another book.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Next book 10)"` and `$V wait "10 pages, 2 Chapters"`. The Project takes a new Source.
 - **What is saved.** Run `$V rows sources`. Prints `"Next"`. Prints no `"Only"`. Run `$V rows projects`. Prints `"removedSourceNumbers"`.
 

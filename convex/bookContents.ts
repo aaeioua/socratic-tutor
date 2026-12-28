@@ -5,6 +5,7 @@
 
 import { withoutMarkers } from "./markers";
 import { fieldsOf, isRecord, sure } from "./checks";
+import { headingsIn, plainTitle } from "./headings";
 
 export type OutlineEntry = { level: number; title: string; pageIndex: number };
 /** A page with the best text there is. `parsed` is LiteParse's, if `text` is the vision model's. */
@@ -28,7 +29,6 @@ const MAX_PAGE_LENGTH = 6000;
 const LONGEST_CHAPTER = 40;
 // A heading sooner after the last one doesn't start a new Chapter.
 const SHORTEST_CHAPTER = 5;
-const HEADING = /^(#{1,6})\s+(.+)$/gm;
 const HEADING_LEVELS = [1, 2, 3];
 // A heading on this many pages is a running header, not the start of anything.
 const REPEATED = 3;
@@ -59,12 +59,30 @@ export function isUseful(outline: OutlineEntry[]) {
 /** What a request says, and how to read the reply: null if it makes no sense. */
 type Request = { text: string; read: (reply: string) => Start[] | null };
 
-/** Asks about the outline, or about the book's first pages if it has none. */
-export function contentsRequest(outline: OutlineEntry[], pages: BookPage[]): Request {
-  return outline.length > 0 ? outlineRequest(outline) : printedRequest(pages);
+/** The outline of a text: all its headings, however few. */
+export function headingOutline(pages: BookPage[]): OutlineEntry[] {
+  return pages.flatMap(({ n, text }) =>
+    headingsIn(text).flatMap(({ level, title: written }) => {
+      const title = plainTitle(written).slice(0, MAX_TITLE_LENGTH);
+      return title === "" ? [] : [{ level, title, pageIndex: n - 1 }];
+    }),
+  );
 }
 
-function outlineRequest(outline: OutlineEntry[]): Request {
+/**
+ * Asks about the outline, or about the book's first pages if it has none. A text without headings has nothing to ask
+ * about, so there is no request.
+ */
+export function contentsRequest(outline: OutlineEntry[], pages: BookPage[], isText = false): Request | undefined {
+  if (outline.length > 0) return outlineRequest(outline, isText);
+  return isText ? undefined : printedRequest(pages);
+}
+
+// The titles of notes seldom say that they are Chapters.
+const OF_A_TEXT =
+  " This one is a text of the learner's own, such as lecture notes. Its chapters are the headings that split it into units to study one at a time, such as its weeks, lectures or topics. If the whole of it is one such unit, return an empty list.";
+
+function outlineRequest(outline: OutlineEntry[], isText: boolean): Request {
   const numbered = outline.map((entry, n) => ({ ...entry, n }));
   const lines = shortened(numbered, MAX_OUTLINE).map(
     ({ level, title, pageIndex, n }) =>
@@ -74,7 +92,7 @@ function outlineRequest(outline: OutlineEntry[]): Request {
 
 ${lines.join("\n")}
 
-Which entries are the book's chapters, meaning the units a learner would study one at a time? They may sit below parts. Every page of the book must belong to exactly one entry you list, so also list the entries that are not chapters but come before, between or after them. Don't list sections inside a chapter. If the document isn't a book with chapters, as with a paper or an article, return an empty list.
+Which entries are the book's chapters, meaning the units a learner would study one at a time? They may sit below parts. Every page of the book must belong to exactly one entry you list, so also list the entries that are not chapters but come before, between or after them. Don't list sections inside a chapter. If the document isn't a book with chapters, as with a paper or an article, return an empty list.${isText ? OF_A_TEXT : ""}
 ${KIND}
 Return {"entries": [{"n": <entry number>, "kind": ...}]}.`;
 
@@ -170,8 +188,8 @@ export function fieldsIn(reply: string): Record<string, unknown> {
 }
 
 /** The Chapters from a sorted contents list, or from the pages alone if it names none. */
-export function chaptersFrom(starts: Start[], pages: BookPage[], name: string): Entry[] {
-  if (!starts.some(({ kind }) => kind === "chapter")) return withoutContents(pages, name);
+export function chaptersFrom(starts: Start[], pages: BookPage[], name: string, isText = false): Entry[] {
+  if (!starts.some(({ kind }) => kind === "chapter")) return withoutContents(pages, name, isText);
   const inOrder = starts.toSorted((a, b) => a.firstPage - b.firstPage);
   return inOrder.map(({ title, kind, firstPage }, i) => {
     const next = inOrder[i + 1];
@@ -186,8 +204,8 @@ export function chaptersFrom(starts: Start[], pages: BookPage[], name: string): 
 function startsLow({ title, firstPage }: Start, pages: BookPage[]) {
   const { text } = sure(pages[firstPage - 1]);
   const name = lettersOf(withoutNumber(title));
-  const heading = [...text.matchAll(HEADING)].find(([, , words]) => {
-    const letters = lettersOf(sure(words));
+  const heading = headingsIn(text).find((one) => {
+    const letters = lettersOf(plainTitle(one.title));
     return letters.endsWith(name) && letters.length <= name.length + LETTERS_OF_NUMBER;
   });
   return heading !== undefined && lettersOf(text.slice(0, heading.index)).length > LETTERS_ABOVE;
@@ -199,7 +217,7 @@ function withoutNumber(title: string) {
 }
 
 /** What to go by until a model has sorted it: the top level that has several entries. */
-export function unsorted(outline: OutlineEntry[], pages: BookPage[], name: string): Entry[] {
+export function unsorted(outline: OutlineEntry[], pages: BookPage[], name: string, isText = false): Entry[] {
   const levels = [...new Set(outline.map(({ level }) => level))].sort((a, b) => a - b);
   const top = levels
     .map((level) => outline.filter((entry) => entry.level === level))
@@ -209,11 +227,11 @@ export function unsorted(outline: OutlineEntry[], pages: BookPage[], name: strin
     kind: "chapter" as const,
     firstPage: pageIndex + 1,
   }));
-  return chaptersFrom(starts, pages, name);
+  return chaptersFrom(starts, pages, name, isText);
 }
 
 /** One Chapter, or several if it is long. */
-function withoutContents(pages: BookPage[], name: string): Entry[] {
+function withoutContents(pages: BookPage[], name: string, isText: boolean): Entry[] {
   const whole = { title: name, kind: "chapter" as const, firstPage: 1, lastPage: pages.length };
   if (pages.length <= LONGEST_CHAPTER) return [whole];
 
@@ -224,7 +242,9 @@ function withoutContents(pages: BookPage[], name: string): Entry[] {
       ? [{ ...headings[0], page: 1 }, ...headings.slice(1)]
       : [{ page: 1, atTop: true }, ...headings];
 
-  return stretches.flatMap(({ title, page }, i) => {
+  return stretches.flatMap(({ title: heading, page }, i) => {
+    // The Learner knows no pages of a text.
+    const title = heading ?? (isText ? name : undefined);
     const next = stretches[i + 1];
     // A page with a heading halfway down belongs to both.
     const last = next ? next.page - (next.atTop ? 1 : 0) : pages.length;
@@ -247,11 +267,11 @@ function withoutContents(pages: BookPage[], name: string): Entry[] {
 /** The headings on some pages, without running headers. */
 export function headingsOf(pages: BookPage[]) {
   const all = pages.flatMap(({ n, text }) =>
-    [...text.matchAll(HEADING)].map((found) => ({
-      level: sure(found[1]).length,
-      title: tidy(sure(found[2])),
+    headingsIn(text).map(({ level, title, index }) => ({
+      level,
+      title: tidy(title),
       page: n,
-      atTop: text.slice(0, found.index).trim() === "",
+      atTop: text.slice(0, index).trim() === "",
     })),
   );
   const times = Map.groupBy(all, ({ title }) => title);

@@ -15,6 +15,7 @@ import type { MutationCtx } from "../convex/_generated/server";
 import { ModelError } from "../convex/model";
 import { KINDS } from "../convex/policy";
 import type { Kind, Lead } from "../convex/policy";
+import { headingsIn, plainTitle } from "../convex/headings";
 import { dayIn } from "../convex/reviewDates";
 import schema from "../convex/schema";
 import type { TeachingSettings } from "../convex/teachingSettings";
@@ -22,6 +23,7 @@ import sample from "../sample/judson.json";
 import type { Citation } from "../convex/citations";
 import { asks, finds, judged, play } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
+import { NOTES } from "./notes";
 import { rankSearches } from "./search";
 
 /** A message of the Learner's, and what led up to it. */
@@ -50,6 +52,8 @@ export type Scene = {
   notStarted?: string;
   // The Source that the Concept is taught from is removed before the message: the only one, or one beside the sample.
   removed?: "only" | "other";
+  // The sample's book is a text instead of a PDF, or the Learner has the text in NOTES beside it.
+  text?: "only" | "beside";
   // The Thread is a Review of these, in this order. The first message begins it, whatever it says here.
   review?: Reviewed[];
   // Due only once the Review is done. A message that is GOES_ON then goes on with these.
@@ -86,7 +90,8 @@ export type Reply = {
   policy: Record<Kind, string>;
   // What the tutor asked for before it replied, as it wrote it.
   lookups: { by: "search" | "pages" | "concept"; asked: string }[];
-  citations: Pick<Citation, "page" | "words" | "found" | "sentence">[];
+  // `inNotes` if it is to NOTES and not to the sample.
+  citations: (Pick<Citation, "page" | "words" | "found" | "sentence"> & { inNotes?: true })[];
   // The one that the Thread is on after the reply.
   concept: string;
   // The answers whose results it withdrew. Not in a run from before results could be withdrawn.
@@ -151,7 +156,7 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
 async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disputes" | "removed">) {
-  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings } = scene;
+  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings, text } = scene;
   const t = convexTest(schema);
   rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
@@ -163,6 +168,8 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
     await t.mutation(internal.learnerModel.rebuild, {});
   };
   if (review) await nowDue(review);
+  if (text === "only") await t.run(asText);
+  const notes = text === "beside" ? await t.run(addNotes) : undefined;
   let thread = await t.run(async (ctx) => {
     const concepts = await ctx.db.query("concepts").collect();
     const named = (name: string) => {
@@ -279,7 +286,13 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
         // The table comes again with another Concept.
         policy: policyIn([before!.sent, ...lookups.map(({ answer }) => answer)].findLast((text) => TABLE.test(text))!),
         lookups: lookups.map(({ by, asked }) => ({ by, asked })),
-        citations: citations.map(({ page, words, found, sentence }) => ({ page, words, found, sentence })),
+        citations: citations.map(({ source, page, words, found, sentence }) => ({
+          page,
+          words,
+          found,
+          sentence,
+          ...(source === notes && { inNotes: true as const }),
+        })),
         concept,
         withdrawn: await withdrawnAnswers(),
       };
@@ -291,6 +304,39 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
     const withdrawn = new Set(log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [entry.result] : [])));
     return log.flatMap(({ _id, entry }) => (entry.type === "result" && withdrawn.has(_id) ? [entry.answer] : []));
   }
+}
+
+/** Makes the sample's book a text, as if its Markdown had been added: its places have headings, and its numbers are only a count. */
+async function asText({ db }: MutationCtx) {
+  const source = (await db.query("sources").first())!;
+  await db.patch(source._id, { kind: "markdown", name: "Algebra notes" });
+  const count = new Map<string, string>();
+  let heading: string | undefined;
+  for (const { _id, n, printed, text } of await db.query("pages").withIndex("by_source", (q) => q.eq("source", source._id)).collect()) {
+    count.set(printed, String(n));
+    const titles = headingsIn(text).map(({ title, index }) => ({ index, title: plainTitle(title) }));
+    await db.patch(_id, { printed: String(n), heading: titles[0]?.index === 0 ? titles[0].title : heading });
+    heading = titles.at(-1)?.title ?? heading;
+  }
+  for (const { _id, first, last, sections = [] } of await db.query("chapters").collect()) {
+    const numbered = sections.map((section) => ({ ...section, first: count.get(section.first)! }));
+    await db.patch(_id, { first: count.get(first)!, last: count.get(last)!, sections: numbered });
+  }
+}
+
+/** Adds NOTES as a second Source, and returns its ID. */
+async function addNotes({ db, storage }: MutationCtx) {
+  const { owner, project } = (await db.query("sources").first())!;
+  const file = await storage.store(new Blob([NOTES.join("\n\n")]));
+  const source = await db.insert("sources", { owner, project, name: "My lecture notes", kind: "markdown", file, status: "ready", pageCount: NOTES.length });
+  for (const [i, text] of NOTES.entries()) {
+    const [n, title] = [i + 1, plainTitle(headingsIn(text)[0]!.title)];
+    const place = { firstPage: n, lastPage: n, first: String(n), last: String(n) };
+    await db.insert("pages", { owner, source, n, printed: String(n), heading: title, text, status: "read" });
+    await db.insert("passages", { owner, project, source, page: n, n: 0, text });
+    await db.insert("chapters", { owner, source, n: i, title, kind: "chapter", ...place, conceptsFound: false });
+  }
+  return source;
 }
 
 /** Has the Learner say long ago that they know each of these Concepts, so that the Part to review is Due, and no other. */

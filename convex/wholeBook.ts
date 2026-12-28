@@ -6,7 +6,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import { chaptersOf, requireSettled } from "./chapters";
+import { chaptersOf, requirePages, requireSettled } from "./chapters";
 import { sure } from "./checks";
 import {
   addBookChapters,
@@ -21,6 +21,7 @@ import {
   repeatJob,
   stopBook,
 } from "./jobs";
+import { hasPages } from "./kinds";
 import { requireOwner, requireSource } from "./owner";
 import schema, { problem } from "./schema";
 
@@ -85,8 +86,8 @@ export const countPages = mutation({
   args: { source: v.id("sources") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const { owner, project, _id: source, pagesToRead } = await requireBook(ctx, args.source);
-    if (pagesToRead) return null;
+    const { owner, project, _id: source, kind, pagesToRead } = await requireBook(ctx, args.source);
+    if (pagesToRead || !hasPages(kind)) return null;
     const job = await latestJob(ctx, source, "choose_book_pages");
     if (!job) await addJob(ctx, { owner, project, source }, { kind: "choose_book_pages" });
     else if (isOver(job)) await repeatJob(ctx, job);
@@ -100,6 +101,7 @@ export const readPages = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const source = await requireBook(ctx, args.source);
+    requirePages(source.kind);
     const pages = await pagesLeft(ctx, source);
     if (!pages) {
       throw new ConvexError({ code: "NOT_COUNTED", message: "The app hasn't counted this book's pages yet." });
@@ -142,7 +144,8 @@ async function requireBook(ctx: QueryCtx, id: Id<"sources">) {
   return source;
 }
 
-async function pagesLeft(ctx: QueryCtx, { _id, pagesToRead }: Doc<"sources">) {
+async function pagesLeft(ctx: QueryCtx, { _id, kind, pagesToRead }: Doc<"sources">) {
+  if (!hasPages(kind)) return [];
   if (!pagesToRead) return undefined;
   const given = new Set(await pagesWithJob(ctx, _id, 1, Infinity));
   return pagesToRead.filter((page) => !given.has(page));

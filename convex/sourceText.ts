@@ -6,23 +6,25 @@ import type { MutationCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
 import { sure } from "./checks";
 import { attempt, endReading, requeueJob, requireAttempt } from "./jobs";
+import { hasPages } from "./kinds";
 import { ENGLISH } from "./languages";
 import { passagesIn } from "./passages";
 import schema from "./schema";
 
 const { items } = schema.tables.positions.validator.fields;
 
-const { scan, pageCount } = schema.tables.sources.validator.fields;
+const { kind, scan, pageCount } = schema.tables.sources.validator.fields;
+const { heading } = schema.tables.pages.validator.fields;
 const { ocr } = schema.tables.jobs.validator.fields;
 
-/** A job's file, and if it is known to be a scan, its languages and how far OCR has got with its pages. */
+/** A job's file and its kind, and if it is known to be a scan, its languages and how far OCR has got with its pages. */
 export const toRead = internalQuery({
   args: attempt,
-  returns: v.object({ file: v.id("_storage"), scan, ocr, pageCount }),
+  returns: v.object({ file: v.id("_storage"), kind, scan, ocr, pageCount }),
   handler: async (ctx, args) => {
     const { source, ocr } = await requireAttempt(ctx, args);
-    const { file, scan, pageCount } = sure(await ctx.db.get(source));
-    return { file, scan, ocr, pageCount };
+    const { file, kind, scan, pageCount } = sure(await ctx.db.get(source));
+    return { file, kind, scan, ocr, pageCount };
   },
 });
 
@@ -80,20 +82,22 @@ export const savePages = internalMutation({
     ocr,
     pages: v.array(
       // The pieces of text on the page, in lists that each fit in one record.
-      v.object({ n: v.number(), text: v.string(), positions: v.array(items) }),
+      v.object({ n: v.number(), text: v.string(), heading, positions: v.array(items) }),
     ),
   },
   returns: v.null(),
   handler: async (ctx, { pages, totalPages, ocr, ...args }) => {
     const { owner, project, source } = await requireAttempt(ctx, args);
-    for (const { n: page, text, positions } of pages) {
+    // There is no better text to be had of a text.
+    const [status, fewestWords] = hasPages(sure(await ctx.db.get(source)).kind) ? ["waiting" as const] : ["read" as const, 1];
+    for (const { n: page, text, heading, positions } of pages) {
       // `numberPages` puts in the printed numbers, which need the whole book.
       const printed = String(page);
-      await ctx.db.insert("pages", { owner, source, n: page, printed, text, status: "waiting" });
+      await ctx.db.insert("pages", { owner, source, n: page, printed, text, heading, status });
       for (const items of positions) {
         await ctx.db.insert("positions", { owner, source, page, items });
       }
-      await savePassages(ctx, { owner, project, source, page }, text);
+      await savePassages(ctx, { owner, project, source, page }, text, fewestWords);
     }
     await ctx.db.patch(source, { pageCount: totalPages, pagesRead: sure(pages.at(-1)).n });
     // A try that got something done doesn't count as broken.
@@ -107,8 +111,9 @@ export async function savePassages(
   ctx: MutationCtx,
   ofPage: { owner: string; project: Id<"projects">; source: Id<"sources">; page: number },
   text: string,
+  fewestWords?: number,
 ) {
-  for (const [n, passage] of passagesIn(text).entries()) {
+  for (const [n, passage] of passagesIn(text, fewestWords).entries()) {
     await ctx.db.insert("passages", { ...ofPage, n, text: passage });
   }
 }

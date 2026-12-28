@@ -1,10 +1,10 @@
 # Projects
 
-A Project holds one learning endeavour. The Learner starts one by adding a PDF, and the app names it after the file. They see all of them newest first, and switch between them from the left column.
+A Project holds one learning endeavour. The Learner starts one by adding a PDF or a text, and the app names it after the file. They see all of them newest first, and switch between them from the left column.
 
 ## Sub-features
 
-- `project-create` makes a Project from a PDF and opens the Source's page.
+- `project-create` makes a Project from a file and opens the Source's page.
 - `project-list` shows every Project, newest first.
 - `project-switch` opens another Project from the left column.
 - `project-missing` explains an address with no Project.

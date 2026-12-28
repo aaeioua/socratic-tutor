@@ -1,6 +1,6 @@
 # Sources
 
-The Learner adds a PDF by dropping it or choosing it. The app reads its text in the background, one Source at a time. The Source's page and the left column show how far it has got, or why the file can't be read. A scan is read by OCR, in English at first, and the Learner can choose other languages for it.
+The Learner adds a PDF, or a Markdown or text file, by dropping it or choosing it. The app reads its text in the background, one Source at a time. The Source's page and the left column show how far it has got, or why the file can't be read. A scan is read by OCR, in English at first, and the Learner can choose other languages for it.
 
 ## Sub-features
 
@@ -10,13 +10,14 @@ The Learner adds a PDF by dropping it or choosing it. The app reads its text in 
 - `source-large` takes a 67 MB file.
 - `source-refused` says why a file can't be read, and lets the Learner try again or use another file.
 - `source-scan` reads a scan without text by OCR, and again in another language.
+- `source-text` adds a Markdown or text file, whose headings make its Chapters.
 - `source-restart` carries on after Convex is stopped partway.
 - `source-missing` explains an address with no Source.
 
 ## How to get to it (user POV)
 
 - Choose `Add a Source` in the left column of a Project.
-- Start a Project from a PDF. See [Projects](projects.md).
+- Start a Project from a PDF or a text. See [Projects](projects.md).
 - Choose a Source in the left column to see its page. Its link is named with its state, as in `Better 3 pp.`
 
 ## Driving it with verify.mjs
@@ -32,7 +33,10 @@ Preconditions:
 - **Another language.** This downloads German from GitHub. Run `$V click link "Add a Source"`, `$V choose "$($V pdf Deutsch german)"`, `$V wait "3 pages, 1 Chapter. A scan, read in English" 60`, `$V click button "Read it in another language…"`, `$V click button "Remove English"`, `$V pick "Add a language" German`, `$V proof source-language`, `$V click button "Read it again"` and `$V wait "3 pages, 1 Chapter. A scan, read in German" 60`. The picture has only German among the chosen languages.
 - **Started.** Run `$V click button "Start Deutsch"`, `$V wait "are on your map"`, `$V back`, `$V wait "A scan, read in German"` and `$V gone "Language of the scan"`. A started Chapter keeps its text.
 - **Very dense page.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Dense dense)"` and `$V wait "1 page, 1 Chapter"`. A page with 9,000 pieces of text is saved.
-- **Another kind of file.** Run `$V click link "Add a Source"`, `$V drop "$($V pdf Notes other)"` and `$V wait "This isn't a PDF."`. The page says so.
+- **Another kind of file.** Run `$V click link "Add a Source"`, `$V drop "$($V pdf Notes other)"` and `$V wait "This isn't a PDF"`. The page says so.
+- **Markdown.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Written)"`, `$V wait "Markdown, 2 Chapters"`, `$V proof source-text` and `$V look`. Prints `Groups` and `Rings`. Prints no `Show the pages`. The picture shows a page for the Source that says nothing about pages.
+- **Plain text.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Plain plain)"` and `$V wait "Text, 1 Chapter"`. Without headings it is one Chapter.
+- **Not text.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Bad not-text)"`, `$V wait "This file isn't text"`, `$V choose "$($V notes Bad empty)"` and `$V wait "no text"`. The page gives each reason before anything is sent.
 - **Two files.** Run `$V drop "$($V pdf One)" "$($V pdf Two)"` and `$V wait "Add one file at a time."`. The page says so.
 - **Refused.** Run `while IFS=: read kind reason; do $V click link "Add a Source" && $V choose "$($V pdf Bad $kind)" && $V wait "$reason" || exit 1; done <<< $'password:needs a password\nprotected:is copy-protected\ndamaged:is damaged\nno-text:hardly any text'` and `$V wait "can't be read"`. Each gives its own reason, and the left column marks it.
 - **Try again.** Run `$V proof source-refused`, `$V click button "Try again"` and `$V wait "hardly any text"`. The same file gives the same reason.

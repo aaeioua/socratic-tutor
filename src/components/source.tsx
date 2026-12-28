@@ -4,10 +4,11 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
+import { hasPages } from "../../convex/kinds";
 import { namesOf } from "../../convex/languages";
 import { Chapters } from "@/components/chapters";
 import { PageReading, PagesWithErrors } from "@/components/page-reading";
-import { PdfDrop } from "@/components/pdf-drop";
+import { FileDrop } from "@/components/file-drop";
 import { DownloadOrRemove } from "@/components/remove-source";
 import { canStart } from "@/components/start-chapter";
 import { ScanLanguages } from "@/components/scan-languages";
@@ -17,6 +18,8 @@ import { counted } from "@/lib/counted";
 import { messageOf } from "@/lib/message-of";
 import { usePanel } from "@/lib/reader";
 import { cn } from "@/lib/utils";
+
+const KIND = { pdf: "PDF", markdown: "Markdown", text: "Text" };
 
 type SourceProps = FunctionReturnType<typeof api.sources.list>[number];
 
@@ -33,8 +36,8 @@ export function Source(source: SourceProps) {
     <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-6 py-10 max-md:px-4 max-md:py-6">
       <div className="mb-4 flex min-h-9 items-center justify-between gap-4">
         <p className="text-muted-foreground">
-          PDF
-          {source.pageCount !== undefined && `, ${counted(source.pageCount, "page")}`}
+          {KIND[source.kind]}
+          {hasPages(source.kind) && source.pageCount !== undefined && `, ${counted(source.pageCount, "page")}`}
           {count > 0 && `, ${counted(count, "Chapter")}`}
           {source.scan && source.status === "ready" && `. A scan, read in ${namesOf(source.scan.languages)}`}
         </p>
@@ -54,13 +57,13 @@ export function Source(source: SourceProps) {
         </>
       )}
       {source.status !== "failed" && source.scan && <ScanLanguages source={source._id} languages={source.scan.languages} />}
-      <DownloadOrRemove _id={source._id} name={source.name} />
+      <DownloadOrRemove _id={source._id} name={source.name} kind={source.kind} />
     </div>
   );
 }
 
 /** The two steps before a Chapter can be started. */
-function Progress({ status, pageCount, pagesRead = 0, scan }: SourceProps) {
+function Progress({ kind, status, pageCount, pagesRead = 0, scan }: SourceProps) {
   const isRead = status === "ready";
   return (
     <ol role="status" className="rounded-lg border">
@@ -79,17 +82,22 @@ function Progress({ status, pageCount, pagesRead = 0, scan }: SourceProps) {
             ) : (
               <p>Reading the text…</p>
             )}
-            <progress
-              aria-label="Pages read"
-              value={pagesRead}
-              max={pageCount ?? 1}
-              className="mt-3 block h-1.5 w-full accent-primary"
-            />
-            <p className="mt-2 text-sm text-muted-foreground">
-              {pageCount === undefined
-                ? "Opening the file"
-                : `${pagesRead} of ${counted(pageCount, "page")}`}
-            </p>
+            {/* A text takes a few seconds at most. */}
+            {hasPages(kind) && (
+              <>
+                <progress
+                  aria-label="Pages read"
+                  value={pagesRead}
+                  max={pageCount ?? 1}
+                  className="mt-3 block h-1.5 w-full accent-primary"
+                />
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {pageCount === undefined
+                    ? "Opening the file"
+                    : `${pagesRead} of ${counted(pageCount, "page")}`}
+                </p>
+              </>
+            )}
           </>
         )}
       </li>
@@ -124,7 +132,7 @@ function Failed({ _id, problem, scan }: SourceProps) {
       </div>
       {scan && <ScanLanguages source={_id} languages={scan.languages} />}
       <h2 className={cn("mb-3 font-semibold", scan && "mt-8")}>Use another file instead</h2>
-      <PdfDrop onSent={(replacement) => tryAgain({ source: _id, replacement })} />
+      <FileDrop onSent={(replacement) => tryAgain({ source: _id, replacement })} />
     </>
   );
 }

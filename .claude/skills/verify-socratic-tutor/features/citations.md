@@ -1,6 +1,6 @@
 # Citations
 
-A page number in a reply can be pressed. The page opens beside the Thread, with the lines that the tutor cites highlighted, so that the Learner can check it at a glance. The Thread stays where it was. On a phone it opens the quoted lines under it, inside the Thread. They lead on to the page's text, and from there the original is one tap away. What the number is, and when it is corrected or left out, is in [Lookups](lookups.md).
+A page number in a reply can be pressed. A text has the nearest heading in its place. The page opens beside the Thread, with the lines that the tutor cites highlighted, so that the Learner can check it at a glance. The Thread stays where it was. On a phone it opens the quoted lines under it, inside the Thread. They lead on to the page's text, and from there the original is one tap away. What the number is, and when it is corrected or left out, is in [Lookups](lookups.md).
 
 ## Sub-features
 
@@ -10,11 +10,12 @@ A page number in a reply can be pressed. The page opens beside the Thread, with 
 - `citation-book` opens the right one of two books.
 - `citation-lines` opens and closes the quoted lines on a phone.
 - `citation-text` opens the page's text on a phone, at the cited words.
+- `citation-heading` shows a heading in place of a number, and opens a text at the cited words.
 - `citation-original` goes from the text to the original page and back, and enlarges it.
 
 ## How to get to it (user POV)
 
-- Press the page number after a sentence of the tutor's.
+- Press the page number, or the heading of a text, after a sentence of the tutor's.
 
 ## Driving it with verify.mjs
 
@@ -33,6 +34,8 @@ Preconditions:
 - **Original.** Run `$V click button "Original"`, `sleep 2` and `$V proof citation-original`. The picture shows the whole page with one line highlighted. Run `$V click button "Enlarge"`, `sleep 1` and `$V proof citation-enlarged`. The picture shows part of the page, larger and sharp. Run `$V click button "Text"` and `$V wait "Factor groups may be studied"`. The text is back.
 - **Text in dark.** Run `$V click button "Close the panel"`, `$V click button "Open the menu"`, `$V click radio Dark`, `$V back`, `sleep 1`, `$V wait "Read the page"`, `$V proof citation-lines-dark`. The picture shows the marked words as easy to read as in light. Run `$V click button "Read the page"`, `sleep 1` and `$V proof citation-text-dark`. The picture shows the marked words as easy to read as in light.
 - **Wide again.** Run `$V resize 1400 900`, `$V open /`, `$V click radio Auto` and `$V look`. Prints `radio "Auto" checked`.
+- **A heading.** Run `$V open /new`, `$V choose "$($V notes Written)"`, `$V wait "Markdown, 2 Chapters"`, `$V click link "New Thread"`, `$V send "Hi" "$($V find '{"search": ["order subgroup divides"]}')" "$($V turn other 'It divides [p. 1 "order of a subgroup divides"].')"`, `$V reply "It divides (Orders)."` and `$V finished`. The heading is in the number's place.
+- **The words in a text.** Run `$V click button "(Orders)"`, `$V wait "The order of a"`, `sleep 1`, `$V proof citation-heading` and `$V eval "document.querySelector('[aria-label=\"The text\"] mark').textContent"`. Prints `order of a`. The picture shows the marked words in the typeset text.
 
 ## Gotchas
 

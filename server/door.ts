@@ -7,7 +7,7 @@ import type { Status } from "./status.ts";
 type Address = { host: string; port: number };
 
 // The only paths that are passed on to Convex: the page's live connection, a file
-// the page sends, and a book or photo it reads. Next.js would cut the first file off
+// the page sends, and a Source or photo it reads. Next.js would cut the first file off
 // after 10 MB. They all go by a secret that only a signed-in page is given.
 const LIVE = /^\/convex(\/api\/\d[\w.-]*\/sync)$/;
 const UPLOAD = /^\/upload(\?token=[^&]+)$/;
@@ -174,13 +174,17 @@ async function formIn(req: http.IncomingMessage) {
 const AS_PDF = { "content-type": "application/pdf" };
 const AS_PHOTO = { "content-type": "image/jpeg" };
 
-/** Has the browser save a file under the name in the address, if there is one. */
+/** Has the browser save a file under the name in the address, if there is one, and as a text if it is named as one. */
 function savedAs(given?: string) {
   if (given === undefined) return {};
   try {
+    const wanted = decodeURIComponent(given);
     // Nothing that could end the name stays as it is, so whatever comes after it is part of it.
-    const name = encodeURIComponent(decodeURIComponent(given)).replaceAll(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
-    return { "content-disposition": `attachment; filename*=UTF-8''${name}` };
+    const name = encodeURIComponent(wanted).replaceAll(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
+    return {
+      ...(/\.(md|txt)$/.test(wanted) && { "content-type": "text/plain" }),
+      "content-disposition": `attachment; filename*=UTF-8''${name}`,
+    };
   } catch {
     // The name isn't readable, so the browser makes one up.
     return { "content-disposition": "attachment" };

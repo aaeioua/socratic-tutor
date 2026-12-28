@@ -1,7 +1,7 @@
 import type { Element, ElementContent, Root } from "hast";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { SHOWN_CITATION } from "../../convex/citations";
+import { MARK, SHOWN_CITATION } from "../../convex/citations";
 import { Quote } from "@/components/quote";
 import { useNarrow } from "@/lib/phone";
 import { pressedNow, putBack } from "@/lib/pressed";
@@ -107,7 +107,7 @@ export function markCitations() {
             type: "element",
             tagName: "cite",
             properties: { nth: String(count++) },
-            children: [{ type: "text", value: number }],
+            children: [{ type: "text", value: number.replaceAll(MARK, "") }],
           };
           found.push(cite);
           return [text, cite];

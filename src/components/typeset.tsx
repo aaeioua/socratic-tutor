@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import type { Components, Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
+import { withDollarSigns } from "../../convex/dollarSigns";
 import { cn } from "@/lib/utils";
 
 type TypesetProps = {
@@ -62,30 +63,4 @@ function webAddress(href = "") {
   // Not `URL.parse`, which phones have had only since 2024.
   const url = URL.canParse(href) ? new URL(href) : undefined;
   return url && /^https?:$/.test(url.protocol) ? url.href : undefined;
-}
-
-// Code, which is left as it is.
-const CODE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)/;
-
-// A formula in single dollar signs, or else one that starts a price.
-const FORMULA_OR_PRICE = /(?<![\\$])\$(?:(?![\s$])(?:\\.|[^$\\])*?(?<!\s)\$(?![\d$])|(?=\d))/g;
-
-/** Models also write maths as \(...\) and \[...\], or put $$...$$ on one line. */
-function withDollarSigns(text: string) {
-  return text
-    .split(CODE)
-    .map((part, i) => {
-      if (i % 2 === 1) return part;
-      return part
-        .replaceAll(/^([ \t]*)(?<!\\)\\\[([\s\S]+?)\\\][ \t]*$/gm, ownLines)
-        .replaceAll(/^([ \t]*)\$\$([^$]+)\$\$[ \t]*$/gm, ownLines)
-        .replaceAll(/(?<!\\)\\\[([\s\S]+?)\\\]/g, (_, maths: string) => `$$${maths}$$`)
-        .replaceAll(FORMULA_OR_PRICE, (found) => (found === "$" ? String.raw`\$` : found))
-        .replaceAll(/(?<!\\)\\\((.+?)\\\)/g, (_, maths: string) => `$${maths}$`);
-    })
-    .join("");
-}
-
-function ownLines(_: string, indent: string, maths: string) {
-  return `${indent}$$\n${indent}${maths.trim()}\n${indent}$$`;
 }

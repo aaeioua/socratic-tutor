@@ -1,6 +1,6 @@
 # Book
 
-The Learner reads a Source's original pages in the right panel, beside the Thread. A large book opens as fast as a small one. On a phone the book opens as text, with the original one tap away.
+The Learner reads a Source's original pages in the right panel, beside the Thread. A large book opens as fast as a small one. On a phone the book opens as text, with the original one tap away. A Markdown or text file opens as typeset text, one Chapter at a time.
 
 ## Sub-features
 
@@ -11,6 +11,7 @@ The Learner reads a Source's original pages in the right panel, beside the Threa
 - `book-place` comes back to the same page after closing the panel or reloading.
 - `book-cut-off` waits for a page while Convex is stopped.
 - `book-text` shows a page's text on a phone, and how far it can be trusted.
+- `book-headings` reads a Markdown or text file, and goes to one of its headings.
 
 ## How to get to it (user POV)
 
@@ -30,6 +31,9 @@ Preconditions:
 - **On a phone.** Run `$V resize 390 844`, `$V eval 'location.reload()'`, `sleep 2`, `$V click button "Open the book and Concepts"`, `$V wait "straight from the PDF"`, `$V proof book-text` and `$V look`. Prints `button "Original"`, `textbox "Page number" value="7"` and `button "Next page" disabled`. The picture shows the page's text under a line that says formulas may be wrong. Run `$V resize 1400 900`, `$V eval 'location.reload()'`, `sleep 2` and `$V look`. Prints `textbox "Page number" value="7"`. Prints no `button "Original"`.
 - **Before it is read.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Long text 4000)"`, `$V click button "Read"`, `$V fill "Page number" 9`, `$V press Enter`, `$V wait "The page numbers aren't known until the book has been read."` and `$V proof book-early`. The picture shows the first page drawn.
 - **Convex stopped.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Heavy heavy 6)"`, `$V click button "Read"`, `sleep 2`, `$V compose kill convex`, `$V click button "Next page"`, `$V click button "Next page"`, `$V click button "Next page"`, `sleep 5` and `$V proof book-cut-off`. The picture shows the old page, faded. Run `$V compose start convex`, `sleep 20` and `$V proof book-back`. The picture shows the line of page 8, which came by itself.
+- **A text.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Written)"`, `$V wait "Markdown, 2 Chapters"`, `$V click button "Read"`, `$V wait "The order of a"`, `$V proof book-headings` and `$V look`. Prints `button "Back in the text" disabled`. The picture shows typeset maths, a table and code.
+- **To a heading.** Run `$V pick "Go to a heading" Rings`, `$V wait "[Picture: A circle]"`, `$V proof book-heading` and `$V look`. Prints `button "On in the text" disabled`. The picture has "Rings" at the top of the text. Run `$V eval document.title`. Prints `Socratic Tutor`.
+- **Where they left off.** Run `$V eval 'location.reload()'`, `sleep 2` and `$V look`. Prints `button "On in the text" disabled`.
 
 ## Gotchas
 

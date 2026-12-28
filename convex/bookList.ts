@@ -4,6 +4,7 @@ import type { QueryCtx } from "./_generated/server";
 import { chaptersOf } from "./chapters";
 import { inBookOrder } from "./concepts";
 import type { History } from "./history";
+import { hasPages } from "./kinds";
 import { contentsText } from "./tutorPrompt";
 import type { ListedBook } from "./tutorPrompt";
 
@@ -74,6 +75,7 @@ export async function contentsOf(ctx: QueryCtx, project: Id<"projects">) {
     ready.map(async ({ source, tag }) => ({
       name: source.name,
       tag,
+      isText: !hasPages(source.kind),
       chapters: (await chaptersOf(ctx, source._id)).filter(({ kind }) => kind === "chapter"),
     })),
   );

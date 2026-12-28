@@ -64,7 +64,7 @@ export async function createProject(page: Page, name: string) {
   await page.locator(MESSAGE_BOX).wait();
 }
 
-/** As if picked in the window that "Choose a PDF" opens. */
+/** As if picked in the window that "Choose a file" opens. */
 export async function chooseFile(page: Page, name: string, content: Uint8Array) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "socratic-tutor-test-"));
   try {
@@ -73,7 +73,7 @@ export async function chooseFile(page: Page, name: string, content: Uint8Array) 
     const input = await page.waitForSelector("main input[type=file]");
     await (input as ElementHandle<HTMLInputElement>).uploadFile(file);
     // The browser reads the file only when it sends it.
-    await page.waitForFunction(() => /\/sources\/(?!new)|isn't a PDF/.test(location.pathname + document.body.innerText));
+    await page.waitForFunction(() => /\/sources\/(?!new)|isn't (?:a PDF|text)/.test(location.pathname + document.body.innerText));
   } finally {
     fs.rmSync(folder, { recursive: true });
   }

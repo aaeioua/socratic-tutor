@@ -20,11 +20,10 @@ export const run = internalAction({
   returns: v.null(),
   handler: async (ctx, attempt): Promise<null> => {
     const work = await ctx.runQuery(internal.foundConcepts.work, attempt);
-    const { book, file, pageCount, map, waiting } = work;
+    const { book, map, waiting } = work;
     const chapter = sure(book.find(({ _id }) => _id === work.chapter));
     const whole = await pagesOf(ctx, attempt, chapter.firstPage, chapter.lastPage);
-    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
-    const outline = await outlineOf(bytes, pageCount);
+    const outline = await outlineOf(ctx, attempt, work);
 
     const putOff = async ({ problem, broken }: NoReply, nearLimit?: Problem) => {
       await ctx.runMutation(internal.foundConcepts.putOff, { ...attempt, problem, broken, nearLimit });

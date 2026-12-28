@@ -4,7 +4,7 @@ import { useMutation } from "convex/react";
 import { useRouter } from "next/navigation";
 import { api } from "../../../../../../convex/_generated/api";
 import { Page } from "@/components/page";
-import { PdfDrop } from "@/components/pdf-drop";
+import { FileDrop } from "@/components/file-drop";
 import { useOpenProject } from "@/lib/use-open-project";
 
 export default function AddSourcePage() {
@@ -16,7 +16,7 @@ export default function AddSourcePage() {
   return (
     <Page title="Add a Source">
       <div className="mx-auto w-full max-w-xl px-6 py-10 max-md:px-4 max-md:py-6">
-        <PdfDrop
+        <FileDrop
           onSent={async (sent) => {
             const source = await add({ project: project._id, ...sent });
             router.push(`/projects/${project._id}/sources/${source}`);

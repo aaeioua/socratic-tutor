@@ -33,10 +33,10 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 
 - [Open the app](open-the-app.md): the first page, the page shown while it starts, restarts, and refused addresses.
 - [Password](password.md): the page that asks for it, wrong tries and the wait, and what changing it does.
-- [Projects](projects.md): start one from a PDF, list and switch.
+- [Projects](projects.md): start one from a file, list and switch.
 - [Project settings](project-settings.md): rename a Project, and delete it with everything in it.
 - [Instructions](instructions.md): say how the tutor should write, and set what it does, for one Project or for every one.
-- [Sources](sources.md): add a PDF, follow its reading, files that are refused, and a restart partway.
+- [Sources](sources.md): add a PDF or a text, follow its reading, files that are refused, and a restart partway.
 - [Remove a Source](remove-a-source.md): download the original file, see what goes and what stays, and remove it.
 - [Chapters](chapters.md): see a book's Chapters, with the rest folded away, and what shows while no model can answer.
 - [Concepts](concepts.md): start a Chapter, follow the wait in its Thread, and see its Concepts, those it shares with the map, and their details.
@@ -44,7 +44,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Page reading](page-reading.md): follow the closer reading of a started Chapter's pages, a pause, the pages that may have errors, and having a page or a Chapter read again.
 - [Find Concepts again](find-again.md): have a Chapter's Concepts looked for again, what stays and what goes, and what it says afterwards.
 - [The whole book](whole-book.md): read every page closely and find every Chapter's Concepts, how far that is, and stopping it.
-- [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page.
+- [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page. Read a text by its headings.
 - [Threads](threads.md): start, list, reopen, read back a long one, rename, and delete.
 - [Replies](replies.md): text that appears as it is written, a closed page, stopping, crashes, failures, maths, code and links.
 - [Edit the last message](edit-last-message.md): change it, and have the tutor reply again in place of the old reply.
@@ -64,7 +64,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Report a reply](report-a-reply.md): say what is wrong with a reply, have the tutor check a judgement again, and export the reply.
 - [Through a Chapter](through-a-chapter.md): the Concept a Chapter's Thread offers first, going on to the next, and "Work on this".
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.
-- [Citations](citations.md): press a page number in a reply, and see the cited lines highlighted, or on a phone the lines, the page's text and the original.
+- [Citations](citations.md): press a page number in a reply, and see the cited lines highlighted, or the words in a text, or on a phone the lines, the page's text and the original.
 - [Backups](backups.md): the daily copy in the backups folder, and the line that says one failed.
 - [When the app can't open](cannot-open.md): the pages for missing data and for a version older than the data, and restoring a Backup.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.

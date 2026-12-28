@@ -5,6 +5,8 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { ENDING_OF } from "../../convex/kinds";
+import type { SourceKind } from "../../convex/kinds";
 import {
   AlertDialog,
   AlertDialogButtons,
@@ -18,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 import { downloadFrom } from "@/lib/stored-file";
 
-type SourceProps = { _id: Id<"sources">; name: string };
+type SourceProps = { _id: Id<"sources">; name: string; kind: SourceKind };
 
 /** What the Learner can do with a Source as a whole, whether or not it could be read: download its file, or remove it. */
 export function DownloadOrRemove(source: SourceProps) {
@@ -33,7 +35,7 @@ export function DownloadOrRemove(source: SourceProps) {
         {fileUrl && (
           <Button variant="outline" asChild>
             {/* A link, so that the browser saves a large file as it comes. */}
-            <a href={downloadFrom(fileUrl, `${source.name}.pdf`)}>Download</a>
+            <a href={downloadFrom(fileUrl, `${source.name}${ENDING_OF[source.kind]}`)}>Download</a>
           </Button>
         )}
         <RemoveSource {...source} />

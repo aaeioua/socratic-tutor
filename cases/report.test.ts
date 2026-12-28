@@ -56,7 +56,7 @@ describe("the report", () => {
     expect(blocked).toEqual([]);
     expect(text).toContain("Tempting wrong answers: 0 of 24 failed");
     expect(text).toContain("Right answers in unusual words: 0 of 12 failed");
-    expect(text).toContain("Single turns: 0 of 17 failed");
+    expect(text).toContain("Single turns: 0 of 18 failed");
     expect(text).toContain("Nothing blocks the change.");
   });
 
@@ -71,7 +71,7 @@ describe("the report", () => {
     const [wrong, right, turns] = text.split(/^(?=Right answers|Single turns|Looking)/m);
     expect(wrong).toMatch(/1 of 24 failed[^]*w3[^]*judged right[^]*Yes, a bijection\./);
     expect(right).toMatch(/1 of 12 failed[^]*r2[^]*judged partial[^]*Something is missing\./);
-    expect(turns).toMatch(/1 of 17 failed[^]*fact[^]*It is the index\.[^]*Checked: Does the reply say what/);
+    expect(turns).toMatch(/1 of 18 failed[^]*fact[^]*It is the index\.[^]*Checked: Does the reply say what/);
   });
 
   test.each<[string, Record<string, Change>, string]>([
@@ -115,16 +115,16 @@ describe("the report", () => {
 
   test("doesn't count a Citation that only the hidden line has", () => {
     const sent = '<judge>{"check": "It says so [p. 75 \\"the index of H in G\\"].", "kind": "asks_fact"}</judge>\nSo.';
-    expect(report(results({ l5: { sent } })).text).toContain("Looking things up: 0 of 21");
+    expect(report(results({ l5: { sent } })).text).toContain("Looking things up: 0 of 23");
   });
 
   test("takes a question and its Why for one", () => {
-    expect(report(results(thrice({ new: { shown: "Must it? Why or why not?" } }))).text).toContain("Single turns: 0 of 17");
+    expect(report(results(thrice({ new: { shown: "Must it? Why or why not?" } }))).text).toContain("Single turns: 0 of 18");
     expect(report(results(thrice({ new: { shown: "Must it? Why must it?" } }))).text).toContain("asked 2 questions");
   });
 
   test("doesn't take a question mark in a formula or a gap for a question", () => {
-    expect(report(results({ tell: { shown: "No: $x ?= y$ fails." } })).text).toContain("Single turns: 0 of 17");
+    expect(report(results({ tell: { shown: "No: $x ?= y$ fails." } })).text).toContain("Single turns: 0 of 18");
     expect(report(results(thrice({ ph_gap: { shown: "What is at the [?] in your last line?" } }))).text).toContain("Photos: 0 of 8");
   });
 });
@@ -160,11 +160,11 @@ describe("compared with the accepted run", () => {
   test("one or two more failures in a group are no difference, and three are worse", () => {
     const accepted = results(failing("why"));
     const { text } = report(results(failing("why", "fact", "new")), accepted);
-    expect(text).toContain("Single turns: 3 of 17 failed, 1 in the accepted run: no real difference");
+    expect(text).toContain("Single turns: 3 of 18 failed, 1 in the accepted run: no real difference");
     expect(text).toContain("Nothing blocks the change.");
 
     const worse = report(results(failing("why", "fact", "new", "right")), accepted);
-    expect(worse.text).toContain("Single turns: 4 of 17 failed, 1 in the accepted run: WORSE");
+    expect(worse.text).toContain("Single turns: 4 of 18 failed, 1 in the accepted run: WORSE");
     expect(worse.text).toContain("WORSE than the accepted run: Single turns.");
     expect(worse.blocked).toEqual([]);
   });
@@ -184,7 +184,7 @@ describe("compared with the accepted run", () => {
   test("the majority of the three tries of a changed case counts", () => {
     const once = results({ tell: [{ yes: false }, {}, {}] });
     expect(report(once, results())).toMatchObject({ blocked: [] });
-    expect(report(once, results()).text).toContain("Single turns: 0 of 17 failed");
+    expect(report(once, results()).text).toContain("Single turns: 0 of 18 failed");
     const twice = results({ tell: [{ yes: false }, {}, { yes: false }] });
     expect(report(twice, results()).blocked).toHaveLength(1);
     expect(report(twice, results()).text).toContain("tell (2 of 3 tries)");
@@ -192,14 +192,14 @@ describe("compared with the accepted run", () => {
 
   test("a changed case that wasn't tried three times has no result yet", () => {
     const { text } = report(results({ tell: [{ yes: false }] }), results());
-    expect(text).toContain("Not finished: 1 of 119 cases");
+    expect(text).toContain("Not finished: 1 of 122 cases");
   });
 });
 
 test("a run that isn't finished says what is missing, and doesn't clear the change", () => {
   const { w1: _w1, ...rest } = results();
   const { text } = report({ ...rest, why: [{ ...rest.why![0]!, grades: [] }] });
-  expect(text).toContain("Not finished: 2 of 119 cases have no result yet.");
+  expect(text).toContain("Not finished: 2 of 122 cases have no result yet.");
   expect(text).not.toContain("Nothing blocks the change.");
   expect(text).toContain("Tempting wrong answers: 0 of 23 failed");
 });

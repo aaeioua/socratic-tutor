@@ -8,6 +8,7 @@ import { openQuestionIn } from "./cases";
 import type { Case, Try } from "./cases";
 import type { Graded } from "./grader";
 import { SUPPORTS } from "./pairs";
+import { NOTES } from "./notes";
 import type { Reply, Turn } from "./tutor";
 import { threadText } from "./whole";
 
@@ -36,8 +37,8 @@ export function gradingsOf(one: Case, turns: Turn[]): Graded[] {
   ];
 }
 
-function cited({ page, words, sentence }: Reply["citations"][number]): Pick<Graded, "book" | "reply"> {
-  const { printed, text } = sample.pages[page - 1]!;
+function cited({ page, words, sentence, inNotes }: Reply["citations"][number]): Pick<Graded, "book" | "reply"> {
+  const { printed, text } = inNotes ? { printed: String(page), text: NOTES[page - 1]! } : sample.pages[page - 1]!;
   const [start, end] = locate(text, words)!;
   return {
     book: { page: printed, words: text.slice(Math.max(0, start - AROUND), end + AROUND) },

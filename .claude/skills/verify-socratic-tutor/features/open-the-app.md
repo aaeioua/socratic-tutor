@@ -20,7 +20,7 @@ Preconditions:
 
 - The database is empty, for the first step only.
 
-- **First page.** Run `$V open /`, `$V wait "What do you want to learn?"` and `$V wait "Choose a PDF"`. The page has the button `Choose a PDF`.
+- **First page.** Run `$V open /`, `$V wait "What do you want to learn?"` and `$V wait "Choose a file"`. The page has the button `Choose a file`.
 - **Something to keep.** Run `$V project "Kept"`, `$V send "Before" '["Safe."]'` and `$V reply "Safe."`. The reply shows.
 - **Starting page.** Restart both containers and hold Convex still, so that the app has to wait. Run `$V compose stop`, `$V compose start`, `$V compose pause convex`, `$V open /`, `$V wait "Starting"`, `$V wait "This usually takes a few seconds."` and `$V proof starting`. The heading is `Starting`.
 - **Opens by itself.** Let Convex go on and touch nothing else. Run `$V compose unpause convex` and `$V wait "New Project"`. The list of Projects takes the page's place.

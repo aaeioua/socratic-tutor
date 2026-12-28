@@ -19,10 +19,12 @@ type Chapter = FunctionReturnType<typeof api.chapters.list>["chapters"][number];
 type Again = NonNullable<Chapter["again"]>;
 
 /** A menu of what can be done again with a Chapter: reading its pages, and finding its Concepts. */
-export function ChapterAgain({ _id, title, isStarted, conceptsFound, again }: Chapter) {
+export function ChapterAgain(props: Chapter & { hasPages: boolean }) {
+  const { _id, title, conceptsFound, again } = props;
+  const canRead = props.isStarted && props.hasPages;
   const [asking, setAsking] = useState<"read" | "find">();
   const menuButton = useRef<HTMLButtonElement>(null);
-  if (!isStarted && !conceptsFound) return null;
+  if (!canRead && !(conceptsFound && !isUnderWay(again))) return null;
 
   const dialog = {
     onClose: () => setAsking(undefined),
@@ -45,7 +47,7 @@ export function ChapterAgain({ _id, title, isStarted, conceptsFound, again }: Ch
             if (asking) event.preventDefault();
           }}
         >
-          {isStarted && <DropdownMenuItem onSelect={() => setAsking("read")}>Read its pages again…</DropdownMenuItem>}
+          {canRead && <DropdownMenuItem onSelect={() => setAsking("read")}>Read its pages again…</DropdownMenuItem>}
           {conceptsFound && !isUnderWay(again) && (
             <DropdownMenuItem onSelect={() => setAsking("find")}>Find its Concepts again…</DropdownMenuItem>
           )}

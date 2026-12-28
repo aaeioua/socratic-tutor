@@ -23,6 +23,8 @@ import {
   FINDING_STATES,
 } from "./jobs";
 import { sure } from "./checks";
+import { hasPages } from "./kinds";
+import type { SourceKind } from "./kinds";
 import { requireChapter, requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
 import schema, { problem } from "./schema";
@@ -36,6 +38,7 @@ const MAX_CHAPTERS = 2000;
 const MAX_THREADS = 1000;
 
 const { title, kind, firstPage, lastPage, first, last, sections } = schema.tables.chapters.validator.fields;
+const { kind: sourceKind } = schema.tables.sources.validator.fields;
 const { outcome } = schema.tables.jobs.validator.fields;
 const state = v.union(
   v.literal("not_read"),
@@ -61,8 +64,9 @@ export const list = query({
         _id: v.id("chapters"),
         title,
         kind,
-        first,
-        last,
+        // The numbers printed on its first and last page. A text has no pages.
+        first: v.optional(first),
+        last: v.optional(last),
         // The one it was started in.
         thread: v.optional(v.id("threads")),
         // Also if that Thread was deleted.
@@ -76,7 +80,7 @@ export const list = query({
   }),
   handler: async (ctx, { source }) => {
     const owner = await requireOwner(ctx);
-    const { project, status } = await requireSource(ctx, owner, source);
+    const { project, status, kind: bookKind } = await requireSource(ctx, owner, source);
     if (status !== "ready") return { state: "not_read" as const, chapters: [] };
     const job = await latestJob(ctx, source, "find_chapters");
     const chapters = await chaptersOf(ctx, source);
@@ -86,13 +90,15 @@ export const list = query({
       .take(MAX_THREADS);
     const started = await Promise.all(chapters.map(async ({ _id }) => isStarted(await conceptsJob(ctx, _id))));
     const again = await Promise.all(chapters.map(({ _id }) => againJob(ctx, _id)));
+    const isPaged = hasPages(bookKind);
     return {
       state: stateOf(job),
       problem: problemOf(job),
       chapters: chapters.map(({ _id, title, kind, first, last, conceptsFound }, i) => {
         const job = again[i];
+        const pages = isPaged ? { first, last } : {};
         const thread = threads.find(({ chapter }) => chapter === _id)?._id;
-        return { _id, title, kind, first, last, thread, isStarted: sure(started[i]), conceptsFound, again: job ? { state: FINDING_STATES[job.status], problem: problemOf(job), outcome: job.outcome } : undefined };
+        return { _id, title, kind, ...pages, thread, isStarted: sure(started[i]), conceptsFound, again: job ? { state: FINDING_STATES[job.status], problem: problemOf(job), outcome: job.outcome } : undefined };
       }),
     };
   },
@@ -130,7 +136,8 @@ export const start = mutation({
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const { _id: chapter, source, title, kind } = await requireChapter(ctx, owner, args.chapter);
-    const { project } = await requireSource(ctx, owner, source);
+    const book = await requireSource(ctx, owner, source);
+    const { project } = book;
     if (kind !== "chapter") {
       throw new ConvexError({ code: "NOT_A_CHAPTER", message: "Only a Chapter can be started." });
     }
@@ -142,7 +149,8 @@ export const start = mutation({
         await startFound(ctx, job);
         await teachFromStarted(ctx, { project, source, chapter });
       } else await addJob(ctx, { owner, project, source }, { kind: "find_concepts", chapter });
-      await addJob(ctx, { owner, project, source }, { kind: "choose_pages", chapter });
+      // A text is as it was written, so no better reading of it can be had.
+      if (hasPages(book.kind)) await addJob(ctx, { owner, project, source }, { kind: "choose_pages", chapter });
     }
     const existing = await ctx.db
       .query("threads")
@@ -159,6 +167,11 @@ export const start = mutation({
     });
   },
 });
+
+/** Refuses to have pages read that a text doesn't have. */
+export function requirePages(kind: SourceKind) {
+  if (!hasPages(kind)) throw new ConvexError({ code: "NO_PAGES", message: "This Source is a text, so it has no pages to read." });
+}
 
 /** How many pages `readAgain` has read, or how many at most while the app hasn't chosen them. */
 export const toReadAgain = query({
@@ -181,7 +194,8 @@ export const readAgain = mutation({
   handler: async (ctx, { stronger, ...args }) => {
     const owner = await requireOwner(ctx);
     const { _id: chapter, source, firstPage, lastPage } = await requireChapter(ctx, owner, args.chapter);
-    const { project } = await requireSource(ctx, owner, source);
+    const { project, kind } = await requireSource(ctx, owner, source);
+    requirePages(kind);
     if (!isStarted(await conceptsJob(ctx, chapter))) {
       throw new ConvexError({ code: "NOT_STARTED", message: "This Chapter hasn't been started." });
     }
@@ -225,11 +239,11 @@ export const find = mutation({
 
 export const book = internalQuery({
   args: attempt,
-  returns: v.object({ file: v.id("_storage"), name: v.string() }),
+  returns: v.object({ file: v.id("_storage"), kind: sourceKind, name: v.string() }),
   handler: async (ctx, args) => {
     const { source } = await requireAttempt(ctx, args);
-    const { file, name } = sure(await ctx.db.get(source));
-    return { file, name };
+    const { file, kind, name } = sure(await ctx.db.get(source));
+    return { file, kind, name };
   },
 });
 

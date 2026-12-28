@@ -93,6 +93,11 @@ test("a stored file is only ever a book or a picture, whatever it was sent as", 
     const saved = "K%C3%A4se%27s%20%22A%2FB%22%3B%20%282%29%0D%0AX%3A%20y.pdf";
     expect(await got("file", `?save=${name}`)).toEqual([...book, `attachment; filename*=UTF-8''${saved}`]);
     expect(await got("file", "?save=%")).toEqual([...book, "attachment"]);
+    // A text is only ever saved, and as what it is.
+    for (const name of ["Notes.md", "Notes.txt"]) {
+      expect(await got("file", `?save=${name}`)).toEqual([book[0], "text/plain", "nosniff", `attachment; filename*=UTF-8''${name}`]);
+    }
+    expect(await got("file", "?save=Notes.html")).toEqual([...book, "attachment; filename*=UTF-8''Notes.html"]);
   } finally {
     open.server.close();
     convex.close();

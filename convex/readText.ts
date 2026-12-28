@@ -10,16 +10,21 @@ import type { ActionCtx } from "./_generated/server";
 import { sure } from "./checks";
 import { attempt } from "./jobs";
 import type { Attempt } from "./jobs";
-import { isPdf, NOT_A_PDF } from "./pdf";
+import { isPdf, UNKNOWN_KIND } from "./pdf";
 import { ENGLISH, namesOf } from "./languages";
 import { folderWith, NoLanguage } from "./languageFiles";
+import { hasPages } from "./kinds";
+import type { SourceKind } from "./kinds";
 import { numbersOn, printedNumbers } from "./printedNumbers";
+import { NO_TEXT, textIn } from "./textFile";
+import { piecesOf } from "./textPieces";
 
 type SavedPage = FunctionArgs<typeof internal.sourceText.savePages>["pages"][number];
 
 // LiteParse leaves out what comes after its limit, 1,000 pages unless told otherwise.
 const MAX_PAGES = 100_000;
 const PAGES_AT_ONCE = 50;
+const PIECES_AT_ONCE = 100;
 const NUMBERED_AT_ONCE = 500;
 // OCR takes from a fifth of a second to some seconds a page. What is done of these is lost in a restart.
 const SCANNED_AT_ONCE = 8;
@@ -49,7 +54,7 @@ export const run = internalAction({
   args: attempt,
   returns: v.null(),
   handler: async (ctx, attempt): Promise<null> => {
-    const { file, scan, ocr, pageCount } = await ctx.runQuery(internal.sourceText.toRead, attempt);
+    const { file, kind, scan, ocr, pageCount } = await ctx.runQuery(internal.sourceText.toRead, attempt);
     const clear = async () => {
       while (await ctx.runMutation(internal.sourceText.clear, attempt));
     };
@@ -58,7 +63,8 @@ export const run = internalAction({
 
     try {
       const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
-      if (!isPdf(bytes)) throw new Unreadable(NOT_A_PDF);
+      if (!hasPages(kind)) return await savePieces(ctx, attempt, bytes, kind);
+      if (!isPdf(bytes)) throw new Unreadable(UNKNOWN_KIND);
 
       if (scan) return await readScan(ctx, attempt, bytes, scan.languages, ocr && { ...ocr, last: sure(pageCount) });
 
@@ -107,6 +113,29 @@ export const placeSample = internalAction({
 });
 
 const DAMAGED = "This file is damaged. Download or export it again, then add the new copy.";
+
+/** Saves a text in pieces, each in the place of a page. They have no printed numbers and need no better reading. */
+async function savePieces(ctx: ActionCtx, attempt: Attempt, bytes: Uint8Array, kind: SourceKind): Promise<null> {
+  const read = textIn(bytes);
+  if ("problem" in read) throw new Unreadable(read.problem);
+  const pages = piecesIn(read.text, kind).map((piece, i) => ({ n: i + 1, ...piece, positions: [] }));
+  if (pages.length === 0) throw new Unreadable(NO_TEXT);
+  for (const group of inGroups(pages, PIECES_AT_ONCE)) {
+    await ctx.runMutation(internal.sourceText.savePages, { ...attempt, totalPages: pages.length, pages: group });
+  }
+  await ctx.runMutation(internal.sourceText.finish, attempt);
+  return null;
+}
+
+function piecesIn(text: string, kind: SourceKind) {
+  try {
+    return piecesOf(text, kind);
+  } catch (error) {
+    // It goes one call deeper with each list in a list, or quote in a quote.
+    if (error instanceof RangeError) throw new Unreadable("The lists or quotes in this text are nested too deeply for the app to read.");
+    throw error;
+  }
+}
 
 type Numbers = Parameters<typeof printedNumbers>[0];
 type Ocr = NonNullable<FunctionArgs<typeof internal.sourceText.savePages>["ocr"]>;
@@ -254,12 +283,12 @@ function withoutHeadings(page: SavedPage): SavedPage {
 }
 
 /** Splits pages so that each group is small enough to save in one go. */
-function* inGroups(pages: SavedPage[]) {
+function* inGroups(pages: SavedPage[], most = Infinity) {
   let group: SavedPage[] = [];
   let size = 0;
   for (const page of pages) {
     const length = JSON.stringify(page).length;
-    if (group.length > 0 && size + length > MAX_CHARACTERS_AT_ONCE) {
+    if (group.length === most || (group.length > 0 && size + length > MAX_CHARACTERS_AT_ONCE)) {
       yield group;
       group = [];
       size = 0;

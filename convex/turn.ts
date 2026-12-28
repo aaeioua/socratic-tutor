@@ -18,6 +18,7 @@ import { asOf, askedOn, misjudgedIn, logEnding, logOn, logResult, ownerOf, parts
 import { mergesIn } from "./merges";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
+import { placeNamer } from "./placeNames";
 import { after, askedAgain, DEFAULT_STEPS, isLast, JUST_TELL_ME, mayMoveOn } from "./policy";
 import type { Asked, OpenQuestion, Result, State, Steps } from "./policy";
 import { askedIn, judgementIn } from "./replyFormat";
@@ -648,20 +649,33 @@ export async function pagesGiven(
   );
   const once = new Map(given.flat().map((one) => [`${one.source} ${one.page}`, one]));
   const pages = await Promise.all([...once.values()].map(({ source, page }) => pageOf(ctx, source, page)));
-  return pages.flatMap((page) => {
-    if (!page) return [];
-    const { source, n, printed, text, vision, earlier = [] } = page;
-    const book = books.find((one) => one.source._id === source);
-    // Pages of a removed Source are there until they are cleared.
-    if (!book) return [];
-    return [{ source, tag: book.tag, n, printed, texts: vision ? [vision.text, text, ...earlier] : [text] }];
-  });
+  const nameOf = placeNamer(ctx);
+  const known = await Promise.all(
+    pages.map(async (page) => {
+      if (!page) return [];
+      const { source, n, printed, text, vision, earlier = [] } = page;
+      const book = books.find((one) => one.source._id === source);
+      // Pages of a removed Source are there until they are cleared.
+      if (!book) return [];
+      const texts = vision ? [vision.text, text, ...earlier] : [text];
+      return [{ source, tag: book.tag, n, printed, heading: await nameOf(page), texts }];
+    }),
+  );
+  return known.flat();
 }
 
 /** Pages as the tutor gets them, with the best text there is now. */
 export async function asTaught(ctx: QueryCtx, project: Id<"projects">, pages: Doc<"pages">[]): Promise<TaughtPage[]> {
   const tagOf = await tagsOf(ctx, project);
-  return pages.map((page) => ({ tag: tagOf(page.source), printed: page.printed, text: bestText(page).text }));
+  const nameOf = placeNamer(ctx);
+  return await Promise.all(
+    pages.map(async (page) => ({
+      tag: tagOf(page.source),
+      printed: page.printed,
+      heading: await nameOf(page),
+      text: bestText(page).text,
+    })),
+  );
 }
 
 export function asGiven({ source, n }: Doc<"pages">) {

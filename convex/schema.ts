@@ -569,7 +569,7 @@ export default defineSchema({
   sources: ownedTable({
     project: v.id("projects"),
     name: v.string(),
-    kind: v.literal("pdf"),
+    kind: v.union(v.literal("pdf"), v.literal("markdown"), v.literal("text")),
     file: v.id("_storage"),
     status: v.union(
       v.literal("waiting"),
@@ -620,11 +620,13 @@ export default defineSchema({
 
   pages: ownedTable({
     source: v.id("sources"),
-    // The PDF's own count. Every other table gives a page by this number.
+    // The PDF's own count, or that of the pieces of a text. Every other table gives a page by this number.
     n: v.number(),
-    // The number printed on the page.
+    // The number printed on the page. A piece of a text has its count, which only the tutor sees.
     printed: v.string(),
-    // LiteParse's text.
+    // The heading that a piece of a text begins under, if there is one. The Learner sees that instead.
+    heading: v.optional(v.string()),
+    // LiteParse's text, or a text's own.
     text: v.string(),
     // The vision model's text.
     vision: v.optional(v.object({ text: v.string(), model: v.string() })),

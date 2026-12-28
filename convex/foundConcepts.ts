@@ -40,6 +40,7 @@ export const work = internalQuery({
     chapter: v.id("chapters"),
     book: v.array(v.object(chapterFields)),
     file: v.id("_storage"),
+    kind: schema.tables.sources.validator.fields.kind,
     pageCount: v.number(),
     map: v.array(v.object({ _id: v.union(v.id("concepts"), staged), name, can, parts: v.array(v.string()) })),
     waiting: v.array(v.object({ ...ahead.fields, links: v.array(v.id("links")) })),
@@ -48,7 +49,7 @@ export const work = internalQuery({
   }),
   handler: async (ctx, args) => {
     const { project, source: id, chapter, firstReply, fromPage, found } = await requireWork(ctx, args);
-    const { file, pageCount } = sure(await ctx.db.get(id));
+    const { file, kind, pageCount } = sure(await ctx.db.get(id));
     const book = await chaptersOf(ctx, id);
     const map = await allConceptsOf(ctx, project);
     return {
@@ -61,6 +62,7 @@ export const work = internalQuery({
         lastPage,
       })),
       file,
+      kind,
       pageCount: sure(pageCount),
       map: [
         // First, because the Learner can make another Concept meanwhile, and that comes last.

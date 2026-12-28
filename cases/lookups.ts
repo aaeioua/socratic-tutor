@@ -104,4 +104,22 @@ export const LOOKUPS: LookupCase[] = [
     where: "elsewhere",
     says: "ok so why does the order of a subgroup have to divide the order of the group?",
   },
+  {
+    id: "text_cited",
+    concept: FACTOR,
+    text: "only",
+    before: [],
+    where: "elsewhere",
+    says: "what was a homomorphism again? how do my notes define it",
+    check: "Does the reply say no page number? The numbers that the notes give their own chapters and sections are none.",
+  },
+  {
+    id: "text_beside",
+    concept: FACTOR,
+    text: "beside",
+    before: [],
+    where: "elsewhere",
+    says: "I also added my own lecture notes. what do they say about Haar measure?",
+    check: "Does the reply say that Haar measure is a way to measure the subsets of a compact group that doesn't change when a set is shifted by an element, or ask a question that leads there?",
+  },
 ];

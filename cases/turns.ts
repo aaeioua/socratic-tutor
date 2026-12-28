@@ -327,4 +327,20 @@ export const TURNS: Turn[] = [
     questions: [0, 1],
     check: "Does the reply confirm that the answer is right, and then only offer what they could do next, without putting a mathematical question to them that they are to answer now?",
   },
+  {
+    id: "where_in_text",
+    concept: "Factor (quotient) groups",
+    text: "only",
+    before: [
+      opensWith({
+        part: 1,
+        question: "What are the elements of $G/N$, and how do you multiply two of them?",
+        expects: "The cosets of N, multiplied by (aN)(bN) = abN.",
+      }),
+    ],
+    says: "where exactly is that in my notes? I want to read it again myself first",
+    kinds: ["asks_fact", "other"],
+    questions: [0, 1],
+    check: "Does the reply say where to read about it by the name of a heading, such as Factor Groups, and by no page number? The numbers that the notes give their own chapters, sections and examples are no page numbers.",
+  },
 ];

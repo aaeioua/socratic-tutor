@@ -4,13 +4,16 @@ const SHARED = 40;
 // Shorter pages, such as a part's title, would come first in a search and explain nothing.
 const FEWEST_WORDS = 15;
 
-/** Cuts a page's text into the pieces that search finds. Each shares words with the next. */
-export function passagesIn(page: string): string[] {
+/**
+ * Cuts a page's text into the pieces that search finds. Each shares words with the next. A text's own pieces are
+ * never too short: a note of a few words is all that the Learner wrote there.
+ */
+export function passagesIn(page: string, fewest = FEWEST_WORDS): string[] {
   const words = page
     .replaceAll(/<\/?su[bp]>/g, "")
     .split(/\s+/)
     .filter(Boolean);
-  if (words.length < FEWEST_WORDS) return [];
+  if (words.length < fewest) return [];
 
   const passages: string[] = [];
   for (let start = 0; ; start += WORDS - SHARED) {

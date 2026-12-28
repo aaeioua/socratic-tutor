@@ -46,7 +46,7 @@ test("a 67 MB book starts a Project, and another file can be added to it", async
 test("a file that isn't a PDF is refused before it is sent", async () => {
   await chooseFile(page, "Notes.pdf", Buffer.from("Only some notes."));
 
-  await waitForText(page, "This isn't a PDF.");
+  await waitForText(page, "This isn't a PDF");
   expect(page.url()).toBe(`${APP_URL}/new`);
 });
 

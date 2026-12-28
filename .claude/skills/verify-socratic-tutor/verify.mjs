@@ -40,6 +40,7 @@ const commands = {
   fill: (name, text) => act((page) => fill(page, name, text)),
   pick: (name, option) => act((page) => pick(page, name, option)),
   pdf: async (name, kind, pages) => console.log(await pdf(name, kind, pages)),
+  notes: (name, kind) => console.log(notes(name, kind)),
   photo: (name, kind) => act(async (page) => console.log(await photo(page, name, kind))),
   choose: (file) => act((page) => choose(page, file)),
   drop: (...files) => act((page) => drop(page, files)),
@@ -454,6 +455,38 @@ async function pdf(name, kind = "text", pages = "3") {
   return file;
 }
 
+/** Makes a Markdown or text file of the given kind to add, and returns where it is. */
+function notes(name, kind = "markdown") {
+  const paragraph = (word) => `${numberedWords(250, word).join(" ")}.`;
+  const kinds = {
+    markdown: [
+      ".md",
+      [
+        "# Groups",
+        `${numberedWords(60, "group").join(" ")}.`,
+        "## Orders",
+        "The order of a *subgroup* divides $|G|$.",
+        "| group | order |\n|---|---|\n| $S_3$ | 6 |",
+        '```py\nprint("order")\n```',
+        paragraph("order"),
+        "# Rings",
+        "<script>document.title = 'taken'</script>\n![A circle](https://evil.example/b.png)",
+        paragraph("ring"),
+      ].join("\n\n"),
+    ],
+    plain: [".txt", ["Two operations make a ring.", paragraph("ring")].join("\n\n")],
+    empty: [".txt", " \n"],
+    "not-text": [".txt", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13])],
+  };
+  if (!name || !Object.hasOwn(kinds, kind)) throw new Error(`Use: notes <name> [${Object.keys(kinds).join("|")}]`);
+  const [ending, content] = kinds[kind];
+  const folder = path.join(TEMP, "files");
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, `${name}${ending}`);
+  fs.writeFileSync(file, content);
+  return file;
+}
+
 /** Has the browser make a large photo of made-up handwriting, and returns where it is. */
 async function photo(page, name, kind = "upright") {
   const kinds = { upright: [3000, 4000], wide: [4000, 3000], square: [3000, 3000] };
@@ -476,7 +509,7 @@ async function photo(page, name, kind = "upright") {
   return file;
 }
 
-/** As if picked in the window that "Choose a PDF" or "Add photos" opens. */
+/** As if picked in the window that "Choose a file" or "Add photos" opens. */
 async function choose(page, file) {
   const input = await page.waitForSelector("main input[type=file]");
   await input.uploadFile(path.resolve(file));

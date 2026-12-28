@@ -10,7 +10,7 @@ import { APP_URL, chooseFile, openBrowser, sendMessage, waitForText } from "./ap
 const button = (name: string) => `::-p-aria([role='button'][name='${name}'])`;
 const link = (name: string) => `::-p-aria([role='link'][name='${name}'])`;
 const PANEL = "aside[aria-label='Book and Concepts']";
-const GONE = "The Source that this sentence cites has been removed, so its page is gone.";
+const GONE = "The Source that this sentence cites has been removed, so the place it points to is gone.";
 
 /** A page of a browser of its own, which saves what it downloads in the folder returned. */
 async function open(device: "computer" | "phone" = "computer"): Promise<{ page: Page; browser: Browser; folder: string }> {
@@ -130,7 +130,7 @@ test("with another Source left, a Concept of both stays under that one, also on 
   await page.locator(button("Start Groups")).click();
   await waitForText(page, "2 new Concepts are on your map.");
   await page.locator(link("Add a Source")).click();
-  await page.waitForSelector(button("Choose a PDF"));
+  await page.waitForSelector(button("Choose a file"));
   await addBook(page, "Second", "two operations");
   await page.locator(button("Start Rings")).click();
   await waitForText(page, "1 already on your map, 1 new.");

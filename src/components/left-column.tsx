@@ -7,6 +7,7 @@ import { useParams, usePathname } from "next/navigation";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
+import { hasPages } from "../../convex/kinds";
 import { SignInEnds } from "@/components/access";
 import { Choice } from "@/components/choice";
 import { ToReview } from "@/components/review";
@@ -177,11 +178,11 @@ function PageLink({ href, children }: { href: string; children: string }) {
   );
 }
 
-function SourceState({ status, pageCount }: Pick<Doc<"sources">, "status" | "pageCount">) {
+function SourceState({ kind, status, pageCount }: Pick<Doc<"sources">, "kind" | "status" | "pageCount">) {
   const words = {
     waiting: "waiting",
     reading: "reading…",
-    ready: `${pageCount} pp.`,
+    ready: hasPages(kind) ? `${pageCount} pp.` : "text",
     failed: "can't be read",
   };
   return (

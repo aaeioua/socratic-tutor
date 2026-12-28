@@ -2,6 +2,7 @@
 import { lettersIn, locate, sentenceStarts, withoutFormulas } from "./citations";
 import { sure } from "./checks";
 import type { Doc } from "./_generated/dataModel";
+import { endsInCode } from "./headings";
 import { bestText } from "./pageReading";
 
 // How much stands on each side of the cited words at least, in characters: about two sentences.
@@ -71,8 +72,9 @@ function sentencesLike(words: string, other: string, text: string): [start: numb
   return [sentence, sentence + text.slice(sentence, starts.find((at) => at > ends)).trimEnd().length];
 }
 
-/** Whether a text can be cut there: not inside a table, nor inside words in italics or bold. */
+/** Whether a text can be cut there: not inside code or a table, nor inside words in italics or bold. */
 function canCut(text: string, at: number) {
+  if (endsInCode(text.slice(0, at))) return false;
   const before = withoutFormulas(text.slice(0, at)).split(/\n\s*\n/).at(-1) ?? "";
   if (/^\s*\|/m.test(before)) return false;
   // The stars that begin the entries of a list, and those that stand for themselves, open nothing.

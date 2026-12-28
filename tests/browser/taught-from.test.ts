@@ -29,7 +29,7 @@ test("the Learner chooses which of two books a Concept is taught from", async ()
 
   await page.locator("::-p-aria([role='link'][name='Add a Source'])").click();
   // The Thread's page has a place for photos.
-  await page.waitForSelector(button("Choose a PDF"));
+  await page.waitForSelector(button("Choose a file"));
   await addBook(page, "Second");
   await page.locator(button("Start Rings")).click();
   await waitForText(page, "1 already on your map, 1 new.");

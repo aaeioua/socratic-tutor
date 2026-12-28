@@ -5,7 +5,9 @@ import type { FunctionArgs } from "convex/server";
 import { useRef, useState } from "react";
 import type { DragEvent } from "react";
 import { api } from "../../convex/_generated/api";
-import { isPdf, NOT_A_PDF } from "../../convex/pdf";
+import { hasPages, kindOf } from "../../convex/kinds";
+import { isPdf, UNKNOWN_KIND } from "../../convex/pdf";
+import { MAX_BYTES, textIn } from "../../convex/textFile";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 import { sendFile } from "@/lib/send-file";
@@ -13,8 +15,8 @@ import { cn } from "@/lib/utils";
 
 type SentFile = FunctionArgs<typeof api.projects.create>;
 
-/** A place to drop a PDF or choose one. It sends the file, then hands it to `onSent`. */
-export function PdfDrop({ onSent }: { onSent: (sent: SentFile) => Promise<unknown> }) {
+/** A place to drop a PDF or a text, or choose one. It sends the file, then hands it to `onSent`. */
+export function FileDrop({ onSent }: { onSent: (sent: SentFile) => Promise<unknown> }) {
   const uploadUrl = useMutation(api.sources.uploadUrl);
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -28,7 +30,8 @@ export function PdfDrop({ onSent }: { onSent: (sent: SentFile) => Promise<unknow
     setSending(true);
     setProblem(undefined);
     try {
-      if (!isPdf(await file.slice(0, 1024).bytes())) return setProblem(NOT_A_PDF);
+      const refusal = await refusalOf(file);
+      if (refusal) return setProblem(refusal);
       await onSent({ file: await sendFile(file, await uploadUrl()), fileName: file.name });
     } catch (error) {
       setProblem(messageOf(error, "The file couldn't be sent. Try again."));
@@ -59,15 +62,16 @@ export function PdfDrop({ onSent }: { onSent: (sent: SentFile) => Promise<unknow
         )}
       >
         <p className="font-medium" role="status">
-          {sending ? "Sending the file…" : "Drop a PDF here"}
+          {sending ? "Sending the file…" : "Drop a file here"}
         </p>
+        <p className="text-sm text-muted-foreground">A PDF, or a Markdown or text file</p>
         <Button type="button" disabled={sending} onClick={() => input.current?.click()}>
-          Choose a PDF
+          Choose a file
         </Button>
         <input
           ref={input}
           type="file"
-          accept=".pdf,application/pdf"
+          accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
           hidden
           onChange={(event) => {
             const { files } = event.target;
@@ -85,4 +89,12 @@ export function PdfDrop({ onSent }: { onSent: (sent: SentFile) => Promise<unknow
       )}
     </div>
   );
+}
+
+/** Why the app can't read a file, as far as the page can tell. */
+async function refusalOf(file: File) {
+  if (hasPages(kindOf(file.name))) return isPdf(await file.slice(0, 1024).bytes()) ? undefined : UNKNOWN_KIND;
+  // Of a longer one, this is enough to say so.
+  const read = textIn(await file.slice(0, MAX_BYTES + 1).bytes());
+  return "problem" in read ? read.problem : undefined;
 }

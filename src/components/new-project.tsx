@@ -4,7 +4,7 @@ import { useMutation } from "convex/react";
 import { useRouter } from "next/navigation";
 import { api } from "../../convex/_generated/api";
 import { Page } from "@/components/page";
-import { PdfDrop } from "@/components/pdf-drop";
+import { FileDrop } from "@/components/file-drop";
 
 export function NewProject() {
   const router = useRouter();
@@ -17,7 +17,7 @@ export function NewProject() {
         <p className="mt-2 mb-4 text-muted-foreground">
           Start from a book, a paper or your notes. The Project is named after the file.
         </p>
-        <PdfDrop
+        <FileDrop
           onSent={async (sent) => {
             const { project, source } = await create(sent);
             router.push(`/projects/${project}/sources/${source}`);

@@ -76,7 +76,7 @@ test("a PDF starts a Project named after it, and is read", async () => {
     { _id: project, name: "Abstract Algebra" },
   ]);
   expect(await app.settled(project)).toEqual([
-    { _id: source, name: "Abstract Algebra", status: "ready", pageCount: 2, pagesRead: 2 },
+    { _id: source, name: "Abstract Algebra", kind: "pdf", status: "ready", pageCount: 2, pagesRead: 2 },
   ]);
   const { pages, positions } = await app.saved(source);
   expect(pages.map(({ n, text }) => [n, text.trim()])).toEqual([
@@ -340,7 +340,7 @@ test.each([
   const replacement = { file: await app.upload(onePage()), fileName: "Good.pdf" };
   await app.learner.mutation(api.sources.tryAgain, { source, replacement });
   expect(await app.settled(project)).toEqual([
-    { _id: source, name: "Good", status: "ready", pageCount: 1, pagesRead: 1 },
+    { _id: source, name: "Good", kind: "pdf", status: "ready", pageCount: 1, pagesRead: 1 },
   ]);
 });
 

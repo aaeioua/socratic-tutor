@@ -58,7 +58,7 @@ export function Quote({ cited, pressed }: { cited: Cited; pressed: Pressed }) {
         <>
           {page && (
             <p className="text-sm font-medium">
-              {page.book}, p. {page.printed}
+              {page.book}, {page.heading ?? `p. ${page.printed}`}
             </p>
           )}
           {page?.cited ? (
@@ -67,10 +67,10 @@ export function Quote({ cited, pressed }: { cited: Cited; pressed: Pressed }) {
               <TextNote state={page.state} />
             </>
           ) : (
-            <NotFound />
+            <NotFound isText={page?.heading !== undefined} />
           )}
           <Button variant="outline" onClick={() => openCitation(cited)}>
-            Read the page
+            {page?.heading === undefined ? "Read the page" : "Read the text"}
           </Button>
         </>
       )}
@@ -79,8 +79,8 @@ export function Quote({ cited, pressed }: { cited: Cited; pressed: Pressed }) {
 }
 
 /** Says that a Citation's words aren't where it points. */
-export function NotFound() {
-  return <p>The cited words weren&apos;t found in this page&apos;s text.</p>;
+export function NotFound({ isText = false }: { isText?: boolean }) {
+  return <p>The cited words weren&apos;t found in {isText ? "this text" : "this page's text"}.</p>;
 }
 
 /** How far a page's text can be trusted, if it isn't the vision model's. */

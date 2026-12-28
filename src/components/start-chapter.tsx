@@ -69,7 +69,9 @@ export function StartChapter({ _id, title, thread }: Chapter) {
   );
 }
 
+/** Where a Chapter is in a PDF. A text has no pages. */
 export function PageRange({ first, last }: Pick<Chapter, "first" | "last">) {
+  if (first === undefined) return null;
   return (
     <span className="shrink-0 text-sm text-muted-foreground">
       {first === last ? `p. ${first}` : `pp. ${first}–${last}`}
