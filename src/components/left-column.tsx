@@ -182,7 +182,7 @@ function SourceState({ kind, status, pageCount }: Pick<Doc<"sources">, "kind" | 
   const words = {
     waiting: "waiting",
     reading: "reading…",
-    ready: hasPages(kind) ? `${pageCount} pp.` : "text",
+    ready: hasPages(kind) ? `${pageCount} pp.` : kind === "web" ? "web page" : "text",
     failed: "can't be read",
   };
   return (

@@ -29,7 +29,7 @@ export function DownloadOrRemove(source: SourceProps) {
     <section className="mt-10 border-t pt-6">
       <h2 className="mb-2 font-semibold">This Source</h2>
       <p className="mb-4 text-muted-foreground">
-        You can download the original file. If you remove this Source, you first see what goes with it.
+        You can download {source.kind === "web" ? "the saved copy" : "the original file"}. If you remove this Source, you first see what goes with it.
       </p>
       <div className="flex flex-wrap gap-3">
         {fileUrl && (

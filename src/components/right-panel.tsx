@@ -9,6 +9,7 @@ import { BackCloses, uncoverPage } from "@/components/back-closes";
 import { Book } from "@/components/book";
 import { Concepts } from "@/components/concepts";
 import { RemovedCitation } from "@/components/removed-citation";
+import { SavedPage } from "@/components/saved-page";
 import { TextBook } from "@/components/text-book";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -72,7 +73,19 @@ export function RightPanel(props: {
               )}
             </div>
           )}
-          {book && !removed && !hasPages(book.kind) && (
+          {book?.page && !removed && (
+            <SavedPage
+              key={book._id}
+              source={book._id}
+              name={book.name}
+              origin={book.page}
+              isReady={book.status === "ready"}
+              place={place.pages[book._id] ?? 1}
+              cited={cited?.source === book._id ? cited : undefined}
+              onMove={(at) => place.turnTo(book._id, at)}
+            />
+          )}
+          {book && !book.page && !removed && !hasPages(book.kind) && (
             <TextBook
               key={book._id}
               source={book._id}

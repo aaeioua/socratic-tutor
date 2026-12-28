@@ -25,8 +25,11 @@ import type * as conceptPrompt from "../conceptPrompt.js";
 import type * as concepts from "../concepts.js";
 import type * as conversions from "../conversions.js";
 import type * as convert from "../convert.js";
+import type * as copyBlocks from "../copyBlocks.js";
+import type * as copyMarkdown from "../copyMarkdown.js";
 import type * as deletion from "../deletion.js";
 import type * as dollarSigns from "../dollarSigns.js";
+import type * as dom from "../dom.js";
 import type * as edits from "../edits.js";
 import type * as findAgain from "../findAgain.js";
 import type * as findChapters from "../findChapters.js";
@@ -59,6 +62,7 @@ import type * as passages from "../passages.js";
 import type * as pdf from "../pdf.js";
 import type * as photoReading from "../photoReading.js";
 import type * as photos from "../photos.js";
+import type * as pieces from "../pieces.js";
 import type * as placeNames from "../placeNames.js";
 import type * as policy from "../policy.js";
 import type * as printedNumbers from "../printedNumbers.js";
@@ -73,6 +77,7 @@ import type * as reviewDates from "../reviewDates.js";
 import type * as reviewPlace from "../reviewPlace.js";
 import type * as reviews from "../reviews.js";
 import type * as sample from "../sample.js";
+import type * as savedCopy from "../savedCopy.js";
 import type * as scans from "../scans.js";
 import type * as settings from "../settings.js";
 import type * as sleep from "../sleep.js";
@@ -90,6 +95,10 @@ import type * as threads from "../threads.js";
 import type * as turn from "../turn.js";
 import type * as tutorPrompt from "../tutorPrompt.js";
 import type * as unmatchStep from "../unmatchStep.js";
+import type * as webArticle from "../webArticle.js";
+import type * as webFetch from "../webFetch.js";
+import type * as webMaths from "../webMaths.js";
+import type * as webPages from "../webPages.js";
 import type * as wholeBook from "../wholeBook.js";
 
 import type {
@@ -116,8 +125,11 @@ declare const fullApi: ApiFromModules<{
   concepts: typeof concepts;
   conversions: typeof conversions;
   convert: typeof convert;
+  copyBlocks: typeof copyBlocks;
+  copyMarkdown: typeof copyMarkdown;
   deletion: typeof deletion;
   dollarSigns: typeof dollarSigns;
+  dom: typeof dom;
   edits: typeof edits;
   findAgain: typeof findAgain;
   findChapters: typeof findChapters;
@@ -150,6 +162,7 @@ declare const fullApi: ApiFromModules<{
   pdf: typeof pdf;
   photoReading: typeof photoReading;
   photos: typeof photos;
+  pieces: typeof pieces;
   placeNames: typeof placeNames;
   policy: typeof policy;
   printedNumbers: typeof printedNumbers;
@@ -164,6 +177,7 @@ declare const fullApi: ApiFromModules<{
   reviewPlace: typeof reviewPlace;
   reviews: typeof reviews;
   sample: typeof sample;
+  savedCopy: typeof savedCopy;
   scans: typeof scans;
   settings: typeof settings;
   sleep: typeof sleep;
@@ -181,6 +195,10 @@ declare const fullApi: ApiFromModules<{
   turn: typeof turn;
   tutorPrompt: typeof tutorPrompt;
   unmatchStep: typeof unmatchStep;
+  webArticle: typeof webArticle;
+  webFetch: typeof webFetch;
+  webMaths: typeof webMaths;
+  webPages: typeof webPages;
   wholeBook: typeof wholeBook;
 }>;
 

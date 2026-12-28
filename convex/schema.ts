@@ -2,6 +2,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import type { PropertyValidators } from "convex/values";
+import { pageOrigin } from "./savedCopy";
 import { tableCheck } from "./tableCheck";
 
 /** Every record has an owner, so every table is made with this. */
@@ -569,8 +570,11 @@ export default defineSchema({
   sources: ownedTable({
     project: v.id("projects"),
     name: v.string(),
-    kind: v.union(v.literal("pdf"), v.literal("markdown"), v.literal("text")),
+    kind: v.union(v.literal("pdf"), v.literal("markdown"), v.literal("text"), v.literal("web")),
+    // Of a web page, the saved copy with its pictures in it.
     file: v.id("_storage"),
+    // Of a web page.
+    page: v.optional(pageOrigin),
     status: v.union(
       v.literal("waiting"),
       v.literal("reading"),

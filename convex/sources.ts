@@ -6,16 +6,17 @@ import type { MutationCtx } from "./_generated/server";
 import { addJob } from "./jobs";
 import { kindOf, withoutEnding } from "./kinds";
 import { requireOwner, requireProject, requireSource } from "./owner";
+import { pageOrigin, webUrl } from "./savedCopy";
 import schema from "./schema";
 import { conceptsWithout, removeSource } from "./sourceRemoval";
 
 export const MAX_NAME_LENGTH = 200;
 const MAX_LISTED = 1000;
 
-const { name, kind, status, problem, pageCount, pagesRead, scan } = schema.tables.sources.validator.fields;
+const { name, kind, page, status, problem, pageCount, pagesRead, scan } = schema.tables.sources.validator.fields;
 
-/** A file that the page has sent, and what it was called. */
-export const sentFile = v.object({ file: v.id("_storage"), fileName: v.string() });
+/** A file that the page has sent, and what it was called. Or the copy of a web page that the app has saved, whose name is the page's title. */
+export const sentFile = v.object({ file: v.id("_storage"), fileName: v.string(), page: v.optional(pageOrigin) });
 
 /**
  * An address that takes one file, for an hour. It is Convex's own, which the
@@ -57,9 +58,7 @@ export const tryAgain = mutation({
     if (replacement) {
       await requireFile(ctx, replacement.file);
       await ctx.db.patch(id, {
-        file: replacement.file,
-        name: nameFrom(replacement.fileName),
-        kind: kindOf(replacement.fileName),
+        ...contentOf(replacement),
         scan: undefined,
       });
       await ctx.storage.delete(source.file);
@@ -96,7 +95,7 @@ export const remove = mutation({
 export const list = query({
   args: { project: v.id("projects") },
   returns: v.array(
-    v.object({ _id: v.id("sources"), name, kind, status, problem, pageCount, pagesRead, scan }),
+    v.object({ _id: v.id("sources"), name, kind, page, status, problem, pageCount, pagesRead, scan }),
   ),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
@@ -105,10 +104,11 @@ export const list = query({
       .query("sources")
       .withIndex("by_project", (q) => q.eq("project", args.project))
       .take(MAX_LISTED);
-    return sources.map(({ _id, name, kind, status, problem, pageCount, pagesRead, scan }) => ({
+    return sources.map(({ _id, name, kind, page, status, problem, pageCount, pagesRead, scan }) => ({
       _id,
       name,
       kind,
+      page,
       status,
       problem,
       pageCount,
@@ -136,14 +136,12 @@ export const fileUrl = query({
 
 type NewSource = { owner: string; project: Id<"projects"> } & Infer<typeof sentFile>;
 
-export async function addSource(ctx: MutationCtx, { owner, project, file, fileName }: NewSource) {
-  await requireFile(ctx, file);
+export async function addSource(ctx: MutationCtx, { owner, project, ...sent }: NewSource) {
+  await requireFile(ctx, sent.file);
   const source = await ctx.db.insert("sources", {
     owner,
     project,
-    name: nameFrom(fileName),
-    kind: kindOf(fileName),
-    file,
+    ...contentOf(sent),
     status: "waiting",
   });
   await addJob(ctx, { owner, project, source }, { kind: "read_text" });
@@ -156,10 +154,25 @@ async function requireFile(ctx: MutationCtx, file: Id<"_storage">) {
   }
 }
 
+/** What a Source has from what was sent. */
+function contentOf({ file, fileName, page }: Infer<typeof sentFile>) {
+  if (page && !webUrl(page.address)) {
+    throw new ConvexError({ code: "NO_ADDRESS", message: "This isn't the address of a web page." });
+  }
+  return { file, page, name: sourceName({ fileName, page }), kind: page ? ("web" as const) : kindOf(fileName) };
+}
+
+/** What a Source is called, and a Project that starts from it. The title of a page has no ending. */
+export function sourceName({ fileName, page }: Pick<Infer<typeof sentFile>, "fileName" | "page">) {
+  return page ? shortName(fileName) : nameFrom(fileName);
+}
+
 /** "Abstract_Algebra.pdf" becomes "Abstract Algebra". */
-export function nameFrom(fileName: string) {
-  const name = withoutEnding(fileName)
-    .replaceAll(/[_\s]+/g, " ")
-    .trim();
+function nameFrom(fileName: string) {
+  return shortName(withoutEnding(fileName).replaceAll("_", " "));
+}
+
+function shortName(written: string) {
+  const name = written.replaceAll(/\s+/g, " ").trim();
   return name.slice(0, MAX_NAME_LENGTH).trim() || "Untitled";
 }

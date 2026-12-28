@@ -10,6 +10,8 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
+    // The types that linkedom brings don't pass on their own. The app's code is still checked against them.
+    "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "isolatedModules": true
   },

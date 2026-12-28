@@ -174,7 +174,7 @@ async function formIn(req: http.IncomingMessage) {
 const AS_PDF = { "content-type": "application/pdf" };
 const AS_PHOTO = { "content-type": "image/jpeg" };
 
-/** Has the browser save a file under the name in the address, if there is one, and as a text if it is named as one. */
+/** Has the browser save a file under the name in the address, if there is one, and as a text if it is named as one or as a saved page. */
 function savedAs(given?: string) {
   if (given === undefined) return {};
   try {
@@ -182,7 +182,7 @@ function savedAs(given?: string) {
     // Nothing that could end the name stays as it is, so whatever comes after it is part of it.
     const name = encodeURIComponent(wanted).replaceAll(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
     return {
-      ...(/\.(md|txt)$/.test(wanted) && { "content-type": "text/plain" }),
+      ...(/\.(md|txt|html)$/.test(wanted) && { "content-type": "text/plain" }),
       "content-disposition": `attachment; filename*=UTF-8''${name}`,
     };
   } catch {

@@ -167,4 +167,46 @@
       @apply overflow-x-auto overflow-y-hidden py-1;
     }
   }
+  /* The page in the frame of a saved web page, which is as high as what is in it. */
+  .saved-page {
+    @apply p-6 max-md:p-4;
+
+    .markdown > * {
+      @apply overflow-x-auto overflow-y-hidden;
+    }
+
+    /* Many are drawn for a white page, with nothing behind their lines. */
+    img {
+      @apply inline-block h-auto max-w-full rounded-sm bg-white;
+    }
+
+    figcaption,
+    caption {
+      @apply mt-2 text-left text-sm text-muted-foreground;
+    }
+
+    caption {
+      @apply mb-2;
+    }
+
+    math[display="block"] {
+      @apply my-3 overflow-x-auto overflow-y-hidden py-1;
+    }
+
+    dt {
+      @apply font-semibold;
+    }
+
+    dd {
+      @apply pl-6;
+    }
+
+    :is(h1, h2) {
+      @apply pt-3 text-xl;
+    }
+
+    h3 {
+      @apply pt-2 text-lg;
+    }
+  }
 }

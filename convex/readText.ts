@@ -18,6 +18,7 @@ import type { SourceKind } from "./kinds";
 import { numbersOn, printedNumbers } from "./printedNumbers";
 import { NO_TEXT, textIn } from "./textFile";
 import { piecesOf } from "./textPieces";
+import { piecesOfCopy } from "./webArticle";
 
 type SavedPage = FunctionArgs<typeof internal.sourceText.savePages>["pages"][number];
 
@@ -116,9 +117,7 @@ const DAMAGED = "This file is damaged. Download or export it again, then add the
 
 /** Saves a text in pieces, each in the place of a page. They have no printed numbers and need no better reading. */
 async function savePieces(ctx: ActionCtx, attempt: Attempt, bytes: Uint8Array, kind: SourceKind): Promise<null> {
-  const read = textIn(bytes);
-  if ("problem" in read) throw new Unreadable(read.problem);
-  const pages = piecesIn(read.text, kind).map((piece, i) => ({ n: i + 1, ...piece, positions: [] }));
+  const pages = piecesIn(bytes, kind).map((piece, i) => ({ n: i + 1, ...piece, positions: [] }));
   if (pages.length === 0) throw new Unreadable(NO_TEXT);
   for (const group of inGroups(pages, PIECES_AT_ONCE)) {
     await ctx.runMutation(internal.sourceText.savePages, { ...attempt, totalPages: pages.length, pages: group });
@@ -127,9 +126,12 @@ async function savePieces(ctx: ActionCtx, attempt: Attempt, bytes: Uint8Array, k
   return null;
 }
 
-function piecesIn(text: string, kind: SourceKind) {
+function piecesIn(bytes: Uint8Array, kind: SourceKind) {
   try {
-    return piecesOf(text, kind);
+    if (kind === "web") return piecesOfCopy(new TextDecoder().decode(bytes));
+    const read = textIn(bytes);
+    if ("problem" in read) throw new Unreadable(read.problem);
+    return piecesOf(read.text, kind);
   } catch (error) {
     // It goes one call deeper with each list in a list, or quote in a quote.
     if (error instanceof RangeError) throw new Unreadable("The lists or quotes in this text are nested too deeply for the app to read.");

@@ -1,8 +1,9 @@
 import type { Element, ElementContent, Root, Text } from "hast";
 import type { Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { lettersIn } from "../../convex/citations";
 import { Typeset } from "@/components/typeset";
+import { findWords } from "@/lib/cited-words";
+import type { Leaf, Marked } from "@/lib/cited-words";
 
 type BookTextProps = {
   text: string;
@@ -59,47 +60,31 @@ function withTags(nodes: Root["children"]): ElementContent[] {
   return made;
 }
 
-/** A piece of text or a whole formula, with where its letters start among all of them. The number of a list's entry has no node. */
-type Leaf = { node?: Text | Element; places: number[]; start: number };
-
-/** Puts the words into `mark` elements. As on the server, only their letters and digits count. */
+/** Puts the words into `mark` elements. */
 function markWords(words: string) {
-  const wanted = lettersIn(words).letters;
   return (tree: Root) => {
-    if (wanted === "") return;
-    let letters = "";
-    const leaves: Leaf[] = [];
-    const add = (node: Leaf["node"], text: string) => {
-      const own = lettersIn(text);
-      leaves.push({ node, places: own.places, start: letters.length });
-      letters += own.letters;
-    };
+    const leaves: Leaf<Text | Element>[] = [];
     const visit = (parent: Parent) => {
       let number = parent.type === "element" && parent.tagName === "ol" ? Number(parent.properties.start ?? 1) : undefined;
       for (const child of parent.children) {
         // The words may have it, but here the browser writes it.
-        if (number !== undefined && child.type === "element") add(undefined, String(number++));
-        if (child.type === "text") add(child, child.value);
+        if (number !== undefined && child.type === "element") leaves.push({ text: String(number++) });
+        if (child.type === "text") leaves.push({ node: child, text: child.value });
         else if (child.type === "element") {
           const formula = formulaIn(child);
           if (formula === undefined) visit(child);
-          else add(child, formula);
+          else leaves.push({ node: child, text: formula });
         }
       }
     };
     visit(tree);
-    const from = letters.indexOf(wanted);
-    if (from === -1) return;
-    const marked = new Map(
-      leaves.flatMap(({ node, ...leaf }) =>
-        node ? [[node, markedPart({ node, ...leaf }, from, from + wanted.length)] as const] : [],
-      ),
-    );
+    const marked = new Map(findWords(leaves, words).map((one) => [one.node, one]));
+    if (marked.size === 0) return;
     const replace = (parent: Parent) => {
       parent.children = parent.children.flatMap((child): ElementContent[] => {
         if (child.type === "doctype") return [];
-        const parts = child.type === "text" || child.type === "element" ? marked.get(child) : undefined;
-        if (parts) return parts;
+        const found = child.type === "text" || child.type === "element" ? marked.get(child) : undefined;
+        if (found) return withMark(found);
         if (child.type === "element") replace(child);
         return [child];
       });
@@ -119,23 +104,12 @@ function formulaIn(element: Element): string | undefined {
   return first?.type === "text" ? first.value : undefined;
 }
 
-/** A leaf with its letters between `from` and `to` in a `mark`, or undefined if it has none of them. */
-function markedPart({ node, places, start }: Required<Leaf>, from: number, to: number): ElementContent[] | undefined {
-  const [first, last] = [Math.max(from - start, 0), Math.min(to - start, places.length) - 1];
-  const [begin, end] = [places[first], places[last]];
-  if (first > last || begin === undefined || end === undefined) return undefined;
+function withMark({ node, from, to }: Marked<Text | Element>): ElementContent[] {
   if (node.type === "element") {
     const className = node.tagName === "pre" ? ["block"] : [];
     return [{ type: "element", tagName: "mark", properties: { className }, children: [node] }];
   }
-  // To its edges if the words go on beyond them, so that no gap is left before a formula.
-  const [left, right] = [from < start ? 0 : begin, to > start + places.length ? node.value.length : end + 1];
   const text = (value: string): Text[] => (value === "" ? [] : [{ type: "text", value }]);
-  const mark: Element = {
-    type: "element",
-    tagName: "mark",
-    properties: {},
-    children: text(node.value.slice(left, right)),
-  };
-  return [...text(node.value.slice(0, left)), mark, ...text(node.value.slice(right))];
+  const mark: Element = { type: "element", tagName: "mark", properties: {}, children: text(node.value.slice(from, to)) };
+  return [...text(node.value.slice(0, from)), mark, ...text(node.value.slice(to))];
 }

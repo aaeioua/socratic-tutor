@@ -1,6 +1,6 @@
 # Remove a Source, or download it
 
-At the bottom of a Source's page, the Learner can save the original file, and remove the Source. Before it is removed, a window says how many of its Concepts go and how many stay. What they have shown they know stays, and so does every Thread. A Citation to the removed Source shows its sentence and says that its place is gone.
+At the bottom of a Source's page, the Learner can save the original file, or the saved copy of a web page, and remove the Source. Before it is removed, a window says how many of its Concepts go and how many stay. What they have shown they know stays, and so does every Thread. A Citation to the removed Source shows its sentence and says that its place is gone.
 
 ## Sub-features
 

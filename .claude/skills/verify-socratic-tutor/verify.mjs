@@ -400,7 +400,7 @@ async function fill(page, name, text) {
 /** Chooses in a list, by the start of what the option says. */
 async function pick(page, name, option) {
   const list = await page.locator(aria("combobox", name)).waitHandle();
-  const value = await list.evaluate((element, text) => [...element.options].find((one) => one.text.startsWith(text))?.value, option);
+  const value = await list.evaluate((element, text) => [...element.options].find((one) => one.text.trimStart().startsWith(text))?.value, option);
   if (value === undefined) throw new Error(`"${name}" has no option that starts with "${option}".`);
   await list.select(value);
 }

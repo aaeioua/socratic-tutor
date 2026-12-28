@@ -10,7 +10,7 @@ const ENDINGS: [RegExp, SourceKind][] = [
 ];
 
 /** The ending of a file that the Learner downloads. */
-export const ENDING_OF: Record<SourceKind, string> = { pdf: ".pdf", markdown: ".md", text: ".txt" };
+export const ENDING_OF: Record<SourceKind, string> = { pdf: ".pdf", markdown: ".md", text: ".txt", web: ".html" };
 
 /** What a file is, by the ending of its name. Any other is taken for a PDF, whose content says if it is one. */
 export function kindOf(fileName: string): SourceKind {

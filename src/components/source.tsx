@@ -19,7 +19,7 @@ import { messageOf } from "@/lib/message-of";
 import { usePanel } from "@/lib/reader";
 import { cn } from "@/lib/utils";
 
-const KIND = { pdf: "PDF", markdown: "Markdown", text: "Text" };
+const KIND = { pdf: "PDF", markdown: "Markdown", text: "Text", web: "Web page" };
 
 type SourceProps = FunctionReturnType<typeof api.sources.list>[number];
 
@@ -131,7 +131,7 @@ function Failed({ _id, problem, scan }: SourceProps) {
         {refusal && <p className="mt-2 text-sm text-destructive">{refusal}</p>}
       </div>
       {scan && <ScanLanguages source={_id} languages={scan.languages} />}
-      <h2 className={cn("mb-3 font-semibold", scan && "mt-8")}>Use another file instead</h2>
+      <h2 className={cn("mb-3 font-semibold", scan && "mt-8")}>Use something else instead</h2>
       <FileDrop onSent={(replacement) => tryAgain({ source: _id, replacement })} />
     </>
   );

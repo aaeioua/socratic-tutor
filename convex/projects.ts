@@ -4,21 +4,21 @@ import { internal } from "./_generated/api";
 import { action, internalQuery, mutation, query } from "./_generated/server";
 import { deleteProject } from "./deletion";
 import { requireOwner, requireProject } from "./owner";
-import { addSource, MAX_NAME_LENGTH, nameFrom, sentFile } from "./sources";
+import { addSource, MAX_NAME_LENGTH, sourceName, sentFile } from "./sources";
 
 const MAX_LISTED = 1000;
 const COUNTED_AT_ONCE = 1000;
 // Convex allows 16 MiB, and a record has 1 MiB at most.
 const BYTES_AT_ONCE = 8 * 1024 * 1024;
 
-/** Starts a Project from its first Source, and names it after the file. */
+/** Starts a Project from its first Source, and names it after that. */
 export const create = mutation({
   args: sentFile,
   returns: v.object({ project: v.id("projects"), source: v.id("sources") }),
-  handler: async (ctx, { file, fileName }) => {
+  handler: async (ctx, sent) => {
     const owner = await requireOwner(ctx);
-    const project = await ctx.db.insert("projects", { owner, name: nameFrom(fileName) });
-    return { project, source: await addSource(ctx, { owner, project, file, fileName }) };
+    const project = await ctx.db.insert("projects", { owner, name: sourceName(sent) });
+    return { project, source: await addSource(ctx, { owner, project, ...sent }) };
   },
 });
 
