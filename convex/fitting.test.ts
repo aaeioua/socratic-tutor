@@ -1,5 +1,6 @@
 // The estimate fitted to the Learner's own answers: when that is done, to which of them, and what it changes.
 // The fit itself has direct tests in fit.test.ts.
+import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { withConcepts } from "../tests/conceptMap";
 import { asks, judged } from "../tests/fakeModel";
@@ -38,6 +39,12 @@ async function learnerWith(concepts: string[], options?: Parameters<typeof learn
     app,
     map,
     state: () => app.learner.action(api.fitting.state),
+    inUse: () => app.learner.query(api.fitting.inUse, {}),
+    /** Changes the choice, and waits for the fit that this may bring. */
+    async change(to: FunctionArgs<typeof api.fitting.change>) {
+      await app.learner.mutation(api.fitting.change, to);
+      await seconds(1);
+    },
     /** Is asked a question on a Part of a Concept, in a Thread of its own. */
     async asked(name: string, part = 1) {
       app.thread = await app.learner.mutation(api.threads.workOn, { concept: map.idOf(name) });
@@ -392,6 +399,176 @@ describe("a Concept's details", () => {
     expect(await map.record("C1")).toMatchObject({ estimate: 0.2, counted: 0, values: [] });
     await answers("C1", "right");
     expect((await map.record("C1")).estimate).toBeCloseTo(NEW_PASS, 10);
+  });
+});
+
+// The Learner's own, by which one pass on a new Concept gives 0.45 / 0.6 and then a fifth of the rest: 0.8.
+const OWN = { prior: 0.5, learn: 0.2, guess: 0.3, slip: 0.1 };
+const APPS = { prior: 0.2, learn: 0.1, guess: 0.2, slip: 0.1 };
+// The estimates after one pass by the app's values and by the Learner's.
+const [APPS_PASS, OWN_PASS] = [0.576470588235294, 0.8];
+// What fit.py makes of the ten passes when it starts from the Learner's own: the estimate after a pass on a new
+// Concept, and after one that another model judged.
+const OWN_FIT_PASS = 0.8138588073799743;
+const OWN_FIT_NEW_JUDGE_PASS = 0.8255921216287774;
+
+describe("the Learner's own choice", () => {
+  test("other starting values hold from the next result, and change nothing by themselves", async () => {
+    const { answers, all, map, inUse, change } = await learnerWith(["Before", "After"]);
+    expect(await inUse()).toEqual({ isOn: true, starting: APPS });
+    await answers("Before", "right");
+    const before = await all();
+
+    await change({ starting: OWN });
+
+    expect(await inUse()).toEqual({ isOn: true, starting: OWN });
+    expect(await all()).toEqual(before);
+    await answers("After", "right");
+    expect((await map.record("After")).estimate).toBeCloseTo(OWN_PASS, 10);
+    expect((await map.record("Before")).estimate).toBeCloseTo(APPS_PASS, 10);
+  });
+
+  test("an answer that was given before a change goes by the values from before it", async () => {
+    const { app, asked, change, map } = await learnerWith(["Slow"]);
+    await asked("Slow");
+    app.willAnswer([20_000, judged("right"), "The reply."]);
+    await app.send("So.");
+    await seconds(1);
+    await change({ starting: OWN });
+    await seconds(30);
+    expect((await map.record("Slow")).estimate).toBeCloseTo(APPS_PASS, 10);
+  });
+
+  test("they hold in every Project", async () => {
+    const { app, change } = await learnerWith([]);
+    await change({ starting: OWN });
+    const project = await app.t.run(({ db }) => db.insert("projects", { owner: "learner", name: "Topology" }));
+    const concept = await app.t.run(async ({ db }) => {
+      const { _id, _creationTime, ...taught } = (await db.query("concepts").first())!;
+      return await db.insert("concepts", { ...taught, project, parts: [{ id: "other", text: "what is open" }] });
+    });
+    app.thread = await app.learner.mutation(api.threads.workOn, { concept });
+    await app.says("Hi", reply("other", asks(1, "Is it open?")));
+    await app.says("Yes.", reply("right"));
+    expect((await app.learner.query(api.learnerModel.get, { concept })).estimate).toBeCloseTo(OWN_PASS, 10);
+  });
+
+  test("the app's values can be had back", async () => {
+    const { answers, map, inUse, change } = await learnerWith(["Own", "Back"]);
+    await change({ starting: OWN });
+    await answers("Own", "right");
+    await change({ starting: APPS });
+    expect(await inUse()).toEqual({ isOn: true, starting: APPS });
+    await answers("Back", "right");
+    expect((await map.record("Back")).estimate).toBeCloseTo(APPS_PASS, 10);
+    expect((await map.record("Own")).estimate).toBeCloseTo(OWN_PASS, 10);
+  });
+
+  test("with fitting off, new results go by the starting values, and no number of answers brings a fit", async () => {
+    const { answers, all, map, inUse, change } = await learnerWithFit(["Fitted", "Off"]);
+    await answers("Fitted", "right");
+    const before = await all();
+
+    await change({ isOn: false });
+
+    expect(await inUse()).toEqual({ isOn: false, starting: APPS });
+    expect(await all()).toEqual(before);
+    await answers("Off", "right");
+    expect((await map.record("Off")).estimate).toBeCloseTo(APPS_PASS, 10);
+    expect((await map.record("Fitted")).estimate).toBeCloseTo(NEW_PASS, 10);
+    await change({ starting: OWN });
+    await answers("C1", ...Array<Kind>(26).fill("right"));
+    expect(await inUse()).toEqual({ isOn: false, starting: OWN });
+  }, LONG);
+
+  test("switching it on again fits at once to all answers, if ten Concepts have one", async () => {
+    const { answers, state, inUse, change } = await learnerWith(names(10));
+    await change({ isOn: false });
+    for (const name of names(9)) await answers(name, "right");
+    await change({ isOn: true });
+    expect(await inUse()).toEqual({ isOn: true, starting: APPS });
+    expect(await state()).toEqual({ needs: 1 });
+
+    await change({ isOn: false });
+    await answers("C10", "right");
+    expect((await inUse()).fit).toBeUndefined();
+    await change({ isOn: true });
+    expect((await inUse()).fit).toMatchObject({ answers: 10, judges: [{ model: "fake-1" }] });
+  });
+
+  test("with fitting on, a fit is made at once from the Learner's own values, also for a model without its own", async () => {
+    const { app, answers, asked, all, map, inUse, change } = await learnerWithFit(["New", "Judged"]);
+    const before = await all();
+    await change({ starting: OWN });
+    expect(await inUse()).toMatchObject({ isOn: true, starting: OWN, fit: { answers: 10 } });
+    expect(await all()).toEqual(before);
+
+    await answers("New", "right");
+    expect((await map.record("New")).estimate).toBeCloseTo(OWN_FIT_PASS, 10);
+    await asked("Judged");
+    await app.says("So.", reply("right", { model: "fake-2" }));
+    expect((await map.record("Judged")).estimate).toBeCloseTo(OWN_FIT_NEW_JUDGE_PASS, 10);
+  });
+
+  test("a choice that is the same as before leaves the fit as it is", async () => {
+    const { inUse, change } = await learnerWithFit();
+    const before = await inUse();
+    vi.setSystemTime(new Date("2027-01-02T12:00Z"));
+    await change({ isOn: true, starting: APPS });
+    expect(await inUse()).toEqual(before);
+  });
+
+  test("working everything out anew after several changes gives the same", async () => {
+    const { answers, all, inUse, change, startsAgain } = await learnerWithFit(["Own", "Off", "On", "Back"]);
+    await change({ starting: OWN });
+    await answers("Own", "right", "wrong");
+    await change({ isOn: false });
+    await answers("Off", "right", "wrong");
+    await answers("Own", "right");
+    await change({ isOn: true });
+    await answers("On", "right");
+    await change({ starting: APPS });
+    await answers("Back", "right");
+    const before = [await all(), await inUse()];
+
+    await startsAgain();
+
+    expect([await all(), await inUse()]).toEqual(before);
+  }, LONG);
+
+  test("a fit that a stop of the app cut short is made when it starts", async () => {
+    const { app, inUse, startsAgain } = await learnerWithFit();
+    await app.t.run(({ db }) => db.insert("log", { owner: "learner", at: Date.now(), entry: { type: "choice", isOn: true, starting: OWN } }));
+    expect((await inUse()).fit).toBeUndefined();
+    await startsAgain();
+    expect((await inUse()).fit).toMatchObject({ answers: 10 });
+  });
+
+  const LEAST = { prior: 0.01, learn: 0.01, guess: 0.01, slip: 0.01 };
+  const MOST = { prior: 0.9, learn: 0.5, guess: 0.4, slip: 0.3 };
+
+  test.each([LEAST, MOST])("values at the limits are taken: %o", async (starting) => {
+    const { inUse, change } = await learnerWith([]);
+    await change({ starting });
+    expect((await inUse()).starting).toEqual(starting);
+  });
+
+  test.each([
+    [{ prior: 0.009 }, "Known beforehand has to be from 1% to 90%."],
+    [{ prior: 0.901 }, "Known beforehand has to be from 1% to 90%."],
+    [{ learn: 0.009 }, "Learned from an answer has to be from 1% to 50%."],
+    [{ learn: 0.501 }, "Learned from an answer has to be from 1% to 50%."],
+    [{ guess: 0.009 }, "Lucky guess has to be from 1% to 40%."],
+    [{ guess: 0.401 }, "Lucky guess has to be from 1% to 40%."],
+    [{ slip: 0.009 }, "Slip has to be from 1% to 30%."],
+    [{ slip: 0.301 }, "Slip has to be from 1% to 30%."],
+    [{ slip: Number.NaN }, "Slip has to be from 1% to 30%."],
+    [{ guess: 0, slip: 1 }, "Lucky guess has to be from 1% to 40%. Slip has to be from 1% to 30%."],
+  ])("%o is refused with the reason, and nothing changes", async (wrong, reason) => {
+    const { inUse, change } = await learnerWith([]);
+    const refused = change({ isOn: false, starting: { ...OWN, ...wrong } });
+    await expect(refused).rejects.toMatchObject({ data: { code: "OUT_OF_LIMITS", message: `This isn't saved. ${reason}` } });
+    expect(await inUse()).toEqual({ isOn: true, starting: APPS });
   });
 });
 

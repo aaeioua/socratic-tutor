@@ -89,7 +89,7 @@ export type State = Standing & Steps & {
   opening: boolean;
   // It was mastered already when it did, and still is. The Learner wants more of it.
   stays?: boolean;
-  // What an answer to this message is worked out with, if that was fitted.
+  // What an answer to this message is worked out with, unless that is the app's starting values.
   values?: Values;
   // Where the Concept stands that comes after this one, if there is one.
   next?: Standing;

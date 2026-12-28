@@ -43,8 +43,12 @@ const withdrawn = v.optional(v.literal(true));
 // What the Learner did that withdrew it. Otherwise the tutor agreed that it had judged the answer wrongly.
 const withdrawnBy = withdrawalEntry.fields.by;
 
-/** An entry on a Concept, as all but the refits are. */
-export type Entry = Doc<"log"> & { project: Id<"projects">; concept: Id<"concepts">; entry: Exclude<Doc<"log">["entry"], { type: "refit" }> };
+/** An entry on a Concept, as all are but the refits and the Learner's choices on them. */
+export type Entry = Doc<"log"> & {
+  project: Id<"projects">;
+  concept: Id<"concepts">;
+  entry: Exclude<Doc<"log">["entry"], { type: "refit" | "choice" }>;
+};
 type Merges = Awaited<ReturnType<typeof mergesIn>>;
 
 function isOnConcept(one: Doc<"log">): one is Entry {
@@ -78,8 +82,8 @@ export const get = query({
     estimate,
     // How many answers moved the estimate, since the last correction if there is one.
     counted: v.number(),
-    // The values that these went by, each time they changed, oldest first. An answer from before the first fit went
-    // by the starting ones.
+    // The values that these went by, each time they changed, oldest first. An answer from before the first fit or
+    // choice went by the app's starting ones.
     values: v.array(values),
     // It is mastered because the Learner said so, and answers haven't shown all of it since.
     ownWord: v.boolean(),

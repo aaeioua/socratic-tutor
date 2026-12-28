@@ -33,6 +33,7 @@ export function ActionButton(props: {
   return (
     <>
       <Button
+        type="button"
         variant="outline"
         size="sm"
         aria-label={props.label}

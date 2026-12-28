@@ -448,7 +448,7 @@ export default defineSchema({
   // The log is the record of learning. The status, estimate, review dates and
   // outcomes on a Concept are a copy that can be rebuilt from it.
   log: ownedTable({
-    // A refit has neither, because it is for every Project. Every other entry has both.
+    // A refit and a choice on fitting have neither, because they are for every Project. Every other entry has both.
     project: v.optional(v.id("projects")),
     concept: v.optional(v.id("concepts")),
     at: v.number(),
@@ -470,7 +470,7 @@ export default defineSchema({
         outcome,
         // The exact model that judged it.
         model: v.string(),
-        // Those that were in force when the answer was given. Without any, the starting ones were.
+        // Those that were in force when the answer was given. Without any, the app's starting ones were.
         values: v.optional(values),
         // The reply that judged it.
         message: v.optional(v.id("messages")),
@@ -519,13 +519,16 @@ export default defineSchema({
       // The values were fitted anew, to so many counted answers. They hold for answers given from then on.
       // The last of the answers came into the log at `upTo`.
       v.object({ type: v.literal("refit"), ...fitted.fields, answers: v.number(), upTo: v.number() }),
+      // The Learner chose whether the values are fitted, and those to start from. This is how both have been from
+      // then on. An earlier refit no longer holds.
+      v.object({ type: v.literal("choice"), isOn: v.boolean(), starting: values }),
     ),
   })
     .index("by_project", ["project", "at"])
     .index("by_concept", ["concept", "at"])
     // Finds the corrections in a Project.
     .index("by_type", ["project", "entry.type", "at"])
-    // Finds the refits.
+    // Finds the refits and the Learner's choices on them.
     .index("by_owner", ["owner", "entry.type", "at"])
     // Finds what a reply logged.
     .index("by_message", ["entry.message"])

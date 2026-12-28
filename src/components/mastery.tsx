@@ -322,7 +322,7 @@ function HowWorkedOut({ estimate, counted: count, corrections, values }: Concept
           <>
             {" "}
             It starts at {percent(used.slice(0, 1), "prior")}
-            {count === 0 && ", or where the last fit puts it when you give your first counted answer"}.
+            {count === 0 && ", or at the value in use when you give your first counted answer"}.
           </>
         )}{" "}
         A pass raises it and a miss usually lowers it. Answers that aren&apos;t counted don&apos;t change it.
@@ -332,8 +332,8 @@ function HowWorkedOut({ estimate, counted: count, corrections, values }: Concept
         {percent(used, "slip")}), and for learning something from each counted answer ({percent(used, "learn")}).
       </p>
       <p>
-        The app fits these figures to your answers from time to time. A new fit changes only what later answers do, so
-        each answer here keeps the figures from when you gave it.
+        The app fits these figures to your answers from time to time, unless you switch that off in Settings, where you can also set your own.
+        A change holds only for later answers, so each answer here keeps the figures from when you gave it.
       </p>
       <p>
         A Concept is mastered at {threshold}% with every Part passed. After that, only a miss, your own word or a

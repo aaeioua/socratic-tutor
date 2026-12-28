@@ -9,16 +9,16 @@ import type { PartId, PartState, Result } from "./policy";
 import type { values } from "./schema";
 
 export type Values = Infer<typeof values>;
-/** What holds until fit.ts has fitted others to the Learner's answers. */
+/** The app's starting values. They hold until others are fitted to the Learner's answers, or the Learner sets their own. */
 export const STARTING: Values = { prior: 0.2, learn: 0.1, guess: 0.2, slip: 0.1 };
-/** The estimate of a Concept before any answer has counted, also once another prior was fitted. */
+/** The estimate of a Concept before any answer has counted, also once another prior was fitted or set. */
 export const PRIOR = STARTING.prior;
 /** The least estimate at which a Concept can be mastered. */
 export const MASTERED_FROM = 0.95;
 
 /** What counts of a result. */
 export type Logged = Pick<Result, "part" | "kind" | "outcome"> & {
-  // Those that were in force when the answer was given, if they were fitted.
+  // Those that were in force when the answer was given, unless they were the app's starting ones.
   values?: Values;
   // Which model judged it, and when it came into the log. Only outcomes.ts needs these.
   model?: string;
