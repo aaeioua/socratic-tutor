@@ -22,6 +22,8 @@ services:
       - state:/state
       # The sign-in to Claude. Only Claude Code reads it.
       - claude:/claude
+      # Only server/enter.sh writes here: the language that scans are read in at first.
+      - languages:/languages
       - ./backups:/backups:z
 
   convex:
@@ -50,10 +52,13 @@ services:
       RUST_LOG: warn,common::errors=info
     volumes:
       - data:/convex/data
+      # What reading a scan needs for each language. Those that the Learner chooses are downloaded here.
+      - languages:/languages
       - keys:/keys
 
 volumes:
   claude:
   data:
   keys:
+  languages:
   state:

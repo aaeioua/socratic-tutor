@@ -11,7 +11,7 @@ import { conceptsWithout, removeSource } from "./sourceRemoval";
 export const MAX_NAME_LENGTH = 200;
 const MAX_LISTED = 1000;
 
-const { name, status, problem, pageCount, pagesRead } = schema.tables.sources.validator.fields;
+const { name, status, problem, pageCount, pagesRead, scan } = schema.tables.sources.validator.fields;
 
 /** A file that the page has sent, and what it was called. */
 export const sentFile = v.object({ file: v.id("_storage"), fileName: v.string() });
@@ -55,7 +55,7 @@ export const tryAgain = mutation({
     }
     if (replacement) {
       await requireFile(ctx, replacement.file);
-      await ctx.db.patch(id, { file: replacement.file, name: nameFrom(replacement.fileName) });
+      await ctx.db.patch(id, { file: replacement.file, name: nameFrom(replacement.fileName), scan: undefined });
       await ctx.storage.delete(source.file);
     }
     await ctx.db.patch(id, { status: "waiting", problem: undefined });
@@ -90,7 +90,7 @@ export const remove = mutation({
 export const list = query({
   args: { project: v.id("projects") },
   returns: v.array(
-    v.object({ _id: v.id("sources"), name, status, problem, pageCount, pagesRead }),
+    v.object({ _id: v.id("sources"), name, status, problem, pageCount, pagesRead, scan }),
   ),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
@@ -99,13 +99,14 @@ export const list = query({
       .query("sources")
       .withIndex("by_project", (q) => q.eq("project", args.project))
       .take(MAX_LISTED);
-    return sources.map(({ _id, name, status, problem, pageCount, pagesRead }) => ({
+    return sources.map(({ _id, name, status, problem, pageCount, pagesRead, scan }) => ({
       _id,
       name,
       status,
       problem,
       pageCount,
       pagesRead,
+      scan,
     }));
   },
 });

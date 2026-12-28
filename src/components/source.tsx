@@ -4,11 +4,13 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
+import { namesOf } from "../../convex/languages";
 import { Chapters } from "@/components/chapters";
 import { PageReading, PagesWithErrors } from "@/components/page-reading";
 import { PdfDrop } from "@/components/pdf-drop";
 import { DownloadOrRemove } from "@/components/remove-source";
 import { canStart } from "@/components/start-chapter";
+import { ScanLanguages } from "@/components/scan-languages";
 import { Button } from "@/components/ui/button";
 import { WholeBook } from "@/components/whole-book";
 import { counted } from "@/lib/counted";
@@ -34,6 +36,7 @@ export function Source(source: SourceProps) {
           PDF
           {source.pageCount !== undefined && `, ${counted(source.pageCount, "page")}`}
           {count > 0 && `, ${counted(count, "Chapter")}`}
+          {source.scan && source.status === "ready" && `. A scan, read in ${namesOf(source.scan.languages)}`}
         </p>
         {/* The file can be opened as soon as it is here, before its text is read. */}
         {source.status !== "failed" && <Button onClick={() => openBook(source._id)}>Read</Button>}
@@ -50,13 +53,14 @@ export function Source(source: SourceProps) {
           {reading && <PagesWithErrors source={source._id} pages={reading.mayHaveErrors} />}
         </>
       )}
+      {source.status !== "failed" && source.scan && <ScanLanguages source={source._id} languages={source.scan.languages} />}
       <DownloadOrRemove _id={source._id} name={source.name} />
     </div>
   );
 }
 
 /** The two steps before a Chapter can be started. */
-function Progress({ status, pageCount, pagesRead = 0 }: SourceProps) {
+function Progress({ status, pageCount, pagesRead = 0, scan }: SourceProps) {
   const isRead = status === "ready";
   return (
     <ol role="status" className="rounded-lg border">
@@ -65,7 +69,16 @@ function Progress({ status, pageCount, pagesRead = 0 }: SourceProps) {
         {isRead && "The text has been read."}
         {status === "reading" && (
           <>
-            <p>Reading the text…</p>
+            {scan ? (
+              <>
+                <p>This is a scan, so the app is reading the pictures of its pages, in {namesOf(scan.languages)}.</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  A whole book takes minutes. You can open it meanwhile.
+                </p>
+              </>
+            ) : (
+              <p>Reading the text…</p>
+            )}
             <progress
               aria-label="Pages read"
               value={pagesRead}
@@ -87,7 +100,7 @@ function Progress({ status, pageCount, pagesRead = 0 }: SourceProps) {
   );
 }
 
-function Failed({ _id, problem }: SourceProps) {
+function Failed({ _id, problem, scan }: SourceProps) {
   const tryAgain = useMutation(api.sources.tryAgain);
   const [refusal, setRefusal] = useState<string>();
 
@@ -109,7 +122,8 @@ function Failed({ _id, problem }: SourceProps) {
         </Button>
         {refusal && <p className="mt-2 text-sm text-destructive">{refusal}</p>}
       </div>
-      <h2 className="mb-3 font-semibold">Use another file instead</h2>
+      {scan && <ScanLanguages source={_id} languages={scan.languages} />}
+      <h2 className={cn("mb-3 font-semibold", scan && "mt-8")}>Use another file instead</h2>
       <PdfDrop onSent={(replacement) => tryAgain({ source: _id, replacement })} />
     </>
   );

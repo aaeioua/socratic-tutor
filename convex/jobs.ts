@@ -45,6 +45,7 @@ export const findingState = v.union(v.literal("queued"), v.literal("finding"), v
 type OfSource = { owner: string; project: Id<"projects">; source: Id<"sources"> };
 
 type Kind = Doc<"jobs">["task"]["kind"];
+const ALL_KINDS: Kind[] = schema.tables.jobs.validator.fields.task.members.map(({ fields }) => fields.kind.value);
 
 /** Has something done with a Source when its turn comes. */
 export async function addJob(ctx: MutationCtx, ofSource: OfSource, task: Doc<"jobs">["task"]) {
@@ -292,6 +293,12 @@ export async function endJob(ctx: MutationCtx, job: Doc<"jobs">, problem?: strin
   await startNext(ctx, job.task.kind);
 }
 
+/** Lets go of a scan that takes long, before Convex ends the action. The next try goes on from the pages that are done. */
+export async function requeueJob(ctx: MutationCtx, job: Doc<"jobs">) {
+  await ctx.db.patch(job._id, { status: "waiting" });
+  await startNext(ctx, job.task.kind);
+}
+
 /**
  * Has the next try go on from a page of a long Chapter, unless the whole book should wait. What came before it is
  * done for good.
@@ -530,6 +537,17 @@ async function isReplying(ctx: QueryCtx) {
   return reply !== null;
 }
 
+/** Forgets what was done or is to be done with a Source, or only the jobs of these kinds. */
+export async function forgetJobs(ctx: MutationCtx, source: Id<"sources">, kinds = ALL_KINDS) {
+  for (const kind of kinds) {
+    for (const job of await jobsOf(ctx, source, kind)) {
+      if (job.status === "running" && job.run) await cancelRun(ctx, job.run);
+      await ctx.db.delete(job._id);
+    }
+  }
+  for (const kind of kinds) await startNext(ctx, kind);
+}
+
 /** Ends the work that is going on for a deleted Project or a removed Source. What it still has to say is refused. */
 export async function stopJobs(ctx: MutationCtx, of: { project: Id<"projects"> } | { source: Id<"sources"> }) {
   for (const job of await runningJobs(ctx)) {
@@ -562,8 +580,7 @@ function runningJobs(ctx: QueryCtx) {
 
 /** Gives the next job of every kind its turn, once those of a deleted Project or a removed Source are out of the way. */
 export async function startOthers(ctx: MutationCtx) {
-  const kinds = schema.tables.jobs.validator.fields.task.members.map(({ fields }) => fields.kind.value);
-  for (const kind of kinds) await startNext(ctx, kind);
+  for (const kind of ALL_KINDS) await startNext(ctx, kind);
 }
 
 /** Takes the running jobs back, so that an action that still runs can save nothing more. */
@@ -592,8 +609,9 @@ async function startJob(ctx: MutationCtx, next: Doc<"jobs">) {
   const run = await ctx.scheduler.runAfter(0, actionFor(kind), attempt);
   await ctx.db.patch(next._id, { status: "running", attempts: attempt.attempt, run });
   if (kind === "read_text") {
-    const reading = { status: "reading" as const, pageCount: undefined, pagesRead: undefined };
-    await ctx.db.patch(next.source, reading);
+    // A scan goes on from the pages that are done.
+    const anew = next.ocr ? {} : { pageCount: undefined, pagesRead: undefined };
+    await ctx.db.patch(next.source, { status: "reading", ...anew });
   }
   await ctx.scheduler.runAfter(CHECK_EVERY_MS, internal.jobs.check, attempt);
 }
@@ -602,6 +620,8 @@ function actionFor(kind: Kind) {
   switch (kind) {
     case "read_text":
       return internal.readText.run;
+    case "get_languages":
+      return internal.languageFiles.getThenRead;
     case "find_chapters":
       return internal.findChapters.run;
     case "find_concepts":

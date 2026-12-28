@@ -1,10 +1,12 @@
 // @vitest-environment node
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { convexTest } from "convex-test";
-import { afterEach, expect, test, vi } from "vitest";
+import fs from "node:fs";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { fakeFetch } from "../tests/fakeModel";
 import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, prose } from "../tests/pdf";
 import type { PdfPage } from "../tests/pdf";
+import { newLanguagesFolder } from "../tests/scan";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -14,6 +16,9 @@ vi.spyOn(console, "error").mockImplementation(() => undefined);
 // Each Source that was read has its Chapters found next. Here it has none.
 vi.stubGlobal("fetch", fakeFetch(() => ['{"entries": []}']));
 afterEach(() => vi.useRealTimers());
+const folder = newLanguagesFolder();
+vi.stubEnv("LANGUAGES_FOLDER", folder);
+afterAll(() => fs.rmSync(folder, { recursive: true }));
 
 const onePage = () => makePdf([prose(["A", "group", "is", "a", "set."])]);
 
@@ -316,11 +321,11 @@ test.each([
   ["with a password", makePdf(text, { encrypt: NEEDS_PASSWORD }), /needs a password/],
   ["with copy protection", makePdf(text, { encrypt: COPY_PROTECTED }), /copy-protected/],
   ["that is damaged", bytes("%PDF-1.7\nThe rest never arrived."), /damaged/],
-  ["without a text layer", makePdf([...text, [], [], [], []], { scan: true }), /without a text layer/],
+  ["with nothing on most of its pages", makePdf([...text, [], [], [], []], { scan: true }), /hardly any text/],
   [
     "with only a stamp on each page",
     makePdf([stamp, stamp, stamp, stamp, stamp, stamp], { scan: true }),
-    /without a text layer/,
+    /hardly any text/,
   ],
   ["of another kind", bytes("PK\u0003\u0004 mimetype application/epub+zip"), /isn't a PDF/],
 ])("a file %s is refused with its reason, and another can take its place", async (_name, file, why) => {

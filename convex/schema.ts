@@ -584,6 +584,8 @@ export default defineSchema({
     pagesRead: v.optional(v.number()),
     // Those that the vision model has to read, once the app has looked through the whole file for them.
     pagesToRead: v.optional(v.array(v.number())),
+    // It has no text of its own, so its pages are read by OCR in these languages. languages.ts has their names.
+    scan: v.optional(v.object({ languages: v.array(v.string()) })),
   }).index("by_project", ["project"]),
 
   chapters: ownedTable({
@@ -667,6 +669,8 @@ export default defineSchema({
     source: v.id("sources"),
     task: v.union(
       v.object({ kind: v.literal("read_text") }),
+      // Gets the languages that a scan is to be read again in, and then has that done.
+      v.object({ kind: v.literal("get_languages"), languages: v.array(v.string()) }),
       v.object({ kind: v.literal("find_chapters") }),
       v.object({
         kind: v.literal("find_concepts"),
@@ -712,6 +716,8 @@ export default defineSchema({
     problem: v.optional(v.string()),
     // The reply to the first of its two requests, so that it isn't paid for twice.
     firstReply: v.optional(v.string()),
+    // In a scan, the first page that OCR is still to read, and how many before it have text that can be read.
+    ocr: v.optional(v.object({ nextPage: v.number(), legible: v.number() })),
     // In a Chapter too long for one request, the first page still to do.
     fromPage: v.optional(v.number()),
     // What the pages before that gave, if the Concepts are looked for again. It goes on the map with the rest.

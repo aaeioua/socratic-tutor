@@ -40,7 +40,9 @@ export function makePdf(pages: PdfPage[], options: Options = {}): Uint8Array<Arr
   const contents = outline.length > 0 ? `/Outlines ${root} 0 R` : "";
   add(`<</Type/Catalog/Pages 2 0 R${contents}${labels ? `/PageLabels<</Nums[${labelled.join(" ")}]>>` : ""}>>`);
   add(`<</Type/Pages/Kids[${kids}]/Count ${pages.length}>>`);
-  add("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>");
+  // Only for letters such as ü, because with it LiteParse reads some signs otherwise.
+  const encoding = /[^\0-\u007f]/.test(JSON.stringify(pages)) ? "/Encoding/WinAnsiEncoding" : "";
+  add(`<</Type/Font/Subtype/Type1/BaseFont/Helvetica${encoding}>>`);
   add(stream("\u00c0", "/Type/XObject/Subtype/Image/Width 1/Height 1/BitsPerComponent 8/ColorSpace/DeviceGray"));
   for (const [i, page] of pages.entries()) {
     const [width, height] = [widths?.[i] ?? size[0], size[1]];
@@ -72,20 +74,24 @@ export function makePdf(pages: PdfPage[], options: Options = {}): Uint8Array<Arr
   if (padding > 0) add(stream("0".repeat(padding)));
   if (encrypt) add(`<<${encrypt}>>`);
 
+  return fileOf(objects, encrypt ? `/Encrypt ${objects.length} 0 R/ID[<00><00>]` : "");
+}
+
+/** A PDF of these objects, of which the first is its catalog. */
+export function fileOf(objects: string[], protection = ""): Uint8Array<ArrayBuffer> {
   let file = "%PDF-1.4\n";
   const offsets = objects.map((body, i) => {
     const offset = file.length;
     file += `${i + 1} 0 obj\n${body}\nendobj\n`;
     return `${String(offset).padStart(10, "0")} 00000 n \n`;
   });
-  const protection = encrypt ? `/Encrypt ${objects.length} 0 R/ID[<00><00>]` : "";
   const end = `trailer\n<</Size ${objects.length + 1}/Root 1 0 R${protection}>>`;
   file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.join("")}${end}\nstartxref\n${file.length}\n%%EOF\n`;
   // Every character is one byte, so the offsets above are right.
   return new Uint8Array(Buffer.from(file, "latin1"));
 }
 
-function stream(content: string, about = "") {
+export function stream(content: string, about = "") {
   return `<<${about}/Length ${content.length}>>stream\n${content}\nendstream`;
 }
 

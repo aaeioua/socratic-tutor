@@ -1,6 +1,7 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { makePdf, numberedWords, prose } from "../pdf";
+import { groupPages, makeScan } from "../scan";
 import { APP_URL, chooseFile, openBrowser, SHARED, waitForText } from "./app";
 import { composeOn } from "./compose";
 
@@ -64,3 +65,23 @@ test("reading carries on by itself after Convex is stopped partway", async () =>
   await waitForText(page, "2000 pages, 50 Chapters", 60_000);
   expect(await listed()).toEqual(["Long: 2000 pp."]);
 }, 90_000);
+
+test("a scan is read by OCR while its book is open, and its language can be changed until a Chapter is started", async () => {
+  await chooseFile(page, "Scan.pdf", await makeScan(groupPages(40)));
+  const source = page.url();
+  await waitForText(page, "This is a scan, so the app is reading the pictures of its pages, in English.", 20_000);
+  await waitForText(page, "of 40 pages");
+  await page.locator("::-p-aria([role='button'][name='Read'])").click();
+  await page.waitForSelector("aside canvas");
+  await page.goto(source);
+  await waitForText(page, "40 pages, 1 Chapter. A scan, read in English", 60_000);
+
+  await page.locator("::-p-aria([role='button'][name='Read it in another language…'])").click();
+  await page.locator("::-p-aria([role='button'][name='Remove English'])").click();
+  const confirm = "::-p-aria([role='button'][name='Read it again'])";
+  expect(await page.$eval(confirm, (button) => (button as HTMLButtonElement).disabled)).toBe(true);
+  await page.locator("select[aria-label='Add a language']").fill("eng");
+  await page.locator(confirm).click();
+  await waitForText(page, "This is a scan, so the app is reading", 20_000);
+  await waitForText(page, "40 pages, 1 Chapter. A scan, read in English", 60_000);
+}, 150_000);

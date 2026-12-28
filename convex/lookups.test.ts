@@ -74,6 +74,25 @@ describe("a search", () => {
   });
 });
 
+test("a book that is still being read isn't looked in, because its printed page numbers aren't known", async () => {
+  const app = await learnerWithQuestion();
+  await app.addPages([CYCLIC]);
+  await app.t.run(async (ctx) => {
+    for (const { _id } of await ctx.db.query("sources").collect()) await ctx.db.patch(_id, { status: "reading" });
+  });
+
+  await app.says(
+    "Cyclic?",
+    [finds({ search: ["cyclic group"] })],
+    [finds({ pages: [59] })],
+    [judged("asks_fact"), "I can't look that up yet."],
+  );
+
+  const sent = app.requests.slice(-2).map(lastSent);
+  expect(sent.join()).not.toContain(CYCLIC.text);
+  expect(sent[1]).toContain("There is no page 59.");
+});
+
 describe("the lookups for one message", () => {
   test("are two at most", async () => {
     const app = await learnerWithQuestion();

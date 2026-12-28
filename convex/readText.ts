@@ -6,9 +6,13 @@ import type { FunctionArgs } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import type { ActionCtx } from "./_generated/server";
 import { sure } from "./checks";
 import { attempt } from "./jobs";
+import type { Attempt } from "./jobs";
 import { isPdf, NOT_A_PDF } from "./pdf";
+import { ENGLISH, namesOf } from "./languages";
+import { folderWith, NoLanguage } from "./languageFiles";
 import { numbersOn, printedNumbers } from "./printedNumbers";
 
 type SavedPage = FunctionArgs<typeof internal.sourceText.savePages>["pages"][number];
@@ -17,10 +21,22 @@ type SavedPage = FunctionArgs<typeof internal.sourceText.savePages>["pages"][num
 const MAX_PAGES = 100_000;
 const PAGES_AT_ONCE = 50;
 const NUMBERED_AT_ONCE = 500;
+// OCR takes from a fifth of a second to some seconds a page. What is done of these is lost in a restart.
+const SCANNED_AT_ONCE = 8;
+// Convex ends an action after 25 minutes.
+const LONGEST_TRY_MS = 10 * 60_000;
+// Leaves some of the computer to the Learner. More would take more memory too.
+const OCR_WORKERS = 4;
+// How sure OCR is of a line, from 0 to 1. On 12 pages of a book's scan, it was this sure of 71% of the letters or
+// more. On pages in Russian and Greek read as English, and garbled ones, of about a third.
+const SURE_ENOUGH = 0.8;
+const FEWEST_LETTERS = 50;
 // Convex takes 5 MiB from a Node action in one go, and a character is up to 3 bytes.
 const MAX_CHARACTERS_AT_ONCE = 1_000_000;
 // It allows 8,192 things in one list and 1 MiB in one record.
 const MAX_ITEMS = 4000;
+// Of all pages. Some scans have a page or two of text, such as a cover that a library added.
+const FEWEST_WITH_TEXT = 1 / 4;
 
 /** A reason that trying the same file again won't change, in words for the Learner. */
 class Unreadable extends Error {}
@@ -32,19 +48,21 @@ class Unreadable extends Error {}
 export const run = internalAction({
   args: attempt,
   returns: v.null(),
-  handler: async (ctx, attempt) => {
-    const file = await ctx.runQuery(internal.sourceText.fileFor, attempt);
-    // What an earlier try left behind.
+  handler: async (ctx, attempt): Promise<null> => {
+    const { file, scan, ocr, pageCount } = await ctx.runQuery(internal.sourceText.toRead, attempt);
     const clear = async () => {
       while (await ctx.runMutation(internal.sourceText.clear, attempt));
     };
-    await clear();
+    // What an earlier try left behind, unless it was a scan and this one goes on from there.
+    if (!ocr) await clear();
 
     try {
       const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
       if (!isPdf(bytes)) throw new Unreadable(NOT_A_PDF);
 
-      const numbers: Parameters<typeof printedNumbers>[0] = [];
+      if (scan) return await readScan(ctx, attempt, bytes, scan.languages, ocr && { ...ocr, last: sure(pageCount) });
+
+      const numbers: Numbers = [];
       let withText = 0;
       for await (const { totalPages, pages } of readPages(bytes)) {
         for (const page of pages) {
@@ -57,17 +75,14 @@ export const run = internalAction({
         }
       }
       if (numbers.length === 0) throw new Unreadable(DAMAGED);
-      // Some scans have a page or two of text, such as a cover that a library added.
-      if (withText < numbers.length / 4) throw new Unreadable(NO_TEXT);
-
-      const printed = printedNumbers(numbers);
-      for (let i = 0; i < printed.length; i += NUMBERED_AT_ONCE) {
-        const some = printed.slice(i, i + NUMBERED_AT_ONCE);
-        await ctx.runMutation(internal.sourceText.numberPages, { ...attempt, first: i + 1, printed: some });
+      if (withText < numbers.length * FEWEST_WITH_TEXT) {
+        await clear();
+        const languages: string[] = await ctx.runMutation(internal.sourceText.markScan, attempt);
+        return await readScan(ctx, attempt, bytes, languages);
       }
-      await ctx.runMutation(internal.sourceText.finish, attempt);
+      await finish(ctx, attempt, numbers);
     } catch (error) {
-      if (!(error instanceof Unreadable)) throw error;
+      if (!(error instanceof Unreadable || error instanceof NoLanguage)) throw error;
       await clear();
       await ctx.runMutation(internal.sourceText.refuse, { ...attempt, problem: error.message });
     }
@@ -92,18 +107,110 @@ export const placeSample = internalAction({
 });
 
 const DAMAGED = "This file is damaged. Download or export it again, then add the new copy.";
-const NO_TEXT =
-  "This is a scan without a text layer: its pages are only pictures. The app can't read those yet.";
+
+type Numbers = Parameters<typeof printedNumbers>[0];
+type Ocr = NonNullable<FunctionArgs<typeof internal.sourceText.savePages>["ocr"]>;
+
+/**
+ * Reads the pages of a scan by OCR, from the first that isn't done. They are saved a few at a time, so that a
+ * restart costs little. If it takes too long for one action, another goes on.
+ */
+async function readScan(
+  ctx: ActionCtx,
+  attempt: Attempt,
+  bytes: Buffer,
+  languages: string[],
+  done?: Ocr & { last: number },
+): Promise<null> {
+  const began = Date.now();
+  const tessdataPath = await folderWith(languages);
+  let { nextPage, legible, last } = done ?? { nextPage: 1, legible: 0, last: Infinity };
+  // An earlier try may have done them all, without the printed numbers.
+  while (nextPage <= last) {
+    if (Date.now() - began > LONGEST_TRY_MS) {
+      await ctx.runMutation(internal.sourceText.requeue, attempt);
+      return null;
+    }
+    const parser = new LiteParse({
+      ...AS_TEXT,
+      ocrEnabled: true,
+      // Not the other one that LiteParse has, should that ever be there.
+      ocrBackend: "tesseract",
+      ocrLanguage: languages.join("+"),
+      tessdataPath,
+      numWorkers: OCR_WORKERS,
+      targetPages: `${nextPage}-${nextPage + SCANNED_AT_ONCE - 1}`,
+    });
+    const { totalPages, pages } = await parser.parse(bytes).catch((error: unknown) => {
+      throw reasonFor(error);
+    });
+    // Or this would never end.
+    if (pages.length === 0) throw new Error(`LiteParse left out page ${nextPage}.`);
+    last = totalPages;
+    const readable = new Set(pages.filter(isLegible).map(({ pageNum }) => pageNum));
+    for (const group of inGroups(pages.map(toSave).map(withoutHeadings))) {
+      legible += group.filter(({ n }) => readable.has(n)).length;
+      nextPage = sure(group.at(-1)).n + 1;
+      await ctx.runMutation(internal.sourceText.savePages, { ...attempt, totalPages, pages: group, ocr: { nextPage, legible } });
+    }
+  }
+  if (legible < (nextPage - 1) * FEWEST_WITH_TEXT) throw new Unreadable(hardlyAnyText(languages));
+
+  // Without OCR this is quick, and an earlier try may have read some of the pages.
+  const numbers: Numbers = [];
+  for await (const { pages } of readPages(bytes)) {
+    const [first, last] = [sure(pages[0]).pageNum, sure(pages.at(-1)).pageNum];
+    const places = await ctx.runQuery(internal.sourceText.placesOn, { ...attempt, first, last });
+    for (const { pageNum, pageLabel, height } of pages) {
+      const textItems = places.filter(({ page }) => page === pageNum).flatMap(({ items }) => items);
+      numbers.push({ label: pageLabel, seen: numbersOn({ height, textItems }) });
+    }
+  }
+  await finish(ctx, attempt, numbers);
+  return null;
+}
+
+/** Whether OCR has made out more than a few letters of a page. In the wrong script, it guesses at them. */
+function isLegible({ textItems }: ParsedPage) {
+  const letters = { all: 0, sure: 0 };
+  for (const { text, confidence } of textItems) {
+    const count = text.match(/\p{L}/gu)?.length ?? 0;
+    // Without one, it isn't from OCR, such as a library's stamp.
+    if (confidence === undefined) continue;
+    letters.all += count;
+    if (confidence >= SURE_ENOUGH) letters.sure += count;
+  }
+  return letters.sure >= FEWEST_LETTERS && letters.sure >= letters.all / 2;
+}
+
+function hardlyAnyText(languages: string[]) {
+  const other = languages.length === 1 && languages[0] === ENGLISH ? "isn't in English" : "is in another language";
+  return (
+    `This is a scan, and the app found hardly any text on its pages in ${namesOf(languages)}. If the book ${other}, ` +
+    "choose that. If not, the pages may be too faint or blurred, and a better scan would help."
+  );
+}
+
+/** Puts in the printed numbers, which need the whole book. */
+async function finish(ctx: ActionCtx, attempt: Attempt, numbers: Numbers) {
+  const printed = printedNumbers(numbers);
+  for (let i = 0; i < printed.length; i += NUMBERED_AT_ONCE) {
+    const some = printed.slice(i, i + NUMBERED_AT_ONCE);
+    await ctx.runMutation(internal.sourceText.numberPages, { ...attempt, first: i + 1, printed: some });
+  }
+  await ctx.runMutation(internal.sourceText.finish, attempt);
+}
+
+const AS_TEXT = {
+  outputFormat: "markdown",
+  maxPages: MAX_PAGES,
+  imageMode: "off",
+  extractLinks: false,
+  quiet: true,
+} as const;
 
 async function* readPages(bytes: Buffer) {
-  const parser = new LiteParse({
-    outputFormat: "markdown",
-    maxPages: MAX_PAGES,
-    ocrEnabled: false,
-    imageMode: "off",
-    extractLinks: false,
-    quiet: true,
-  });
+  const parser = new LiteParse({ ...AS_TEXT, ocrEnabled: false });
   try {
     for await (const { totalPages, result } of parser.parseBatches(bytes, {
       batchSize: PAGES_AT_ONCE,
@@ -135,6 +242,15 @@ function toSave({ pageNum, markdown, textItems }: ParsedPage): SavedPage {
   const positions: (typeof items)[] = [];
   for (let i = 0; i < items.length; i += MAX_ITEMS) positions.push(items.slice(i, i + MAX_ITEMS));
   return { n: pageNum, text: markdown, positions };
+}
+
+/**
+ * LiteParse tells headings by the height of their letters, which OCR only guesses at. On 32 pages of a book's scan,
+ * one of 45 was a section's title, and the others were bits of formulas and sentences. The Chapters' sections and the
+ * request for Concepts go by them, so none are better than these.
+ */
+function withoutHeadings(page: SavedPage): SavedPage {
+  return { ...page, text: page.text.replaceAll(/^#{1,6}\s+/gm, "") };
 }
 
 /** Splits pages so that each group is small enough to save in one go. */

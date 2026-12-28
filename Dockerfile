@@ -10,10 +10,13 @@ COPY . .
 RUN mkdir -p public/pdfjs && cd node_modules/pdfjs-dist && \
   cp -r legacy/build/pdf.worker.min.mjs cmaps standard_fonts wasm /app/public/pdfjs/ && \
   cp /app/src/lib/pdf-worker.mjs /app/public/pdfjs/
+# English for reading scans. The package is only for getting it.
+RUN mkdir languages && \
+  gunzip -c node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz > languages/eng.traineddata
 RUN npx next build && rm -rf .next/cache && npm prune --omit=dev --no-audit --no-fund
 # Builds for another kind of Linux, 300 MB of them Claude Code, and the canvas that
 # pdf.js uses outside a browser.
-RUN rm -rf node_modules/@*/*-musl node_modules/@napi-rs
+RUN rm -rf node_modules/@*/*-musl node_modules/@napi-rs node_modules/@tesseract.js-data
 
 FROM docker.io/library/node:26.15.1-slim
 LABEL app=socratic-tutor

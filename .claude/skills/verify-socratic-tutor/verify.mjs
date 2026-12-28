@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import puppeteer from "puppeteer-core";
 import { asks, finds, judged } from "../../../tests/fakeModel.ts";
 import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, prose } from "../../../tests/pdf.ts";
+import { groupPages, makeScan } from "../../../tests/scan.ts";
 import { misprint, readFeature } from "./feature.ts";
 
 const HERE = import.meta.dirname;
@@ -38,7 +39,7 @@ const commands = {
   click: (role, name) => act((page) => page.locator(aria(role, name)).click()),
   fill: (name, text) => act((page) => fill(page, name, text)),
   pick: (name, option) => act((page) => pick(page, name, option)),
-  pdf: (name, kind, pages) => console.log(pdf(name, kind, pages)),
+  pdf: async (name, kind, pages) => console.log(await pdf(name, kind, pages)),
   photo: (name, kind) => act(async (page) => console.log(await photo(page, name, kind))),
   choose: (file) => act((page) => choose(page, file)),
   drop: (...files) => act((page) => drop(page, files)),
@@ -404,7 +405,7 @@ async function pick(page, name, option) {
 }
 
 /** Makes a PDF of the given kind to add, and returns where it is. */
-function pdf(name, kind = "text", pages = "3") {
+async function pdf(name, kind = "text", pages = "3") {
   // Page numbers at the top, starting at 5, as if from the middle of a book.
   const text = Array.from({ length: Number(pages) }, (_, i) => [
     { text: String(i + 5), x: 520, y: 40 },
@@ -433,6 +434,8 @@ function pdf(name, kind = "text", pages = "3") {
     scan: () => makePdf(text, { scan: true }),
     formulas: () => makePdf(formulas, { widths: { 1: 900 } }),
     "no-text": () => makePdf(text.map(() => []), { scan: true }),
+    pictures: () => makeScan(groupPages(Number(pages))),
+    german: () => makeScan(groupPages(Number(pages), "german")),
     password: () => makePdf(text, { encrypt: NEEDS_PASSWORD }),
     protected: () => makePdf(text, { encrypt: COPY_PROTECTED }),
     damaged: () => makePdf(text).subarray(0, 60),
@@ -447,7 +450,7 @@ function pdf(name, kind = "text", pages = "3") {
   const folder = path.join(TEMP, "files");
   fs.mkdirSync(folder, { recursive: true });
   const file = path.join(folder, `${name}.pdf`);
-  fs.writeFileSync(file, kinds[kind]());
+  fs.writeFileSync(file, await kinds[kind]());
   return file;
 }
 
@@ -496,7 +499,7 @@ async function drop(page, files) {
 async function project(name) {
   await act(async (page) => {
     await page.goto(`${page.app}/new`);
-    await choose(page, pdf(name));
+    await choose(page, await pdf(name));
     await shows(page, ", 1 Chapter", true);
     await page.goto(page.url().replace(/\/sources\/.*/, ""));
     await shows(page, "Write a message to start a Thread.", true);

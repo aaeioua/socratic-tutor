@@ -35,7 +35,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exi
 
 const authKey = () => loadAuthKey("/state/auth-key.json");
 const install = () =>
-  openable({ AUTH_JWKS: authKey().publicKeys, MODEL_URL: MODEL.url, MODEL_SECRET: MODEL.secret });
+  openable({ AUTH_JWKS: authKey().publicKeys, MODEL_URL: MODEL.url, MODEL_SECRET: MODEL.secret, LANGUAGES_FOLDER: "/languages" });
 const place = { folder: "/backups", hadData: "/state/had-data", version: DATA_VERSION };
 
 if (isOpenToNetwork && !lock) show({ kind: "no_password" });

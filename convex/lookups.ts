@@ -5,7 +5,7 @@
  */
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { booksOf, tagsOf } from "./bookList";
+import { readyBooks, tagsOf } from "./bookList";
 import { sure } from "./checks";
 import { pageNumbered, pageOf } from "./pages";
 import type { Lookup } from "./replyFormat";
@@ -58,7 +58,7 @@ export async function lookUp(
 }
 
 async function pagesNumbered(ctx: QueryCtx, thread: Doc<"threads">, numbers: string[]): Promise<Found> {
-  const books = await booksOf(ctx, thread.project);
+  const books = await readyBooks(ctx, thread.project);
   const concept = thread.concept && (await ctx.db.get(thread.concept));
   const taught = concept ? await sourcesUsed(ctx, concept) : [];
   const found = await Promise.all(
@@ -84,7 +84,7 @@ async function pagesNumbered(ctx: QueryCtx, thread: Doc<"threads">, numbers: str
 
 /** The passages of all of a Project's Sources that fit these searches best, taken together. */
 async function search(ctx: QueryCtx, project: Id<"projects">, searches: string[]) {
-  const books = new Set((await booksOf(ctx, project)).map(({ source }) => source._id));
+  const books = new Set((await readyBooks(ctx, project)).map(({ source }) => source._id));
   const ranked = await Promise.all(
     searches.slice(0, MAX_SEARCHES).map(async (words) => {
       const found = ctx.db

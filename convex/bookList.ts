@@ -31,6 +31,11 @@ export async function booksOf(ctx: QueryCtx, project: Id<"projects">) {
   });
 }
 
+/** Those that have been read. Until then, a Source has only some of its text, and no printed page numbers. */
+export async function readyBooks(ctx: QueryCtx, project: Id<"projects">) {
+  return (await booksOf(ctx, project)).filter(({ source }) => source.status === "ready");
+}
+
 /** The numbers of the Sources that were removed from a Project. */
 async function removedFrom(ctx: QueryCtx, project: Id<"projects">) {
   return (await ctx.db.get(project))?.removedSourceNumbers ?? [];
@@ -64,7 +69,7 @@ export async function newContents(
 }
 
 export async function contentsOf(ctx: QueryCtx, project: Id<"projects">) {
-  const ready = (await booksOf(ctx, project)).filter(({ source }) => source.status === "ready");
+  const ready = await readyBooks(ctx, project);
   const books: ListedBook[] = await Promise.all(
     ready.map(async ({ source, tag }) => ({
       name: source.name,

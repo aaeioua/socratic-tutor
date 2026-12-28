@@ -30,6 +30,7 @@ podman compose exec app load-sample
 
 The book is under the [GNU Free Documentation License](sample/NOTICE.md).
 
+- **Scans**: a book that is only pictures of pages is read in English at first, which takes a few minutes. If it is in another language, choose that on its page. The app then downloads the language from GitHub, once.
 - **Stopping**: `podman compose stop`. Closing the browser tab leaves the app running. Start it again with `podman compose up -d`.
 - **Another port**: put `PORT=4000`, for example, in a file named `.env` in this folder, and run the command again.
 - **Updating**: get the new source, then run `podman compose up -d --build --force-recreate`. Without the last part, Podman keeps the old version running. See [Updating and going back](#updating-and-going-back).

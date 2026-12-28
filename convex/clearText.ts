@@ -8,7 +8,8 @@ const AT_ONCE = 100;
  * A whole book is too much for one go.
  */
 export async function clearSomeText(ctx: MutationCtx, source: Id<"sources">) {
-  for (const table of ["pages", "positions", "passages"] as const) {
+  // A search leads from a passage to its page, so that goes last.
+  for (const table of ["passages", "positions", "pages"] as const) {
     const rows = await ctx.db
       .query(table)
       .withIndex("by_source", (q) => q.eq("source", source))

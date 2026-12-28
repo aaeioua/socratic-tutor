@@ -15,5 +15,11 @@ if [ "$uid" = 0 ] && [ "$outside" = 0 ]; then
 fi
 
 chown -R "$uid:$gid" /state /claude
+
+# Convex reads scans with it. It stays root's, as which Convex runs and adds other languages.
+if ! cmp -s languages/eng.traineddata /languages/eng.traineddata; then
+  cp languages/eng.traineddata /languages/eng.new
+  mv -f /languages/eng.new /languages/eng.traineddata
+fi
 exec setpriv --reuid="$uid" --regid="$gid" --clear-groups \
   --inh-caps=-all --bounding-set=-all node server/start.ts

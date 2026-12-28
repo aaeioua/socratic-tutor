@@ -1,6 +1,6 @@
 # Sources
 
-The Learner adds a PDF by dropping it or choosing it. The app reads its text in the background, one Source at a time. The Source's page and the left column show how far it has got, or why the file can't be read.
+The Learner adds a PDF by dropping it or choosing it. The app reads its text in the background, one Source at a time. The Source's page and the left column show how far it has got, or why the file can't be read. A scan is read by OCR, in English at first, and the Learner can choose other languages for it.
 
 ## Sub-features
 
@@ -9,6 +9,7 @@ The Learner adds a PDF by dropping it or choosing it. The app reads its text in 
 - `source-queue` keeps the other Sources waiting for their turn.
 - `source-large` takes a 67 MB file.
 - `source-refused` says why a file can't be read, and lets the Learner try again or use another file.
+- `source-scan` reads a scan without text by OCR, and again in another language.
 - `source-restart` carries on after Convex is stopped partway.
 - `source-missing` explains an address with no Source.
 
@@ -27,11 +28,14 @@ Preconditions:
 - **Progress and queue.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Long text 2000)"`, `$V wait " of 2000 pages"`, `$V proof source-reading`, `$V click link "Add a Source"`, `$V choose "$($V pdf Next)"`, `$V wait "Waiting for another Source to be read first."`, `$V proof source-waiting` and `$V wait "3 pages, 1 Chapter" 90`. The second Source waits for the first.
 - **Large file, dropped.** Run `$V click link "Add a Source"`, `$V drop "$($V pdf Large large)"`, `$V wait "3 pages, 1 Chapter"` and `$V wait "Large"`. The file arrived whole.
 - **Scan.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Scan scan)"` and `$V wait "3 pages, 1 Chapter"`. A scan with hidden text is accepted.
+- **Scan without text.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Pictures pictures 60)"`, `$V wait "This is a scan"`, `$V wait " of 60 pages"`, `$V proof source-scan` and `$V wait "60 pages, 2 Chapters. A scan, read in English" 90`. The picture shows that it is a scan, the language, the pages done, that a whole book takes minutes, and `Read`.
+- **Another language.** This downloads German from GitHub. Run `$V click link "Add a Source"`, `$V choose "$($V pdf Deutsch german)"`, `$V wait "3 pages, 1 Chapter. A scan, read in English" 60`, `$V click button "Read it in another language…"`, `$V click button "Remove English"`, `$V pick "Add a language" German`, `$V proof source-language`, `$V click button "Read it again"` and `$V wait "3 pages, 1 Chapter. A scan, read in German" 60`. The picture has only German among the chosen languages.
+- **Started.** Run `$V click button "Start Deutsch"`, `$V wait "are on your map"`, `$V back`, `$V wait "A scan, read in German"` and `$V gone "Language of the scan"`. A started Chapter keeps its text.
 - **Very dense page.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Dense dense)"` and `$V wait "1 page, 1 Chapter"`. A page with 9,000 pieces of text is saved.
 - **Another kind of file.** Run `$V click link "Add a Source"`, `$V drop "$($V pdf Notes other)"` and `$V wait "This isn't a PDF."`. The page says so.
 - **Two files.** Run `$V drop "$($V pdf One)" "$($V pdf Two)"` and `$V wait "Add one file at a time."`. The page says so.
-- **Refused.** Run `while IFS=: read kind reason; do $V click link "Add a Source" && $V choose "$($V pdf Bad $kind)" && $V wait "$reason" || exit 1; done <<< $'password:needs a password\nprotected:is copy-protected\ndamaged:is damaged\nno-text:without a text layer'` and `$V wait "can't be read"`. Each gives its own reason, and the left column marks it.
-- **Try again.** Run `$V proof source-refused`, `$V click button "Try again"` and `$V wait "This is a scan without a text layer"`. The same file gives the same reason.
+- **Refused.** Run `while IFS=: read kind reason; do $V click link "Add a Source" && $V choose "$($V pdf Bad $kind)" && $V wait "$reason" || exit 1; done <<< $'password:needs a password\nprotected:is copy-protected\ndamaged:is damaged\nno-text:hardly any text'` and `$V wait "can't be read"`. Each gives its own reason, and the left column marks it.
+- **Try again.** Run `$V proof source-refused`, `$V click button "Try again"` and `$V wait "hardly any text"`. The same file gives the same reason.
 - **Use another file.** Run `$V choose "$($V pdf Better)"`, `$V wait "3 pages, 1 Chapter"` and `$V wait "Better"`. The same Source is now named `Better`.
 - **Stopped partway.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Cut text 2000)"`, `$V wait " of 2000 pages"`, `$V compose kill convex`, `$V compose start convex` and `$V wait "2000 pages, 50 Chapters" 90`. It carries on by itself.
 - **Proof of what is saved.** The newest rows come first, and the made-up PDFs print 5 on their first page. Run `$V rows jobs`. Prints `"broken":`, `"status": "done"` and `"kind": "read_text"`: it was cut off, and finished. Run `$V rows pages`. Prints `"n": 2000`, `"printed": "2004"`, `"n": 1999` and `"printed": "2003"`.
