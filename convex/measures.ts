@@ -16,10 +16,11 @@ const READ_AT_ONCE = 1000;
 // Convex allows 16 MiB, and a record has 1 MiB at most.
 const BYTES_AT_ONCE = 8 * 1024 * 1024;
 
-const { concept, at, entry } = schema.tables.log.validator.fields;
+const { at, entry } = schema.tables.log.validator.fields;
 const [result, , correction, ending] = entry.members;
-const { part, kind, outcome } = result.fields;
+const { part, kind, outcome, values } = result.fields;
 const { parts: partsNow } = schema.tables.concepts.validator.fields;
+const concept = v.id("concepts");
 const ofLog = { _id: v.id("log"), concept, at };
 const { says, parts } = correction.fields;
 const { by } = ending.fields;
@@ -32,6 +33,7 @@ const noted = v.union(
     part,
     kind,
     outcome,
+    values,
     isRightUnaided: v.boolean(),
     replySeen: v.boolean(),
   }),
@@ -146,6 +148,7 @@ export const someOfLog = internalQuery({
       .withIndex("by_project", (q) => q.eq("project", project))
       .paginate({ numItems: READ_AT_ONCE, maximumBytesRead: BYTES_AT_ONCE, cursor });
     const entries = page.flatMap(({ _id, concept, at, entry }): Noted[] => {
+      if (!concept) return [];
       switch (entry.type) {
         case "result":
           // Straight after an explanation, a right answer doesn't count for the Concept, but it is one.
@@ -158,6 +161,7 @@ export const someOfLog = internalQuery({
               part: entry.part,
               kind: entry.kind,
               outcome: entry.outcome,
+              values: entry.values,
               isRightUnaided: entry.kind === "right" && entry.helped === false,
               replySeen: entry.replySeen === true,
             },

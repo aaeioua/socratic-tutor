@@ -7,7 +7,7 @@
 import type { Id } from "./_generated/dataModel";
 import { sure } from "./checks";
 import { withResult } from "./mastery";
-import type { Standing } from "./mastery";
+import type { Standing, Values } from "./mastery";
 
 /** What the Learner can choose about the steps, in the settings beside their Instructions. */
 export type Steps = {
@@ -89,6 +89,8 @@ export type State = Standing & Steps & {
   opening: boolean;
   // It was mastered already when it did, and still is. The Learner wants more of it.
   stays?: boolean;
+  // What an answer to this message is worked out with, if that was fitted.
+  values?: Values;
   // Where the Concept stands that comes after this one, if there is one.
   next?: Standing;
   review?: ReviewPlace;
@@ -263,7 +265,7 @@ function onward(state: State, kind: Kind): Next {
   // One question for each Concept, whatever came of it.
   if (review) return review.next === undefined ? { to: "review_done" } : { to: "next_in_review", part: review.next };
   const outcome = open && isPass(kind, open) ? "pass" : "not_counted";
-  const then = open ? withResult(state, { part: open.part, kind, outcome }) : state;
+  const then = open ? withResult(state, { part: open.part, kind, outcome, values: state.values }) : state;
   const part = nextPart(then);
   if (part === undefined) {
     // One that has only just been chosen isn't left at once.

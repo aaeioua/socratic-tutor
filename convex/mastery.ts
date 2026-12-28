@@ -3,21 +3,27 @@
  * Learner's corrections and edits. Results go by Bayesian Knowledge Tracing and a
  * pass on every Part, as ADR 0001 says. Nothing here knows the database.
  */
+import type { Infer } from "convex/values";
 import type { Change, Counting, Pairs } from "./edits";
 import type { PartId, PartState, Result } from "./policy";
+import type { values } from "./schema";
 
-/** The chance that a Concept is known before any answer. */
-export const PRIOR = 0.2;
-// That it is learned from one answer to the next.
-export const LEARN = 0.1;
-// Of a pass without knowing it, and of a miss in spite of knowing it.
-export const GUESS = 0.2;
-export const SLIP = 0.1;
+export type Values = Infer<typeof values>;
+/** What holds until fit.ts has fitted others to the Learner's answers. */
+export const STARTING: Values = { prior: 0.2, learn: 0.1, guess: 0.2, slip: 0.1 };
+/** The estimate of a Concept before any answer has counted, also once another prior was fitted. */
+export const PRIOR = STARTING.prior;
 /** The least estimate at which a Concept can be mastered. */
 export const MASTERED_FROM = 0.95;
 
 /** What counts of a result. */
-export type Logged = Pick<Result, "part" | "kind" | "outcome">;
+export type Logged = Pick<Result, "part" | "kind" | "outcome"> & {
+  // Those that were in force when the answer was given, if they were fitted.
+  values?: Values;
+  // Which model judged it, and when it came into the log. Only outcomes.ts needs these.
+  model?: string;
+  loggedAt?: number;
+};
 
 /** The Learner's own word on a Concept, with the Parts it had then. */
 export type Correction = { says: "i_know_this" | "i_dont_know_this"; parts: PartId[] };
@@ -39,6 +45,8 @@ export type Standing = {
   status: "not_started" | "learning" | "mastered";
   // The probability that the Concept is known.
   estimate: number;
+  // It goes by an answer or the Learner's word. Until then, the first answer brings the prior with it.
+  begun?: true;
   // In the Concept's order.
   parts: { id: PartId; state: PartState }[];
   // The Parts that have a result or the Learner's word, the one asked about longest ago first.
@@ -160,6 +168,7 @@ function withWord(before: Standing, known: PartId[]): Standing {
     // A Part that the Concept got later isn't covered.
     status: parts.every(({ state }) => state === "passed") ? "mastered" : "learning",
     estimate: MASTERED_FROM,
+    begun: true,
     parts,
     asked: [...onWord.filter((id) => !before.asked.includes(id)), ...before.asked],
     onWord,
@@ -167,18 +176,20 @@ function withWord(before: Standing, known: PartId[]): Standing {
 }
 
 /** Where it stands after one more result. */
-export function withResult(before: Standing, { part: id, kind, outcome }: Logged): Standing {
+export function withResult(before: Standing, { part: id, kind, outcome, values = STARTING }: Logged): Standing {
   const parts = before.parts.map((part) => (part.id === id ? { id, state: stateAfter(part.state, kind, outcome) } : part));
-  const estimate = outcome === "not_counted" ? before.estimate : estimateAfter(before.estimate, outcome === "pass");
+  const counts = outcome !== "not_counted";
+  const estimate = counts ? estimateAfter(before.begun ? before.estimate : values.prior, outcome === "pass", values) : before.estimate;
   // Once mastered, only a miss takes it away.
   const isMastered = outcome !== "miss" && (before.status === "mastered" || meetsBar(estimate, parts));
   return {
     status: isMastered ? "mastered" : "learning",
     estimate,
+    begun: counts || before.begun,
     parts,
     // The Concept may not have the Part any more.
     asked: parts.some((part) => part.id === id) ? [...before.asked.filter((one) => one !== id), id] : before.asked,
-    onWord: outcome === "not_counted" ? before.onWord : before.onWord.filter((one) => one !== id),
+    onWord: counts ? before.onWord.filter((one) => one !== id) : before.onWord,
   };
 }
 
@@ -190,9 +201,9 @@ function stateAfter(before: PartState, kind: Result["kind"], outcome: Result["ou
 }
 
 /** Bayes' rule, and then the chance that it was learned from this answer. */
-function estimateAfter(before: number, passed: boolean) {
-  const known = before * (passed ? 1 - SLIP : SLIP);
-  const unknown = (1 - before) * (passed ? GUESS : 1 - GUESS);
+function estimateAfter(before: number, passed: boolean, { learn, guess, slip }: Values) {
+  const known = before * (passed ? 1 - slip : slip);
+  const unknown = (1 - before) * (passed ? guess : 1 - guess);
   const now = known / (known + unknown);
-  return now + (1 - now) * LEARN;
+  return now + (1 - now) * learn;
 }

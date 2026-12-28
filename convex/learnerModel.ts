@@ -1,5 +1,5 @@
 /** The Learner Model in the database: the log, and where each Concept stands by it. */
-import { ConvexError, v } from "convex/values";
+import { compareValues, ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -9,14 +9,16 @@ import { isTaught } from "./bookList";
 import { sure } from "./checks";
 import { before, countingOf, lastEdit, wordsOfRemoved } from "./edits";
 import type { Change, Counting } from "./edits";
-import { standingFrom } from "./mastery";
+import { valuesAt } from "./fitting";
+import { standingFrom, STARTING } from "./mastery";
 import type { Correction, Logged, Standing } from "./mastery";
 import { conceptNow, mergesIn } from "./merges";
-import { requireConcept, requireConceptOrDeleted, requireOwner } from "./owner";
+import { outcomesOn } from "./outcomes";
+import { LEARNER, requireConcept, requireConceptOrDeleted, requireOwner } from "./owner";
 import type { PartId } from "./policy";
 import { reviewDatesFrom } from "./reviewDates";
 import type { ReviewDate } from "./reviewDates";
-import schema, { change } from "./schema";
+import schema, { change, values } from "./schema";
 import { timeZoneOf } from "./settings";
 import type { AskedBefore } from "./tutorPrompt";
 
@@ -40,6 +42,14 @@ const { addedBy } = schema.tables.links.validator.fields;
 const withdrawn = v.optional(v.literal(true));
 // What the Learner did that withdrew it. Otherwise the tutor agreed that it had judged the answer wrongly.
 const withdrawnBy = withdrawalEntry.fields.by;
+
+/** An entry on a Concept, as all but the refits are. */
+export type Entry = Doc<"log"> & { project: Id<"projects">; concept: Id<"concepts">; entry: Exclude<Doc<"log">["entry"], { type: "refit" }> };
+type Merges = Awaited<ReturnType<typeof mergesIn>>;
+
+function isOnConcept(one: Doc<"log">): one is Entry {
+  return one.concept !== undefined;
+}
 
 /** A Part with where it stands. */
 export const partShown = v.object({
@@ -68,6 +78,9 @@ export const get = query({
     estimate,
     // How many answers moved the estimate, since the last correction if there is one.
     counted: v.number(),
+    // The values that these went by, each time they changed, oldest first. An answer from before the first fit went
+    // by the starting ones.
+    values: v.array(values),
     // It is mastered because the Learner said so, and answers haven't shown all of it since.
     ownWord: v.boolean(),
     // Oldest first.
@@ -103,10 +116,13 @@ export const get = query({
       .filter((one, i, all) => all.findIndex(({ _id }) => _id === one._id) === i);
     const said = saidIn(countingOn(concept, all));
     const since = said.slice(said.findLastIndex((entry) => "says" in entry) + 1);
+    const counted = since.flatMap((entry) => ("outcome" in entry && entry.outcome !== "not_counted" ? [entry] : []));
+    const valuesOf = counted.map(({ values = STARTING }) => values);
     return {
       status: standing.status,
       estimate: standing.estimate,
-      counted: since.filter((entry) => "outcome" in entry && entry.outcome !== "not_counted").length,
+      counted: counted.length,
+      values: valuesOf.filter((one, i) => i === 0 || compareValues(one, valuesOf[i - 1]) !== 0),
       ownWord: standing.status === "mastered" && standing.onWord.length > 0,
       corrections,
       parts: partsShown(concept, standing).map((one) => ({ ...one, results: resultsOn(one.id) })),
@@ -209,15 +225,16 @@ export async function resultOf(ctx: QueryCtx, reply: Id<"messages">) {
 }
 
 /** Everything that a reply logged. */
-function loggedBy(ctx: QueryCtx, reply: Id<"messages">) {
-  return ctx.db
+async function loggedBy(ctx: QueryCtx, reply: Id<"messages">) {
+  const log = await ctx.db
     .query("log")
     .withIndex("by_message", (q) => q.eq("entry.message", reply))
     .take(MOST_LOGGED);
+  return log.filter(isOnConcept);
 }
 
 /** A result with its Concept, and whether it was withdrawn. */
-async function asResult(ctx: QueryCtx, { _id, concept, entry }: Doc<"log">) {
+async function asResult(ctx: QueryCtx, { _id, concept, entry }: Entry) {
   if (entry.type !== "result") return undefined;
   const withdrawal = await withdrawalOf(ctx, _id);
   return { ...entry, _id, concept, withdrawn: withdrawal && (true as const), withdrawnBy: withdrawal?.by };
@@ -244,7 +261,7 @@ export async function misjudgedIn(ctx: QueryCtx, { _id: thread, project }: Doc<"
     .order("desc")
     .take(MAX_SEARCHED);
   const fitting = [];
-  for (const one of log) {
+  for (const one of log.filter(isOnConcept)) {
     if (one.entry.type !== "result" || !one.entry.message) continue;
     if (words !== undefined && !startsWith(one.entry.answer, words)) continue;
     if ((await ctx.db.get(one.entry.message))?.thread !== thread) continue;
@@ -286,7 +303,7 @@ function startsWith(answer: string, words: string) {
  * split off: where it stood at some time may go by one that has come apart from it since.
  */
 export async function logOn(ctx: QueryCtx, concept: Doc<"concepts">) {
-  const logs: Doc<"log">[] = [];
+  const logs: Entry[] = [];
   const members = new Set([concept._id]);
   // A set goes on to what is added to it on the way.
   for (const id of members) {
@@ -300,12 +317,12 @@ export async function logOn(ctx: QueryCtx, concept: Doc<"concepts">) {
 }
 
 /** Entries of several logs in one, oldest first. */
-export function inTime(log: Doc<"log">[]) {
+export function inTime(log: Entry[]) {
   return log.toSorted((a, b) => a.at - b.at || a._creationTime - b._creationTime);
 }
 
 /** Those entries of its log that are on what a Concept has now, or that the Learner has removed from it. */
-function hereIn(log: Doc<"log">[], { _id }: Doc<"concepts">, { holderNow, membersOf }: Awaited<ReturnType<typeof mergesIn>>) {
+function hereIn(log: Entry[], { _id }: Doc<"concepts">, { holderNow, membersOf }: Merges) {
   const members = membersOf(_id);
   return log.filter(({ concept, entry }) => {
     if (entry.type === "result") return holderNow(concept, entry.part) === _id;
@@ -325,7 +342,7 @@ export async function ownLog(ctx: QueryCtx, concept: Id<"concepts">) {
     .withIndex("by_concept", (q) => q.eq("concept", concept))
     .order("desc")
     .take(MAX_ENTRIES);
-  return log.toReversed();
+  return log.toReversed().filter(isOnConcept);
 }
 
 /**
@@ -341,7 +358,7 @@ export async function ownerOf(ctx: QueryCtx, concept: Doc<"concepts">, part: Par
   return merge ? await ownerOf(ctx, sure(await ctx.db.get(merge.other)), part, merge.at) : concept;
 }
 
-function resultsIn(log: Doc<"log">[]) {
+function resultsIn(log: Entry[]) {
   const withdrawals = new Map(log.flatMap(({ entry }) => (entry.type === "withdrawal" ? [[entry.result, entry]] : [])));
   return log.flatMap(({ _id, at, entry }) => {
     if (entry.type !== "result") return [];
@@ -386,7 +403,7 @@ export async function askedOn(ctx: QueryCtx, concept: Doc<"concepts">): Promise<
  * Where a Concept stands after its log. One that was read back to an earlier time needs the Concept as it was then,
  * and an edit that isn't made yet needs it as it would be after that.
  */
-export function standingOn(concept: Doc<"concepts">, log: Doc<"log">[], next?: Change) {
+export function standingOn(concept: Doc<"concepts">, log: Entry[], next?: Change) {
   const entries = log.map(flat);
   const edit = next && { _id: "next", concept: concept._id, at: Infinity, type: "edit" as const, change: next };
   const counting = countingOf(concept._id, concept.parts, edit ? [...entries, edit] : entries);
@@ -394,14 +411,14 @@ export function standingOn(concept: Doc<"concepts">, log: Doc<"log">[], next?: C
 }
 
 /** A Concept as it was before the Learner's edits from this time on, and its log until then. */
-export function asOf(concept: Doc<"concepts">, log: Doc<"log">[], time: number) {
+export function asOf(concept: Doc<"concepts">, log: Entry[], time: number) {
   const [then, since] = [log.filter((one) => one._creationTime < time), log.filter((one) => one._creationTime >= time)];
   const own = since.filter((one) => one.concept === concept._id);
   return { concept: { ...concept, ...before(concept, changesIn(own)) }, log: then };
 }
 
 /** What the Learner changed on a Concept, also by undoing, oldest first. */
-function changesIn(log: Doc<"log">[]) {
+function changesIn(log: Entry[]) {
   return log.flatMap(({ entry }) => (entry.type === "edit" || entry.type === "undo" ? [entry.change] : []));
 }
 
@@ -410,16 +427,16 @@ function partIds({ parts }: Doc<"concepts">) {
 }
 
 /** What a Concept goes by: the Parts that it had when its log began, and what counts of that. */
-function countingOn({ _id, parts }: Doc<"concepts">, log: Doc<"log">[]) {
+function countingOn({ _id, parts }: Doc<"concepts">, log: Entry[]) {
   return countingOf(_id, parts, log.map(flat));
 }
 
-function flat({ _id, concept, at, entry }: Doc<"log">) {
-  return { _id, concept, at, ...entry };
+function flat({ _id, _creationTime: loggedAt, concept, at, entry }: Entry) {
+  return { _id, concept, at, loggedAt, ...entry };
 }
 
 /** The edit of a Concept that can be undone now, from its own log. */
-export function lastEditIn(log: Doc<"log">[]) {
+export function lastEditIn(log: Entry[]) {
   return lastEdit(log.map(flat));
 }
 
@@ -434,7 +451,8 @@ export function partsShown({ parts }: Pick<Doc<"concepts">, "parts">, standing: 
 }
 
 /**
- * Saves again where every Concept stands, a few at a time. It runs on each start
+ * Saves again where every Concept stands, and the answers that the values are
+ * fitted to, a few at a time. It runs on each start
  * of the app, because an older version may have logged results without doing so,
  * and when the Learner's time zone changes, because review dates go by it.
  */
@@ -445,8 +463,16 @@ export const rebuild = internalMutation({
     const { page, isDone, continueCursor } = await ctx.db
       .query("concepts")
       .paginate({ numItems: REBUILT_AT_ONCE, cursor });
-    for (const concept of page) await saveStanding(ctx, concept);
+    const merges = new Map<Id<"projects">, Merges>();
+    for (const concept of page) {
+      const { project } = concept;
+      const ofProject = merges.get(project) ?? (await mergesIn(ctx, project));
+      merges.set(project, ofProject);
+      await saveStanding(ctx, concept, ofProject);
+    }
     if (!isDone) await ctx.scheduler.runAfter(0, internal.learnerModel.rebuild, { cursor: continueCursor });
+    // Only once every Concept has its answers, which an older version didn't save. A fit may also have been cut short.
+    else await ctx.scheduler.runAfter(0, internal.fitting.refit, { owner: LEARNER });
     return null;
   },
 });
@@ -456,9 +482,10 @@ export async function logResult(
   ctx: MutationCtx,
   concept: Doc<"concepts">,
   at: number,
-  result: Omit<Infer<typeof resultEntry>, "type">,
+  result: Omit<Infer<typeof resultEntry>, "type" | "values">,
 ) {
-  await addToLog(ctx, await ownerOf(ctx, concept, result.part), at, { type: "result", ...result });
+  const values = await valuesAt(ctx, concept.owner, at, result.model);
+  await addToLog(ctx, await ownerOf(ctx, concept, result.part), at, { type: "result", ...result, values });
 }
 
 /** Notes how a question ended. It says nothing about the Concept, so where that stands isn't saved again. */
@@ -473,7 +500,7 @@ export async function logEnding(
 }
 
 /** Has a result count for nothing. It stays in the log. */
-export async function withdraw(ctx: MutationCtx, { _id, concept }: Pick<Doc<"log">, "_id" | "concept">, by?: Infer<typeof withdrawnBy>) {
+export async function withdraw(ctx: MutationCtx, { _id, concept }: Pick<Entry, "_id" | "concept">, by?: Infer<typeof withdrawnBy>) {
   const on = await ctx.db.get(concept);
   if (on) await addToLog(ctx, on, Date.now(), { type: "withdrawal", result: _id, by });
 }
@@ -486,25 +513,45 @@ export async function takeBack(ctx: MutationCtx, reply: Id<"messages">) {
 }
 
 /** Adds an entry to the log, and saves where each Concept stands that it counts for. After a merge or a split, that can be others. */
-export async function addToLog(ctx: MutationCtx, concept: Pick<Doc<"concepts">, "_id" | "owner" | "project">, at: number, entry: Doc<"log">["entry"]) {
+export async function addToLog(ctx: MutationCtx, concept: Pick<Doc<"concepts">, "_id" | "owner" | "project">, at: number, entry: Entry["entry"]) {
   const { _id, owner, project } = concept;
   await ctx.db.insert("log", { owner, project, concept: _id, at, entry });
-  const { affectedBy } = await mergesIn(ctx, project);
-  for (const id of affectedBy(_id)) await saveStanding(ctx, sure(await ctx.db.get(id)));
+  const merges = await mergesIn(ctx, project);
+  const outcomesChanged = [];
+  for (const id of merges.affectedBy(_id)) outcomesChanged.push(await saveStanding(ctx, sure(await ctx.db.get(id)), merges));
+  // On its own, because it reads every Concept.
+  if (outcomesChanged.some(Boolean)) await ctx.scheduler.runAfter(0, internal.fitting.refit, { owner });
 }
 
-export async function saveStanding(ctx: MutationCtx, concept: Doc<"concepts">) {
+/** Returns whether the answers changed that the values are fitted to. */
+export async function saveStanding(ctx: MutationCtx, concept: Doc<"concepts">, merges: Merges) {
   const log = await logOn(ctx, concept);
   const { status, estimate } = standingOn(concept, log);
   const timeZone = await timeZoneOf(ctx.db, concept.owner);
   const counting = countingOn(concept, log);
   const reviewDates = reviewDatesFrom(counting.parts, counting.log, timeZone);
+  const outcomes = await outcomesFrom(ctx, concept, log, merges);
+  const outcomesChanged = compareValues(outcomes, concept.outcomes) !== 0;
   if (
     status === concept.status &&
     estimate === concept.estimate &&
-    isSame(reviewDates, concept.reviewDates ?? [])
-  ) return;
-  await ctx.db.patch(concept._id, { status, estimate, reviewDates });
+    isSame(reviewDates, concept.reviewDates ?? []) &&
+    !outcomesChanged
+  ) return false;
+  await ctx.db.patch(concept._id, { status, estimate, reviewDates, outcomes });
+  return outcomesChanged;
+}
+
+/** What the values are fitted to of a Concept and those merged into it, with a list for each. None if the Learner corrected any of it. */
+async function outcomesFrom(ctx: QueryCtx, concept: Doc<"concepts">, log: Entry[], merges: Merges) {
+  // The one that it is part of has them. An undo works them out again.
+  if (concept.merged) return concept.outcomes;
+  const ids = merges.membersOf(concept._id);
+  // Also one on Parts that have all gone to another Concept since.
+  if (log.some((one) => one.entry.type === "correction" && ids.includes(one.concept))) return undefined;
+  const members = await Promise.all(ids.map(async (id) => sure(await ctx.db.get(id))));
+  const outcomes = members.map((one) => outcomesOn(one, log.map(flat))).filter((some) => some.length > 0);
+  return outcomes.length > 0 ? outcomes : undefined;
 }
 
 function isSame(some: ReviewDate[], others: ReviewDate[]) {

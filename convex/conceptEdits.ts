@@ -426,7 +426,7 @@ async function takeApart(ctx: MutationCtx, concept: Doc<"concepts">, { _id, chan
     const copy = { ...entry, parts, copyOf: entry.copyOf ?? said };
     await ctx.db.insert("log", { owner: other.owner, project: other.project, concept: other._id, at, entry: copy });
   }
-  await saveStanding(ctx, { ...other, merged: undefined });
+  await saveStanding(ctx, { ...other, merged: undefined }, await mergesIn(ctx, other.project));
 }
 
 /**

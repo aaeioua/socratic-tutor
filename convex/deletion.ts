@@ -54,15 +54,16 @@ export async function carryOnDeleting(ctx: MutationCtx) {
 /** The Projects that are gone but have records left, found by going from one Project to the next in each table. */
 async function halfDeleted({ db }: QueryCtx) {
   const gone = new Set<Id<"projects">>();
+  // A refit in the log has no Project, and comes before those that have one.
   for (const table of ["jobs", "threads", "sources", "log", "links", "concepts", "flaggedReplies"] as const) {
     let last: Id<"projects"> | undefined;
     for (;;) {
       const after = last;
       const record = await db
         .query(table)
-        .withIndex("by_project", (q) => (after === undefined ? q : q.gt("project", after)))
+        .withIndex("by_project", (q) => q.gt("project", after))
         .first();
-      if (!record) break;
+      if (!record?.project) break;
       last = record.project;
       if (!(await db.get(last))) gone.add(last);
     }

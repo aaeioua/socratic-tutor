@@ -141,7 +141,7 @@ export function partAfter(pairs: Pairs, part: PartId) {
  * An entry of a log. Answers are logged on the Concept that their Part was made with, also after a merge or
  * a split has given that to another.
  */
-type Logs = { _id: string; concept: Id<"concepts">; at: number } & (
+export type Logs = { _id: string; concept: Id<"concepts">; at: number } & (
   | ({ type: "result" } & Logged)
   | ({ type: "correction" } & Correction)
   | { type: "withdrawal"; result: string }

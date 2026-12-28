@@ -4,7 +4,8 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { GUESS, LEARN, MASTERED_FROM, PRIOR, SLIP } from "../../convex/mastery";
+import { MASTERED_FROM, STARTING } from "../../convex/mastery";
+import type { Values } from "../../convex/mastery";
 import { startOfDay } from "../../convex/reviewDates";
 import type { nextReview } from "../../convex/reviewDates";
 import { ActionButton } from "@/components/action-button";
@@ -292,8 +293,16 @@ export function EstimateText({ estimate }: Pick<ConceptDetails, "estimate">) {
   return <>Estimate: {Math.min(Math.round(estimate * 100), most)}%</>;
 }
 
-function HowWorkedOut({ estimate, counted: count, corrections }: ConceptDetails) {
+/** A value in percent, or from the least to the most if the answers went by different ones. */
+function percent(all: Values[], name: keyof Values) {
+  const each = all.map((values) => Math.round(values[name] * 100));
+  const [least, most] = [Math.min(...each), Math.max(...each)];
+  return least === most ? `${least}%` : `${least} to ${most}%`;
+}
+
+function HowWorkedOut({ estimate, counted: count, corrections, values }: ConceptDetails) {
   const last = corrections.at(-1);
+  const used = values.length > 0 ? values : [STARTING];
   return (
     <div className="mt-2 space-y-2 text-muted-foreground">
       <p>
@@ -308,12 +317,23 @@ function HowWorkedOut({ estimate, counted: count, corrections }: ConceptDetails)
         </p>
       )}
       <p>
-        This estimates how likely it is that you understand this Concept. It starts at {PRIOR * 100}%. A pass raises it
-        and a miss lowers it. Answers that aren&apos;t counted don&apos;t change it.
+        This estimates how likely it is that you understand this Concept.
+        {last?.says !== "i_know_this" && (
+          <>
+            {" "}
+            It starts at {percent(used.slice(0, 1), "prior")}
+            {count === 0 && ", or where the last fit puts it when you give your first counted answer"}.
+          </>
+        )}{" "}
+        A pass raises it and a miss usually lowers it. Answers that aren&apos;t counted don&apos;t change it.
       </p>
       <p>
-        It allows for a lucky guess ({GUESS * 100}%), for a slip although you understand it ({SLIP * 100}%), and for
-        learning something from each counted answer ({LEARN * 100}%).
+        It allows for a lucky guess ({percent(used, "guess")}), for a slip although you understand it (
+        {percent(used, "slip")}), and for learning something from each counted answer ({percent(used, "learn")}).
+      </p>
+      <p>
+        The app fits these figures to your answers from time to time. A new fit changes only what later answers do, so
+        each answer here keeps the figures from when you gave it.
       </p>
       <p>
         A Concept is mastered at {threshold}% with every Part passed. After that, only a miss, your own word or a

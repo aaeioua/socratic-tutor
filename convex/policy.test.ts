@@ -512,7 +512,7 @@ describe("once every Part is passed", () => {
 
   test("the answer that makes the Concept mastered ends the questions", () => {
     // Two passes give 0.87.
-    const last = withOpen({ ...concept("tutor", "untouched", "passed"), estimate: 0.87 });
+    const last = withOpen({ ...concept("tutor", "untouched", "passed"), estimate: 0.87, begun: true });
     expect(moveFor(last, "right")).toEqual({ does: "confirm", next: { to: "mastered" } });
     // An answer that isn't counted leaves its Part to be asked about again.
     expect(moveFor(withOpen(last, { justTaught: true }), "right")).toEqual({ does: "confirm", next: { to: "ask", part: 0 } });
@@ -530,7 +530,7 @@ describe("once a Concept is mastered", () => {
   };
   // Two passes give 0.87, so one more is enough.
   const nearly = (lead: Lead): State => ({
-    ...withOpen({ ...concept(lead, "untouched", "passed"), estimate: 0.87 }),
+    ...withOpen({ ...concept(lead, "untouched", "passed"), estimate: 0.87, begun: true }),
     next: nextOne,
   });
 

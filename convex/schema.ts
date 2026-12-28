@@ -45,6 +45,27 @@ export const lookupKind = v.union(v.literal("search"), v.literal("pages"), v.lit
 
 const outcome = v.union(v.literal("pass"), v.literal("miss"), v.literal("not_counted"));
 
+/** What an estimate goes by. */
+export const values = v.object({
+  // The chance that a Concept is known before any answer.
+  prior: v.number(),
+  // That it is learned from one answer to the next.
+  learn: v.number(),
+  // Of a pass without knowing it, and of a miss in spite of knowing it.
+  guess: v.number(),
+  slip: v.number(),
+});
+
+/** Those that were fitted to all answers so far. A model has its own guess and slip, which take in its mistakes. */
+export const fitted = v.object({
+  prior: v.number(),
+  learn: v.number(),
+  judges: v.array(v.object({ model: v.string(), guess: v.number(), slip: v.number() })),
+});
+
+/** A counted answer, with the exact model that judged it, and when that came into the log. */
+export const counted = v.object({ passed: v.boolean(), model: v.string(), loggedAt: v.number() });
+
 const givenPage = v.object({ source: v.id("sources"), page: v.number() });
 
 // The log refers to a Part by its ID, so the ID is made once with
@@ -424,11 +445,12 @@ export default defineSchema({
     instructions: v.optional(instructions),
   }).index("by_thread", ["thread"]),
 
-  // The log is the record of learning. The status, estimate and review dates on
-  // a Concept are a copy that can be rebuilt from it.
+  // The log is the record of learning. The status, estimate, review dates and
+  // outcomes on a Concept are a copy that can be rebuilt from it.
   log: ownedTable({
-    project: v.id("projects"),
-    concept: v.id("concepts"),
+    // A refit has neither, because it is for every Project. Every other entry has both.
+    project: v.optional(v.id("projects")),
+    concept: v.optional(v.id("concepts")),
     at: v.number(),
     entry: v.union(
       v.object({
@@ -448,6 +470,8 @@ export default defineSchema({
         outcome,
         // The exact model that judged it.
         model: v.string(),
+        // Those that were in force when the answer was given. Without any, the starting ones were.
+        values: v.optional(values),
         // The reply that judged it.
         message: v.optional(v.id("messages")),
         // Whether the question came straight after an explanation of its Part, and whether there had
@@ -492,12 +516,17 @@ export default defineSchema({
       v.object({ type: v.literal("edit"), change }),
       // They took an edit back, by this change. The record goes on as if that edit had never been.
       v.object({ type: v.literal("undo"), edit: v.id("log"), change }),
+      // The values were fitted anew, to so many counted answers. They hold for answers given from then on.
+      // The last of the answers came into the log at `upTo`.
+      v.object({ type: v.literal("refit"), ...fitted.fields, answers: v.number(), upTo: v.number() }),
     ),
   })
     .index("by_project", ["project", "at"])
     .index("by_concept", ["concept", "at"])
     // Finds the corrections in a Project.
     .index("by_type", ["project", "entry.type", "at"])
+    // Finds the refits.
+    .index("by_owner", ["owner", "entry.type", "at"])
     // Finds what a reply logged.
     .index("by_message", ["entry.message"])
     // Finds the withdrawal of an entry.
@@ -523,6 +552,9 @@ export default defineSchema({
     // Since it was first mastered, the day from which each Part is Due, in days from 1 January 1970
     // on the Learner's calendar. Without a day, the Part was missed and not passed since.
     reviewDates: v.optional(v.array(v.object({ part: partId, on: v.optional(v.number()) }))),
+    // The counted answers that the values are fitted to, oldest first, with a list for this Concept and one for
+    // each merged into it. outcomes.ts says which are left out. Not there if there are none.
+    outcomes: v.optional(v.array(v.array(counted))),
     // The Learner deleted it. It is out of sight until they bring it back, and no Chapter makes it anew.
     deleted: v.optional(v.literal(true)),
     // It was merged into another one, which goes by what this has as well. Everything else here stays as

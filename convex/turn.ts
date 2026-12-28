@@ -11,10 +11,12 @@ import { sure } from "./checks";
 import { aheadIn, aheadOf, masteredIn } from "./comesNext";
 import type { Ahead } from "./comesNext";
 import { conceptOnMap } from "./concepts";
+import { valuesAt } from "./fitting";
 import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
 import { newInstructions } from "./instructions";
 import { asOf, askedOn, misjudgedIn, logEnding, logOn, logResult, ownerOf, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
+import type { Entry } from "./learnerModel";
 import { mergesIn } from "./merges";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
@@ -472,7 +474,7 @@ function isAbout({ questionId }: Pick<Result, "questionId">, open: OpenQuestion)
  * reply, so if the question is still open, no later answer to it counts, also if their
  * last message is edited.
  */
-export async function withdrawMisread(ctx: MutationCtx, thread: Doc<"threads">, result: Pick<Result, "questionId"> & Pick<Doc<"log">, "_id" | "concept">) {
+export async function withdrawMisread(ctx: MutationCtx, thread: Doc<"threads">, result: Pick<Result, "questionId"> & Pick<Entry, "_id" | "concept">) {
   await withdraw(ctx, result, "misread");
   const uncounted = (open?: OpenQuestion) => (open && isAbout(result, open) ? { ...open, missed: false, replySeen: "to_answer" as const } : open);
   await saveNow(ctx, {
@@ -508,6 +510,7 @@ function stateThen(thread: Doc<"threads">, message: Doc<"messages">, reply: Doc<
   return {
     // The empty reply was made in the same moment.
     until: reply._creationTime,
+    before: message.n,
     ...settingsThen(thread, message),
     opening:
       opening === true ||
@@ -525,7 +528,12 @@ async function stateOf(
   ctx: QueryCtx,
   thread: Doc<"threads">,
   concept: Doc<"concepts">,
-  { until = Infinity, next, ...then }: Pick<State, "lead" | "opening" | keyof Steps> & { until?: number; next?: Doc<"concepts"> },
+  { until = Infinity, before, next, ...then }: Pick<State, "lead" | "opening" | keyof Steps> & {
+    until?: number;
+    // The place of the message in the Thread, if that isn't the next one.
+    before?: number;
+    next?: Doc<"concepts">;
+  },
 ): Promise<State> {
   const { openQuestion, askedBack = false, taught, explained = [], stays } = thread;
   const asThen = async (one: Doc<"concepts">) => {
@@ -540,9 +548,12 @@ async function stateOf(
   // Without one on a Part that the Learner has removed.
   const open: OpenQuestion | undefined =
     openQuestion && parts.some(({ id }) => id === openQuestion.part) ? openQuestion : undefined;
+  // Which model will judge the answer isn't known when it is sent, so this goes by the one that asked.
+  const asker = await lastReply(ctx, thread._id, before);
   return {
     ...then,
     ...standing,
+    values: await valuesAt(ctx, thread.owner, until, asker?.model),
     parts,
     open,
     askedBack,
