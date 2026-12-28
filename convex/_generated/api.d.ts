@@ -78,6 +78,7 @@ import type * as threads from "../threads.js";
 import type * as turn from "../turn.js";
 import type * as tutorPrompt from "../tutorPrompt.js";
 import type * as unmatchStep from "../unmatchStep.js";
+import type * as wholeBook from "../wholeBook.js";
 
 import type {
   ApiFromModules,
@@ -156,6 +157,7 @@ declare const fullApi: ApiFromModules<{
   turn: typeof turn;
   tutorPrompt: typeof tutorPrompt;
   unmatchStep: typeof unmatchStep;
+  wholeBook: typeof wholeBook;
 }>;
 
 /**

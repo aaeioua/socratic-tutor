@@ -58,7 +58,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
   const had = await pagesHadOf(ctx, history, concept);
   const isNew = had !== "all";
   const opening = had === "none" || thread.opening === true;
-  const ahead = thread.review ? { next: await nextInReview(ctx, thread), missing: [] } : await aheadOf(ctx, concept);
+  const ahead = thread.review ? { next: await nextInReview(ctx, thread), missing: [] } : await aheadOf(ctx, thread, concept);
   const state = await stateOf(ctx, thread, concept, { lead, ...steps, opening, next: ahead.next });
   const pages = isNew ? await conceptPages(ctx, concept) : undefined;
   const nextUp = ahead.next && mayMoveOn(state) ? await nextUpFor(ctx, thread, ahead.next, history) : undefined;
@@ -326,7 +326,7 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
   const concept = { ...found, parts };
 
   const { lead, ...steps } = settingsThen(thread, message);
-  const ahead = await aheadOf(ctx, concept);
+  const ahead = await aheadOf(ctx, thread, concept);
   const state = await stateOf(ctx, { ...thread, ...NOT_KEPT }, found, { until, lead, ...steps, opening: true });
   const had = await pagesHadOf(ctx, await historyOf(ctx, thread._id), concept);
   const pages = had === "all" ? undefined : await conceptPages(ctx, concept);

@@ -15,7 +15,7 @@ import { sleep } from "./sleep";
  * The app's own list of long work, because Convex doesn't repeat an action that
  * a restart cuts short. One job of each kind runs at a time, the oldest first.
  * Only pages are read several at a time, and the one the Learner opened last
- * goes first.
+ * goes first. What the Learner started comes before what a button does for a whole book.
  */
 
 const CHECK_EVERY_MS = 3000;
@@ -53,11 +53,90 @@ export async function addPages(ctx: MutationCtx, ofSource: OfSource, chapter: Id
   // They shouldn't wait hours for a page that alone gets no answer.
   for (const job of await unexplained(ctx)) await resumeJob(ctx, job);
   for (const page of pages) {
-    if (await pageJob(ctx, ofSource.source, page)) continue;
     const task = { kind: "read_page" as const, chapter, page };
+    const existing = await pageJob(ctx, ofSource.source, page);
+    // One that the whole book's button asked for is the Chapter's now, unless it is done.
+    if (existing?.forBook !== undefined && !isOver(existing)) await ctx.db.patch(existing._id, { task, forBook: undefined });
+    if (existing) continue;
     await ctx.db.insert("jobs", { ...ofSource, task, status: "waiting", attempts: 0 });
   }
   await startNext(ctx, "read_page");
+}
+
+/** Has pages read for the whole book. None of them may have been given to read already. */
+export async function addBookPages(ctx: MutationCtx, ofSource: OfSource, pages: number[]) {
+  for (const job of await unexplained(ctx)) await resumeJob(ctx, job);
+  const forBook = Date.now();
+  for (const page of pages) {
+    const task = { kind: "read_page" as const, page };
+    await ctx.db.insert("jobs", { ...ofSource, task, status: "waiting", attempts: 0, forBook });
+  }
+  await startNext(ctx, "read_page");
+}
+
+/** Has the Concepts of these Chapters found for the whole book, in this order. One that failed goes on from what it had. */
+export async function addBookChapters(ctx: MutationCtx, ofSource: OfSource, chapters: Id<"chapters">[]) {
+  const forBook = Date.now();
+  for (const chapter of chapters) {
+    const job = await conceptsJob(ctx, chapter);
+    if (job?.status === "failed") {
+      const anew = { status: "waiting" as const, broken: undefined, problem: undefined };
+      await ctx.db.patch(job._id, { ...anew, forBook, startedAt: startedAt(job) });
+    } else if (!job) {
+      const task = { kind: "find_concepts" as const, chapter };
+      await ctx.db.insert("jobs", { ...ofSource, task, status: "waiting", attempts: 0, forBook });
+    }
+  }
+  await startNext(ctx, "find_concepts");
+}
+
+/** Makes a Chapter whose Concepts were found for the whole book, or are to be, one that the Learner started. */
+export async function startFound(ctx: MutationCtx, job: Doc<"jobs">) {
+  // While it is running or once it is done, it still counts for the book.
+  const isLeft = isWaiting(job) || job.status === "failed";
+  await ctx.db.patch(job._id, { startedAt: Date.now(), ...(isLeft && { forBook: undefined }) });
+  if (isLeft) await repeatJob(ctx, job);
+}
+
+/** What a button does for a whole book. */
+type BookKind = "read_page" | "find_concepts";
+
+/** The jobs of those groups that aren't done as a whole. */
+export function notOver(together: Map<unknown, Doc<"jobs">[]>) {
+  return [...together.values()].filter((some) => !some.every(isOver)).flat();
+}
+
+/** What has been done of the pages or Chapters that the button is at now, or null if it is at none. */
+export async function bookProgress(ctx: QueryCtx, source: Id<"sources">, kind: BookKind) {
+  const jobs = (await jobsOf(ctx, source, kind)).filter(({ forBook }) => forBook !== undefined);
+  // What an earlier press had done doesn't count again.
+  const current = notOver(Map.groupBy(jobs, ({ forBook }) => forBook));
+  if (current.length === 0) return null;
+  const problem = problemOf(await firstWith(ctx, "paused", kind));
+  return { done: current.filter(isOver).length, of: current.length, canStop: current.some(canDrop), problem };
+}
+
+/** Drops what a button is still to do for a book and hasn't begun. */
+export async function stopBook(ctx: MutationCtx, source: Id<"sources">, kind: BookKind) {
+  const dropped = (await jobsOf(ctx, source, kind)).filter(canDrop);
+  for (const { _id } of dropped) await ctx.db.delete(_id);
+  // The one that was put off may have kept others waiting too, for a reason that still holds.
+  const problem = dropped.find(({ status }) => status === "paused")?.waitsFor;
+  if (problem) await (kind === "read_page" ? pausePages : pauseBook)(ctx, problem);
+  await startNext(ctx, kind);
+}
+
+/** Whether a job is for the whole book alone and hasn't begun. A Chapter that a part was done of has. */
+function canDrop(job: Doc<"jobs">) {
+  const hasBegun = job.fromPage !== undefined || job.firstReply !== undefined;
+  return job.forBook !== undefined && job.startedAt === undefined && isWaiting(job) && !hasBegun;
+}
+
+export function jobsOf(ctx: QueryCtx, source: Id<"sources">, kind: Kind) {
+  return ctx.db
+    .query("jobs")
+    .withIndex("by_source", (q) => q.eq("source", source).eq("task.kind", kind))
+    .take(MAX_PAGES);
 }
 
 /**
@@ -73,7 +152,8 @@ export async function readPagesAgain(
 ) {
   for (const job of await unexplained(ctx)) await resumeJob(ctx, job);
   const againAt = Date.now();
-  const first = goFirst && { openedAt: againAt };
+  // It is no longer only for the whole book.
+  const first = { forBook: undefined, ...(goFirst && { openedAt: againAt }) };
   const by = { stronger: stronger ? (true as const) : undefined };
   const jobs = await Promise.all(pages.map((page) => pageJob(ctx, ofSource.source, page)));
   const askedAt = (job: Doc<"jobs"> | null) => (job?.task.kind === "read_page" ? job.task.againAt : undefined);
@@ -89,7 +169,7 @@ export async function readPagesAgain(
       await ctx.db.insert("jobs", { ...ofSource, task, status: "waiting", attempts: 0, ...first });
       continue;
     }
-    await ctx.db.patch(job._id, { ...first });
+    await ctx.db.patch(job._id, first);
     if (job.task.kind !== "read_page" || job.task.stronger === by.stronger) continue;
     if (job.status === "running" && job.run) await cancelRun(ctx, job.run);
     await ctx.db.patch(job._id, {
@@ -131,9 +211,18 @@ export function latestJob(ctx: QueryCtx, source: Id<"sources">, kind: Kind) {
     .first();
 }
 
-/** The job that finds a Chapter's Concepts, if it was ever started. */
+/** The job that finds a Chapter's Concepts, if they were ever looked for. */
 export function conceptsJob(ctx: QueryCtx, chapter: Id<"chapters">) {
   return latestOfChapter(ctx, chapter, "find_concepts");
+}
+
+/** When the Learner started the Chapter of the job that finds its Concepts. Never, if only the whole book's button did. */
+export function startedAt(job: Doc<"jobs"> | null) {
+  return job?.startedAt ?? (job?.forBook === undefined ? job?._creationTime : undefined);
+}
+
+export function isStarted(job: Doc<"jobs"> | null) {
+  return startedAt(job) !== undefined;
 }
 
 /** The job that chooses which of a Chapter's pages the vision model reads. The sample's Chapters never had one. */
@@ -194,9 +283,13 @@ export async function endJob(ctx: MutationCtx, job: Doc<"jobs">, problem?: strin
   await startNext(ctx, job.task.kind);
 }
 
-/** Has the next try go on from a page of a long Chapter. What came before it is done for good. */
-export async function goOnFrom(ctx: MutationCtx, job: Doc<"jobs">, fromPage: number) {
+/**
+ * Has the next try go on from a page of a long Chapter, unless the whole book should wait. What came before it is
+ * done for good.
+ */
+export async function goOnFrom(ctx: MutationCtx, job: Doc<"jobs">, fromPage: number, nearLimit?: Problem) {
   await ctx.db.patch(job._id, { status: "waiting", fromPage, broken: undefined });
+  if (nearLimit) await pauseBook(ctx, nearLimit);
   await startNext(ctx, job.task.kind);
 }
 
@@ -257,11 +350,16 @@ export async function endReading(ctx: MutationCtx, job: Doc<"jobs">, problem?: s
   if (!problem) await addJob(ctx, { owner, project, source }, { kind: "find_chapters" });
 }
 
-/** Puts a job off that got no reply, or ends it if too many tries came to nothing. */
-export async function putOff(ctx: MutationCtx, job: Doc<"jobs">, { problem, broken }: NoReply) {
+/**
+ * Puts a job off that got no reply, or ends it if too many tries came to nothing. With the allowance nearly used up,
+ * one for the whole book alone waits for that.
+ */
+export async function putOff(ctx: MutationCtx, job: Doc<"jobs">, { problem, broken }: NoReply, nearLimit?: Problem) {
   // Each try costs the Learner something, so there is an end to them.
-  if (broken && (await breaksForGood(ctx, job))) await endJob(ctx, job, problem.message);
-  else await pauseJob(ctx, job, problem);
+  if (broken && (await breaksForGood(ctx, job))) {
+    if (nearLimit) await pauseBook(ctx, nearLimit);
+    await endJob(ctx, job, problem.message);
+  } else await pauseJob(ctx, job, nearLimit && !isStarted(job) ? nearLimit : problem);
 }
 
 /** Counts an attempt that came to nothing, and says if it was one too many. */
@@ -273,7 +371,7 @@ async function breaksForGood(ctx: MutationCtx, job: Doc<"jobs">) {
 
 /**
  * Puts a job off until a model may be able to answer. The next one gets its turn,
- * unless it is a page: those all wait for the same model.
+ * unless it is a page or a Chapter for the whole book: those all wait for the same model.
  */
 async function pauseJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
   const pause = Math.min(FIRST_PAUSE_MS * 4 ** Math.max(0, job.attempts - 1), LONGEST_PAUSE_MS);
@@ -321,6 +419,12 @@ export async function whyPagesWait(ctx: QueryCtx) {
 export async function pausePages(ctx: MutationCtx, problem: Problem) {
   const [next] = await nextWaiting(ctx, "read_page", 1);
   if (next && !(await firstWith(ctx, "paused", "read_page"))) await pauseJob(ctx, next, problem);
+}
+
+/** Stops finding the Concepts of whole books for now, by putting off the Chapter that is next. Those that the Learner started go on. */
+export async function pauseBook(ctx: MutationCtx, problem: Problem) {
+  const next = await nextChapter(ctx);
+  if (next && !isStarted(next)) await pauseJob(ctx, next, problem);
 }
 
 /** Goes on reading pages if nothing keeps them waiting any more. */
@@ -374,7 +478,18 @@ async function startNext(ctx: MutationCtx, kind: Kind) {
     return;
   }
   if (await firstWith(ctx, "running", kind)) return;
-  for (const job of await nextWaiting(ctx, kind, 1)) await startJob(ctx, job);
+  const [next] = kind === "find_concepts" ? [await nextChapter(ctx)] : await nextWaiting(ctx, kind, 1);
+  if (next) await startJob(ctx, next);
+}
+
+/** The Chapter whose Concepts are found next: the one that the Learner started first, then those for a whole book, unless one waits. */
+async function nextChapter(ctx: QueryCtx) {
+  const waiting = await ctx.db
+    .query("jobs")
+    .withIndex("by_status", (q) => q.eq("status", "waiting").eq("task.kind", "find_concepts"))
+    .take(MAX_UNFINISHED);
+  const [first] = waiting.filter(isStarted).toSorted((a, b) => sure(startedAt(a)) - sure(startedAt(b)));
+  return first ?? ((await firstWith(ctx, "paused", "find_concepts")) ? undefined : waiting[0]);
 }
 
 /** Starts as many pages as may be read at once. The Learner's messages go ahead of them. */
@@ -481,6 +596,8 @@ function actionFor(kind: Kind) {
       return internal.findConcepts.run;
     case "choose_pages":
       return internal.readPages.choose;
+    case "choose_book_pages":
+      return internal.readPages.chooseInBook;
     case "read_page":
       return internal.readPages.read;
   }

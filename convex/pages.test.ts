@@ -429,8 +429,10 @@ test("a page that gets no answer though others do is given up in the end", async
 test("a page that is left alone without an answer doesn't hold up the next Chapter", async () => {
   const app = learnerApp();
   const { source, groups, rings } = await app.withBook();
-  app.answerWith((page) => (page === 9 ? [5000, { message: "Claude couldn't answer." }] : [readWell(page)]));
+  app.answerWith((page) => (page === 9 ? [2 * 60_000, { message: "Claude couldn't answer." }] : [readWell(page)]));
   await app.start(groups);
+  // If another were answered after it, it would be given up. Drawing them takes real time.
+  await app.until(() => app.reading(source), ({ progress }) => progress?.read === 8);
   await app.wait(2 * 60 * 60);
   expect(await app.reading(source)).toMatchObject({ progress: { read: 8, of: 9 }, mayHaveErrors: [] });
 

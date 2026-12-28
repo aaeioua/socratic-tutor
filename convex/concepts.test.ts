@@ -1349,6 +1349,39 @@ test("each stretch of a long Chapter has three tries of its own", async () => {
   expect(await app.reaches(thread, "found")).toMatchObject({ added: 2 });
 });
 
+test("a long Chapter of a whole book waits between its stretches, and a stop lets it be finished", async () => {
+  const app = learnerApp();
+  const { project, source, rings } = await app.withBook();
+  await app.lengthen(source, { 5: 100_000, 6: 100_000, 7: 100_000, 8: 100_000 });
+  const nearLimit = { message: "Nearly used up.", until: Date.now() + 60 * 60_000 };
+  const saysSo = (reply: Reply): Reply => (request) => [...(typeof reply === "function" ? reply(request) : reply), { model: "fake-1", nearLimit }];
+  app.answerWith([{ message: "Busy." }]);
+  const thread = await app.start(rings);
+  await app.learner.mutation(api.wholeBook.findConcepts, { source });
+  // As if the button had asked for this one too.
+  await app.t.run(async (ctx) => {
+    for (const { _id, task } of await ctx.db.query("jobs").collect()) {
+      if (task.kind !== "find_concepts") continue;
+      if (task.chapter === rings) await ctx.db.patch(_id, { forBook: 1 });
+      else await ctx.db.delete(_id);
+    }
+  });
+  const shown: number[][] = [];
+  app.answerWith(noting(shown, finds([definition])), saysSo(partsFor(1)));
+  const book = async () => (await app.learner.query(api.wholeBook.get, { source })).chapters.progress;
+  await app.until(book, (progress) => progress?.problem?.message === nearLimit.message);
+  expect((await app.concepts(project)).map(({ name }) => name)).toEqual(["Rings"]);
+
+  await app.learner.mutation(api.wholeBook.stop, { source, what: "chapters" });
+  expect(await book()).toMatchObject({ done: 0, of: 1, canStop: false, problem: nearLimit });
+  app.answerWith(noting(shown, finds([ideal], [], [], { matched: [] })), partsFor(1));
+  await vi.advanceTimersByTimeAsync(50 * 60_000);
+  expect(shown).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  await app.reaches(thread, "found");
+  expect((await app.concepts(project)).map(({ name }) => name)).toEqual(["Rings", "Ideals"]);
+});
+
 test("a long Chapter is split at a page if no section begins at a good place", async () => {
   const app = learnerApp();
   const { project, source, rings } = await app.withBook();

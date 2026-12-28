@@ -564,6 +564,8 @@ export default defineSchema({
     pageCount: v.optional(v.number()),
     // How many of them have been read and saved so far.
     pagesRead: v.optional(v.number()),
+    // Those that the vision model has to read, once the app has looked through the whole file for them.
+    pagesToRead: v.optional(v.array(v.number())),
   }).index("by_project", ["project"]),
 
   chapters: ownedTable({
@@ -655,10 +657,12 @@ export default defineSchema({
         // They are to be read again, with those that were read before, and by which model.
         again: v.optional(v.object({ stronger: v.boolean() })),
       }),
+      // Chooses among the whole book's pages, and has none read.
+      v.object({ kind: v.literal("choose_book_pages") }),
       v.object({
         kind: v.literal("read_page"),
         page: v.number(),
-        // The Chapter that it was chosen for. Not on one that is read again.
+        // The Chapter that it was chosen for. Not on one that is read again, or for the whole book.
         chapter: v.optional(v.id("chapters")),
         // When the Learner had it read again. The pages of one press have the same time.
         againAt: v.optional(v.number()),
@@ -693,8 +697,14 @@ export default defineSchema({
     othersAnswered: v.optional(v.literal(true)),
     // When the Learner opened the page while it waited, which puts it first.
     openedAt: v.optional(v.number()),
+    // When the Learner pressed the button that had this done for the whole book. All jobs of one press have the
+    // same time. Not on one that the Learner started by itself, nor once they do so while it waits.
+    forBook: v.optional(v.number()),
+    // When the Learner started the Chapter whose Concepts the button had found or begun to find.
+    startedAt: v.optional(v.number()),
   })
-    .index("by_status", ["status", "task.kind", "openedAt"])
+    // The Learner's own come before those for the whole book.
+    .index("by_status", ["status", "task.kind", "openedAt", "forBook"])
     .index("by_project", ["project"])
     .index("by_chapter", ["task.chapter", "task.kind"])
     .index("by_source", ["source", "task.kind", "task.page"]),

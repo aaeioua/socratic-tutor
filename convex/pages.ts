@@ -10,6 +10,7 @@ import {
   isOver,
   isWaiting,
   latestJob,
+  notOver,
   MAX_PAGES,
   pageAnswered,
   pageJob,
@@ -22,7 +23,9 @@ import {
   requireAttempt,
   whyPagesWait,
 } from "./jobs";
+import { isContentsList } from "./bookContents";
 import { sure } from "./checks";
+import { chaptersOf } from "./chapters";
 import { findQuotesAgain } from "./concepts";
 import { piecesWith } from "./highlight";
 import type { Attempt } from "./jobs";
@@ -202,7 +205,7 @@ export const readAgain = mutation({
 
 /**
  * How many pages of a Source's started Chapters the vision model has read, until
- * it is done with all of them, why it isn't reading if it can't, and the pages
+ * it is done with all of them, without those that it reads for the whole book. Also why it isn't reading if it can't, and the pages
  * that it couldn't read well.
  */
 export const reading = query({
@@ -225,8 +228,9 @@ export const reading = query({
       .take(MAX_PAGES);
     const jobOf = new Map(jobs.map((job) => [job.task.kind === "read_page" ? job.task.page : undefined, job]));
     // What was done before another Chapter was started, or before the Learner had more read again, doesn't count again.
-    const together = Map.groupBy(jobs, ({ task }) => (task.kind === "read_page" ? (task.againAt ?? task.chapter) : undefined));
-    const current = [...together.values()].filter((some) => !some.every(isOver)).flat();
+    const own = jobs.filter(({ forBook }) => forBook === undefined);
+    const together = Map.groupBy(own, ({ task }) => (task.kind === "read_page" ? (task.againAt ?? task.chapter) : undefined));
+    const current = notOver(together);
     const isAgain = current.every(({ task }) => task.kind === "read_page" && task.againAt !== undefined) || undefined;
     const marked = await ctx.db
       .query("pages")
@@ -288,6 +292,25 @@ export const saveChoice = internalMutation({
   },
 });
 
+/** Keeps which pages of the whole book the vision model has to read, until the Learner has it read them. */
+export const saveBookChoice = internalMutation({
+  args: { ...attempt.fields, pages: v.array(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { pages, ...args }) => {
+    const job = await requireAttempt(ctx, args);
+    await ctx.db.patch(job.source, { pagesToRead: pages.slice(0, MAX_PAGES) });
+    await endJob(ctx, job);
+    return null;
+  },
+});
+
+/** The file that a job looks through for the pages that the vision model has to read. */
+export const bookToChooseFrom = internalQuery({
+  args: attempt,
+  returns: v.id("_storage"),
+  handler: async (ctx, args) => sure(await ctx.db.get((await requireAttempt(ctx, args)).source)).file,
+});
+
 /** A job's page, its lines as LiteParse found them, and the text of the pages around it. */
 export const toRead = internalQuery({
   args: attempt,
@@ -337,7 +360,8 @@ export const save = internalMutation({
       .take(MAX_PASSAGES);
     for (const { _id } of old) await ctx.db.delete(_id);
     // One that had none though it has text was left out of the search, as contents lists and indexes are.
-    const isSearched = old.length > 0 || passagesIn(bestText(before).text).length === 0;
+    const hadNoText = passagesIn(bestText(before).text).length === 0;
+    const isSearched = old.length > 0 || (hadNoText && !(await isLeftOut(ctx, source, page, text)));
     if (isSearched) await savePassages(ctx, { owner, project, source, page }, text);
     await findQuotesAgain(ctx, { project, source }, page);
     await pageAnswered(ctx);
@@ -346,6 +370,15 @@ export const save = internalMutation({
     return null;
   },
 });
+
+/** Whether a page with this text has only answers, an index or the contents list on it. */
+async function isLeftOut(ctx: QueryCtx, source: Id<"sources">, page: number, text: string) {
+  const all = await chaptersOf(ctx, source);
+  const isInFront = page < (all.find(({ kind }) => kind === "chapter")?.firstPage ?? 1);
+  if (isInFront && isContentsList(text, all.map(({ title, first }) => ({ title, printed: first })))) return true;
+  const parts = all.filter(({ firstPage, lastPage }) => firstPage <= page && page <= lastPage);
+  return parts.some(({ kind }) => kind === "answers" || kind === "index") && !parts.some(({ kind }) => kind === "chapter");
+}
 
 export const misread = internalMutation({
   args: { ...attempt.fields, nearLimit },

@@ -266,6 +266,127 @@ describe("which Concept is next", () => {
   });
 });
 
+describe("a Thread and its Chapter", () => {
+  const NORMAL = "Normal Subgroups";
+  /** An unfinished Concept that comes before the Thread's Chapter in the book. */
+  async function withEarlier(app: App, options?: { isStarted: boolean }) {
+    const earlier = await app.addConcept("Orders", [ORDER], app.source, options);
+    await app.t.run(async (ctx) => {
+      const { quotes } = (await ctx.db.get(earlier))!;
+      await ctx.db.patch(quotes[0]!.chapter, { n: -1 });
+    });
+    return earlier;
+  }
+
+  test("it finishes its own Chapter before it goes back to an earlier one", async () => {
+    const app = await learnerWithQuestion({ lead: "tutor" });
+    await withEarlier(app);
+    await app.addConcept("Cyclic groups", [CYCLIC], app.source, { inChapter: NORMAL });
+    await nearlyMasters(app);
+    await app.says(lastPass, [judged("right"), "Mastered. What generates Z?", asks(1, "What generates Z?")]);
+    expect((await app.concept()).name).toBe("Cyclic groups");
+
+    await app.says("1.", [judged("right"), "Right.", asks(2, "Is Q cyclic?")]);
+    await app.says("No.", [judged("right"), "Right.", asks(1, "And Z/6?")]);
+    await app.says("Yes.", [judged("right"), "Mastered. What is an order?", asks(1, "What is an order?")]);
+    expect((await app.concept()).name).toBe("Orders");
+  });
+
+  test("it stays although what is left there lacks a Prerequisite", async () => {
+    const app = await learnerWithQuestion();
+    const orders = await withEarlier(app);
+    const cyclic = await app.addConcept("Cyclic groups", [CYCLIC], app.source, { inChapter: NORMAL });
+    await app.t.run(async (ctx) => {
+      const { owner, project } = (await ctx.db.get(cyclic))!;
+      const link = { concept: cyclic, prerequisite: { concept: orders }, reason: "Built on it.", quote: "words" };
+      await ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
+    });
+    await masters(app);
+    expect(rowFor("right", app.requests.at(-1))).toContain('"Cyclic groups"');
+  });
+
+  test("one that wasn't started from a Chapter goes by that of its current Concept", async () => {
+    const app = await learnerWithQuestion();
+    await withEarlier(app);
+    const { _id: normal } = await app.concept();
+    await app.addConcept("Cyclic groups", [CYCLIC], app.source, { inChapter: NORMAL });
+    app.thread = await workOn(app, normal);
+    await app.says("Go.", [judged("other"), "Is N normal?", asks(1, "Is N normal in H?")]);
+    await masters(app);
+    expect(rowFor("right", app.requests.at(-1))).toContain('"Cyclic groups"');
+  });
+
+  test("Concepts of a Chapter that wasn't started aren't gone on to, but the tutor points to it", async () => {
+    const app = await learnerWithQuestion({ lead: "tutor" });
+    await withEarlier(app, { isStarted: false });
+    await nearlyMasters(app);
+    await app.says(lastPass, [judged("right"), "Mastered."]);
+    expect(rowFor("right", app.requests.at(-1))).toMatch(/every Concept.*"All about Orders", which they can start/);
+    expect((await app.concept()).name).toBe("Normal subgroup");
+  });
+
+  test("the tutor points past its own Chapter, also if the last Concept is taught in an earlier one as well", async () => {
+    const app = await learnerWithQuestion({ lead: "tutor" });
+    const orders = await withEarlier(app, { isStarted: false });
+    await app.addConcept("Rings", [{ n: 80, printed: "68", text: "A ring has two operations." }], app.source, { isStarted: false });
+    const { _id: normal } = await app.concept();
+    await app.t.run(async (ctx) => {
+      const [first] = (await ctx.db.get(orders))!.quotes;
+      const { quotes } = (await ctx.db.get(normal))!;
+      await ctx.db.patch(normal, { quotes: [first!, ...quotes] });
+    });
+    await nearlyMasters(app);
+    await app.says(lastPass, [judged("right"), "Mastered."]);
+    expect(rowFor("right", app.requests.at(-1))).toMatch(/every Concept.*"All about Rings", which they can start/);
+  });
+
+  test("after a full explanation, the tutor may offer a Prerequisite of a Chapter that wasn't started", async () => {
+    const app = await learnerWithQuestion();
+    const orders = await withEarlier(app, { isStarted: false });
+    const { _id: normal } = await app.concept();
+    await app.t.run(async (ctx) => {
+      const { owner, project } = (await ctx.db.get(normal))!;
+      const link = { concept: normal, prerequisite: { concept: orders }, reason: "Built on it.", quote: "words" };
+      await ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
+    });
+    await app.says("No.", [judged("wrong"), "Not so.", asks(1, "Which cosets?")]);
+    await app.says("None.", [judged("wrong"), "Not so.", asks(1, "How many cosets?")]);
+    await app.says("Six.", [judged("wrong"), "It is so.", asks(1, "And here?")]);
+    expect(rowFor("wrong", app.requests.at(-1))).toMatch(/Explain the full answer.*"Orders".*go back/);
+  });
+
+  test("a Prerequisite in a Chapter that wasn't started holds nothing up", async () => {
+    const app = await learnerWithQuestion();
+    const orders = await withEarlier(app, { isStarted: false });
+    const cyclic = await app.addConcept("Cyclic groups", [CYCLIC]);
+    await app.addConcept("Rings", [{ n: 80, printed: "68", text: "A ring has two operations." }]);
+    await app.t.run(async (ctx) => {
+      const { owner, project } = (await ctx.db.get(cyclic))!;
+      const link = { concept: cyclic, prerequisite: { concept: orders }, reason: "Built on it.", quote: "words" };
+      await ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
+    });
+    await masters(app);
+    expect(rowFor("right", app.requests.at(-1))).toContain('"Cyclic groups"');
+  });
+
+  test("the Learner can choose or ask for a Concept of a Chapter that wasn't started", async () => {
+    const app = await learnerWithQuestion({ lead: "tutor" });
+    const orders = await withEarlier(app, { isStarted: false });
+    await app.says("Orders?", [finds({ concept: "Orders" })], [judged("other"), "What is an order?", asks(1, "What is an order?")]);
+    expect((await app.concept()).name).toBe("Orders");
+
+    app.thread = await workOn(app, orders);
+    await app.setLead("tutor");
+    await app.says("Go.", [judged("other"), "What is an order?", asks(1, "What is the order of 2?")]);
+    expect((await app.concept()).name).toBe("Orders");
+    // What comes after it is in a Chapter that was started.
+    await app.says("2.", [judged("right"), "Right.", asks(2, "Why?")]);
+    await app.says("So.", [judged("right"), "Right.", asks(1, "And of 3?")]);
+    await app.says("3.", [judged("right"), "Mastered. Is N normal?", asks(1, "Is N normal?")]);
+    expect((await app.concept()).name).toBe("Normal subgroup");
+  });
+});
+
 describe.each(["learner", "tutor"] as const)("with every Concept mastered and the %s leading", (lead) => {
   test("the tutor points to the next Chapter, if there is one", async () => {
     const app = await learnerWithQuestion({ lead });

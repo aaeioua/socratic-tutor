@@ -42,7 +42,7 @@ export async function tagsOf(ctx: QueryCtx, project: Id<"projects">) {
   return (source: Id<"sources">) => books.find((book) => book.source._id === source)?.tag;
 }
 
-/** The Concepts that can be taught: those of the started Chapters. */
+/** The Concepts that can be taught, also those of Chapters that the Learner hasn't started. */
 export async function taughtConcepts(ctx: QueryCtx, project: Id<"projects">) {
   return (await inBookOrder(ctx, project)).filter(isTaught);
 }

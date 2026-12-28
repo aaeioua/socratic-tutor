@@ -9,6 +9,7 @@ import {
   conceptsJob,
   endJob,
   isOver,
+  isStarted,
   latestJob,
   pagesWithJob,
   problemOf,
@@ -16,11 +17,13 @@ import {
   readPagesAgain,
   repeatJob,
   requireAttempt,
+  startFound,
 } from "./jobs";
 import { sure } from "./checks";
 import { requireChapter, requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
 import schema, { problem } from "./schema";
+import { teachFromStarted } from "./taughtFrom";
 import { leadForNew } from "./teachingSettings";
 
 const PAGES_AT_ONCE = 100;
@@ -73,7 +76,7 @@ export const list = query({
       .query("threads")
       .withIndex("by_chapter", (q) => q.eq("project", project).gt("chapter", undefined))
       .take(MAX_THREADS);
-    const started = await Promise.all(chapters.map(async ({ _id }) => (await conceptsJob(ctx, _id)) !== null));
+    const started = await Promise.all(chapters.map(async ({ _id }) => isStarted(await conceptsJob(ctx, _id))));
     return {
       state: stateOf(job),
       problem: problemOf(job),
@@ -96,10 +99,20 @@ function stateOf(job: Doc<"jobs"> | null): (typeof state)["type"] {
   return job ? states[job.status] : "not_found";
 }
 
+/** Refuses while a first guess at the Chapters is about to be replaced. */
+export async function requireSettled(ctx: QueryCtx, source: Id<"sources">) {
+  if (["finding", "waiting"].includes(stateOf(await latestJob(ctx, source, "find_chapters")))) {
+    throw new ConvexError({
+      code: "STILL_FINDING",
+      message: "Wait until the app has found this Source's Chapters.",
+    });
+  }
+}
+
 /**
  * Opens a Thread on a Chapter, and has its Concepts found and its pages read by
  * the vision model, both at the same time. A Chapter that was started before keeps
- * its Thread, and nothing is done again.
+ * its Thread, and nothing is done again. Neither are Concepts that were found for the whole book.
  */
 export const start = mutation({
   args: { chapter: v.id("chapters") },
@@ -111,16 +124,14 @@ export const start = mutation({
     if (kind !== "chapter") {
       throw new ConvexError({ code: "NOT_A_CHAPTER", message: "Only a Chapter can be started." });
     }
-    // A first guess is about to be replaced.
-    if (["finding", "waiting"].includes(stateOf(await latestJob(ctx, source, "find_chapters")))) {
-      throw new ConvexError({
-        code: "STILL_FINDING",
-        message: "Wait until the app has found this Source's Chapters.",
-      });
-    }
+    await requireSettled(ctx, source);
 
-    if (!(await conceptsJob(ctx, chapter))) {
-      await addJob(ctx, { owner, project, source }, { kind: "find_concepts", chapter });
+    const job = await conceptsJob(ctx, chapter);
+    if (!isStarted(job)) {
+      if (job) {
+        await startFound(ctx, job);
+        await teachFromStarted(ctx, { project, source, chapter });
+      } else await addJob(ctx, { owner, project, source }, { kind: "find_concepts", chapter });
       await addJob(ctx, { owner, project, source }, { kind: "choose_pages", chapter });
     }
     const existing = await ctx.db
@@ -161,7 +172,7 @@ export const readAgain = mutation({
     const owner = await requireOwner(ctx);
     const { _id: chapter, source, firstPage, lastPage } = await requireChapter(ctx, owner, args.chapter);
     const { project } = await requireSource(ctx, owner, source);
-    if (!(await conceptsJob(ctx, chapter))) {
+    if (!isStarted(await conceptsJob(ctx, chapter))) {
       throw new ConvexError({ code: "NOT_STARTED", message: "This Chapter hasn't been started." });
     }
     const choice = await choiceJob(ctx, chapter);
@@ -193,7 +204,7 @@ export const find = mutation({
       if (await latestJob(ctx, id, "find_concepts")) {
         throw new ConvexError({
           code: "ALREADY_STARTED",
-          message: "One of these Chapters has been started, so they stay as they are.",
+          message: "The app has looked for Concepts in one of these Chapters, so they stay as they are.",
         });
       }
       await addJob(ctx, { owner, project: source.project, source: id }, { kind: "find_chapters" });

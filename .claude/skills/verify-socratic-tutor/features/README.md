@@ -42,6 +42,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Concepts](concepts.md): start a Chapter, follow the wait in its Thread, and see its Concepts, those it shares with the map, and their details.
 - [The Concept Map, drawn](concept-map.md): the map in place of the list, selecting a Concept, its details and back.
 - [Page reading](page-reading.md): follow the closer reading of a started Chapter's pages, a pause, the pages that may have errors, and having a page or a Chapter read again.
+- [The whole book](whole-book.md): read every page closely and find every Chapter's Concepts, how far that is, and stopping it.
 - [Book](book.md): read a Source's original pages, turn them, go to a printed number, and come back to the same page.
 - [Threads](threads.md): start, list, reopen, read back a long one, rename, and delete.
 - [Replies](replies.md): text that appears as it is written, a closed page, stopping, crashes, failures, maths, code and links.

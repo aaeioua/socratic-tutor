@@ -6,9 +6,10 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { sure } from "./checks";
-import { conceptsJob } from "./jobs";
+import { allConceptsOf } from "./concepts";
+import { conceptsJob, startedAt } from "./jobs";
 import { mergesIn } from "./merges";
 import { requireConcept, requireOwner } from "./owner";
 import schema from "./schema";
@@ -76,11 +77,25 @@ export function withQuotes({ chosenSources, quotes: before }: Doc<"concepts">, q
 
 type Quotes = Doc<"concepts">["quotes"];
 
+/** Has the Concepts taught from a Chapter's Source that were found in it before the Learner started it. */
+export async function teachFromStarted(
+  ctx: MutationCtx,
+  { project, source, chapter }: { project: Id<"projects">; source: Id<"sources">; chapter: Id<"chapters"> },
+) {
+  const taught = (await allConceptsOf(ctx, project)).filter(({ quotes }) => quotes.some((quote) => quote.chapter === chapter));
+  const ids = new Set(taught.map(({ _id }) => _id));
+  const { mergedInto } = await mergesIn(ctx, project);
+  for (const { _id } of taught) {
+    // What was merged into another is still taught from its own Source there.
+    if (!mergedInto(_id).some((one) => ids.has(one._id))) await ctx.db.patch(_id, { taughtFrom: source });
+  }
+}
+
 /** The Source that a Concept with these quotes is taught from: the same as before if it still can be, else the one started last. */
 export async function stillTaughtFrom(ctx: QueryCtx, before: Id<"sources"> | undefined, quotes: Quotes) {
   if (quotes.some(({ source }) => source === before)) return before;
   const started = await Promise.all(
-    quotes.map(async ({ source, chapter }) => ({ source, at: (await conceptsJob(ctx, chapter))?._creationTime ?? 0 })),
+    quotes.map(async ({ source, chapter }) => ({ source, at: startedAt(await conceptsJob(ctx, chapter)) ?? 0 })),
   );
   return started.toSorted((a, b) => b.at - a.at)[0]?.source;
 }

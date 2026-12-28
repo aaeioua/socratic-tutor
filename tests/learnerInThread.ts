@@ -56,6 +56,7 @@ export async function learnerInThread({
       last: "127",
       conceptsFound: true,
     });
+    await ctx.db.insert("jobs", { owner, project, source, task: { kind: "find_concepts", chapter }, status: "done", attempts: 1 });
     const concept = await ctx.db.insert("concepts", {
       owner,
       project,
@@ -140,13 +141,22 @@ export async function learnerInThread({
     details: async () =>
       await learner.query(api.learnerModel.get, { concept: (await app.concept())._id }),
     isAsking: async () => (await learner.query(api.threads.get, { thread: app.thread })).isAsking,
-    /** Starts another Chapter, of one Concept with two Parts, which is taught from these pages. */
-    async addConcept(name: string, pages: { n: number; printed: string; text: string }[], ofSource = source) {
+    /**
+     * Starts another Chapter, of one Concept with two Parts, which is taught from these pages. Or the Chapter isn't
+     * started, and its Concept was found with the whole book's, or the Concept is one more of a Chapter that is there.
+     */
+    async addConcept(
+      name: string,
+      pages: { n: number; printed: string; text: string }[],
+      ofSource = source,
+      { isStarted = true, inChapter }: { isStarted?: boolean; inChapter?: string } = {},
+    ) {
       await app.addPages(pages, ofSource);
       return await t.run(async (ctx) => {
         const owner = "learner";
         const [first, last] = [pages[0]!, pages.at(-1)!];
-        const chapter = await ctx.db.insert("chapters", {
+        const existing = (await ctx.db.query("chapters").collect()).find(({ title }) => title === inChapter);
+        const chapter = existing?._id ?? await ctx.db.insert("chapters", {
           owner,
           source: ofSource,
           n: 1,
@@ -158,6 +168,9 @@ export async function learnerInThread({
           last: last.printed,
           conceptsFound: true,
         });
+        const task = { kind: "find_concepts" as const, chapter };
+        const job = { owner, project, source: ofSource, task, status: "done" as const, attempts: 1 };
+        if (!existing) await ctx.db.insert("jobs", { ...job, ...(!isStarted && { forBook: 1 }) });
         return await ctx.db.insert("concepts", {
           owner,
           project,

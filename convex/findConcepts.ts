@@ -8,7 +8,7 @@ import { SYSTEM } from "./conceptPrompt";
 import { sure } from "./checks";
 import { outlineOf, pagesOf } from "./findChapters";
 import { askForJob, attempt } from "./jobs";
-import type { NoReply } from "./model";
+import type { NoReply, Problem } from "./model";
 
 /**
  * Finds the Concepts of a job's Chapter with one request, and the Parts of the
@@ -26,13 +26,13 @@ export const run = internalAction({
     const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
     const outline = await outlineOf(bytes, pageCount);
 
-    const putOff = async ({ problem, broken }: NoReply) => {
-      await ctx.runMutation(internal.concepts.putOff, { ...attempt, problem, broken });
+    const putOff = async ({ problem, broken }: NoReply, nearLimit?: Problem) => {
+      await ctx.runMutation(internal.concepts.putOff, { ...attempt, problem, broken, nearLimit });
       return null;
     };
-    const makesNoSense = async (what: string, reply: string) => {
+    const makesNoSense = async (what: string, { reply, nearLimit }: { reply: string; nearLimit?: Problem }) => {
       console.error(`The model's ${what} made no sense:`, reply.slice(0, 1000));
-      return await putOff({ problem: { message: `The model's ${what} made no sense.` }, broken: true });
+      return await putOff({ problem: { message: `The model's ${what} made no sense.` }, broken: true }, nearLimit);
     };
 
     const sections = sectionsUpTo(chapter, book, outline, whole);
@@ -43,12 +43,13 @@ export const run = internalAction({
     // One from before an update of the app may no longer make sense.
     const isKept = work.firstReply && request.read(work.firstReply);
     const first = isKept
-      ? { reply: sure(work.firstReply) }
+      ? { reply: sure(work.firstReply), nearLimit: undefined }
       : await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: request.text });
     if ("problem" in first) return await putOff(first);
     const found = request.read(first.reply);
-    if (!found) return await makesNoSense("list of Concepts", first.reply);
+    if (!found) return await makesNoSense("list of Concepts", first);
 
+    let { nearLimit } = first;
     let parts: string[][] = [];
     if (found.concepts.length > 0) {
       await ctx.runMutation(internal.concepts.keepFirstReply, { ...attempt, firstReply: first.reply });
@@ -56,8 +57,9 @@ export const run = internalAction({
       const second = await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: split.text });
       if ("problem" in second) return await putOff(second);
       const lists = split.read(second.reply);
-      if (!lists) return await makesNoSense("list of Parts", second.reply);
+      if (!lists) return await makesNoSense("list of Parts", second);
       parts = lists;
+      nearLimit = second.nearLimit;
     }
 
     await ctx.runMutation(internal.concepts.finish, {
@@ -72,6 +74,7 @@ export const run = internalAction({
       })),
       reliedOn: found.reliedOn,
       next,
+      nearLimit,
     });
     return null;
   },

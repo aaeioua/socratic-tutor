@@ -8,7 +8,9 @@ import { Chapters } from "@/components/chapters";
 import { PageReading, PagesWithErrors } from "@/components/page-reading";
 import { PdfDrop } from "@/components/pdf-drop";
 import { DownloadOrRemove } from "@/components/remove-source";
+import { canStart } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
+import { WholeBook } from "@/components/whole-book";
 import { counted } from "@/lib/counted";
 import { messageOf } from "@/lib/message-of";
 import { usePanel } from "@/lib/reader";
@@ -44,6 +46,7 @@ export function Source(source: SourceProps) {
         <>
           {reading && <PageReading {...reading} />}
           {found && <Chapters source={source._id} {...found} />}
+          {found && canStart(found.state) && count > 0 && <WholeBook source={source._id} />}
           {reading && <PagesWithErrors source={source._id} pages={reading.mayHaveErrors} />}
         </>
       )}

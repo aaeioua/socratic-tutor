@@ -329,17 +329,23 @@ function contentsPages(
 ): number[] {
   const firstChapter = entries.find(({ kind }) => kind === "chapter")?.firstPage ?? 1;
   const listed = named.flatMap(({ title, firstPage }) => {
-    const letters = lettersOf(withoutNumber(title));
     const page = pages[firstPage - 1];
-    return letters && page ? [letters + lettersOf(page.printed)] : [];
+    return page ? [{ title, printed: page.printed }] : [];
   });
   const front = pages.slice(0, firstChapter - 1);
-  const isContents = ({ text }: BookPage) => {
-    const letters = lettersOf(text);
-    return listed.filter((entry) => letters.includes(entry)).length >= FEWEST_LISTED;
-  };
+  const isContents = ({ text }: BookPage) => isContentsList(text, listed);
   // A page between two of them can have its numbers read apart from its titles.
   return front.slice(front.findIndex(isContents), front.findLastIndex(isContents) + 1).map(({ n }) => n);
+}
+
+/** Whether a page's text lists some of these with the number printed on their first page. */
+export function isContentsList(text: string, listed: { title: string; printed: string }[]) {
+  const letters = lettersOf(text);
+  const isListed = ({ title, printed }: { title: string; printed: string }) => {
+    const name = lettersOf(withoutNumber(title));
+    return name !== "" && letters.includes(name + lettersOf(printed));
+  };
+  return listed.filter(isListed).length >= FEWEST_LISTED;
 }
 
 /** Without spaces, dots and table lines, which differ between an outline and a page. */

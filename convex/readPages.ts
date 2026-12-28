@@ -5,13 +5,24 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { sure } from "./checks";
-import { askForJob, attempt } from "./jobs";
+import { askForJob, attempt, MAX_PAGES } from "./jobs";
 import { MOST_IMAGE_BYTES } from "./model";
 import { needsVision, PROMPT, SYSTEM, transcriptIn } from "./pageReading";
 
 // Enough for small subscripts. Models make anything larger smaller again.
 const DOTS_PER_INCH = 150;
 const LONGEST_SIDE = 2000;
+const PAGES_AT_ONCE = 50;
+
+/** How a page is looked at to tell whether the vision model has to read it. */
+const LOOKING = {
+  outputFormat: "markdown",
+  ocrEnabled: false,
+  imageMode: "off",
+  includeComplexity: true,
+  extractBlocks: true,
+  quiet: true,
+} as const;
 
 /** Picks the pages of a job's Chapter that the vision model has to read. */
 export const choose = internalAction({
@@ -20,19 +31,28 @@ export const choose = internalAction({
   handler: async (ctx, attempt) => {
     const { file, firstPage, lastPage } = await ctx.runQuery(internal.pages.toChooseFrom, attempt);
     const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
-    const parser = new LiteParse({
-      outputFormat: "markdown",
-      targetPages: `${firstPage}-${lastPage}`,
-      maxPages: lastPage,
-      ocrEnabled: false,
-      imageMode: "off",
-      includeComplexity: true,
-      extractBlocks: true,
-      quiet: true,
-    });
+    const parser = new LiteParse({ ...LOOKING, targetPages: `${firstPage}-${lastPage}`, maxPages: lastPage });
     const { pages } = await parser.parse(bytes);
     const chosen = pages.filter(needsVision).map(({ pageNum }) => pageNum);
     await ctx.runMutation(internal.pages.saveChoice, { ...attempt, pages: chosen });
+    return null;
+  },
+});
+
+/** Picks the pages of a job's whole book that the vision model has to read. No model is asked. */
+export const chooseInBook = internalAction({
+  args: attempt,
+  returns: v.null(),
+  handler: async (ctx, attempt) => {
+    const file = await ctx.runQuery(internal.pages.bookToChooseFrom, attempt);
+    const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
+    const parser = new LiteParse({ ...LOOKING, maxPages: MAX_PAGES });
+    const chosen: number[] = [];
+    // A whole book at once would take much memory.
+    for await (const { result } of parser.parseBatches(bytes, { batchSize: PAGES_AT_ONCE })) {
+      chosen.push(...result.pages.filter(needsVision).map(({ pageNum }) => pageNum));
+    }
+    await ctx.runMutation(internal.pages.saveBookChoice, { ...attempt, pages: chosen });
     return null;
   },
 });

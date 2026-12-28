@@ -15,6 +15,8 @@ import {
   putOff as putJobOff,
   repeatJob,
   requireAttempt,
+  pauseBook,
+  startedAt,
 } from "./jobs";
 import { pageWith } from "./chapterConcepts";
 import { sure } from "./checks";
@@ -353,10 +355,10 @@ export const keepFirstReply = internalMutation({
 });
 
 export const putOff = internalMutation({
-  args: { ...attempt.fields, problem, broken: v.boolean() },
+  args: { ...attempt.fields, problem, broken: v.boolean(), nearLimit: v.optional(problem) },
   returns: v.null(),
-  handler: async (ctx, { problem, broken, ...args }) => {
-    await putJobOff(ctx, await requireAttempt(ctx, args), { problem, broken });
+  handler: async (ctx, { problem, broken, nearLimit, ...args }) => {
+    await putJobOff(ctx, await requireAttempt(ctx, args), { problem, broken }, nearLimit);
     return null;
   },
 });
@@ -383,9 +385,11 @@ export const finish = internalMutation({
     earlier: v.array(v.object({ concept: v.number(), ...because, chapter: v.id("chapters"), ...ahead.fields })),
     reliedOn: v.array(v.object({ links: v.array(v.id("links")), concept: end })),
     next: v.optional(v.number()),
+    // Why Chapters that the Learner didn't start should wait, if they should.
+    nearLimit: v.optional(problem),
   },
   returns: v.null(),
-  handler: async (ctx, { matched, concepts, links, earlier, reliedOn, next, ...args }) => {
+  handler: async (ctx, { matched, concepts, links, earlier, reliedOn, next, nearLimit, ...args }) => {
     const job = await requireWork(ctx, args);
     const { owner, project, source, chapter } = job;
 
@@ -410,7 +414,7 @@ export const finish = internalMutation({
         const { _id, quotes, taughtFrom } = holder;
         const others = await Promise.all(quotes.map((quote) => conceptsJob(ctx, quote.chapter)));
         // A Chapter that was put off can be done after one that was started later.
-        const isLatest = others.every((other) => !other || other._creationTime <= job._creationTime);
+        const isLatest = others.every((other) => (startedAt(other) ?? 0) <= (startedAt(job) ?? 0));
         await ctx.db.patch(_id, {
           // The first quote says which Chapter it was found in, so this one goes last.
           ...withQuotes(holder, [...quotes, { source, chapter, ...taught }]),
@@ -487,7 +491,7 @@ export const finish = internalMutation({
       if (mayJoin(now({ concept, prerequisite: needed }))) await add({ ...link, concept, prerequisite: { concept: needed } });
     }
     for (const { concept, chapter, section, idea, ...because } of earlier) {
-      // Which of a started Chapter's Concepts it is can't be told here.
+      // Which of the Concepts found in a Chapter it is can't be told here.
       if (sure(await ctx.db.get(chapter)).conceptsFound) continue;
       await add({ concept: sure(ids[concept]), prerequisite: { chapter, section, idea }, ...because });
     }
@@ -495,9 +499,10 @@ export const finish = internalMutation({
     await bridge(ctx, project);
 
     await forgetFirstReplies(ctx, project);
-    if (next !== undefined) await goOnFrom(ctx, job, next);
+    if (next !== undefined) await goOnFrom(ctx, job, next, nearLimit);
     else {
       await ctx.db.patch(chapter, { conceptsFound: true });
+      if (nearLimit) await pauseBook(ctx, nearLimit);
       await endJob(ctx, job);
     }
     return null;
