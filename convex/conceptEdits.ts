@@ -14,7 +14,6 @@ import { isTaught } from "./bookList";
 import { canFrom, changed, halvesOf, movedBy, takingBack } from "./edits";
 import type { Change, Dropped, Pairs } from "./edits";
 import { addToLog, lastEditIn, ownLog, saveStanding } from "./learnerModel";
-import { conceptsJob } from "./jobs";
 import { isSame, loopIn, unfit } from "./loops";
 import type { Link } from "./loops";
 import { lastMessage } from "./messages";
@@ -24,7 +23,7 @@ import { requireChapter, requireConcept, requireConceptOrDeleted, requireOwner }
 import { checkedName } from "./projects";
 import { isUnfinished } from "./reply";
 import schema from "./schema";
-import { withQuotes } from "./taughtFrom";
+import { stillTaughtFrom, withQuotes } from "./taughtFrom";
 import { saveApart } from "./turn";
 
 const MAX_PART_LENGTH = 300;
@@ -221,7 +220,7 @@ export const split = mutation({
   handler: async (ctx, args) => {
     const { concept, moving } = await requireSplit(ctx, args);
     const name = checkedName(onOneLine(args.name), "Concept");
-    const { _id, owner, project, can, parts, quotes, taughtFrom, chosenSources, status, estimate } = concept;
+    const { _id, owner, project, can, parts, quotes, taughtFrom, chosenSources, pagesChangedAt, status, estimate } = concept;
     const moved = moving.map(({ id }) => id);
     const other = await ctx.db.insert("concepts", {
       owner,
@@ -232,6 +231,7 @@ export const split = mutation({
       quotes,
       taughtFrom,
       chosenSources,
+      pagesChangedAt,
       status,
       estimate,
       split: { from: _id, parts: moved, at: Date.now() },
@@ -308,12 +308,11 @@ export const unmatch = internalMutation({
       unmatched: { from: _id, chapter: chapter._id, at: Date.now() },
     });
     const left = quotes.filter((one) => one.chapter !== chapter._id);
-    const isLeft = from !== chapter.source || left.some(({ source }) => source === from);
-    const to = isLeft ? from : await startedLast(ctx, left);
+    const to = await stillTaughtFrom(ctx, from, left);
     await ctx.db.patch(_id, { quotes: left, taughtFrom: to });
     const links = await moveLinks(ctx, concept, chapter._id, other);
     const dropped = await settle(ctx, project);
-    await edit(ctx, concept, { does: "unmatch", other, name, chapter: chapter._id, quotes, taughtFrom: { from, to }, links, dropped });
+    await edit(ctx, concept, { does: "unmatch", other, name, chapter: chapter._id, quotes, taughtFrom: { from: sure(from), to: sure(to) }, links, dropped });
     return other;
   },
 });
@@ -326,14 +325,6 @@ export async function requireMatch(ctx: QueryCtx, args: { concept: Id<"concepts"
     throw new ConvexError({ code: "NO_MATCH", message: "This Chapter isn't matched to this Concept any more." });
   }
   return { concept, chapter, matched: concept.quotes.filter((one) => one.chapter === chapter._id) };
-}
-
-/** The Source of the Chapter that was started last among these. */
-async function startedLast(ctx: QueryCtx, quotes: Doc<"concepts">["quotes"]) {
-  const started = await Promise.all(
-    quotes.map(async ({ source, chapter }) => ({ source, at: (await conceptsJob(ctx, chapter))?._creationTime ?? 0 })),
-  );
-  return started.reduce((last, one) => (one.at > last.at ? one : last)).source;
 }
 
 /**
@@ -418,7 +409,13 @@ async function takeApart(ctx: MutationCtx, concept: Doc<"concepts">, { _id, chan
   if (change.does !== "merge") return;
   const other = sure(await ctx.db.get(change.other));
   await ctx.db.patch(other._id, { merged: undefined });
-  await ctx.db.patch(concept._id, withQuotes(concept, without(concept.quotes, other.quotes)));
+  const quotes = without(concept.quotes, other.quotes);
+  await ctx.db.patch(concept._id, {
+    ...withQuotes(concept, quotes),
+    taughtFrom: await stillTaughtFrom(ctx, concept.taughtFrom, quotes),
+    // Its Source was removed while it had the other's pages.
+    ...(quotes.length === 0 && { pagesChangedAt: Date.now() }),
+  });
 
   const moved = new Set(movedBy(change).map(({ id }) => id));
   const log = await ownLog(ctx, concept._id);
@@ -458,15 +455,20 @@ async function matchAgain(ctx: MutationCtx, concept: Doc<"concepts">, change: Ex
   await refuseAnswered(ctx, concept, other);
   await refuseWhileWriting(ctx, other);
   await refuseChanged(ctx, other, "This");
-  const taughtFrom = concept.taughtFrom === change.taughtFrom.to ? change.taughtFrom.from : concept.taughtFrom;
+  // One of their Sources can have been removed since.
+  const before = [];
+  for (const quote of change.quotes) if (await ctx.db.get(quote.source)) before.push(quote);
+  const own = [...before, ...without(concept.quotes, before)];
+  const quotes = [...own, ...without(other.quotes, own)];
+  const from = concept.taughtFrom === change.taughtFrom.to ? change.taughtFrom.from : concept.taughtFrom;
+  const taughtFrom = await stillTaughtFrom(ctx, from, quotes);
   await ctx.db.patch(other._id, {
     merged: { into: concept._id, pairs: [], at: Date.now() },
     unmatched: { ...sure(other.unmatched), undone: true },
     taughtFrom,
     chosenSources: undefined,
   });
-  const own = [...change.quotes, ...without(concept.quotes, change.quotes)];
-  await ctx.db.patch(concept._id, { quotes: [...own, ...without(other.quotes, own)], taughtFrom });
+  await ctx.db.patch(concept._id, { quotes, taughtFrom });
   for (const { link, end, was } of change.links) {
     if (await ctx.db.get(link)) await ctx.db.patch(link, end === "concept" ? { concept: was } : { prerequisite: { concept: was } });
   }
@@ -648,7 +650,7 @@ async function dropClosing(ctx: MutationCtx, { _id, project }: Doc<"concepts">) 
  * merge, one that only repeats another is dropped too, without a word, until that is undone.
  * Returns the ones that this change took off the map, or that were `expected` back in vain.
  */
-async function settle(ctx: MutationCtx, project: Id<"projects">, expected: Id<"links">[] = []): Promise<Dropped> {
+export async function settle(ctx: MutationCtx, project: Id<"projects">, expected: Id<"links">[] = []): Promise<Dropped> {
   await bridge(ctx, project);
   const all = betweenConcepts(await linksBetweenShown(ctx, project));
   const others = all.filter(({ gone }) => gone !== "dropped");

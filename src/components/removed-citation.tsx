@@ -1,0 +1,13 @@
+import { Typeset } from "@/components/typeset";
+
+/** What is left of a Citation once its Source is removed: the sentence in the reply that it was for. */
+export function RemovedCitation({ sentence }: { sentence: string }) {
+  return (
+    <>
+      <blockquote className="border-l-2 pl-3">
+        <Typeset text={sentence} />
+      </blockquote>
+      <p className="text-muted-foreground">The Source that this sentence cites has been removed, so its page is gone.</p>
+    </>
+  );
+}

@@ -331,20 +331,37 @@ async function isReplying(ctx: QueryCtx) {
   return reply !== null;
 }
 
-/** Ends the work that is going on for a deleted Project. What it still has to say is refused. */
-export async function stopJobs(ctx: MutationCtx, project: Id<"projects">) {
-  const running = await ctx.db
-    .query("jobs")
-    .withIndex("by_status", (q) => q.eq("status", "running"))
-    .take(MAX_UNFINISHED);
-  for (const job of running) {
-    if (job.project !== project) continue;
+/** Ends the work that is going on for a deleted Project or a removed Source. What it still has to say is refused. */
+export async function stopJobs(ctx: MutationCtx, of: { project: Id<"projects"> } | { source: Id<"sources"> }) {
+  for (const job of await runningJobs(ctx)) {
+    if ("project" in of ? job.project !== of.project : job.source !== of.source) continue;
     if (job.run) await cancelRun(ctx, job.run);
     await ctx.db.delete(job._id);
   }
 }
 
-/** Gives the next job of every kind its turn, once those of a deleted Project are out of the way. */
+/**
+ * Has the Concepts of a Project's Chapters looked for anew where a model is at it, because it may match the
+ * Chapter to a Concept that is gone. The stretches of a long Chapter that are done stay.
+ */
+export async function findConceptsAnew(ctx: MutationCtx, project: Id<"projects">) {
+  await forgetFirstReplies(ctx, project);
+  for (const job of await runningJobs(ctx)) {
+    if (job.project !== project || job.task.kind !== "find_concepts") continue;
+    if (job.run) await cancelRun(ctx, job.run);
+    await ctx.db.patch(job._id, { status: "waiting" });
+  }
+  await startNext(ctx, "find_concepts");
+}
+
+function runningJobs(ctx: QueryCtx) {
+  return ctx.db
+    .query("jobs")
+    .withIndex("by_status", (q) => q.eq("status", "running"))
+    .take(MAX_UNFINISHED);
+}
+
+/** Gives the next job of every kind its turn, once those of a deleted Project or a removed Source are out of the way. */
 export async function startOthers(ctx: MutationCtx) {
   const kinds = schema.tables.jobs.validator.fields.task.members.map(({ fields }) => fields.kind.value);
   for (const kind of kinds) await startNext(ctx, kind);
@@ -352,11 +369,7 @@ export async function startOthers(ctx: MutationCtx) {
 
 /** Takes the running jobs back, so that an action that still runs can save nothing more. */
 export async function endTries(ctx: MutationCtx) {
-  const running = await ctx.db
-    .query("jobs")
-    .withIndex("by_status", (q) => q.eq("status", "running"))
-    .take(MAX_UNFINISHED);
-  for (const { _id } of running) await ctx.db.patch(_id, { status: "waiting" });
+  for (const { _id } of await runningJobs(ctx)) await ctx.db.patch(_id, { status: "waiting" });
 }
 
 /** Has the jobs go on whose next step is lost, and gives the others their turn. */
@@ -373,8 +386,8 @@ export async function carryOnJobs(ctx: MutationCtx) {
 }
 
 async function startJob(ctx: MutationCtx, next: Doc<"jobs">) {
-  // It is being deleted with its Project. The others get their turn right after that.
-  if (!(await ctx.db.get(next.project))) return;
+  // It is being deleted with its Project or its Source. The others get their turn right after that.
+  if (!(await ctx.db.get(next.project)) || !(await ctx.db.get(next.source))) return;
   const { kind } = next.task;
   const attempt = { job: next._id, attempt: next.attempts + 1 };
   const run = await ctx.scheduler.runAfter(0, actionFor(kind), attempt);

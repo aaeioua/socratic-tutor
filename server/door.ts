@@ -11,7 +11,7 @@ type Address = { host: string; port: number };
 // after 10 MB. They all go by a secret that only a signed-in page is given.
 const LIVE = /^\/convex(\/api\/\d[\w.-]*\/sync)$/;
 const UPLOAD = /^\/upload(\?token=[^&]+)$/;
-const FILE = /^\/(file|photo)(\/[\da-f-]{36})$/;
+const FILE = /^\/(file|photo)(\/[\da-f-]{36})(?:\?save=([^&]*))?$/;
 
 // Where the button on a status page leads.
 const RESTORE = /^\/restore\/([\w-]+)$/;
@@ -81,9 +81,9 @@ export function openDoor(port: number, convex: Address, restore: (copy: string) 
       // It has answered.
     } else if (app) {
       const token = req.method === "POST" && UPLOAD.exec(req.url ?? "")?.[1];
-      const [, kind, file] = (req.method === "GET" && FILE.exec(req.url ?? "")) || [];
+      const [, kind, file, name] = (req.method === "GET" && FILE.exec(req.url ?? "")) || [];
       if (token) passOn(req, res, { ...convex, path: `/api/storage/upload${token}` });
-      else if (file) passOn(req, res, { ...convex, path: `/api/storage${file}` }, kind === "photo" ? AS_PHOTO : AS_PDF);
+      else if (file) passOn(req, res, { ...convex, path: `/api/storage${file}` }, kind === "photo" ? AS_PHOTO : { ...AS_PDF, ...savedAs(name) });
       else passOn(req, res, { ...app, path: req.url });
     } else if (req.method === "POST") {
       const copy = RESTORE.exec(req.url ?? "")?.[1];
@@ -173,6 +173,19 @@ async function formIn(req: http.IncomingMessage) {
 // could run its own scripts inside the app.
 const AS_PDF = { "content-type": "application/pdf" };
 const AS_PHOTO = { "content-type": "image/jpeg" };
+
+/** Has the browser save a file under the name in the address, if there is one. */
+function savedAs(given?: string) {
+  if (given === undefined) return {};
+  try {
+    // Nothing that could end the name stays as it is, so whatever comes after it is part of it.
+    const name = encodeURIComponent(decodeURIComponent(given)).replaceAll(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
+    return { "content-disposition": `attachment; filename*=UTF-8''${name}` };
+  } catch {
+    // The name isn't readable, so the browser makes one up.
+    return { "content-disposition": "attachment" };
+  }
+}
 
 function passOn(
   req: http.IncomingMessage,

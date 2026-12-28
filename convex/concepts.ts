@@ -414,6 +414,8 @@ export const finish = internalMutation({
           ...withQuotes(holder, [...quotes, { source, chapter, ...taught }]),
           // What was merged into another is still taught from its own Source there.
           taughtFrom: isLatest && _id === concept ? source : taughtFrom,
+          // A Thread was told that there are none.
+          ...(quotes.length === 0 && { pagesChangedAt: Date.now() }),
         });
       }
     }

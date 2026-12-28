@@ -6,10 +6,11 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { api } from "../../convex/_generated/api";
 import { sure } from "../../convex/checks";
 import { BookText } from "@/components/book-text";
+import { RemovedCitation } from "@/components/removed-citation";
 import { Button } from "@/components/ui/button";
 import { follow, putBack, reveal, scrollerOf } from "@/lib/pressed";
 import type { Pressed } from "@/lib/pressed";
-import { usePanel, usePageState } from "@/lib/reader";
+import { useIsRemoved, usePanel, usePageState } from "@/lib/reader";
 import type { Cited } from "@/lib/reader";
 
 type PageState = NonNullable<FunctionReturnType<typeof api.pages.text>>["state"];
@@ -18,11 +19,13 @@ type PageState = NonNullable<FunctionReturnType<typeof api.pages.text>>["state"]
 export function Quote({ cited, pressed }: { cited: Cited; pressed: Pressed }) {
   const { source, page: n, words } = cited;
   const { openCitation } = usePanel();
-  const page = useQuery(api.pages.text, { source, n, words });
+  const isRemoved = useIsRemoved(source);
+  const isThere = isRemoved === false;
+  const page = useQuery(api.pages.text, isThere ? { source, n, words } : "skip");
   // Has the page read first, if it still waits.
-  usePageState(source, n);
+  usePageState(source, n, isThere);
   const box = useRef<HTMLDivElement>(null);
-  const isHere = page !== undefined;
+  const isHere = page !== undefined || isRemoved === true;
 
   useLayoutEffect(() => {
     if (!isHere) return;
@@ -45,7 +48,9 @@ export function Quote({ cited, pressed }: { cited: Cited; pressed: Pressed }) {
 
   return (
     <div ref={box} role="group" aria-label="The quoted lines" className="space-y-3 rounded-md border bg-muted p-3">
-      {page === undefined ? (
+      {isRemoved ? (
+        <RemovedCitation sentence={cited.sentence} />
+      ) : page === undefined ? (
         <p role="status" className="text-muted-foreground">
           Opening the lines…
         </p>

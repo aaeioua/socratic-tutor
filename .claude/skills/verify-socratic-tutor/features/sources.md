@@ -43,4 +43,4 @@ Preconditions:
 - A small PDF is read before the next command has looked. Use one with thousands of pages to see the progress.
 - `rows` prints only the last 100 rows, newest first.
 - A real book shows what made-up text can't: `choose` takes any path. Hungerford, in `~/socratic-tutor-materials/textbooks/`, should be ready in about 10 seconds. Don't publish its screenshots.
-- A Source can't be removed yet. Opening its book is in [Book](book.md), and what follows the reading in [Chapters](chapters.md).
+- Downloading and removing one is in [Remove a Source](remove-a-source.md). Opening its book is in [Book](book.md), and what follows the reading in [Chapters](chapters.md).

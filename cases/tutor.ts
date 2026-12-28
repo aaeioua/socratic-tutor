@@ -48,6 +48,8 @@ export type Scene = {
   askedBefore?: string[];
   // The title of a Chapter that hasn't been started.
   notStarted?: string;
+  // The Source that the Concept is taught from is removed before the message: the only one, or one beside the sample.
+  removed?: "only" | "other";
   // The Thread is a Review of these, in this order. The first message begins it, whatever it says here.
   review?: Reviewed[];
   // Due only once the Review is done. A message that is GOES_ON then goes on with these.
@@ -116,7 +118,7 @@ export async function sayToTutor(scene: Scene, answer?: Fetch): Promise<Reply> {
 
 /** Goes on after the scene's last message for as long as there is something to say, and returns all that a model answered. */
 export async function talkToTutor(
-  { before, says, photo, disputes, ...on }: Scene,
+  { before, says, photo, disputes, removed, ...on }: Scene,
   nextFrom: (turns: Turn[]) => Promise<string | undefined>,
   answer: Fetch = realFetch,
 ): Promise<Turn[]> {
@@ -127,7 +129,9 @@ export async function talkToTutor(
   };
   return await current.run(scriptedFirst, async () => {
     const thread = await threadOn(on);
+    if (removed === "other") await thread.teachFromAnother();
     for (const { says, photo } of before) await thread.say(says, photo);
+    if (removed) await thread.removeSource();
     if (scripts.length > 0) throw new Error("The Thread before the message didn't go as it is written.");
     const turns: Turn[] = [];
     for (let next: string | undefined = says; next; next = await nextFrom(turns)) {
@@ -146,7 +150,7 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 }
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
-async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disputes">) {
+async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disputes" | "removed">) {
   const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings } = scene;
   const t = convexTest(schema);
   rankSearches();
@@ -217,6 +221,28 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
       const photos = photo === undefined ? undefined : [await addedPhoto(photo)];
       await learner.mutation(api.messages.send, { thread, text, photos });
       return await nextReply();
+    },
+    /** Has the Concept taught from a Source of its own, with the pages that the sample has on it. The sample has them too. */
+    async teachFromAnother() {
+      const other = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
+      await t.run(async ({ db }) => {
+        const concept = (await db.get((await db.get(thread))!.concept!))!;
+        const { owner, project, quotes } = concept;
+        const source = await db.insert("sources", { owner, project, name: "Lecture notes", kind: "pdf", file: other, status: "ready" });
+        const { _id: _, _creationTime: __, ...about } = (await db.get(quotes[0]!.chapter))!;
+        const chapter = await db.insert("chapters", { ...about, source, sections: undefined });
+        for (const n of new Set(quotes.flatMap(({ pages }) => pages))) {
+          const page = await db.query("pages").withIndex("by_source", (q) => q.eq("source", quotes[0]!.source).eq("n", n)).unique();
+          const { _id: _, _creationTime: __, ...same } = page!;
+          await db.insert("pages", { ...same, source });
+        }
+        await db.patch(concept._id, { quotes: quotes.map((quote) => ({ ...quote, source, chapter })), taughtFrom: source });
+      });
+    },
+    /** Removes the Source that the Concept is taught from. */
+    async removeSource() {
+      const { taughtFrom } = await t.run(async ({ db }) => (await db.get((await db.get(thread))!.concept!))!);
+      await learner.mutation(api.sources.remove, { source: taughtFrom! });
     },
     /** Says that the reply to this message judged it wrongly, and waits for what the tutor says to that. */
     async dispute(says: string) {

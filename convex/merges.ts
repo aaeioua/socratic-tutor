@@ -136,7 +136,9 @@ export async function matchesOf(ctx: QueryCtx, { _id, project, quotes }: Doc<"co
   // A half was found where the whole was. One whose "Not the same" was undone is a match again.
   const found = family.filter(({ split, unmatched }) => !(split && ids.includes(split.from)) && !unmatched?.undone);
   const own = new Set(found.map(({ quotes }) => quotes[0]?.chapter));
-  return [...new Set(quotes.map(({ chapter }) => chapter))].filter((id) => !own.has(id));
+  const chapters = [...new Set(quotes.map(({ chapter }) => chapter))];
+  // Once the Source that it was found in is removed, the only one left is no match.
+  return chapters.length > 1 ? chapters.filter((id) => !own.has(id)) : [];
 }
 
 function last<One>(next: Map<One, One>, first: One) {

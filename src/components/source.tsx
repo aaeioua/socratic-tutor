@@ -7,6 +7,7 @@ import { api } from "../../convex/_generated/api";
 import { Chapters } from "@/components/chapters";
 import { PageReading, PagesWithErrors } from "@/components/page-reading";
 import { PdfDrop } from "@/components/pdf-drop";
+import { DownloadOrRemove } from "@/components/remove-source";
 import { Button } from "@/components/ui/button";
 import { counted } from "@/lib/counted";
 import { messageOf } from "@/lib/message-of";
@@ -46,6 +47,7 @@ export function Source(source: SourceProps) {
           {reading && <PagesWithErrors source={source._id} pages={reading.mayHaveErrors} />}
         </>
       )}
+      <DownloadOrRemove _id={source._id} name={source.name} />
     </div>
   );
 }

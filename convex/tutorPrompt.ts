@@ -302,7 +302,7 @@ export type ListedBook = {
 };
 
 /** What each book holds, and which Concepts can be taught. */
-export function contentsText(books: ListedBook[], concepts: string[]) {
+export function contentsText(books: ListedBook[], concepts: string[], removed: number[]) {
   const line = ({ title, first }: { title: string; first: string }) => `${withoutMarkers(title)} (p. ${inTag(first)})`;
   const lists = books.map(({ name, tag, chapters }) => {
     const lines = chapters.flatMap(({ sections = [], ...chapter }) => {
@@ -311,7 +311,19 @@ export function contentsText(books: ListedBook[], concepts: string[]) {
     });
     return `The contents of ${tag ? `${tag}, ` : ""}"${withoutMarkers(name)}":\n${lines.join("\n")}`;
   });
-  return `<book_contents>\n${[...lists, conceptsText(concepts)].join("\n\n")}\n</book_contents>`;
+  const texts = [...lists, ...(removed.length > 0 ? [removedText(removed, books.length === 0)] : []), conceptsText(concepts)];
+  return `<book_contents>\n${texts.join("\n\n")}\n</book_contents>`;
+}
+
+/** Keeps the tutor from going by the pages of a removed Source that it was given earlier in the Thread. */
+function removedText(numbers: number[], isNoneLeft: boolean) {
+  const [is, it] = numbers.length > 1 ? ["books are", "them"] : ["book is", "it"];
+  return [
+    `The Learner has removed ${numbers.map((n) => `S${n}`).join(", ")} from the Project. The ${is} gone, so don't cite ${it} any more, also not from a page that you were given earlier in this Thread.`,
+    // There was only one book then.
+    ...(numbers.includes(1) ? ["Pages that you were given without a source are from S1."] : []),
+    ...(isNoneLeft ? ["There is no other book to look anything up in."] : []),
+  ].join(" ");
 }
 
 function conceptsText(concepts: string[]) {
@@ -349,7 +361,13 @@ export function holdsConceptPages(text: string) {
 }
 
 function conceptPagesText(name: string, pages: TaughtPage[]) {
+  if (pages.length === 0) return `<concept_pages>\n${noPagesText(name)}\n</concept_pages>`;
   return `<concept_pages>\nThe book's pages on "${withoutMarkers(name)}":\n${pagesText(pages)}\n</concept_pages>`;
+}
+
+/** In place of the pages, once every Source that had some on this Concept is removed. */
+function noPagesText(name: string) {
+  return `There are no pages on "${withoutMarkers(name)}" any more, because the Learner removed the book that taught it. Don't go by pages on it that you were given before. If <book_contents> lists a book, search it for this Concept before you explain or ask anything about it, and cite what you find there. For what no book covers, teach from general knowledge, and start every reply that does so with "Not from your book:", also one that only gives an example of your own and asks about it.`;
 }
 
 export function pagesText(pages: TaughtPage[]) {

@@ -1,12 +1,14 @@
 /**
  * Which Source a Concept is taught from when several teach it. Until the Learner chooses one, that is the
- * Source whose Chapter was started last. What was merged into it since brings its own.
+ * Source whose Chapter was started last. What was merged into it since brings its own. Once all that taught it
+ * are removed, there is none.
  */
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { sure } from "./checks";
+import { conceptsJob } from "./jobs";
 import { mergesIn } from "./merges";
 import { requireConcept, requireOwner } from "./owner";
 import schema from "./schema";
@@ -72,6 +74,17 @@ export function withQuotes({ chosenSources, quotes: before }: Doc<"concepts">, q
   return { quotes, ...(chosenSources && isOther && { chosenSources: { ...chosenSources, at: Date.now() } }) };
 }
 
+type Quotes = Doc<"concepts">["quotes"];
+
+/** The Source that a Concept with these quotes is taught from: the same as before if it still can be, else the one started last. */
+export async function stillTaughtFrom(ctx: QueryCtx, before: Id<"sources"> | undefined, quotes: Quotes) {
+  if (quotes.some(({ source }) => source === before)) return before;
+  const started = await Promise.all(
+    quotes.map(async ({ source, chapter }) => ({ source, at: (await conceptsJob(ctx, chapter))?._creationTime ?? 0 })),
+  );
+  return started.toSorted((a, b) => b.at - a.at)[0]?.source;
+}
+
 /**
  * The Sources that a Concept is taught from, its own first, then those of what was merged into it or into what it was
  * split off. Without `byChoice`, as if the Learner had never chosen.
@@ -93,7 +106,7 @@ export async function sourcesUsed(ctx: QueryCtx, concept: Doc<"concepts">, { byC
     // A half was given the choice that there was, so it holds for what the whole had by then too.
     const origin = originOf(id);
     if (origin && origin.at < until && origin.at > since) others.push(...(await from(origin.from, choice, origin.at)));
-    return [own, ...others];
+    return own ? [own, ...others] : others;
   };
 
   return [...new Set(await from(concept._id, byChoice ? choiceOn(concept) : undefined))];

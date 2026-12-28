@@ -279,6 +279,11 @@ export function mayMoveOn(state: State) {
   return KINDS.some((kind) => movesOn(moveFor(state, kind)));
 }
 
+/** Whether a message of this kind has the current Concept mastered, with none after it to go on to. */
+export function isLast(state: State, kind: Kind) {
+  return nextIn(moveFor(state, kind))?.to === "mastered";
+}
+
 function movesOn(move: Move) {
   const to = nextIn(move)?.to;
   return to === "next_concept" || to === "next_in_review";

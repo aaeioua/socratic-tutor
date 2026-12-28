@@ -5,7 +5,7 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { lettersOf } from "./bookContents";
-import { isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
+import { booksOf, isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
 import type { GivenPage } from "./citations";
 import { sure } from "./checks";
 import { aheadIn, aheadOf, masteredIn } from "./comesNext";
@@ -18,7 +18,7 @@ import { asOf, askedOn, misjudgedIn, logEnding, logOn, logResult, ownerOf, parts
 import { mergesIn } from "./merges";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
-import { after, askedAgain, DEFAULT_STEPS, JUST_TELL_ME, mayMoveOn } from "./policy";
+import { after, askedAgain, DEFAULT_STEPS, isLast, JUST_TELL_ME, mayMoveOn } from "./policy";
 import type { Asked, OpenQuestion, Result, State, Steps } from "./policy";
 import { askedIn, judgementIn } from "./replyFormat";
 import type { Judgement } from "./replyFormat";
@@ -392,16 +392,22 @@ export async function recordTurn(
   const concept = await conceptOf(ctx, thread);
   if (!concept) {
     // It was deleted while the reply was written, which may have moved there. Nothing stays open, also if it is brought back.
-    await ctx.db.patch(thread._id, { ...NOT_KEPT, concept: thread.concept });
+    // With its Source removed, it is gone for good.
+    const isLeft = thread.concept && (await ctx.db.get(thread.concept));
+    await ctx.db.patch(thread._id, { ...NOT_KEPT, concept: isLeft ? thread.concept : undefined });
     return;
   }
   const next = message.next && !reply.pagesOf ? await ctx.db.get(message.next.concept) : null;
   const then = { ...stateThen(thread, message, reply), next: next ?? undefined };
   const state = await stateOf(ctx, thread, concept, then);
+  // If the next Concept went with its Source while the reply went on to it, a question on it is for nothing.
+  const isNextGone = message.next !== undefined && !reply.pagesOf && !next;
+  const asked = isNextGone && judged && isLast(state, judged.kind) ? undefined : turn.asked;
   // Without its result, the open question can give one again.
   const before = state.open && withdrawn && isAbout(withdrawn, state.open) ? { ...state.open, missed: false } : state.open;
   const { open, askedBack, taught, explained, result, ending, movesOn, reviewDone } = after({ ...state, open: before }, {
     ...turn,
+    asked,
     kind: judged?.kind,
     answer: message.shown,
     message: message._id,
@@ -419,10 +425,10 @@ export async function recordTurn(
     ...(reviewDone && { reviewDone }),
     ...(explained && { explained: [...new Set([...(thread.explained ?? []), explained])] }),
   });
-  if (turn.asked && !turn.stopped) {
+  if (asked && !turn.stopped) {
     // After a merge, it goes with the Concept that has its Part, as its result will.
     const { _id } = open ? await ownerOf(ctx, movesOn ? sure(next) : concept, open.part) : { _id: on };
-    await ctx.db.patch(reply._id, { asked: { concept: _id, part: open?.part, question: turn.asked.question } });
+    await ctx.db.patch(reply._id, { asked: { concept: _id, part: open?.part, question: asked.question } });
   }
   // The answer came before the reply to it was begun, which a correction may have come after.
   const at = reply._creationTime;
@@ -574,11 +580,12 @@ type PagesOf = Between & { id: Id<"concepts"> };
 
 /**
  * The Concepts whose pages are all that this one has, and between which times. One that was split off another
- * has the pages of that, unless its own have changed since. A choice of Source from before the split is that of both.
+ * has the pages of that, unless its own have changed since. A choice of Source from before the split is that of both,
+ * and so is the loss of one that was removed.
  */
-function allPagesOf(merges: Awaited<ReturnType<typeof mergesIn>>, { _id, chosenSources }: Doc<"concepts">): PagesOf[] {
+function allPagesOf(merges: Awaited<ReturnType<typeof mergesIn>>, { _id, chosenSources, pagesChangedAt = 0 }: Doc<"concepts">): PagesOf[] {
   const from = (id: Id<"concepts">, until: number): PagesOf[] => {
-    const since = Math.max(merges.pagesChangedAt(id, until), chosenSources?.at ?? 0);
+    const since = Math.max(merges.pagesChangedAt(id, until), chosenSources?.at ?? 0, pagesChangedAt);
     const origin = merges.originOf(id);
     return [{ id, since, until }, ...(origin && since < origin.at ? from(origin.from, origin.at) : [])];
   };
@@ -630,7 +637,7 @@ export async function pagesGiven(
   sentWith: Pick<Doc<"messages">, "given" | "pagesOf">[],
 ): Promise<GivenPage[]> {
   const { project } = sure(await ctx.db.get(thread));
-  const tagOf = await tagsOf(ctx, project);
+  const books = await booksOf(ctx, project);
   const given = await Promise.all(
     sentWith.map(async ({ given, pagesOf: concept }) => {
       if (given || !concept) return given ?? [];
@@ -644,7 +651,10 @@ export async function pagesGiven(
   return pages.flatMap((page) => {
     if (!page) return [];
     const { source, n, printed, text, vision } = page;
-    return [{ source, tag: tagOf(source), n, printed, texts: vision ? [vision.text, text] : [text] }];
+    const book = books.find((one) => one.source._id === source);
+    // Pages of a removed Source are there until they are cleared.
+    if (!book) return [];
+    return [{ source, tag: book.tag, n, printed, texts: vision ? [vision.text, text] : [text] }];
   });
 }
 

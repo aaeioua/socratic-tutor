@@ -5,6 +5,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Citation } from "../../convex/citations";
 import { nothingToLose } from "@/lib/unsaved";
+import { useOpenProject } from "@/lib/use-open-project";
 
 type Place = {
   /** The Source last opened as the book. */
@@ -36,7 +37,7 @@ export function usePlace() {
 export type ChapterShown = { id: Id<"chapters">; title: string };
 
 /** A Citation that the Learner has pressed: a new object each time, so that the book goes back to its lines. */
-export type Cited = Pick<Citation, "source" | "page" | "words">;
+export type Cited = Pick<Citation, "source" | "page" | "words" | "sentence">;
 
 type Panel = {
   /** Shows a Source at one of its pages, or where the Learner left it. */
@@ -63,9 +64,16 @@ const PanelContext = createContext<Panel>({
 export const PanelProvider = PanelContext.Provider;
 export const usePanel = () => useContext(PanelContext);
 
-/** How the vision model did with a page. One that it hasn't read yet goes first from now on. */
-export function usePageState(source: Id<"sources">, page: number) {
-  const state = useQuery(api.pages.state, { source, n: page });
+/** Whether a Source of the open Project has been removed, or undefined while that isn't known. */
+export function useIsRemoved(source: Id<"sources">) {
+  const project = useOpenProject();
+  const sources = useQuery(api.sources.list, project ? { project: project._id } : "skip");
+  return sources && !sources.some(({ _id }) => _id === source);
+}
+
+/** How the vision model did with a page. One that it hasn't read yet goes first from now on. There may be no such page any more. */
+export function usePageState(source: Id<"sources">, page: number, isThere = true) {
+  const state = useQuery(api.pages.state, isThere ? { source, n: page } : "skip");
   const opened = useMutation(api.pages.opened);
   useEffect(() => {
     // Without it, the page is only read later.

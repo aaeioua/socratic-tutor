@@ -6,6 +6,7 @@ import type { MutationCtx } from "./_generated/server";
 import { addJob } from "./jobs";
 import { requireOwner, requireProject, requireSource } from "./owner";
 import schema from "./schema";
+import { conceptsWithout, removeSource } from "./sourceRemoval";
 
 export const MAX_NAME_LENGTH = 200;
 const MAX_LISTED = 1000;
@@ -59,6 +60,28 @@ export const tryAgain = mutation({
     }
     await ctx.db.patch(id, { status: "waiting", problem: undefined });
     await addJob(ctx, { owner, project: source.project, source: id }, { kind: "read_text" });
+    return null;
+  },
+});
+
+/** How many of the Concepts on the map that a Source teaches go if it is removed, and how many stay. */
+export const goesWith = query({
+  args: { source: v.id("sources") },
+  returns: v.object({ going: v.number(), staying: v.number() }),
+  handler: async (ctx, args) => {
+    const source = await requireSource(ctx, await requireOwner(ctx), args.source);
+    const { going, staying } = await conceptsWithout(ctx, source);
+    const shown = (concepts: typeof going) => concepts.filter(({ deleted, merged }) => !deleted && !merged).length;
+    return { going: shown(going), staying: shown(staying) };
+  },
+});
+
+/** Removes a Source with its file. The Concepts that the Learner has touched stay, and so does every Thread. */
+export const remove = mutation({
+  args: { source: v.id("sources") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await removeSource(ctx, await requireSource(ctx, await requireOwner(ctx), args.source));
     return null;
   },
 });

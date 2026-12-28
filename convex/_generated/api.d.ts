@@ -67,6 +67,7 @@ import type * as reviews from "../reviews.js";
 import type * as sample from "../sample.js";
 import type * as settings from "../settings.js";
 import type * as sleep from "../sleep.js";
+import type * as sourceRemoval from "../sourceRemoval.js";
 import type * as sourceText from "../sourceText.js";
 import type * as sources from "../sources.js";
 import type * as splitStep from "../splitStep.js";
@@ -144,6 +145,7 @@ declare const fullApi: ApiFromModules<{
   sample: typeof sample;
   settings: typeof settings;
   sleep: typeof sleep;
+  sourceRemoval: typeof sourceRemoval;
   sourceText: typeof sourceText;
   sources: typeof sources;
   splitStep: typeof splitStep;

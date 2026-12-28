@@ -7,8 +7,10 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { BackCloses, uncoverPage } from "@/components/back-closes";
 import { Book } from "@/components/book";
 import { Concepts } from "@/components/concepts";
+import { RemovedCitation } from "@/components/removed-citation";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePanel } from "@/lib/reader";
 import type { ChapterShown, Cited, usePlace } from "@/lib/reader";
 
 /** Which tab is open, and in the second the Chapter it is about, if only one, and the chosen Concept, which may be being edited. */
@@ -33,6 +35,8 @@ export function RightPanel(props: {
   const sources = useQuery(api.sources.list, { project: props.project });
   const readable = sources?.filter(({ status }) => status !== "failed");
   const book = readable?.find(({ _id }) => _id === place.book) ?? readable?.[0];
+  const removed = cited && sources && !sources.some(({ _id }) => _id === cited.source) ? cited : undefined;
+  const { openBook } = usePanel();
 
   return (
     <aside
@@ -56,7 +60,17 @@ export function RightPanel(props: {
           </Button>
         </div>
         <TabsContent value="book" className="min-h-0">
-          {book && (
+          {removed && (
+            <div className="h-full space-y-4 overflow-y-auto bg-background p-6">
+              <RemovedCitation sentence={removed.sentence} />
+              {book && (
+                <Button variant="outline" onClick={() => openBook(book._id)}>
+                  Open {book.name}
+                </Button>
+              )}
+            </div>
+          )}
+          {book && !removed && (
             <Book
               key={book._id}
               source={book._id}
@@ -67,7 +81,7 @@ export function RightPanel(props: {
               onTurn={(page) => place.turnTo(book._id, page)}
             />
           )}
-          {sources && !book && (
+          {sources && !book && !removed && (
             <p className="p-6 text-muted-foreground">
               {sources.length === 0
                 ? "This Project has no book yet."

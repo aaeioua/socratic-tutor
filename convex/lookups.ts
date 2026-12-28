@@ -19,6 +19,8 @@ const MAX_WORDS = 16;
 // Of each search, how many passages are ranked against those of the others, and how
 // many of all of them the tutor gets. Tried in prototype/search.
 const RANKED = 10;
+// Convex refuses to go through more than 1024 of what a search finds.
+const MAX_FOUND = 1000;
 const MAX_PASSAGES = 5;
 // Keeps a first place in one search from outdoing good places in several.
 const RANK_OFFSET = 60;
@@ -65,7 +67,9 @@ async function pagesNumbered(ctx: QueryCtx, thread: Doc<"threads">, numbers: str
       const tagged = books.filter((book) => tag && book.tag === tag.toUpperCase());
       // Without a tag, it is most likely in the book that is being taught.
       const inOrder = [...books.filter(({ source }) => taught.includes(source._id)), ...books];
-      for (const { source } of tagged.length > 0 ? tagged : inOrder) {
+      // That of a removed one is on no book, and another mustn't be taken for it.
+      const isTagged = tag && books.some((book) => book.tag);
+      for (const { source } of isTagged ? tagged : inOrder) {
         const page = await pageNumbered(ctx, source._id, sure(number));
         if (page) return { page };
       }
@@ -80,15 +84,24 @@ async function pagesNumbered(ctx: QueryCtx, thread: Doc<"threads">, numbers: str
 
 /** The passages of all of a Project's Sources that fit these searches best, taken together. */
 async function search(ctx: QueryCtx, project: Id<"projects">, searches: string[]) {
+  const books = new Set((await booksOf(ctx, project)).map(({ source }) => source._id));
   const ranked = await Promise.all(
-    searches.slice(0, MAX_SEARCHES).map((words) =>
-      ctx.db
+    searches.slice(0, MAX_SEARCHES).map(async (words) => {
+      const found = ctx.db
         .query("passages")
         .withSearchIndex("search", (q) =>
           q.search("text", words.trim().split(/\s+/).slice(0, MAX_WORDS).join(" ")).eq("project", project),
-        )
-        .take(RANKED),
-    ),
+        );
+      const passages = [];
+      let seen = 0;
+      for await (const passage of found) {
+        // Those of a removed Source are there until they are cleared, and may come before all others.
+        if (books.has(passage.source)) passages.push(passage);
+        seen++;
+        if (passages.length === RANKED || seen === MAX_FOUND) break;
+      }
+      return passages;
+    }),
   );
   const found = new Map<Id<"passages">, { passage: Doc<"passages">; score: number }>();
   for (const [rank, passage] of ranked.flatMap((passages) => [...passages.entries()])) {

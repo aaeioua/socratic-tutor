@@ -68,9 +68,9 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
       setCited(undefined);
       show({ ...shown, tab: "book" });
     },
-    openCitation: ({ source, page, words }: Cited) => {
+    openCitation: ({ source, page, words, sentence }: Cited) => {
       place.turnTo(source, page);
-      setCited({ source, page, words });
+      setCited({ source, page, words, sentence });
       show({ ...shown, tab: "book" });
     },
     openConcepts: (chapter?: ChapterShown) => show({ tab: "concepts", chapter }),

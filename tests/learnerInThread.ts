@@ -21,7 +21,8 @@ export const OPENING = [judged("other"), "Let's begin. Is N normal?", asks(1, "I
 export async function learnerInThread({
   lead = "learner",
   withConcept = true,
-}: { lead?: Lead; withConcept?: boolean } = {}) {
+  transactionLimits = false,
+}: { lead?: Lead; withConcept?: boolean; transactionLimits?: boolean } = {}) {
   const requests: ModelRequest[] = [];
   const scripts: Step[][] = [];
   const answer = (request: ModelRequest) => {
@@ -32,7 +33,7 @@ export async function learnerInThread({
   };
   vi.stubGlobal("fetch", vi.fn(fakeFetch(answer)));
 
-  const t = convexTest(schema);
+  const t = convexTest({ schema, transactionLimits });
   const learner = t.withIdentity({ subject: "learner" });
   const { thread, project, source } = await t.run(async (ctx) => {
     const owner = "learner";

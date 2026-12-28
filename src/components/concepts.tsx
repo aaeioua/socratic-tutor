@@ -66,12 +66,13 @@ export function Concepts(props: {
   if (chapter) {
     return <OneChapter {...chapter} concepts={concepts} onChoose={onChoose} onShowAll={onShowAll} />;
   }
-  if (sources.length === 0) {
+  const withoutSource = concepts.filter(({ chapter }) => chapter === undefined);
+  if (sources.length === 0 && withoutSource.length === 0) {
     return <p className="text-muted-foreground">Concepts come from a book, and this Project has none yet.</p>;
   }
   return (
     <>
-      {!narrow && (
+      {!narrow && sources.length > 0 && (
         <div className="mb-4">
           <Choice
             name="Show the Concepts as"
@@ -84,7 +85,7 @@ export function Concepts(props: {
           />
         </div>
       )}
-      {!narrow && view === "map" ? (
+      {!narrow && view === "map" && sources.length > 0 ? (
         <ConceptMap project={props.project} sources={sources} concepts={concepts} onOpen={onChoose} />
       ) : (
         sources.map((source) => (
@@ -97,8 +98,24 @@ export function Concepts(props: {
           />
         ))
       )}
+      <WithoutSource concepts={withoutSource} onChoose={onChoose} />
       <DeletedConcepts project={props.project} />
     </>
+  );
+}
+
+/** The Concepts that no Source teaches any more. In no Chapter, they are listed under the map too. */
+function WithoutSource({ concepts, onChoose }: { concepts: Concept[]; onChoose: (concept: Id<"concepts">) => void }) {
+  if (concepts.length === 0) return null;
+  return (
+    <section className="mb-8">
+      <h2 className="mb-2 font-semibold">No Source</h2>
+      <p className="text-sm text-muted-foreground">
+        The Source that taught {concepts.length === 1 ? "this" : "these"} was removed. What you have shown stays, and the tutor can
+        go on with {concepts.length === 1 ? "it" : "them"}.
+      </p>
+      <ConceptList concepts={concepts} onChoose={onChoose} />
+    </section>
   );
 }
 
@@ -210,7 +227,7 @@ function Details(
     onEdit: () => void;
   },
 ) {
-  const { _id, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose, onEdit } = props;
+  const { _id, chapter, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose, onEdit } = props;
   const next = nextReview(reviewDates, useToday());
   const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
 
@@ -234,6 +251,12 @@ function Details(
 
       <TaughtIn concept={_id} concepts={concepts} />
       <TaughtFrom concept={_id} />
+      {chapter === undefined && (
+        <p className="mt-6 text-muted-foreground">
+          No Source teaches this any more. The tutor looks for it in your other books, and then goes by general knowledge, which it
+          marks.
+        </p>
+      )}
 
       <h3 className="mt-6 mb-2 font-semibold">Needs</h3>
       <ConceptList concepts={withIds(needs)} onChoose={onChoose} />

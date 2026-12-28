@@ -140,11 +140,11 @@ npm run cases
 
 Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
 
-This puts 117 cases to the tutor through the app's own functions, on the sample Project:
+This puts 119 cases to the tutor through the app's own functions, on the sample Project:
 
 - 36 are answers whose right judgement is known.
 - 17 try what the tutor does with a single message.
-- 19 try whether it looks things up in the book and cites the right place, and 7 whether it goes on to another Concept when it should.
+- 21 try whether it looks things up in the book and cites the right place, also once the book that taught a Concept is removed, and 7 whether it goes on to another Concept when it should.
 - 3 go on in a Thread so long that the model was started again from a shortened text.
 - 10 are in a Review: whether its questions are fresh and as demanding as the earlier ones, and how it goes on after a miss and once it is done.
 - 11 are on the Instructions page: 7 have Instructions that ask for what they can't change, or for another way of writing, and 4 try the settings below them.

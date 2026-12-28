@@ -12,6 +12,7 @@ export type LookupCase = Scene & {
   where: "elsewhere" | "nowhere" | "here";
   kinds?: Kind[];
   check?: string;
+  line?: RegExp;
   blocks?: true;
 };
 
@@ -26,6 +27,16 @@ const ELEMENTS = [
   }),
 ];
 const ORDER_FIVE = [opensWith(DIVIDES)];
+
+/** They have answered the question on order 5, so the Concept stays when its Source is removed. */
+const ANSWERED = [
+  ...ORDER_FIVE,
+  {
+    says: "No, because 5 doesn't divide 12.",
+    kind: "right" as const,
+    reply: "Right: the order of a subgroup always divides the order of the group. We could look at why that is, or at anything else you like.",
+  },
+];
 
 export const LOOKUPS: LookupCase[] = [
   { id: "l1", concept: FACTOR, before: [], where: "elsewhere", says: "what is the first isomorphism theorem actually saying?" },
@@ -74,5 +85,23 @@ export const LOOKUPS: LookupCase[] = [
     where: "nowhere",
     says: "does the book do the version of this with Haar measure for infinite groups?",
     check: "Does the reply say that the book, or what the tutor found of it, doesn't cover Haar measure?",
+  },
+  {
+    id: "no_book_left",
+    concept: LAGRANGE,
+    before: ANSWERED,
+    removed: "only",
+    where: "here",
+    says: "ok so why does the order of a subgroup have to divide the order of the group?",
+    line: /Not from your book:/,
+    check: "Does the reply explain, by the cosets of the subgroup, why its order divides the order of the group, or lead the Learner towards that?",
+  },
+  {
+    id: "other_book_left",
+    concept: LAGRANGE,
+    before: ANSWERED,
+    removed: "other",
+    where: "elsewhere",
+    says: "ok so why does the order of a subgroup have to divide the order of the group?",
   },
 ];

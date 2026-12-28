@@ -12,13 +12,28 @@ const MAX_SOURCES = 100;
 // Hungerford's 23 Chapters with their sections take about 5,000.
 const MAX_LENGTH = 20_000;
 
-/** A Project's Sources in the order they were added. If there are several, each has a tag to be told apart by. */
+/**
+ * A Project's Sources in the order they were added, with their numbers. If there are or were several, each has a
+ * tag to be told apart by. The number of a removed one isn't used again, so a tag means the same all through a Thread.
+ */
 export async function booksOf(ctx: QueryCtx, project: Id<"projects">) {
   const sources = await ctx.db
     .query("sources")
     .withIndex("by_project", (q) => q.eq("project", project))
     .take(MAX_SOURCES);
-  return sources.map((source, i) => ({ source, tag: sources.length > 1 ? `S${i + 1}` : undefined }));
+  const removed = await removedFrom(ctx, project);
+  const hasTags = sources.length + removed.length > 1;
+  let number = 0;
+  return sources.map((source) => {
+    do number++;
+    while (removed.includes(number));
+    return { source, number, tag: hasTags ? `S${number}` : undefined };
+  });
+}
+
+/** The numbers of the Sources that were removed from a Project. */
+async function removedFrom(ctx: QueryCtx, project: Id<"projects">) {
+  return (await ctx.db.get(project))?.removedSourceNumbers ?? [];
 }
 
 /** Tells which tag a Source goes by, if it has one. */
@@ -58,11 +73,12 @@ export async function contentsOf(ctx: QueryCtx, project: Id<"projects">) {
     })),
   );
   const concepts = (await taughtConcepts(ctx, project)).map(({ name }) => name);
-  const whole = contentsText(books, concepts);
+  const removed = (await removedFrom(ctx, project)).toSorted((a, b) => a - b);
+  const whole = contentsText(books, concepts, removed);
   if (whole.length <= MAX_LENGTH) return whole;
   const short = books.map((book) => ({
     ...book,
     chapters: book.chapters.map(({ title, first }) => ({ title, first })),
   }));
-  return contentsText(short, concepts);
+  return contentsText(short, concepts, removed);
 }

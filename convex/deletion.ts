@@ -1,5 +1,5 @@
 /**
- * Takes away what was in a deleted Project or Thread. Its own record is gone by
+ * Takes away what was in a deleted Project or Thread, or a removed Source. Its own record is gone by
  * then, and nothing can be opened without that, so the Learner never sees half of
  * it. The rest goes in steps, because a whole book is too much for one, and a
  * Thread may be. Convex keeps the appointment for the next step through a restart.
@@ -18,7 +18,7 @@ const MOST_AT_ONCE = 500;
 /** Deletes a Project, and ends all work for it at once. */
 export async function deleteProject(ctx: MutationCtx, project: Id<"projects">) {
   await ctx.db.delete(project);
-  await stopJobs(ctx, project);
+  await stopJobs(ctx, { project });
   await clear(ctx, project);
 }
 
@@ -38,8 +38,15 @@ export async function deleteThread(ctx: MutationCtx, thread: Id<"threads">) {
   await ctx.scheduler.runAfter(0, internal.deletion.clearThread, { thread });
 }
 
+/** Clears the text of a Source whose record and Chapters are gone, and ends all work for it at once. */
+export async function clearSource(ctx: MutationCtx, source: Id<"sources">) {
+  await stopJobs(ctx, { source });
+  await ctx.scheduler.runAfter(0, internal.deletion.clearSourceJobs, { source });
+}
+
 /** Goes on with the deletions that lost their next step. */
 export async function carryOnDeleting(ctx: MutationCtx) {
+  for (const source of await lostSources(ctx)) await clearSource(ctx, source);
   for (const project of await halfDeleted(ctx)) await clear(ctx, project);
   await ctx.scheduler.runAfter(0, internal.deletion.clearLostThreads, {});
 }
@@ -57,6 +64,25 @@ async function halfDeleted({ db }: QueryCtx) {
         .first();
       if (!record) break;
       last = record.project;
+      if (!(await db.get(last))) gone.add(last);
+    }
+  }
+  return gone;
+}
+
+/** The Sources that are gone but have records left, found in the same way. Those of a deleted Project may be among them. */
+async function lostSources({ db }: QueryCtx) {
+  const gone = new Set<Id<"sources">>();
+  for (const table of ["jobs", "pages", "positions", "passages"] as const) {
+    let last: Id<"sources"> | undefined;
+    for (;;) {
+      const after = last;
+      const record = await db
+        .query(table)
+        .withIndex("by_source", (q) => (after === undefined ? q : q.gt("source", after)))
+        .first();
+      if (!record) break;
+      last = record.source;
       if (!(await db.get(last))) gone.add(last);
     }
   }
@@ -85,6 +111,33 @@ export const clearRest = internalMutation({
   handler: async (ctx, { project }) => {
     if (await deleteSome(ctx, recordsOf(ctx, project))) {
       await ctx.scheduler.runAfter(0, internal.deletion.clearRest, { project });
+    }
+    return null;
+  },
+});
+
+/** Its jobs go first here too. */
+export const clearSourceJobs = internalMutation({
+  args: { source: v.id("sources") },
+  returns: v.null(),
+  handler: async (ctx, { source }) => {
+    const jobs = ctx.db.query("jobs").withIndex("by_source", (q) => q.eq("source", source));
+    if (await deleteSome(ctx, jobs)) {
+      await ctx.scheduler.runAfter(0, internal.deletion.clearSourceJobs, { source });
+    } else {
+      await startOthers(ctx);
+      await ctx.scheduler.runAfter(0, internal.deletion.clearSourceText, { source });
+    }
+    return null;
+  },
+});
+
+export const clearSourceText = internalMutation({
+  args: { source: v.id("sources") },
+  returns: v.null(),
+  handler: async (ctx, { source }) => {
+    if (await deleteSome(ctx, textOf(ctx, source))) {
+      await ctx.scheduler.runAfter(0, internal.deletion.clearSourceText, { source });
     }
     return null;
   },
@@ -136,17 +189,23 @@ async function* recordsOfThread({ db }: QueryCtx, thread: Id<"threads">) {
   }
 }
 
+/** The passages come first, so that a search has them in its way for as short as possible. */
+async function* textOf({ db }: QueryCtx, source: Id<"sources">) {
+  yield* db.query("passages").withIndex("by_source", (q) => q.eq("source", source));
+  yield* db.query("pages").withIndex("by_source", (q) => q.eq("source", source));
+  yield* db.query("positions").withIndex("by_source", (q) => q.eq("source", source));
+}
+
 /** Everything in a Project but its jobs. What others are found by comes after them. */
-async function* recordsOf({ db }: QueryCtx, project: Id<"projects">) {
+async function* recordsOf(ctx: QueryCtx, project: Id<"projects">) {
+  const { db } = ctx;
   for await (const thread of db.query("threads").withIndex("by_project", (q) => q.eq("project", project))) {
     yield* db.query("messages").withIndex("by_thread", (q) => q.eq("thread", thread._id));
     yield* db.query("restarts").withIndex("by_thread", (q) => q.eq("thread", thread._id));
     yield thread;
   }
   for await (const source of db.query("sources").withIndex("by_project", (q) => q.eq("project", project))) {
-    yield* db.query("pages").withIndex("by_source", (q) => q.eq("source", source._id));
-    yield* db.query("positions").withIndex("by_source", (q) => q.eq("source", source._id));
-    yield* db.query("passages").withIndex("by_source", (q) => q.eq("source", source._id));
+    yield* textOf(ctx, source._id);
     yield* db.query("chapters").withIndex("by_source", (q) => q.eq("source", source._id));
     yield source;
   }

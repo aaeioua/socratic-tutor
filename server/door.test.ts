@@ -78,14 +78,21 @@ test("a stored file is only ever a book or a picture, whatever it was sent as", 
   open.openTo({ host: "127.0.0.1", port: 1 });
   if (!open.server.listening) await once(open.server, "listening");
   const id = "a".repeat(36);
-  const got = async (kind: string) => {
-    const answer = await fetch(`http://127.0.0.1:${(open.server.address() as AddressInfo).port}/${kind}/${id}`);
+  const got = async (kind: string, then = "") => {
+    const answer = await fetch(`http://127.0.0.1:${(open.server.address() as AddressInfo).port}/${kind}/${id}${then}`);
     const { headers } = answer;
-    return [await answer.text(), headers.get("content-type"), headers.get("x-content-type-options")];
+    const saved = headers.get("content-disposition");
+    return [await answer.text(), headers.get("content-type"), headers.get("x-content-type-options"), ...(saved ? [saved] : [])];
   };
   try {
     expect(await got("photo")).toEqual([`/api/storage/${id}`, "image/jpeg", "nosniff"]);
-    expect(await got("file")).toEqual([`/api/storage/${id}`, "application/pdf", "nosniff"]);
+    const book = [`/api/storage/${id}`, "application/pdf", "nosniff"];
+    expect(await got("file")).toEqual(book);
+    // To be saved under a name, whatever is in that.
+    const name = encodeURIComponent(`Käse's "A/B"; (2)\r\nX: y.pdf`);
+    const saved = "K%C3%A4se%27s%20%22A%2FB%22%3B%20%282%29%0D%0AX%3A%20y.pdf";
+    expect(await got("file", `?save=${name}`)).toEqual([...book, `attachment; filename*=UTF-8''${saved}`]);
+    expect(await got("file", "?save=%")).toEqual([...book, "attachment"]);
   } finally {
     open.server.close();
     convex.close();

@@ -253,6 +253,8 @@ export default defineSchema({
     name: v.string(),
     // The Learner's Instructions for this one.
     instructions: v.optional(v.string()),
+    // The numbers that its removed Sources had. No other one gets them, because the tutor knows a Source by its number.
+    removedSourceNumbers: v.optional(v.array(v.number())),
     // Those that it has of its own. In the others it follows every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
@@ -487,8 +489,11 @@ export default defineSchema({
     can: v.string(),
     parts: v.array(v.object({ id: partId, text: v.string() })),
     quotes: v.array(quote),
-    // The Source whose Chapter was started last. taughtFrom.ts says when another one is used.
-    taughtFrom: v.id("sources"),
+    // The Source whose Chapter was started last, or none if those that taught it were removed. taughtFrom.ts says
+    // when another one is used.
+    taughtFrom: v.optional(v.id("sources")),
+    // When it last lost pages with a removed Source, or got some again after it had lost them all.
+    pagesChangedAt: v.optional(v.number()),
     // Those that the Learner chose, the latest last. That counts, or the one before it once its pages here are gone.
     // With the time from which the one that counts does.
     chosenSources: v.optional(v.object({ sources: v.array(v.id("sources")), at: v.number() })),
