@@ -17,7 +17,7 @@ One conversation between the Learner and the tutor within a Project.
 _Avoid_: Chat, session, conversation
 
 **Source**:
-Material the Learner adds to a Project for the tutor to teach from, such as a textbook, paper or set of notes. It is a PDF, a text or a web page. A text is a Markdown or plain text file. Its places are known by their headings and not by pages, and so are those of a web page, of which the app keeps a copy.
+Material the Learner adds to a Project for the tutor to teach from, such as a textbook, paper or set of notes. It is a PDF, an EPUB, a text or a web page. A text is a Markdown or plain text file. Its places are known by their headings and not by pages, and so are those of an EPUB, and of a web page, of which the app keeps a copy.
 _Avoid_: Context, document, knowledge, file
 
 **Chapter**:

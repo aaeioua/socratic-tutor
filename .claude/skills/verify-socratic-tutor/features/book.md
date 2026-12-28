@@ -1,6 +1,6 @@
 # Book
 
-The Learner reads a Source's original pages in the right panel, beside the Thread. A large book opens as fast as a small one. On a phone the book opens as text, with the original one tap away. A Markdown or text file opens as typeset text, one Chapter at a time. A web page opens as the copy that was saved of it.
+The Learner reads a Source's original pages in the right panel, beside the Thread. A large book opens as fast as a small one. On a phone the book opens as text, with the original one tap away. A Markdown or text file opens as typeset text, one Chapter at a time. An EPUB opens as its own pages, one at a time. A web page opens as the copy that was saved of it.
 
 ## Sub-features
 
@@ -12,6 +12,7 @@ The Learner reads a Source's original pages in the right panel, beside the Threa
 - `book-cut-off` waits for a page while Convex is stopped.
 - `book-text` shows a page's text on a phone, and how far it can be trusted.
 - `book-headings` reads a Markdown or text file, and goes to one of its headings.
+- `book-epub` reads an EPUB's own pages, goes on to the next, follows a link in the book and comes back.
 - `book-web` reads the saved copy of a web page, and shows where a link in it leads.
 
 ## How to get to it (user POV)
@@ -32,10 +33,12 @@ Preconditions:
 - **On a phone.** Run `$V resize 390 844`, `$V eval 'location.reload()'`, `sleep 2`, `$V click button "Open the book and Concepts"`, `$V wait "straight from the PDF"`, `$V proof book-text` and `$V look`. Prints `button "Original"`, `textbox "Page number" value="7"` and `button "Next page" disabled`. The picture shows the page's text under a line that says formulas may be wrong. Run `$V resize 1400 900`, `$V eval 'location.reload()'`, `sleep 2` and `$V look`. Prints `textbox "Page number" value="7"`. Prints no `button "Original"`.
 - **Before it is read.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Long text 4000)"`, `$V click button "Read"`, `$V fill "Page number" 9`, `$V press Enter`, `$V wait "The page numbers aren't known until the book has been read."` and `$V proof book-early`. The picture shows the first page drawn.
 - **Convex stopped.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Heavy heavy 6)"`, `$V click button "Read"`, `sleep 2`, `$V compose kill convex`, `$V click button "Next page"`, `$V click button "Next page"`, `$V click button "Next page"`, `sleep 5` and `$V proof book-cut-off`. The picture shows the old page, faded. Run `$V compose start convex`, `sleep 20` and `$V proof book-back`. The picture shows the line of page 8, which came by itself.
-- **A text.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Written)"`, `$V wait "Markdown, 2 Chapters"`, `$V click button "Read"`, `$V wait "The order of a"`, `$V proof book-headings` and `$V look`. Prints `button "Back in the text" disabled`. The picture shows typeset maths, a table and code.
+- **A text.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Written)"`, `$V wait "Markdown, 2 Chapters" 90`, `$V click button "Read"`, `$V wait "The order of a"`, `$V proof book-headings` and `$V look`. Prints `button "Back in the text" disabled`. The picture shows typeset maths, a table and code.
 - **To a heading.** Run `$V pick "Go to a heading" Rings`, `$V wait "[Picture: A circle]"`, `$V proof book-heading` and `$V look`. Prints `button "On in the text" disabled`. The picture has "Rings" at the top of the text. Run `$V eval document.title`. Prints `Socratic Tutor`.
 - **Where they left off.** Run `$V eval 'location.reload()'`, `sleep 2` and `$V look`. Prints `button "On in the text" disabled`.
 
+- **An EPUB.** Run `$V click link "Add a Source"`, `$V choose "$($V epub Modern)"`, `$V wait "EPUB, 2 Chapters"`, `$V click button "Read"`, `$V wait "Next page"`, `sleep 1`, `$V proof book-epub` and `$V look`. Prints `button "Previous page of the book" disabled`. The picture shows a fraction, a red square and a link.
+- **A link in the book.** Run `$V eval 'document.querySelector("iframe").contentDocument.querySelector("a").click()'`, `sleep 1`, `$V proof book-epub-link` and `$V look`. Prints `button "Back to where the link was"` and `button "Next page of the book" disabled`. The picture has "Ideals" at the top of the page, or as far up as it goes. Run `$V click button "Back to where the link was"`, `sleep 1` and `$V look`. Prints `button "Previous page of the book" disabled`.
 - **A web page.** This fetches one from Wikipedia. Run `$V click link "Add a Source"`, `$V fill "Or paste the address of a web page" "https://en.wikipedia.org/wiki/Quotient_group"`, `$V click button "Add the page"`, `$V wait "Web page, 1 Chapter" 60`, `$V click button "Read"`, `$V wait "Saved on"`, `sleep 2` and `$V look`. Prints `link "https://en.wikipedia.org/wiki/Quotient_group"`.
 - **To a heading in it.** Run `$V pick "Go to a heading" "Complex integer roots"`, `sleep 1` and `$V proof book-web`. The picture shows that heading at the top, a circle with coloured points and typeset maths.
 - **A link in it.** Run `$V eval 'document.querySelector("iframe").contentDocument.querySelector("a").click()'`, `$V wait "https://en.wikipedia.org/wiki/Mathematics"` and `$V look`. Prints `link "Open"` and `button "Close the link"`.

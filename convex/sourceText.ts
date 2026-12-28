@@ -10,10 +10,12 @@ import { hasPages } from "./kinds";
 import { ENGLISH } from "./languages";
 import { passagesIn } from "./passages";
 import schema from "./schema";
+import { shortName } from "./shortName";
 
 const { items } = schema.tables.positions.validator.fields;
 
 const { kind, scan, pageCount } = schema.tables.sources.validator.fields;
+const { first, last, file, outline } = schema.tables.bookPages.validator.fields;
 const { heading } = schema.tables.pages.validator.fields;
 const { ocr } = schema.tables.jobs.validator.fields;
 
@@ -117,6 +119,31 @@ export async function savePassages(
     await ctx.db.insert("passages", { ...ofPage, n, text: passage });
   }
 }
+
+/** Saves one of an EPUB's own pages. */
+export const saveBookPage = internalMutation({
+  args: { ...attempt.fields, first, last, file, outline },
+  returns: v.null(),
+  handler: async (ctx, { first, last, file, outline, ...args }) => {
+    const { owner, source } = await requireAttempt(ctx, args);
+    await ctx.db.insert("bookPages", { owner, source, first, last, file, outline });
+    return null;
+  },
+});
+
+/** Names a Source by the title in its file, and its Project too if that is named after it. */
+export const nameByTitle = internalMutation({
+  args: { ...attempt.fields, title: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { title, ...args }) => {
+    const { source: id, project: projectId } = await requireAttempt(ctx, args);
+    const project = sure(await ctx.db.get(projectId));
+    const name = shortName(title);
+    await ctx.db.patch(id, { name });
+    if (project.namedAfter === id) await ctx.db.patch(projectId, { name });
+    return null;
+  },
+});
 
 /** Puts in the printed numbers of some pages, from the page `first` on. */
 export const numberPages = internalMutation({

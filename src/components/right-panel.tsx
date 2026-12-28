@@ -8,6 +8,7 @@ import { hasPages } from "../../convex/kinds";
 import { BackCloses, uncoverPage } from "@/components/back-closes";
 import { Book } from "@/components/book";
 import { Concepts } from "@/components/concepts";
+import { EpubBook } from "@/components/epub-book";
 import { RemovedCitation } from "@/components/removed-citation";
 import { SavedPage } from "@/components/saved-page";
 import { TextBook } from "@/components/text-book";
@@ -85,7 +86,18 @@ export function RightPanel(props: {
               onMove={(at) => place.turnTo(book._id, at)}
             />
           )}
-          {book && !book.page && !removed && !hasPages(book.kind) && (
+          {book?.kind === "epub" && !removed && (
+            <EpubBook
+              key={book._id}
+              source={book._id}
+              name={book.name}
+              isReady={book.status === "ready"}
+              place={place.pages[book._id] ?? 1}
+              cited={cited?.source === book._id ? cited : undefined}
+              onMove={(at) => place.turnTo(book._id, at)}
+            />
+          )}
+          {book && !book.page && book.kind !== "epub" && !removed && !hasPages(book.kind) && (
             <TextBook
               key={book._id}
               source={book._id}

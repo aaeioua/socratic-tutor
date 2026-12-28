@@ -270,6 +270,8 @@ export default defineSchema({
 
   projects: ownedTable({
     name: v.string(),
+    // The Source that it is named after, until the Learner names it.
+    namedAfter: v.optional(v.id("sources")),
     // The Learner's Instructions for this one.
     instructions: v.optional(v.string()),
     // The numbers that its removed Sources had. No other one gets them, because the tutor knows a Source by its number.
@@ -570,7 +572,7 @@ export default defineSchema({
   sources: ownedTable({
     project: v.id("projects"),
     name: v.string(),
-    kind: v.union(v.literal("pdf"), v.literal("markdown"), v.literal("text"), v.literal("web")),
+    kind: v.union(v.literal("pdf"), v.literal("markdown"), v.literal("text"), v.literal("web"), v.literal("epub")),
     // Of a web page, the saved copy with its pictures in it.
     file: v.id("_storage"),
     // Of a web page.
@@ -658,6 +660,17 @@ export default defineSchema({
       }),
     ),
   }).index("by_source", ["source", "page"]),
+
+  // The pages of an EPUB as the book has them, each cleaned and in a file of its own with its pictures. The Learner
+  // reads these. What the model gets of them is in `pages`, in the pieces from the first to the last.
+  bookPages: ownedTable({
+    source: v.id("sources"),
+    first: v.number(),
+    last: v.number(),
+    file: v.id("_storage"),
+    // What the book's own list of contents has in it, with the place of each entry in that list.
+    outline: v.array(v.object({ n: v.number(), level: v.number(), title: v.string(), piece: v.number() })),
+  }).index("by_source", ["source", "first"]),
 
   passages: ownedTable({
     project: v.id("projects"),

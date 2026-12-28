@@ -43,7 +43,7 @@ export const run = internalAction({
       return null;
     };
 
-    const request = contentsRequest(outline, pages, isText);
+    const request = contentsRequest(outline, pages, kind);
     if (!request) {
       const chapters = inFull(chaptersFrom([], pages, name, isText), outline, pages);
       await ctx.runMutation(internal.chapters.finish, { ...attempt, chapters });
@@ -90,8 +90,12 @@ export async function pagesOf(ctx: ActionCtx, attempt: Attempt, first: number, l
 
 type Book = { file: Id<"_storage">; kind: SourceKind; pageCount: number };
 
-/** A Source's own contents list: the PDF's outline, or the headings of a text. */
+/** A Source's own contents list: that of a PDF or an EPUB, or the headings of a text. */
 export async function outlineOf(ctx: ActionCtx, attempt: Attempt, { file, kind, pageCount }: Book) {
+  if (kind === "epub") {
+    const listed: OutlineEntry[] = await ctx.runQuery(internal.chapters.listed, attempt);
+    if (isUseful(listed)) return listed;
+  }
   if (!hasPages(kind)) return headingOutline(await pagesOf(ctx, attempt, 1));
   return await pdfOutline(Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer()), pageCount);
 }

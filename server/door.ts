@@ -183,6 +183,7 @@ function savedAs(given?: string) {
     const name = encodeURIComponent(wanted).replaceAll(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
     return {
       ...(/\.(md|txt|html)$/.test(wanted) && { "content-type": "text/plain" }),
+      ...(wanted.endsWith(".epub") && { "content-type": "application/epub+zip" }),
       "content-disposition": `attachment; filename*=UTF-8''${name}`,
     };
   } catch {

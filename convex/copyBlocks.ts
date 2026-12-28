@@ -29,10 +29,20 @@ const NUMBER = /^\d{1,4}$/;
 /** Where the pictures of an article are, and what is to be shown for each: an address with the picture in it, or nothing. */
 export type Pictures = Map<string, string | undefined>;
 
+/** An entry of a book's own list of contents. */
+export type Listed = { level: number; title: string };
+
 type Options = {
   /** What the addresses in it start from. */
   base: string;
   pictures: Pictures;
+  /** Of a page from a book. Each place in it that something leads to has its number in `data-anchor`. */
+  book?: {
+    /** What a link has as its `href`, or as `data-to` if it leads to a place in the book. Without either, only its words are kept. */
+    linkTo: (address: string) => { href?: string; "data-to"?: string };
+    /** What the list of contents has for some places, by their numbers. A piece begins there, as at a heading. */
+    listed: Map<string, Listed>;
+  };
 };
 
 /** The full address of a link or picture, if it is one on the web. */
@@ -43,23 +53,46 @@ export function fullAddress(address: string | null, base: string) {
 /** The article as the sections of a saved copy, one for each piece. There are none if nothing is left of it. */
 export function sectionsOf(article: Element, options: Options): Element[] {
   const document = article.ownerDocument;
-  const blocks = asBlocks(cleanedIn(article, options), document)
+  const { book } = options;
+  const all = asBlocks(cleanedIn(article, options), document);
+  if (book) passAnchors(article, all);
+  const blocks = all
     .flatMap(divided)
-    .map((element) => ({
-      element,
-      text: copyMarkdown(element),
-      level: IS_HEADING.has(nameOf(element)) ? Number(nameOf(element).slice(1)) : undefined,
-    }))
+    .map((element) => {
+      const listed = anchorsOf(element).flatMap((anchor) => book?.listed.get(anchor) ?? []);
+      const depth = IS_HEADING.has(nameOf(element)) ? Number(nameOf(element).slice(1)) : undefined;
+      const levels = [depth, ...listed.map(({ level }) => level)].filter((level) => level !== undefined);
+      return {
+        element,
+        text: copyMarkdown(element),
+        level: levels.length > 0 ? Math.min(...levels) : undefined,
+        depth,
+        title: listed.at(-1)?.title,
+      };
+    })
     .filter(({ text }) => text !== "");
   return grouped(blocks).map((some, i) => {
     const section = document.createElement("section");
     section.setAttribute("data-piece", String(i + 1));
-    for (const { element, level, text } of some) {
-      if (level !== undefined) element.setAttribute("data-title", plainTitle(text.slice(level + 1)));
+    for (const { element, depth, title, text } of some) {
+      const shown = title ?? (depth === undefined ? undefined : plainTitle(text.slice(depth + 1)));
+      if (shown !== undefined) element.setAttribute("data-title", shown);
       section.append(element);
     }
     return section;
   });
+}
+
+/** The numbers of the places in a book that an element stands for. */
+function anchorsOf(element: Element) {
+  return (element.getAttribute("data-anchor") ?? "").split(" ").filter(Boolean);
+}
+
+/** Gives the first of the elements that are kept of another one its places. */
+function passAnchors(from: Element, kept: Node[]) {
+  const anchors = anchorsOf(from);
+  const first = kept.find(isElement);
+  if (first && anchors.length > 0) first.setAttribute("data-anchor", [...new Set([...anchors, ...anchorsOf(first)])].join(" "));
 }
 
 function isBlock(node: Node) {
@@ -76,6 +109,12 @@ function cleanedIn(parent: Element, options: Options): Node[] {
 
 /** What is kept of a node: itself with less in it, or what is in it, or nothing. */
 function cleaned(node: Node, options: Options): Node[] {
+  const kept = keptOf(node, options);
+  if (options.book && isElement(node)) passAnchors(node, kept);
+  return kept;
+}
+
+function keptOf(node: Node, options: Options): Node[] {
   const document = node.ownerDocument;
   if (!document) return [];
   if (node.nodeType === 3) return [document.createTextNode(withoutJoiners(node.textContent ?? ""))];
@@ -110,6 +149,10 @@ function cleaned(node: Node, options: Options): Node[] {
   // A link or a word in bold can't have a paragraph in it.
   if (!IS_INLINE.has(name) || hasBlocks) return children;
   if (name !== "a") return make(children);
+  if (options.book) {
+    const leads = options.book.linkTo(node.getAttribute("href") ?? "");
+    return leads.href || leads["data-to"] ? make(children, leads) : children;
+  }
   // The way back from a footnote.
   if (isInPage(node) && /^[^\p{L}\p{N}[\]*†‡]*$/u.test(node.textContent ?? "")) return [];
   const href = isInPage(node) ? undefined : fullAddress(node.getAttribute("href"), options.base);
@@ -243,7 +286,8 @@ function formula(math: Element): Node[] {
   return [made];
 }
 
-function tidyLatex(latex: string) {
+/** LaTeX on one line, without its remarks. */
+export function tidyLatex(latex: string) {
   return (
     latex
       // The rest of its line is a remark, and there are no lines after this.
@@ -329,10 +373,11 @@ function divided(block: Element): Element[] {
   // Every part of a table has the names of its columns.
   const names = nameOf(block) === "table" ? parts.find(({ node }) => nameOf(node) === "thead")?.node : undefined;
   const entries = [...block.childNodes].filter((child) => nameOf(child) === "li");
-  return groups.flatMap((some) => {
+  return groups.flatMap((some, i) => {
     if (some.length === 1 && some[0]?.node === names) return [];
     const made = document.createElement(nameOf(block));
-    for (const attribute of ["href", "colspan", "rowspan"]) {
+    if (i === 0) passAnchors(block, [made]);
+    for (const attribute of ["href", "data-to", "colspan", "rowspan"]) {
       const value = block.getAttribute(attribute);
       if (value !== null) made.setAttribute(attribute, value);
     }

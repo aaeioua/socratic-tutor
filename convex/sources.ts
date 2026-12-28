@@ -8,9 +8,9 @@ import { kindOf, withoutEnding } from "./kinds";
 import { requireOwner, requireProject, requireSource } from "./owner";
 import { pageOrigin, webUrl } from "./savedCopy";
 import schema from "./schema";
+import { shortName } from "./shortName";
 import { conceptsWithout, removeSource } from "./sourceRemoval";
 
-export const MAX_NAME_LENGTH = 200;
 const MAX_LISTED = 1000;
 
 const { name, kind, page, status, problem, pageCount, pagesRead, scan } = schema.tables.sources.validator.fields;
@@ -170,9 +170,4 @@ export function sourceName({ fileName, page }: Pick<Infer<typeof sentFile>, "fil
 /** "Abstract_Algebra.pdf" becomes "Abstract Algebra". */
 function nameFrom(fileName: string) {
   return shortName(withoutEnding(fileName).replaceAll("_", " "));
-}
-
-function shortName(written: string) {
-  const name = written.replaceAll(/\s+/g, " ").trim();
-  return name.slice(0, MAX_NAME_LENGTH).trim() || "Untitled";
 }

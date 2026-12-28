@@ -66,9 +66,10 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `pick <name> <option>` | Chooses in a list, by the start of what the option says: `pick "Explain in full" "After 1"`. |
 | `project <name>` | Starts a Project from a small PDF with this name, waits until its Chapter is found, and opens it ready for a message. |
 | `pdf <name> [kind] [pages]` | Makes a PDF and prints where it is. Kinds: `text`, `book` (with an outline: Preface, Groups, Rings, Answers, Index), `scan`, `formulas` (on every page), `large` (67 MB), `dense` (9,000 pieces of text on a page), `heavy` (pages that are fetched one by one), `pictures` (a scan without hidden text, which OCR reads), `german` (the same in German), and `password`, `protected`, `damaged`, `no-text` (a scan of empty pages) and `other`, which the app refuses. |
+| `epub <name> [kind]` | Makes an EPUB and prints where it is. Kinds: `book` (two Chapters, with maths, a picture, a link from the first to the second, a script and an outside picture), and `protected` and `damaged`, which the app refuses. |
 | `photo <name> [kind]` | Makes a large photo and prints where it is. Kinds: `upright`, `wide`, in which the scripted model reads nothing, and `square`, for which the request fails. |
 | `notes <name> [kind]` | Makes a text and prints where it is. Kinds: `markdown` (two Chapters, with a heading, maths, a table, code, a script and an outside picture), `plain` (no headings), and `empty` and `not-text`, which the app refuses. |
-| `choose <file>` | Picks a file, as the window behind `Choose a file` or `Add photos` does. Any PDF, text or photo on this computer works. |
+| `choose <file>` | Picks a file, as the window behind `Choose a file` or `Add photos` does. Any PDF, EPUB, text or photo on this computer works. |
 | `drop <file>...` | Drops files on the place for a file. |
 | `press <keys>` | `press Enter`, `press Shift+Enter` |
 | `send <text> [script]...` | Fills in the message, presses Send and waits until it is saved. |

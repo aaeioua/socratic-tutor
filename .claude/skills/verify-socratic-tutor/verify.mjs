@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import puppeteer from "puppeteer-core";
+import { makeEpub, PNG } from "../../../tests/epub.ts";
 import { asks, finds, judged } from "../../../tests/fakeModel.ts";
 import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, prose } from "../../../tests/pdf.ts";
 import { groupPages, makeScan } from "../../../tests/scan.ts";
@@ -41,6 +42,7 @@ const commands = {
   pick: (name, option) => act((page) => pick(page, name, option)),
   pdf: async (name, kind, pages) => console.log(await pdf(name, kind, pages)),
   notes: (name, kind) => console.log(notes(name, kind)),
+  epub: (name, kind) => console.log(epub(name, kind)),
   photo: (name, kind) => act(async (page) => console.log(await photo(page, name, kind))),
   choose: (file) => act((page) => choose(page, file)),
   drop: (...files) => act((page) => drop(page, files)),
@@ -484,6 +486,33 @@ function notes(name, kind = "markdown") {
   fs.mkdirSync(folder, { recursive: true });
   const file = path.join(folder, `${name}${ending}`);
   fs.writeFileSync(file, content);
+  return file;
+}
+
+/** Makes an EPUB of two pages to add, or one that the app refuses, and returns where it is. */
+function epub(name, kind = "book") {
+  const paragraph = (word) => `<p>${numberedWords(250, word).join(" ")}.</p>`;
+  const locked = '<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><EncryptedData><EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/></EncryptedData></encryption>';
+  const book = (files) =>
+    makeEpub({
+      title: name,
+      pages: {
+        "groups.xhtml": `<h1>Groups</h1><p>The order of a subgroup divides <m:math><m:mfrac><m:mi>a</m:mi><m:mi>b</m:mi></m:mfrac></m:math>. See <a href="rings.xhtml#ideals">ideals</a>.</p><p><img src="square.png" alt="A square" width="80" height="80"/></p><script>document.title = "taken"</script>${paragraph("group")}`,
+        "rings.xhtml": `<h1>Rings</h1>${paragraph("ring")}<h2 id="ideals">Ideals</h2><p>An ideal absorbs products.</p><img src="https://evil.example/a.png" alt="A circle"/>${paragraph("ideal")}`,
+      },
+      contents: [["Groups", "groups.xhtml"], ["Rings", "rings.xhtml", [["Ideals", "rings.xhtml#ideals"]]]],
+      files: { "OPS/square.png": PNG, ...files },
+    });
+  const kinds = {
+    book: () => book({}),
+    protected: () => book({ "META-INF/encryption.xml": locked }),
+    damaged: () => book({}).slice(0, 900),
+  };
+  if (!name || !Object.hasOwn(kinds, kind)) throw new Error(`Use: epub <name> [${Object.keys(kinds).join("|")}]`);
+  const folder = path.join(TEMP, "files");
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, `${name}.epub`);
+  fs.writeFileSync(file, kinds[kind]());
   return file;
 }
 

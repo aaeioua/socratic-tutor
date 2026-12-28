@@ -11,6 +11,7 @@ A page number in a reply can be pressed. A text has the nearest heading in its p
 - `citation-lines` opens and closes the quoted lines on a phone.
 - `citation-text` opens the page's text on a phone, at the cited words.
 - `citation-heading` shows a heading in place of a number, and opens a text at the cited words.
+- `citation-epub` opens an EPUB's own page at the cited words.
 - `citation-original` goes from the text to the original page and back, and enlarges it.
 
 ## How to get to it (user POV)
@@ -36,6 +37,7 @@ Preconditions:
 - **Wide again.** Run `$V resize 1400 900`, `$V open /`, `$V click radio Auto` and `$V look`. Prints `radio "Auto" checked`.
 - **A heading.** Run `$V open /new`, `$V choose "$($V notes Written)"`, `$V wait "Markdown, 2 Chapters"`, `$V click link "New Thread"`, `$V send "Hi" "$($V find '{"search": ["order subgroup divides"]}')" "$($V turn other 'It divides [p. 1 "order of a subgroup divides"].')"`, `$V reply "It divides (Orders)."` and `$V finished`. The heading is in the number's place.
 - **The words in a text.** Run `$V click button "(Orders)"`, `$V wait "The order of a"`, `sleep 1`, `$V proof citation-heading` and `$V eval "document.querySelector('[aria-label=\"The text\"] mark').textContent"`. Prints `order of a`. The picture shows the marked words in the typeset text.
+- **The words in an EPUB.** Run `$V open /new`, `$V choose "$($V epub Modern)"`, `$V wait "EPUB, 2 Chapters"`, `$V click link "New Thread"`, `$V send "Hi" "$($V find '{"search": ["order subgroup divides"]}')" "$($V turn other 'It divides [p. 1 "order of a subgroup divides"].')"`, `$V reply "It divides (Groups)."`, `$V finished`, `$V click button "(Groups)"`, `$V wait "Next page"`, `sleep 1`, `$V proof citation-epub` and `$V eval "document.querySelector('iframe').contentDocument.querySelector('mark').textContent"`. Prints `order of a subgroup divides`. The picture shows the marked words beside a fraction.
 
 ## Gotchas
 

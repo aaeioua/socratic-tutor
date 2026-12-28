@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { sure } from "../../convex/checks";
-import type { Entry } from "@/components/go-to";
 import type { Cited } from "@/lib/reader";
 
 // How long the Learner has to stop scrolling before their place is kept.
 const SETTLED_MS = 150;
 
-type TextPlace = {
+type TextPlace<Chosen extends { piece: number }> = {
   /** What scrolls, once the text is in it. */
   view?: HTMLElement;
   /** What the pieces are in, if that isn't `view`: a frame as high as its page, with that page. */
@@ -17,14 +16,14 @@ type TextPlace = {
   last: number;
   /** The Citation that opened the text, whose words are marked by now. */
   cited?: Cited;
-  /** The heading that the Learner has chosen to go to: a new object each time. */
-  chosen?: Entry;
-  headingIn: (piece: HTMLElement, chosen: Entry) => Element | undefined;
+  /** The heading or other place that the Learner has chosen to go to: a new object each time. */
+  chosen?: Chosen;
+  headingIn: (piece: HTMLElement, chosen: Chosen) => Element | undefined;
   onMove: (place: number) => void;
 };
 
 /** Scrolls a text to a place that comes from elsewhere, and says where the Learner scrolls to. Returns what to call before going to a place that may be the same. */
-export function useTextPlace({ view, frame, place, last, cited, chosen, headingIn, onMove }: TextPlace) {
+export function useTextPlace<Chosen extends { piece: number }>({ view, frame, place, last, cited, chosen, headingIn, onMove }: TextPlace<Chosen>) {
   // Where the view was last scrolled to or found. Only a place from elsewhere scrolls it.
   const shown = useRef<number>(undefined);
   const shownCitation = useRef<Cited>(undefined);

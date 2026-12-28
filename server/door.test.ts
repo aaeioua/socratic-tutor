@@ -97,6 +97,7 @@ test("a stored file is only ever a book or a picture, whatever it was sent as", 
     for (const name of ["Notes.md", "Notes.txt", "Page.html"]) {
       expect(await got("file", `?save=${name}`)).toEqual([book[0], "text/plain", "nosniff", `attachment; filename*=UTF-8''${name}`]);
     }
+    expect(await got("file", "?save=Book.epub")).toEqual([book[0], "application/epub+zip", "nosniff", "attachment; filename*=UTF-8''Book.epub"]);
     expect(await got("file", "?save=Notes.exe")).toEqual([...book, "attachment; filename*=UTF-8''Notes.exe"]);
   } finally {
     open.server.close();

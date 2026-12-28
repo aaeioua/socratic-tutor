@@ -1,6 +1,6 @@
 # Projects
 
-A Project holds one learning endeavour. The Learner starts one by adding a PDF, a text or a web page, and the app names it after that. They see all of them newest first, and switch between them from the left column.
+A Project holds one learning endeavour. The Learner starts one by adding a PDF, an EPUB, a text or a web page, and the app names it after that. They see all of them newest first, and switch between them from the left column.
 
 ## Sub-features
 

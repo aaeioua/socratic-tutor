@@ -178,11 +178,13 @@ function PageLink({ href, children }: { href: string; children: string }) {
   );
 }
 
+const NAME_OF = { pdf: "PDF", markdown: "text", text: "text", web: "web page", epub: "EPUB" };
+
 function SourceState({ kind, status, pageCount }: Pick<Doc<"sources">, "kind" | "status" | "pageCount">) {
   const words = {
     waiting: "waiting",
     reading: "reading…",
-    ready: hasPages(kind) ? `${pageCount} pp.` : kind === "web" ? "web page" : "text",
+    ready: hasPages(kind) ? `${pageCount} pp.` : NAME_OF[kind],
     failed: "can't be read",
   };
   return (

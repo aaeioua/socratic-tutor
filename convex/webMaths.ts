@@ -50,7 +50,8 @@ function wikiSource(math: Element): string | undefined {
   }
 }
 
-function converted(math: Element) {
+/** What some MathML means, or "" if that can't be told. */
+export function converted(math: Element) {
   try {
     return MathMLToLaTeX.convert(math.outerHTML).trim();
   } catch (error) {

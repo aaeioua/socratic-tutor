@@ -8,6 +8,8 @@ import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import { sure } from "./checks";
+import { bookOf } from "./epubPages";
+import type { BookPage } from "./epubPages";
 import { attempt } from "./jobs";
 import type { Attempt } from "./jobs";
 import { isPdf, UNKNOWN_KIND } from "./pdf";
@@ -15,9 +17,11 @@ import { ENGLISH, namesOf } from "./languages";
 import { folderWith, NoLanguage } from "./languageFiles";
 import { hasPages } from "./kinds";
 import type { SourceKind } from "./kinds";
+import type { Piece } from "./pieces";
 import { numbersOn, printedNumbers } from "./printedNumbers";
 import { NO_TEXT, textIn } from "./textFile";
 import { piecesOf } from "./textPieces";
+import { DAMAGED, Unreadable } from "./unreadable";
 import { piecesOfCopy } from "./webArticle";
 
 type SavedPage = FunctionArgs<typeof internal.sourceText.savePages>["pages"][number];
@@ -26,6 +30,8 @@ type SavedPage = FunctionArgs<typeof internal.sourceText.savePages>["pages"][num
 const MAX_PAGES = 100_000;
 const PAGES_AT_ONCE = 50;
 const PIECES_AT_ONCE = 100;
+// Each waits for Convex to store a file, and a novel has more than a hundred.
+const BOOK_PAGES_AT_ONCE = 6;
 const NUMBERED_AT_ONCE = 500;
 // OCR takes from a fifth of a second to some seconds a page. What is done of these is lost in a restart.
 const SCANNED_AT_ONCE = 8;
@@ -44,9 +50,6 @@ const MAX_ITEMS = 4000;
 // Of all pages. Some scans have a page or two of text, such as a cover that a library added.
 const FEWEST_WITH_TEXT = 1 / 4;
 
-/** A reason that trying the same file again won't change, in words for the Learner. */
-class Unreadable extends Error {}
-
 /**
  * Reads the text of a job's Source. It records only what is wrong with the file.
  * Any other error ends the action, and the job list tries again.
@@ -64,7 +67,12 @@ export const run = internalAction({
 
     try {
       const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
-      if (!hasPages(kind)) return await savePieces(ctx, attempt, bytes, kind);
+      if (!hasPages(kind)) {
+        if (kind === "epub") await saveBook(ctx, attempt, bytes);
+        else await savePieces(ctx, attempt, unlessTooDeep(() => piecesIn(bytes, kind)));
+        await ctx.runMutation(internal.sourceText.finish, attempt);
+        return null;
+      }
       if (!isPdf(bytes)) throw new Unreadable(UNKNOWN_KIND);
 
       if (scan) return await readScan(ctx, attempt, bytes, scan.languages, ocr && { ...ocr, last: sure(pageCount) });
@@ -113,25 +121,48 @@ export const placeSample = internalAction({
   },
 });
 
-const DAMAGED = "This file is damaged. Download or export it again, then add the new copy.";
-
 /** Saves a text in pieces, each in the place of a page. They have no printed numbers and need no better reading. */
-async function savePieces(ctx: ActionCtx, attempt: Attempt, bytes: Uint8Array, kind: SourceKind): Promise<null> {
-  const pages = piecesIn(bytes, kind).map((piece, i) => ({ n: i + 1, ...piece, positions: [] }));
+async function savePieces(ctx: ActionCtx, attempt: Attempt, pieces: Piece[]) {
+  const pages = pieces.map((piece, i) => ({ n: i + 1, ...piece, positions: [] }));
   if (pages.length === 0) throw new Unreadable(NO_TEXT);
   for (const group of inGroups(pages, PIECES_AT_ONCE)) {
     await ctx.runMutation(internal.sourceText.savePages, { ...attempt, totalPages: pages.length, pages: group });
   }
-  await ctx.runMutation(internal.sourceText.finish, attempt);
-  return null;
+}
+
+/** Saves an EPUB: its text in pieces, and its own pages to read. */
+async function saveBook(ctx: ActionCtx, attempt: Attempt, bytes: Uint8Array) {
+  const { title, pieces, pages } = unlessTooDeep(() => bookOf(bytes));
+  if (title) await ctx.runMutation(internal.sourceText.nameByTitle, { ...attempt, title });
+  await savePieces(ctx, attempt, pieces);
+  const left = pages.values();
+  const saveNext = async () => {
+    for (const page of left) await saveBookPage(ctx, attempt, page);
+  };
+  await Promise.all(Array.from({ length: BOOK_PAGES_AT_ONCE }, saveNext));
+}
+
+async function saveBookPage(ctx: ActionCtx, attempt: Attempt, { first, last, outline, html }: BookPage) {
+  const file = await ctx.storage.store(new Blob([html()], { type: "text/html" }));
+  try {
+    await ctx.runMutation(internal.sourceText.saveBookPage, { ...attempt, first, last, outline, file });
+  } catch (error) {
+    // The Source may have been removed meanwhile. Nothing would lead to the file.
+    await ctx.storage.delete(file);
+    throw error;
+  }
 }
 
 function piecesIn(bytes: Uint8Array, kind: SourceKind) {
+  if (kind === "web") return piecesOfCopy(new TextDecoder().decode(bytes));
+  const read = textIn(bytes);
+  if ("problem" in read) throw new Unreadable(read.problem);
+  return piecesOf(read.text, kind);
+}
+
+function unlessTooDeep<Read>(read: () => Read) {
   try {
-    if (kind === "web") return piecesOfCopy(new TextDecoder().decode(bytes));
-    const read = textIn(bytes);
-    if ("problem" in read) throw new Unreadable(read.problem);
-    return piecesOf(read.text, kind);
+    return read();
   } catch (error) {
     // It goes one call deeper with each list in a list, or quote in a quote.
     if (error instanceof RangeError) throw new Unreadable("The lists or quotes in this text are nested too deeply for the app to read.");

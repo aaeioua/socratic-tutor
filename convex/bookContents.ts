@@ -3,6 +3,8 @@
  * only says what each entry is. Which pages an entry covers is worked out here.
  */
 
+import { hasPages, isShortText } from "./kinds";
+import type { SourceKind } from "./kinds";
 import { withoutMarkers } from "./markers";
 import { fieldsOf, isRecord, sure } from "./checks";
 import { headingsIn, plainTitle } from "./headings";
@@ -70,12 +72,12 @@ export function headingOutline(pages: BookPage[]): OutlineEntry[] {
 }
 
 /**
- * Asks about the outline, or about the book's first pages if it has none. A text without headings has nothing to ask
+ * Asks about the outline, or about the book's first pages if it has none. A text or an EPUB without headings has nothing to ask
  * about, so there is no request.
  */
-export function contentsRequest(outline: OutlineEntry[], pages: BookPage[], isText = false): Request | undefined {
-  if (outline.length > 0) return outlineRequest(outline, isText);
-  return isText ? undefined : printedRequest(pages);
+export function contentsRequest(outline: OutlineEntry[], pages: BookPage[], kind: SourceKind = "pdf"): Request | undefined {
+  if (outline.length > 0) return outlineRequest(outline, isShortText(kind));
+  return hasPages(kind) ? printedRequest(pages) : undefined;
 }
 
 // The titles of notes seldom say that they are Chapters.

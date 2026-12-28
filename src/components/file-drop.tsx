@@ -6,7 +6,7 @@ import { useId, useRef, useState } from "react";
 import type { DragEvent, FormEvent } from "react";
 import { api } from "../../convex/_generated/api";
 import { hasPages, kindOf } from "../../convex/kinds";
-import { isPdf, UNKNOWN_KIND } from "../../convex/pdf";
+import { isArchive, isPdf, NOT_AN_EPUB, UNKNOWN_KIND } from "../../convex/pdf";
 import { MAX_BYTES, textIn } from "../../convex/textFile";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 type SentFile = FunctionArgs<typeof api.projects.create>;
 
-/** A place to drop a PDF or a text, or choose one, or to give the address of a web page. It sends the file or has the page saved, then hands it to `onSent`. */
+/** A place to drop a PDF, an EPUB or a text, or choose one, or to give the address of a web page. It sends the file or has the page saved, then hands it to `onSent`. */
 export function FileDrop({ onSent }: { onSent: (sent: SentFile) => Promise<unknown> }) {
   const uploadUrl = useMutation(api.sources.uploadUrl);
   const field = useId();
@@ -84,14 +84,14 @@ export function FileDrop({ onSent }: { onSent: (sent: SentFile) => Promise<unkno
         <p className="font-medium" role="status">
           {busyWith === "file" ? "Sending the file…" : "Drop a file here"}
         </p>
-        <p className="text-sm text-muted-foreground">A PDF, or a Markdown or text file</p>
+        <p className="text-sm text-muted-foreground">A PDF, an EPUB, or a Markdown or text file</p>
         <Button type="button" disabled={busyWith !== undefined} onClick={() => input.current?.click()}>
           Choose a file
         </Button>
         <input
           ref={input}
           type="file"
-          accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
+          accept=".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain"
           hidden
           onChange={(event) => {
             const { files } = event.target;
@@ -139,7 +139,10 @@ export function FileDrop({ onSent }: { onSent: (sent: SentFile) => Promise<unkno
 
 /** Why the app can't read a file, as far as the page can tell. */
 async function refusalOf(file: File) {
-  if (hasPages(kindOf(file.name))) return isPdf(await file.slice(0, 1024).bytes()) ? undefined : UNKNOWN_KIND;
+  const kind = kindOf(file.name);
+  // The app tells the rest once it has opened it.
+  if (kind === "epub") return isArchive(await file.slice(0, 4).bytes()) ? undefined : NOT_AN_EPUB;
+  if (hasPages(kind)) return isPdf(await file.slice(0, 1024).bytes()) ? undefined : UNKNOWN_KIND;
   // Of a longer one, this is enough to say so.
   const read = textIn(await file.slice(0, MAX_BYTES + 1).bytes());
   return "problem" in read ? read.problem : undefined;

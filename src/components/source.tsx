@@ -19,7 +19,7 @@ import { messageOf } from "@/lib/message-of";
 import { usePanel } from "@/lib/reader";
 import { cn } from "@/lib/utils";
 
-const KIND = { pdf: "PDF", markdown: "Markdown", text: "Text", web: "Web page" };
+const KIND = { pdf: "PDF", markdown: "Markdown", text: "Text", web: "Web page", epub: "EPUB" };
 
 type SourceProps = FunctionReturnType<typeof api.sources.list>[number];
 

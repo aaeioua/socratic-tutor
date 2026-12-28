@@ -1,6 +1,6 @@
 # Sources
 
-The Learner adds a PDF, or a Markdown or text file, by dropping it or choosing it, or a web page by its address. The app reads its text in the background, one Source at a time. The Source's page and the left column show how far it has got, or why the file can't be read. A scan is read by OCR, in English at first, and the Learner can choose other languages for it.
+The Learner adds a PDF, an EPUB, or a Markdown or text file, by dropping it or choosing it, or a web page by its address. The app reads its text in the background, one Source at a time. The Source's page and the left column show how far it has got, or why the file can't be read. A scan is read by OCR, in English at first, and the Learner can choose other languages for it.
 
 ## Sub-features
 
@@ -11,6 +11,7 @@ The Learner adds a PDF, or a Markdown or text file, by dropping it or choosing i
 - `source-refused` says why a file can't be read, and lets the Learner try again or use another file.
 - `source-scan` reads a scan without text by OCR, and again in another language.
 - `source-text` adds a Markdown or text file, whose headings make its Chapters.
+- `source-epub` adds an EPUB, whose own list of contents gives its Chapters, or says why it can't.
 - `source-web` saves the article of a web page, or says why it can't.
 - `source-restart` carries on after Convex is stopped partway.
 - `source-missing` explains an address with no Source.
@@ -18,7 +19,7 @@ The Learner adds a PDF, or a Markdown or text file, by dropping it or choosing i
 ## How to get to it (user POV)
 
 - Choose `Add a Source` in the left column of a Project.
-- Start a Project from a PDF, a text or a web page. See [Projects](projects.md).
+- Start a Project from a PDF, an EPUB, a text or a web page. See [Projects](projects.md).
 - Choose a Source in the left column to see its page. Its link is named with its state, as in `Better 3 pp.`
 
 ## Driving it with verify.mjs
@@ -38,6 +39,8 @@ Preconditions:
 - **Markdown.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Written)"`, `$V wait "Markdown, 2 Chapters"`, `$V proof source-text` and `$V look`. Prints `Groups` and `Rings`. Prints no `Show the pages`. The picture shows a page for the Source that says nothing about pages.
 - **Plain text.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Plain plain)"` and `$V wait "Text, 1 Chapter"`. Without headings it is one Chapter.
 - **Not text.** Run `$V click link "Add a Source"`, `$V choose "$($V notes Bad not-text)"`, `$V wait "This file isn't text"`, `$V choose "$($V notes Bad empty)"` and `$V wait "no text"`. The page gives each reason before anything is sent.
+- **An EPUB.** Run `$V click link "Add a Source"`, `$V choose "$($V epub Modern)"`, `$V wait "EPUB, 2 Chapters"`, `$V proof source-epub` and `$V look`. Prints `Modern`, `Groups` and `Rings`. The picture shows a page for the Source that says nothing about pages.
+- **An EPUB that can't be read.** Run `$V click link "Add a Source"`, `$V choose "$($V epub Locked protected)"`, `$V wait "This book is copy-protected"`, `$V choose "$($V epub Broken damaged)"` and `$V wait "This file is damaged."`. The page gives each reason.
 - **A web page.** This fetches one from Wikipedia. Run `$V fill "Or paste the address of a web page" "https://en.wikipedia.org/wiki/Quotient_group"`, `$V click button "Add the page"`, `$V wait "Web page, 1 Chapter" 60`, `$V proof source-web` and `$V look`. Prints `Quotient group` and `web page`. The picture shows a page for the Source that says nothing about pages of a book.
 - **Not a page to add.** Run `$V click link "Add a Source"`, `$V fill "Or paste the address of a web page" "localhost:3000"`, `$V click button "Add the page"`, `$V wait "home network"`, `$V fill "Or paste the address of a web page" "https://en.wikipedia.org/wiki/No_such_page_at_all"`, `$V click button "Add the page"` and `$V wait "There is no page at this address." 30`. The page gives each reason.
 - **Two files.** Run `$V drop "$($V pdf One)" "$($V pdf Two)"` and `$V wait "Add one file at a time."`. The page says so.

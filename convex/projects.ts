@@ -4,7 +4,8 @@ import { internal } from "./_generated/api";
 import { action, internalQuery, mutation, query } from "./_generated/server";
 import { deleteProject } from "./deletion";
 import { requireOwner, requireProject } from "./owner";
-import { addSource, MAX_NAME_LENGTH, sourceName, sentFile } from "./sources";
+import { MAX_NAME_LENGTH } from "./shortName";
+import { addSource, sourceName, sentFile } from "./sources";
 
 const MAX_LISTED = 1000;
 const COUNTED_AT_ONCE = 1000;
@@ -18,7 +19,9 @@ export const create = mutation({
   handler: async (ctx, sent) => {
     const owner = await requireOwner(ctx);
     const project = await ctx.db.insert("projects", { owner, name: sourceName(sent) });
-    return { project, source: await addSource(ctx, { owner, project, ...sent }) };
+    const source = await addSource(ctx, { owner, project, ...sent });
+    await ctx.db.patch(project, { namedAfter: source });
+    return { project, source };
   },
 });
 
@@ -43,7 +46,7 @@ export const rename = mutation({
   handler: async (ctx, { project, name }) => {
     const owner = await requireOwner(ctx);
     await requireProject(ctx, owner, project);
-    await ctx.db.patch(project, { name: checkedName(name, "Project") });
+    await ctx.db.patch(project, { name: checkedName(name, "Project"), namedAfter: undefined });
     return null;
   },
 });

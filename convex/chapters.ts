@@ -23,7 +23,7 @@ import {
   FINDING_STATES,
 } from "./jobs";
 import { sure } from "./checks";
-import { hasPages } from "./kinds";
+import { hasPages, MOST_BOOK_PAGES } from "./kinds";
 import type { SourceKind } from "./kinds";
 import { requireChapter, requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
@@ -244,6 +244,21 @@ export const book = internalQuery({
     const { source } = await requireAttempt(ctx, args);
     const { file, kind, name } = sure(await ctx.db.get(source));
     return { file, kind, name };
+  },
+});
+
+/** What the own list of contents of a job's EPUB has, in its order. */
+export const listed = internalQuery({
+  args: attempt,
+  returns: v.array(v.object({ level: v.number(), title: v.string(), pageIndex: v.number() })),
+  handler: async (ctx, args) => {
+    const { source } = await requireAttempt(ctx, args);
+    const pages = await ctx.db
+      .query("bookPages")
+      .withIndex("by_source", (q) => q.eq("source", source))
+      .take(MOST_BOOK_PAGES);
+    const entries = pages.flatMap(({ outline }) => outline).toSorted((a, b) => a.n - b.n);
+    return entries.map(({ level, title, piece }) => ({ level, title, pageIndex: piece - 1 }));
   },
 });
 

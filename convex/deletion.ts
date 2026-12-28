@@ -73,7 +73,7 @@ async function halfDeleted({ db }: QueryCtx) {
 /** The Sources that are gone but have records left, found in the same way. Those of a deleted Project may be among them. */
 async function lostSources({ db }: QueryCtx) {
   const gone = new Set<Id<"sources">>();
-  for (const table of ["jobs", "pages", "positions", "passages"] as const) {
+  for (const table of ["jobs", "pages", "positions", "passages", "bookPages"] as const) {
     let last: Id<"sources"> | undefined;
     for (;;) {
       const after = last;
@@ -194,6 +194,7 @@ async function* textOf({ db }: QueryCtx, source: Id<"sources">) {
   yield* db.query("passages").withIndex("by_source", (q) => q.eq("source", source));
   yield* db.query("pages").withIndex("by_source", (q) => q.eq("source", source));
   yield* db.query("positions").withIndex("by_source", (q) => q.eq("source", source));
+  yield* db.query("bookPages").withIndex("by_source", (q) => q.eq("source", source));
 }
 
 /** Everything in a Project but its jobs. What others are found by comes after them. */

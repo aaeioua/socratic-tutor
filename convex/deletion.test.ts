@@ -41,6 +41,8 @@ async function fill(ctx: MutationCtx, name: string) {
   const chapter = await db.insert("chapters", { owner, source, ...numbered, conceptsFound: true });
   await db.insert("pages", { owner, source, n: 1, printed: "1", text: "A group.", status: "read" });
   await db.insert("positions", { owner, source, page: 1, items: [] });
+  const page = await ctx.storage.store(new Blob([`<p>${name}`]));
+  await db.insert("bookPages", { owner, source, first: 1, last: 1, file: page, outline: [] });
   await db.insert("passages", { owner, project, source, page: 1, n: 0, text: "A group." });
   await db.insert("jobs", { owner, project, source, task: { kind: "find_chapters" }, status: "done", attempts: 1 });
   const parts = [{ id: `${name}, part`, text: "what it is" }];

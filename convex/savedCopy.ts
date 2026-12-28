@@ -3,7 +3,9 @@
  * before it shows one, whatever is in the file.
  *
  * A copy's text stands in numbered pieces, `<section data-piece="1">`, which are the "pages" that a Citation gives.
- * Each formula has its LaTeX in `data-latex`, and each heading its plain title in `data-title`.
+ * Each formula has its LaTeX in `data-latex`, and each heading its plain title in `data-title`. In a book, a link to
+ * another place in it has the piece in `data-to`, and after that mostly the number of the place, which is among those in
+ * `data-anchor` there.
  */
 import type { Infer } from "convex/values";
 import { v } from "convex/values";
@@ -48,7 +50,7 @@ export const MATHS_ATTRIBUTES = [
 
 export const TAGS = [...INLINE, ...HOLDERS, ...HEADINGS, ...Object.keys(INSIDE), "hr", "p", "pre", "section", ...MATHS];
 export const ATTRIBUTES = [
-  ..."alt colspan height href rowspan src start width data-latex data-piece data-title".split(" "),
+  ..."alt colspan height href rowspan src start width data-anchor data-latex data-piece data-title data-to".split(" "),
   ...MATHS_ATTRIBUTES,
 ];
 
