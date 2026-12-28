@@ -2,7 +2,7 @@
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { FAKE_MODEL, fakeFetch, sizeOf } from "../tests/fakeModel";
+import { FAKE_MODEL, fakeFetch, finds, judged, sizeOf } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
 import { makePdf } from "../tests/pdf";
 import type { PdfPage } from "../tests/pdf";
@@ -63,6 +63,7 @@ function book({ scans = [], tables = [], plain = [] }: Partial<Record<"scans" | 
   ];
   return makePdf(pages, { scan: scans.map((n) => n - 1), widths, outline });
 }
+const isReading = ({ job }: ModelRequest) => job === "reading" || job === "careful_reading";
 const pageIn = (request: ModelRequest) =>
   Math.round((sizeOf(request.messages[0]!.images![0]!.base64).width * 72) / 150) - 600;
 
@@ -82,6 +83,7 @@ function learnerApp() {
   const t = convexTest(schema);
   const learner = t.withIdentity({ subject: "learner" });
   const asked: number[] = [];
+  const askedStronger: number[] = [];
   const held = new Map<number, () => void>();
   let isHolding = false;
   return {
@@ -107,17 +109,20 @@ function learnerApp() {
     },
     /** The pages that the vision model was asked for, in that order. */
     asked,
+    /** Those of them that the stronger model was asked for. */
+    askedStronger,
     answerWith(read: Reader, others: (request: ModelRequest) => Step[] = noConcepts) {
       const scriptFor = (request: ModelRequest) => {
-        if (request.job !== "reading") return others(request);
+        if (!isReading(request)) return others(request);
         const page = pageIn(request);
         asked.push(page);
+        if (request.job === "careful_reading") askedStronger.push(page);
         return read(page, asked.filter((n) => n === page).length);
       };
       const answer = fakeFetch(scriptFor);
       const gate: typeof fetch = async (url, init) => {
         const request = JSON.parse((init?.body as string | undefined) ?? "{}") as ModelRequest;
-        if (isHolding && request.job === "reading") {
+        if (isHolding && isReading(request)) {
           await new Promise<void>((resolve) => void held.set(pageIn(request), resolve));
         }
         return await answer(url, init);
@@ -152,6 +157,10 @@ function learnerApp() {
       return { ...added, groups: chapters[0]!._id, rings: chapters[1]!._id };
     },
     start: (chapter: Id<"chapters">) => learner.mutation(api.chapters.start, { chapter }),
+    readAgain: (source: Id<"sources">, n: number, stronger = false) =>
+      learner.mutation(api.pages.readAgain, { source, n, stronger }),
+    again: (source: Id<"sources">, n: number) => learner.query(api.pages.again, { source, n }),
+    text: (source: Id<"sources">, n: number, words?: string) => learner.query(api.pages.text, { source, n, words }),
     reading: (source: Id<"sources">) => learner.query(api.pages.reading, { source }),
     state: (source: Id<"sources">, n: number) => learner.query(api.pages.state, { source, n }),
     /** Goes on until so many of the pages have been read. */
@@ -612,13 +621,357 @@ test("the Concepts are looked for in the best text there is, and a kept reply st
   expect(found.map(({ quotes }) => quotes[0]!.page)).toEqual([11, 12]);
 });
 
-test("another owner can see nothing of a Source's pages, nor move them", async () => {
+/** What the stronger model makes of a page. */
+const readBetter = (n: number) => `${readWell(n)}\nIt was read again.`;
+
+test("a page that may have errors is read again with the stronger model, and the old text stays until then", async () => {
+  const app = learnerApp();
+  const { source, groups } = await app.withBook();
+  app.answerWith((page) => [page === 2 ? refusal : readWell(page)]);
+  await app.start(groups);
+  await app.finished(source);
+  const before = await app.text(source, 2);
+  expect(await app.again(source, 2)).toBe("can");
+  app.asked.length = 0;
+  app.answerWith((page) => [readBetter(page)]);
+  app.hold();
+
+  await app.readAgain(source, 2, true);
+  await app.inProgress(2);
+  expect(await app.again(source, 2)).toBe("reading");
+  expect(await app.text(source, 2)).toEqual(before);
+  expect(await app.reading(source)).toEqual({
+    progress: { read: 0, of: 1, isAgain: true },
+    mayHaveErrors: [{ n: 2, printed: "2", again: "reading" }],
+  });
+  app.answer();
+  expect(await app.finished(source)).toEqual({ progress: null, mayHaveErrors: [] });
+
+  expect(app.askedStronger).toEqual([2]);
+  expect(await app.text(source, 2)).toMatchObject({ state: "read", text: readBetter(2) });
+  const { vision, passages } = await app.saved(source, 2);
+  expect(vision?.model).toBe(FAKE_MODEL);
+  expect(passages).toEqual([readBetter(2).replaceAll(/\s+/g, " ")]);
+});
+
+test("a page is read again before all others, and pressing twice doesn't read it twice", async () => {
+  const app = learnerApp();
+  const { source, groups } = await app.withBook(book({ plain: [12] }));
+  app.answerWith(well);
+  app.hold();
+  await app.start(groups);
+  await app.inProgress(1, 2, 3, 4, 5);
+
+  // One that the app wouldn't choose, in a Chapter that isn't started.
+  await app.readAgain(source, 12);
+  expect(await app.again(source, 12)).toBe("waiting");
+  app.answer(1);
+  await app.inProgress(2, 3, 4, 5, 12);
+  await app.readAgain(source, 12);
+  await app.readAgain(source, 12);
+  app.answer();
+  await app.finished(source);
+
+  expect(app.asked.filter((n) => n === 12)).toHaveLength(1);
+  expect(app.askedStronger).toEqual([]);
+  expect(await app.text(source, 12)).toMatchObject({ state: "read", text: readWell(12) });
+  // Later, it can be read once more.
+  await app.readAgain(source, 12, true);
+  await app.finished(source);
+  expect(app.askedStronger).toEqual([12]);
+});
+
+test("the model chosen last reads a page that is still to be read, or is being read by the other", async () => {
+  const app = learnerApp();
+  const { source, groups } = await app.withBook();
+  app.answerWith(well);
+  app.hold();
+  await app.start(groups);
+  await app.inProgress(1, 2, 3, 4, 5);
+
+  await app.readAgain(source, 1, true);
+  await app.readAgain(source, 9, true);
+  app.answer();
+  await app.finished(source);
+
+  expect(app.askedStronger.toSorted(byNumber)).toEqual([1, 9]);
+  expect(app.asked.filter((n) => n === 9)).toHaveLength(1);
+});
+
+test("a started Chapter is read again: the pages that the app chose, and any that were read before", async () => {
+  const app = learnerApp();
+  const { source, groups, rings } = await app.withBook(book({ plain: [2, 3, 4, 5, 6] }));
+  app.answerWith(well);
+  await app.readAgain(source, 3);
+  await app.finished(source);
+  await expect(app.learner.mutation(api.chapters.readAgain, { chapter: groups, stronger: true })).rejects.toMatchObject({
+    data: { code: "NOT_STARTED" },
+  });
+  await app.start(groups);
+  await app.until(() => app.reading(source), ({ progress }) => progress !== null);
+  await app.finished(source);
+  await app.start(rings);
+  await app.until(() => app.reading(source), ({ progress }) => progress !== null);
+  await app.finished(source);
+  expect(await app.learner.query(api.chapters.toReadAgain, { chapter: groups })).toEqual({ pages: 5, isMost: false });
+  app.answerWith((page) => [readBetter(page)]);
+  app.hold();
+
+  const readAgain = () => app.learner.mutation(api.chapters.readAgain, { chapter: groups, stronger: true });
+  await readAgain();
+  await readAgain();
+  await app.inProgress(1, 3, 7, 8, 9);
+  expect(await app.reading(source)).toEqual({ progress: { read: 0, of: 5, isAgain: true }, mayHaveErrors: [] });
+  expect(await app.text(source, 8)).toMatchObject({ state: "read", text: readWell(8) });
+  app.answer(1);
+  await app.inProgress(3, 7, 8, 9);
+  await readAgain();
+  await app.inProgress(3, 7, 8, 9);
+  app.answer();
+  await app.finished(source);
+  expect(app.askedStronger.toSorted(byNumber)).toEqual([1, 3, 7, 8, 9]);
+  expect(await app.text(source, 3)).toMatchObject({ text: readBetter(3) });
+  expect(await app.text(source, 10)).toMatchObject({ text: readWell(10) });
+});
+
+test("a Chapter whose pages the app never chose has them chosen first", async () => {
+  const app = learnerApp();
+  const { source, groups } = await app.withBook(book({ plain: [1, 2, 3, 4, 5, 6] }));
+  app.answerWith(well);
+  await app.readAgain(source, 2);
+  await app.finished(source);
+  // As in the sample, which comes with its Chapters started.
+  await app.start(groups);
+  await app.t.run(async ({ db }) => {
+    for (const { _id, task } of await db.query("jobs").collect()) if (task.kind === "choose_pages") await db.delete(_id);
+  });
+  expect(await app.learner.query(api.chapters.toReadAgain, { chapter: groups })).toEqual({ pages: 9, isMost: true });
+
+  await app.learner.mutation(api.chapters.readAgain, { chapter: groups, stronger: true });
+  await app.until(() => app.reading(source), ({ progress }) => progress !== null);
+  await app.finished(source);
+
+  expect(app.askedStronger.toSorted(byNumber)).toEqual([2, 7, 8, 9]);
+});
+
+test("if a page is read badly twice again, its text stays, and only one that was never read well is marked", async () => {
+  const app = learnerApp();
+  const { source, groups } = await app.withBook();
+  app.answerWith((page) => [page === 2 ? refusal : readWell(page)]);
+  await app.start(groups);
+  await app.finished(source);
+  const before = [await app.saved(source, 1), await app.saved(source, 2)];
+  app.asked.length = 0;
+  app.answerWith(() => [refusal]);
+
+  await app.readAgain(source, 1, true);
+  await app.readAgain(source, 2, true);
+  expect((await app.finished(source)).mayHaveErrors).toEqual([{ n: 2, printed: "2", again: "failed" }]);
+
+  expect(app.asked.toSorted(byNumber)).toEqual([1, 1, 2, 2]);
+  expect([await app.saved(source, 1), await app.saved(source, 2)]).toEqual(before);
+  expect(await app.text(source, 1)).toMatchObject({ state: "read", text: readWell(1) });
+  expect(await app.again(source, 1)).toBe("failed");
+  // It can be tried once more, and the bad readings before don't count.
+  app.answerWith((page, time) => [time === 3 ? refusal : readBetter(page)]);
+  await app.readAgain(source, 2, true);
+  expect(await app.finished(source)).toEqual({ progress: null, mayHaveErrors: [] });
+  expect(await app.text(source, 2)).toMatchObject({ state: "read", text: readBetter(2) });
+});
+
+test("after a restart, a page is still read again with the model that was chosen", async () => {
+  const app = learnerApp();
+  const { source, groups } = await app.withBook();
+  app.answerWith(well);
+  await app.start(groups);
+  await app.finished(source);
+  app.answerWith((page) => [readBetter(page)]);
+  app.hold();
+  await app.readAgain(source, 4, true);
+  await app.inProgress(4);
+
+  await app.restart();
+  app.answer();
+  app.askedStronger.length = 0;
+  await app.finished(source);
+
+  expect(app.askedStronger).toEqual([4]);
+  expect(await app.text(source, 4)).toMatchObject({ text: readBetter(4) });
+});
+
+test("reading again waits for the allowance, and a message goes ahead of it", async () => {
+  const app = learnerApp();
+  const { project, source, groups } = await app.withBook();
+  app.answerWith(well);
+  await app.start(groups);
+  await app.finished(source);
+  const problem = { message: "Your Claude allowance is used up.", until: Date.now() + 60 * 60_000 };
+  app.answerWith(() => [problem], ({ job }) => (job === "tutoring" ? [100_000, "Go on."] : noConcepts()));
+  await app.readAgain(source, 4, true);
+  await app.until(() => app.reading(source), (reading) => reading.problem !== undefined);
+  expect(await app.reading(source)).toMatchObject({ progress: { read: 0, of: 1 }, problem });
+  // Pressing again doesn't end the wait, also with the other model.
+  app.asked.length = 0;
+  await app.readAgain(source, 4);
+  await app.readAgain(source, 5, true);
+  await app.wait(30 * 60);
+  expect(app.asked).toEqual([]);
+
+  app.answerWith(well, ({ job }) => (job === "tutoring" ? [100_000, "Go on."] : noConcepts()));
+  await app.wait(29 * 60);
+  const thread = await app.learner.mutation(api.threads.start, { project, text: "What is a coset?" });
+  await app.wait(90);
+  expect(app.asked).toEqual([]);
+  await app.learner.mutation(api.messages.stop, { thread });
+  await app.finished(source);
+  expect(app.asked.toSorted(byNumber)).toEqual([4, 5]);
+});
+
+test("a quote that is only in the new text gets its page, and nothing else on the map changes", async () => {
+  const app = learnerApp();
+  const { project, source, rings } = await app.withBook();
+  const concept = (id: string, quote: string, page: number) => ({ id, name: `Idea ${id}`, shows: "Can say it.", section: "s3", pages: [page], quote });
+  const concepts = [concept("c1", "Page 10 begins", 10), concept("c2", "It was read again", 11), concept("c3", "Page 12 begins", 12)];
+  const others = ({ messages }: ModelRequest): Step[] =>
+    messages[0]!.text.startsWith("Split each Concept")
+      ? [JSON.stringify({ concepts: concepts.map(({ id }) => ({ id, parts: ["one", "two"] })) })]
+      : [JSON.stringify({ concepts, links: [{ from: "c1", to: "c2", why: "Built on it.", quote: "words", strength: "must" }] })];
+  app.answerWith(well, others);
+  const thread = await app.start(rings);
+  await app.until(() => app.learner.query(api.concepts.progress, { thread }), (progress) => progress?.state === "found");
+  await app.finished(source);
+  const map = () => app.learner.query(api.concepts.list, { project });
+  const saved = () => app.t.run((ctx) => ctx.db.query("concepts").collect());
+  const [mapBefore, before] = [await map(), await saved()];
+  const pageOf = (all: typeof before, name: string) => all.find((one) => one.name === name)!.quotes[0]!.page;
+  expect(pageOf(before, "Idea c2")).toBeUndefined();
+
+  app.answerWith((page) => [page === 11 ? readBetter(11) : readWell(page).replace("Page 12 begins", "Page 12 starts")]);
+  await app.readAgain(source, 11, true);
+  await app.readAgain(source, 12, true);
+  await app.finished(source);
+
+  const after = await saved();
+  expect(["Idea c1", "Idea c2", "Idea c3"].map((name) => pageOf(after, name))).toEqual([10, 11, 12]);
+  expect(await map()).toEqual(mapBefore);
+  const withoutPage = (all: typeof before) => all.map((one) => ({ ...one, quotes: one.quotes.map(({ page: _, ...quote }) => quote) }));
+  expect(withoutPage(after)).toEqual(withoutPage(before));
+});
+
+test("a quote found again while a match is undone is there once when the match is back", async () => {
+  const app = learnerApp();
+  const { project, source, groups, rings } = await app.withBook();
+  let isMatching = false;
+  const about = { shows: "Can say it.", section: "s1" };
+  const idea = { ...about, id: "c1", name: "Coset", pages: [1], quote: "Page 1 begins" };
+  const match = { ...about, id: "m1", pages: [11], quote: "It was read again" };
+  const others = ({ messages: [asked] }: ModelRequest): Step[] => {
+    if (asked!.text.startsWith("Split each Concept")) return [JSON.stringify({ concepts: [{ id: "c1", parts: ["one", "two"] }] })];
+    if (asked!.text.includes('Return {"name":')) return [JSON.stringify({ name: "Other", shows: "Can say it.", parts: ["three", "four"] })];
+    return [JSON.stringify(isMatching ? { matched: [match], concepts: [], links: [] } : { matched: [], concepts: [idea], links: [] })];
+  };
+  app.answerWith(well, others);
+  const isFound = async (chapter: Id<"chapters">) => {
+    const thread = await app.start(chapter);
+    await app.until(() => app.learner.query(api.concepts.progress, { thread }), (progress) => progress?.state === "found");
+    await app.finished(source);
+  };
+  await isFound(groups);
+  isMatching = true;
+  await isFound(rings);
+  const concept = (await app.learner.query(api.concepts.list, { project }))[0]!._id;
+  const quotes = async () => (await app.t.run((ctx) => ctx.db.get(concept)))!.quotes.map(({ page, words }) => [words, page]);
+  expect(await quotes()).toEqual([["Page 1 begins", 1], ["It was read again", undefined]]);
+
+  await app.learner.action(api.unmatchStep.notTheSame, { concept, chapter: rings });
+  app.answerWith((page) => [readBetter(page)]);
+  await app.readAgain(source, 11, true);
+  await app.finished(source);
+  const { lastEdit } = await app.learner.query(api.learnerModel.get, { concept });
+  await app.learner.mutation(api.conceptEdits.undo, { concept, edit: lastEdit!._id });
+
+  expect(await quotes()).toEqual([["Page 1 begins", 1], ["It was read again", 11]]);
+});
+
+test("an old Citation opens the page that was read again, at its words if they are still there", async () => {
   const app = learnerApp();
   const { source } = await app.withBook();
+  app.answerWith((page) => [readBetter(page)]);
+  await app.readAgain(source, 3);
+  await app.finished(source);
+  expect((await app.text(source, 3, "It was read again"))?.cited?.words).toBe("It was read again");
+
+  app.answerWith(well);
+  await app.readAgain(source, 3);
+  await app.finished(source);
+
+  expect(await app.text(source, 3, "It was read again")).toMatchObject({ text: readWell(3), cited: null });
+  const words = "Every subgroup has a number of cosets";
+  expect((await app.text(source, 3, words))?.cited?.words).toBe(words);
+});
+
+test("a Citation still counts whose words the tutor was given before the page was read again", async () => {
+  const app = learnerApp();
+  const { project, source } = await app.withBook();
+  const reply = 'It has cosets [p. 3 "It was read again"].';
+  let hasLookedUp = false;
+  const others = ({ job }: ModelRequest): Step[] => {
+    if (job !== "tutoring") return noConcepts();
+    if (hasLookedUp) return [judged("asks_fact"), reply];
+    hasLookedUp = true;
+    return [finds({ pages: ["3"] })];
+  };
+  app.answerWith((page) => [readBetter(page)], others);
+  await app.readAgain(source, 3);
+  await app.finished(source);
+  const thread = await app.learner.mutation(api.threads.start, { project, text: "What is on page 3?" });
+  const replies = async () => {
+    const { page } = await app.learner.query(api.messages.list, { thread, paginationOpts: { numItems: 10, cursor: null } });
+    return page.filter(({ role, status }) => role === "tutor" && status === "complete");
+  };
+  await app.until(replies, (all) => all.length === 1);
+
+  app.answerWith(well, others);
+  for (const _ of ["once", "twice"]) {
+    await app.readAgain(source, 3);
+    await app.finished(source);
+  }
+  await app.learner.mutation(api.messages.send, { thread, text: "Again?" });
+  await app.until(replies, (all) => all.length === 2);
+
+  for (const { citations } of await replies()) expect(citations).toMatchObject([{ page: 3, found: true }]);
+});
+
+test("a page that a search leaves out stays out when it is read again", async () => {
+  const app = learnerApp();
+  app.answerWith(well, () => [JSON.stringify({ entries: [{ n: 0, kind: "chapter" }, { n: 1, kind: "index" }] })]);
+  const file = await app.t.run((ctx) => ctx.storage.store(new Blob([book()])));
+  const { source } = await app.learner.mutation(api.projects.create, { file, fileName: "Algebra.pdf" });
+  await app.until(() => app.learner.query(api.chapters.list, { source }), ({ state }) => state === "found");
+  expect((await app.saved(source, 11)).passages).toEqual([]);
+
+  for (const n of [9, 11]) {
+    await app.readAgain(source, n);
+    await app.finished(source);
+  }
+
+  expect((await app.saved(source, 11)).vision?.text).toBe(readWell(11));
+  expect((await app.saved(source, 11)).passages).toEqual([]);
+  expect((await app.saved(source, 9)).passages).toHaveLength(1);
+});
+
+test("another owner can see nothing of a Source's pages, nor move them", async () => {
+  const app = learnerApp();
+  const { source, groups } = await app.withBook();
   const other = app.t.withIdentity({ subject: "other" });
 
   const refused = { data: { code: "NO_SOURCE" } };
   await expect(other.query(api.pages.reading, { source })).rejects.toMatchObject(refused);
   await expect(other.query(api.pages.state, { source, n: 1 })).rejects.toMatchObject(refused);
   await expect(other.mutation(api.pages.opened, { source, n: 1 })).rejects.toMatchObject(refused);
+  await expect(other.query(api.pages.again, { source, n: 1 })).rejects.toMatchObject(refused);
+  await expect(other.mutation(api.pages.readAgain, { source, n: 1, stronger: false })).rejects.toMatchObject(refused);
+  const noChapter = { data: { code: "NO_CHAPTER" } };
+  await expect(other.query(api.chapters.toReadAgain, { chapter: groups })).rejects.toMatchObject(noChapter);
+  await expect(other.mutation(api.chapters.readAgain, { chapter: groups, stronger: false })).rejects.toMatchObject(noChapter);
 });

@@ -113,6 +113,7 @@ function usual({ job, messages }: ModelRequest): Step[] {
   const { text, images } = messages.at(-1)!;
   if (job === "photos") return photosRead(images!.map(({ base64 }) => base64));
   if (job === "reading") return transcribed(images![0]!.base64);
+  if (job === "careful_reading") return [2000, "A formula, $x^2 + y^2 = z^2$, which the stronger model has read."];
   if (job === "concept_map") return mapped(text);
   return [judged("other"), ...(job === "tutoring" ? ["Go on."] : [])];
 }
@@ -136,7 +137,7 @@ export function asks(part: number, question: string, expects = "The right answer
   return `\n<asked part="${part}">${JSON.stringify({ question, expects })}</asked>`;
 }
 
-/** Reads any page in two seconds, but refuses one that is wider than it is high. */
+/** Reads any page in two seconds, but refuses one that is wider than it is high. The stronger model reads those too. */
 function transcribed(picture: string): Step[] {
   const { width, height } = sizeOf(picture);
   return [2000, width > height ? "I can't transcribe this page." : "A formula, $x^2 + y^2 = z^2$, and some words around it."];

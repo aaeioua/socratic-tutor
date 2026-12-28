@@ -457,7 +457,11 @@ async function matchAgain(ctx: MutationCtx, concept: Doc<"concepts">, change: Ex
   await refuseChanged(ctx, other, "This");
   // One of their Sources can have been removed since.
   const before = [];
-  for (const quote of change.quotes) if (await ctx.db.get(quote.source)) before.push(quote);
+  const now = [...concept.quotes, ...other.quotes];
+  for (const quote of change.quotes) {
+    // Its page may have been read again since, and the words found on another.
+    if (await ctx.db.get(quote.source)) before.push(now.find((one) => isSameQuote(one, quote)) ?? quote);
+  }
   const own = [...before, ...without(concept.quotes, before)];
   const quotes = [...own, ...without(other.quotes, own)];
   const from = concept.taughtFrom === change.taughtFrom.to ? change.taughtFrom.from : concept.taughtFrom;
@@ -540,6 +544,11 @@ async function takeThreadsApart(ctx: MutationCtx, concept: Doc<"concepts">) {
       if (!last || !isUnfinished(last)) await saveApart(ctx, thread);
     }
   }
+}
+
+/** Whether two quotes are the same, wherever the words were found. */
+function isSameQuote(a: Doc<"concepts">["quotes"][number], b: Doc<"concepts">["quotes"][number]) {
+  return a.chapter === b.chapter && a.words === b.words && a.pages.join() === b.pages.join();
 }
 
 /** The first list without what is in the second, each as often as it is there. */

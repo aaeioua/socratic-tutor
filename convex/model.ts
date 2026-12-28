@@ -10,10 +10,10 @@ import type { access, problem } from "./schema";
 export type ModelRequest = {
   // Which model does a job, and how, is decided behind the address.
   // "concept_map" covers all that builds the Concept Map, from finding the Chapters on.
-  // "reading" is for pictures of pages.
+  // "reading" is for pictures of pages, and "careful_reading" for those that the Learner has read by a stronger model.
   // "photos" is for reading those of the Learner's handwriting. With "tutoring", they go with their messages.
   // "judging" is for a message whose reply doesn't say how it was judged.
-  job: "tutoring" | "judging" | "concept_map" | "reading" | "photos";
+  job: "tutoring" | "judging" | "concept_map" | "reading" | "careful_reading" | "photos";
   system: string;
   // The Thread so far, ending with the message to answer. Other jobs have one message.
   messages: ModelMessage[];
@@ -129,7 +129,7 @@ export type WholeRequest = { system: string; text: string; images?: Image[] };
 
 /** Asks for a reply that is only of use when it is whole. */
 export async function askForWhole(
-  job: "judging" | "concept_map" | "reading" | "photos",
+  job: Exclude<ModelRequest["job"], "tutoring">,
   request: WholeRequest,
   signal: AbortSignal,
 ): Promise<WholeReply | NoReply> {

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ProblemText } from "@/components/problem";
+import { ReadChapterAgain } from "@/components/read-again";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
@@ -51,6 +52,7 @@ function EntryList({ entries, settled }: { entries: Found["chapters"]; settled?:
         <li key={entry._id} className="flex items-center gap-4 py-2.5">
           <span className="min-w-0 flex-1">{entry.title}</span> <PageRange {...entry} />
           {settled && <StartChapter {...entry} />}
+          {settled && entry.isStarted && <ReadChapterAgain {...entry} />}
         </li>
       ))}
     </ul>

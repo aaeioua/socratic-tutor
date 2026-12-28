@@ -31,6 +31,8 @@ const RESUMED_AT_ONCE = 100;
 const MAX_UNFINISHED = 1000;
 // A page takes a model about 10 seconds. Each runs a Claude Code of its own.
 const PAGES_AT_ONCE = 5;
+// Of one Source.
+export const MAX_PAGES = 5000;
 
 /** One try at a job. A try that was given up can't save anything any more. */
 export const attempt = v.object({ job: v.id("jobs"), attempt: v.number() });
@@ -58,6 +60,61 @@ export async function addPages(ctx: MutationCtx, ofSource: OfSource, chapter: Id
   await startNext(ctx, "read_page");
 }
 
+/**
+ * Has pages read by the vision model whether or not they were before, for the Learner. One that still waits or
+ * is being read isn't read twice, but the model asked for last is the one that reads it. While some of a
+ * Chapter are still to be read again, asking for it once more doesn't start over with those that are done.
+ */
+export async function readPagesAgain(
+  ctx: MutationCtx,
+  ofSource: OfSource,
+  pages: number[],
+  { stronger, goFirst = false }: { stronger: boolean; goFirst?: boolean },
+) {
+  for (const job of await unexplained(ctx)) await resumeJob(ctx, job);
+  const againAt = Date.now();
+  const first = goFirst && { openedAt: againAt };
+  const by = { stronger: stronger ? (true as const) : undefined };
+  const jobs = await Promise.all(pages.map((page) => pageJob(ctx, ofSource.source, page)));
+  const askedAt = (job: Doc<"jobs"> | null) => (job?.task.kind === "read_page" ? job.task.againAt : undefined);
+  const underWay = new Set(jobs.filter((job) => job && !isOver(job)).map(askedAt));
+  underWay.delete(undefined);
+  for (const [i, page] of pages.entries()) {
+    const job = jobs[i];
+    if (!job || isOver(job)) {
+      if (job?.task.kind === "read_page" && underWay.has(job.task.againAt) && job.task.stronger === by.stronger) continue;
+      // A new one, so that nothing of the last reading counts against it.
+      if (job) await ctx.db.delete(job._id);
+      const task = { kind: "read_page" as const, page, againAt, ...by };
+      await ctx.db.insert("jobs", { ...ofSource, task, status: "waiting", attempts: 0, ...first });
+      continue;
+    }
+    await ctx.db.patch(job._id, { ...first });
+    if (job.task.kind !== "read_page" || job.task.stronger === by.stronger) continue;
+    if (job.status === "running" && job.run) await cancelRun(ctx, job.run);
+    await ctx.db.patch(job._id, {
+      task: { ...job.task, ...by },
+      // If no model can answer, this one can't either.
+      status: job.status === "paused" ? "paused" : "waiting",
+      misread: undefined,
+      broken: undefined,
+      othersAnswered: undefined,
+    });
+  }
+  await startNext(ctx, "read_page");
+}
+
+/** The pages from one to another that the vision model was given to read. */
+export async function pagesWithJob(ctx: QueryCtx, source: Id<"sources">, first: number, last: number) {
+  const jobs = await ctx.db
+    .query("jobs")
+    .withIndex("by_source", (q) =>
+      q.eq("source", source).eq("task.kind", "read_page").gte("task.page", first).lte("task.page", last),
+    )
+    .take(MAX_PAGES);
+  return jobs.flatMap(({ task }) => (task.kind === "read_page" ? [task.page] : []));
+}
+
 /** The job that reads a page, if the page was chosen for it. */
 export function pageJob(ctx: QueryCtx, source: Id<"sources">, page: number) {
   return ctx.db
@@ -76,9 +133,18 @@ export function latestJob(ctx: QueryCtx, source: Id<"sources">, kind: Kind) {
 
 /** The job that finds a Chapter's Concepts, if it was ever started. */
 export function conceptsJob(ctx: QueryCtx, chapter: Id<"chapters">) {
+  return latestOfChapter(ctx, chapter, "find_concepts");
+}
+
+/** The job that chooses which of a Chapter's pages the vision model reads. The sample's Chapters never had one. */
+export function choiceJob(ctx: QueryCtx, chapter: Id<"chapters">) {
+  return latestOfChapter(ctx, chapter, "choose_pages");
+}
+
+function latestOfChapter(ctx: QueryCtx, chapter: Id<"chapters">, kind: Kind) {
   return ctx.db
     .query("jobs")
-    .withIndex("by_chapter", (q) => q.eq("task.chapter", chapter).eq("task.kind", "find_concepts"))
+    .withIndex("by_chapter", (q) => q.eq("task.chapter", chapter).eq("task.kind", kind))
     .order("desc")
     .first();
 }
@@ -109,7 +175,7 @@ export const goesOn = internalQuery({
 export async function askForJob(
   ctx: ActionCtx,
   attempt: Attempt,
-  job: "concept_map" | "reading",
+  job: "concept_map" | "reading" | "careful_reading",
   request: WholeRequest,
 ) {
   const stop = new AbortController();
@@ -152,13 +218,19 @@ export function isWaiting(job: Doc<"jobs"> | null) {
   return job?.status === "waiting" || job?.status === "paused";
 }
 
-/** The Learner has only LiteParse's text of this page, and is told so. */
+/** Whether a job is done, or was given up. */
+export function isOver({ status }: Doc<"jobs">) {
+  return status === "done" || status === "failed";
+}
+
+/** If the Learner has only LiteParse's text of this page, they are told so. Text from an earlier reading is still good. */
 async function markPage(ctx: MutationCtx, source: Id<"sources">, n: number) {
   const page = await ctx.db
     .query("pages")
     .withIndex("by_source", (q) => q.eq("source", source).eq("n", n))
     .unique();
-  await ctx.db.patch(sure(page)._id, { status: "may_have_errors" });
+  const { _id, vision } = sure(page);
+  if (!vision) await ctx.db.patch(_id, { status: "may_have_errors" });
 }
 
 /**

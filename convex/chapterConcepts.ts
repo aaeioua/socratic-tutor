@@ -239,6 +239,12 @@ function placesOf(words: string, pages: BookPage[]) {
   return places.length > 0 ? places : placesIn(words, pages.map(asParsed));
 }
 
+/** The page that these words begin on. As when a Chapter's Concepts are found, one that the Concept was said to be on comes first. */
+export function pageWith(words: string, pages: BookPage[], listed: number[]) {
+  const found = placesOf(words, pages).map(({ page }) => page.n);
+  return found.find((n) => listed.includes(n)) ?? found[0];
+}
+
 /** They may run on to the next page. Line breaks, marks and case don't count. */
 function placesIn(words: string, pages: BookPage[]) {
   const wanted = plainLetters(words);

@@ -4,6 +4,7 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ProblemText } from "@/components/problem";
+import { ReadPageAgain } from "@/components/read-again";
 import { Button } from "@/components/ui/button";
 import { counted } from "@/lib/counted";
 import { usePanel } from "@/lib/reader";
@@ -17,11 +18,13 @@ export function PageReading({ progress, problem }: Reading) {
     <div role="status" className="mb-6 rounded-lg border p-4">
       {problem ? (
         <p>
-          Some pages with maths, tables or figures haven&apos;t been read closely.{" "}
+          {progress?.isAgain
+            ? "Some pages haven't been read again yet."
+            : "Some pages with maths, tables or figures haven't been read closely."}{" "}
           <ProblemText {...problem} />
         </p>
       ) : (
-        <p>Reading the pages with maths, tables or figures closely…</p>
+        <p>{progress?.isAgain ? "Reading pages again…" : "Reading the pages with maths, tables or figures closely…"}</p>
       )}
       {progress && (
         <>
@@ -51,12 +54,18 @@ export function PagesWithErrors(props: { source: Id<"sources">; pages: Reading["
       <p className="mt-1 text-sm text-muted-foreground">
         The app couldn&apos;t read these well. Check what the tutor says about them in the book.
       </p>
-      <ul className="mt-3 flex flex-wrap gap-2">
-        {props.pages.map(({ n, printed }) => (
-          <li key={n}>
+      <ul className="mt-3 divide-y">
+        {props.pages.map(({ n, printed, again }) => (
+          <li key={n} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <Button variant="outline" size="sm" onClick={() => openBook(props.source, n)}>
               p. {printed}
             </Button>
+            {again && (
+              <span className="text-sm text-muted-foreground">
+                {again === "failed" ? "Read again, but not well." : "Being read again…"}
+              </span>
+            )}
+            {(!again || again === "failed") && <ReadPageAgain source={props.source} n={n} printed={printed} />}
           </li>
         ))}
       </ul>

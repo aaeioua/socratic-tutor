@@ -17,6 +17,7 @@ const JOBS = {
   photos: { model: "claude-sonnet-5-6", effort: "high" },
   // With less, it got a table wrong and wrote remarks of its own into the page.
   reading: { model: "claude-haiku-5-5", effort: "high" },
+  careful_reading: { model: "claude-sonnet-5-6", effort: "high" },
 } satisfies Record<ModelRequest["job"], Pick<Options, "model" | "effort">>;
 
 // Claude Code reads the folder it runs in, so it gets an empty one.

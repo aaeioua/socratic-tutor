@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
@@ -7,31 +7,37 @@ import {
   attempt,
   endJob,
   endMisread,
+  isOver,
   isWaiting,
   latestJob,
+  MAX_PAGES,
   pageAnswered,
   pageJob,
+  pagesWithJob,
   pausePages,
   problemOf,
   putPageOff,
   readFirst,
+  readPagesAgain,
   requireAttempt,
   whyPagesWait,
 } from "./jobs";
 import { sure } from "./checks";
+import { findQuotesAgain } from "./concepts";
 import { piecesWith } from "./highlight";
 import type { Attempt } from "./jobs";
 import { requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
 import { quoteOf } from "./quote";
 import schema, { problem } from "./schema";
+import { passagesIn } from "./passages";
 import { savePassages } from "./sourceText";
 
-// Of one Source.
-const MAX_PAGES = 5000;
 // Of one page.
 const MAX_PASSAGES = 100;
 const MAX_POSITIONS = 20;
+// Of one page, from before it was read again.
+const MAX_EARLIER = 3;
 // On each side of a page that is read. Their words tell its real words from junk.
 const PAGES_AROUND = 20;
 
@@ -154,6 +160,46 @@ export const opened = mutation({
   },
 });
 
+/** How a reading goes that the Learner asked for, or that it was given up after two bad ones, and the text stayed. */
+const rereading = v.union(v.literal("waiting"), v.literal("reading"), v.literal("failed"));
+
+function rereadingOf(job: Doc<"jobs"> | null | undefined): (typeof rereading)["type"] | undefined {
+  if (job?.task.kind !== "read_page" || job.task.againAt === undefined) return undefined;
+  if (isWaiting(job)) return "waiting";
+  if (job.status === "running") return "reading";
+  return job.status === "failed" ? "failed" : undefined;
+}
+
+/**
+ * Whether the Learner can have a page read again, or how that goes. Null if they can't: its text isn't
+ * there yet, or the vision model is still to read it for the first time.
+ */
+export const again = query({
+  args: { source: v.id("sources"), n: v.number() },
+  returns: v.union(v.null(), v.literal("can"), rereading),
+  handler: async (ctx, { source, n }) => {
+    const owner = await requireOwner(ctx);
+    if ((await requireSource(ctx, owner, source)).status !== "ready" || !(await pageOf(ctx, source, n))) return null;
+    const job = await pageJob(ctx, source, n);
+    return rereadingOf(job) ?? (job && !isOver(job) ? null : "can");
+  },
+});
+
+/** Has the vision model read a page before all others, also one that it never read. The text that there is stays until then. */
+export const readAgain = mutation({
+  args: { source: v.id("sources"), n: v.number(), stronger: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { source, n, stronger }) => {
+    const owner = await requireOwner(ctx);
+    const { project, status } = await requireSource(ctx, owner, source);
+    if (status !== "ready" || !(await pageOf(ctx, source, n))) {
+      throw new ConvexError({ code: "NOT_READ", message: "This page's text hasn't been read yet." });
+    }
+    await readPagesAgain(ctx, { owner, project, source }, [n], { stronger, goFirst: true });
+    return null;
+  },
+});
+
 /**
  * How many pages of a Source's started Chapters the vision model has read, until
  * it is done with all of them, why it isn't reading if it can't, and the pages
@@ -162,9 +208,13 @@ export const opened = mutation({
 export const reading = query({
   args: { source: v.id("sources") },
   returns: v.object({
-    progress: v.union(v.null(), v.object({ read: v.number(), of: v.number() })),
+    progress: v.union(
+      v.null(),
+      // Whether all of them are read because the Learner asked for it.
+      v.object({ read: v.number(), of: v.number(), isAgain: v.optional(v.literal(true)) }),
+    ),
     problem: v.optional(problem),
-    mayHaveErrors: v.array(v.object({ n: v.number(), printed: v.string() })),
+    mayHaveErrors: v.array(v.object({ n: v.number(), printed: v.string(), again: v.optional(rereading) })),
   }),
   handler: async (ctx, { source }) => {
     const owner = await requireOwner(ctx);
@@ -173,25 +223,23 @@ export const reading = query({
       .query("jobs")
       .withIndex("by_source", (q) => q.eq("source", source).eq("task.kind", "read_page"))
       .take(MAX_PAGES);
-    // A Chapter that was done before another was started doesn't count again.
-    const byChapter = Map.groupBy(jobs, ({ task }) => (task.kind === "read_page" ? task.chapter : undefined));
-    const current = [...byChapter.values()].filter((some) => !some.every(isOver)).flat();
+    const jobOf = new Map(jobs.map((job) => [job.task.kind === "read_page" ? job.task.page : undefined, job]));
+    // What was done before another Chapter was started, or before the Learner had more read again, doesn't count again.
+    const together = Map.groupBy(jobs, ({ task }) => (task.kind === "read_page" ? (task.againAt ?? task.chapter) : undefined));
+    const current = [...together.values()].filter((some) => !some.every(isOver)).flat();
+    const isAgain = current.every(({ task }) => task.kind === "read_page" && task.againAt !== undefined) || undefined;
     const marked = await ctx.db
       .query("pages")
       .withIndex("by_status", (q) => q.eq("source", source).eq("status", "may_have_errors"))
       .take(MAX_PAGES);
     const choice = await latestJob(ctx, source, "choose_pages");
     return {
-      progress: current.length > 0 ? { read: current.filter(isOver).length, of: current.length } : null,
+      progress: current.length > 0 ? { read: current.filter(isOver).length, of: current.length, isAgain } : null,
       problem: (current.length > 0 && (await whyPagesWait(ctx))) || problemOf(choice),
-      mayHaveErrors: marked.map(({ n, printed }) => ({ n, printed })),
+      mayHaveErrors: marked.map(({ n, printed }) => ({ n, printed, again: rereadingOf(jobOf.get(n)) })),
     };
   },
 });
-
-function isOver({ status }: Doc<"jobs">) {
-  return status === "done" || status === "failed";
-}
 
 export function pageOf(ctx: QueryCtx, source: Id<"sources">, n: number) {
   return ctx.db
@@ -229,7 +277,12 @@ export const saveChoice = internalMutation({
     const job = await requireAttempt(ctx, args);
     if (job.task.kind !== "choose_pages") throw new Error("This job doesn't choose pages.");
     const { owner, project, source, task } = job;
-    await addPages(ctx, { owner, project, source }, task.chapter, pages);
+    if (task.again) {
+      const { firstPage, lastPage } = sure(await ctx.db.get(task.chapter));
+      const before = await pagesWithJob(ctx, source, firstPage, lastPage);
+      const all = [...new Set([...pages, ...before])].toSorted((a, b) => a - b);
+      await readPagesAgain(ctx, { owner, project, source }, all, task.again);
+    } else await addPages(ctx, { owner, project, source }, task.chapter, pages);
     await endJob(ctx, job);
     return null;
   },
@@ -243,9 +296,11 @@ export const toRead = internalQuery({
     page: v.number(),
     lines: v.array(v.string()),
     around: v.array(v.string()),
+    // Whether the Learner wants the stronger model.
+    stronger: v.boolean(),
   }),
   handler: async (ctx, args) => {
-    const { source, page } = await requirePage(ctx, args);
+    const { source, page, task } = await requirePage(ctx, args);
     const pieces = await piecesOn(ctx, source, page);
     const around = await ctx.db
       .query("pages")
@@ -258,6 +313,7 @@ export const toRead = internalQuery({
       page,
       lines: pieces.map(({ text }) => text),
       around: around.map(({ text }) => text),
+      stronger: task.stronger === true,
     };
   },
 });
@@ -265,22 +321,25 @@ export const toRead = internalQuery({
 // Why the pages after this one should wait, if they should.
 const nearLimit = v.optional(problem);
 
-/** Keeps the vision model's text of a page, and has a search find it in place of LiteParse's. */
+/** Keeps the vision model's text of a page, and has a search find it in place of the text before. */
 export const save = internalMutation({
   args: { ...attempt.fields, text: v.string(), model: v.string(), nearLimit },
   returns: v.null(),
   handler: async (ctx, { text, model, nearLimit, ...args }) => {
     const job = await requirePage(ctx, args);
     const { owner, project, source, page } = job;
-    const { _id } = sure(await pageOf(ctx, source, page));
-    await ctx.db.patch(_id, { vision: { text, model }, status: "read" });
+    const before = sure(await pageOf(ctx, source, page));
+    const earlier = before.vision && [before.vision.text, ...(before.earlier ?? [])].slice(0, MAX_EARLIER);
+    await ctx.db.patch(before._id, { vision: { text, model }, status: "read", earlier });
     const old = await ctx.db
       .query("passages")
       .withIndex("by_source", (q) => q.eq("source", source).eq("page", page))
       .take(MAX_PASSAGES);
     for (const { _id } of old) await ctx.db.delete(_id);
-    // Every page of a Chapter is searched, so none has to be left out here.
-    await savePassages(ctx, { owner, project, source, page }, text);
+    // One that had none though it has text was left out of the search, as contents lists and indexes are.
+    const isSearched = old.length > 0 || passagesIn(bestText(before).text).length === 0;
+    if (isSearched) await savePassages(ctx, { owner, project, source, page }, text);
+    await findQuotesAgain(ctx, { project, source }, page);
     await pageAnswered(ctx);
     if (nearLimit) await pausePages(ctx, nearLimit);
     await endJob(ctx, job);
@@ -313,5 +372,5 @@ export const putOff = internalMutation({
 async function requirePage(ctx: QueryCtx, args: Attempt) {
   const job = await requireAttempt(ctx, args);
   if (job.task.kind !== "read_page") throw new Error("This job doesn't read a page.");
-  return { ...job, page: job.task.page };
+  return { ...job, task: job.task, page: job.task.page };
 }

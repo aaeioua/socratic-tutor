@@ -5,11 +5,15 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import {
   addJob,
   attempt,
+  choiceJob,
   conceptsJob,
   endJob,
+  isOver,
   latestJob,
+  pagesWithJob,
   problemOf,
   putOff,
+  readPagesAgain,
   repeatJob,
   requireAttempt,
 } from "./jobs";
@@ -54,6 +58,8 @@ export const list = query({
         last,
         // The one it was started in.
         thread: v.optional(v.id("threads")),
+        // Also if that Thread was deleted.
+        isStarted: v.boolean(),
       }),
     ),
   }),
@@ -67,12 +73,13 @@ export const list = query({
       .query("threads")
       .withIndex("by_chapter", (q) => q.eq("project", project).gt("chapter", undefined))
       .take(MAX_THREADS);
+    const started = await Promise.all(chapters.map(async ({ _id }) => (await conceptsJob(ctx, _id)) !== null));
     return {
       state: stateOf(job),
       problem: problemOf(job),
-      chapters: chapters.map(({ _id, title, kind, first, last }) => {
+      chapters: chapters.map(({ _id, title, kind, first, last }, i) => {
         const thread = threads.find(({ chapter }) => chapter === _id)?._id;
-        return { _id, title, kind, first, last, thread };
+        return { _id, title, kind, first, last, thread, isStarted: sure(started[i]) };
       }),
     };
   },
@@ -129,6 +136,43 @@ export const start = mutation({
       chapter,
       usedAt: Date.now(),
     });
+  },
+});
+
+/** How many pages `readAgain` has read, or how many at most while the app hasn't chosen them. */
+export const toReadAgain = query({
+  args: { chapter: v.id("chapters") },
+  returns: v.object({ pages: v.number(), isMost: v.boolean() }),
+  handler: async (ctx, args) => {
+    const { _id, source, firstPage, lastPage } = await requireChapter(ctx, await requireOwner(ctx), args.chapter);
+    if ((await choiceJob(ctx, _id))?.status !== "done") return { pages: lastPage - firstPage + 1, isMost: true };
+    return { pages: (await pagesWithJob(ctx, source, firstPage, lastPage)).length, isMost: false };
+  },
+});
+
+/**
+ * Has the vision model read a started Chapter's pages again: those that the app chooses, and any others that
+ * were read before. Each page's text stays until its new one is there.
+ */
+export const readAgain = mutation({
+  args: { chapter: v.id("chapters"), stronger: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { stronger, ...args }) => {
+    const owner = await requireOwner(ctx);
+    const { _id: chapter, source, firstPage, lastPage } = await requireChapter(ctx, owner, args.chapter);
+    const { project } = await requireSource(ctx, owner, source);
+    if (!(await conceptsJob(ctx, chapter))) {
+      throw new ConvexError({ code: "NOT_STARTED", message: "This Chapter hasn't been started." });
+    }
+    const choice = await choiceJob(ctx, chapter);
+    const task = { kind: "choose_pages" as const, chapter, again: { stronger } };
+    if (choice?.status === "done") {
+      // Every page that was chosen has a job since.
+      const pages = await pagesWithJob(ctx, source, firstPage, lastPage);
+      await readPagesAgain(ctx, { owner, project, source }, pages, { stronger });
+    } else if (choice && !isOver(choice)) await ctx.db.patch(choice._id, { task });
+    else await addJob(ctx, { owner, project, source }, task);
+    return null;
   },
 });
 

@@ -42,12 +42,12 @@ export const read = internalAction({
   args: attempt,
   returns: v.null(),
   handler: async (ctx, attempt) => {
-    const { file, page, lines, around } = await ctx.runQuery(internal.pages.toRead, attempt);
+    const { file, page, lines, around, stronger } = await ctx.runQuery(internal.pages.toRead, attempt);
     const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
     const base64 = (await pictureOf(bytes, page)).toString("base64");
 
     const images = [{ type: "image/png" as const, base64 }];
-    const answer = await askForJob(ctx, attempt, "reading", { system: SYSTEM, text: PROMPT, images });
+    const answer = await askForJob(ctx, attempt, stronger ? "careful_reading" : "reading", { system: SYSTEM, text: PROMPT, images });
     if ("problem" in answer) {
       // If the fault is with this page, it counts as read badly.
       const { problem, broken } = answer;

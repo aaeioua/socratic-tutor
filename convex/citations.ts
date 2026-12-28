@@ -14,7 +14,7 @@ export type GivenPage = {
   tag?: string;
   n: number;
   printed: string;
-  // The vision model's and LiteParse's, because either may be what the tutor saw.
+  // The vision model's, also from before it was read again, and LiteParse's, because any may be what the tutor saw.
   texts: string[];
 };
 

@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { bridge, clearBridges, ideaKey, linkKey } from "./bridges";
 import { chaptersOf } from "./chapters";
 import {
@@ -16,6 +16,7 @@ import {
   repeatJob,
   requireAttempt,
 } from "./jobs";
+import { pageWith } from "./chapterConcepts";
 import { sure } from "./checks";
 import type { Attempt } from "./jobs";
 import { isSame, linkCheck } from "./loops";
@@ -23,6 +24,7 @@ import type { Link } from "./loops";
 import { PRIOR } from "./mastery";
 import { conceptNow, keptApartFrom, mergesIn, withHolders } from "./merges";
 import { requireChapter, requireOwner, requireProject, requireThread } from "./owner";
+import { bestText } from "./pageReading";
 import schema, { problem } from "./schema";
 import { withQuotes } from "./taughtFrom";
 
@@ -516,6 +518,39 @@ function foundForLinks(waiting: Doc<"links">[], reliedOn: { links: Id<"links">[]
     }),
   );
   return new Map(keyed.map(({ _id, key }) => [_id, byIdea.get(key)]));
+}
+
+/**
+ * Looks for the Concepts' quotes again that may stand on a page now that it has new text. One that was found
+ * before keeps its page, because the words did stand there. Copies on merged Concepts have to stay the same as each other.
+ */
+export async function findQuotesAgain(
+  ctx: MutationCtx,
+  { project, source }: { project: Id<"projects">; source: Id<"sources"> },
+  page: number,
+) {
+  const chapters = (await chaptersOf(ctx, source)).filter(({ firstPage, lastPage }) => firstPage <= page && page <= lastPage);
+  const chapterOf = (quote: Doc<"concepts">["quotes"][number]) =>
+    quote.page === undefined ? chapters.find(({ _id }) => _id === quote.chapter) : undefined;
+  const concerned = (await allConceptsOf(ctx, project)).filter(({ quotes }) => quotes.some(chapterOf));
+  // The pages beside it may be being saved too, and then Convex would have to repeat one of the two.
+  if (concerned.length === 0) return;
+  // A quote may run on from the page before, or to the page after.
+  const near = await ctx.db
+    .query("pages")
+    .withIndex("by_source", (q) => q.eq("source", source).gte("n", page - 1).lte("n", page + 1))
+    .collect();
+  const pages = near.map(({ n, printed, ...texts }) => ({ n, printed, ...bestText(texts) }));
+  for (const { _id, quotes } of concerned) {
+    const found = quotes.map((quote) => {
+      const chapter = chapterOf(quote);
+      if (!chapter) return quote;
+      const inChapter = pages.filter(({ n }) => chapter.firstPage <= n && n <= chapter.lastPage);
+      const now = pageWith(quote.words, inChapter, quote.pages);
+      return now === undefined ? quote : { ...quote, page: now };
+    });
+    if (found.some((quote, i) => quote !== quotes[i])) await ctx.db.patch(_id, { quotes: found });
+  }
 }
 
 /** The job of this try, with its Chapter. */

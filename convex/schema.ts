@@ -606,6 +606,8 @@ export default defineSchema({
     text: v.string(),
     // The vision model's text.
     vision: v.optional(v.object({ text: v.string(), model: v.string() })),
+    // Its texts before the page was read again, the latest first. A Thread keeps what it was sent, and can cite that.
+    earlier: v.optional(v.array(v.string())),
     // Whether the vision model has read it. After two bad readings it may have errors.
     status: v.union(v.literal("waiting"), v.literal("read"), v.literal("may_have_errors")),
   })
@@ -647,8 +649,22 @@ export default defineSchema({
       v.object({ kind: v.literal("read_text") }),
       v.object({ kind: v.literal("find_chapters") }),
       v.object({ kind: v.literal("find_concepts"), chapter: v.id("chapters") }),
-      v.object({ kind: v.literal("choose_pages"), chapter: v.id("chapters") }),
-      v.object({ kind: v.literal("read_page"), chapter: v.id("chapters"), page: v.number() }),
+      v.object({
+        kind: v.literal("choose_pages"),
+        chapter: v.id("chapters"),
+        // They are to be read again, with those that were read before, and by which model.
+        again: v.optional(v.object({ stronger: v.boolean() })),
+      }),
+      v.object({
+        kind: v.literal("read_page"),
+        page: v.number(),
+        // The Chapter that it was chosen for. Not on one that is read again.
+        chapter: v.optional(v.id("chapters")),
+        // When the Learner had it read again. The pages of one press have the same time.
+        againAt: v.optional(v.number()),
+        // By the stronger model.
+        stronger: v.optional(v.literal(true)),
+      }),
     ),
     status: v.union(
       v.literal("waiting"),

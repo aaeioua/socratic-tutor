@@ -650,11 +650,11 @@ export async function pagesGiven(
   const pages = await Promise.all([...once.values()].map(({ source, page }) => pageOf(ctx, source, page)));
   return pages.flatMap((page) => {
     if (!page) return [];
-    const { source, n, printed, text, vision } = page;
+    const { source, n, printed, text, vision, earlier = [] } = page;
     const book = books.find((one) => one.source._id === source);
     // Pages of a removed Source are there until they are cleared.
     if (!book) return [];
-    return [{ source, tag: book.tag, n, printed, texts: vision ? [vision.text, text] : [text] }];
+    return [{ source, tag: book.tag, n, printed, texts: vision ? [vision.text, text, ...earlier] : [text] }];
   });
 }
 

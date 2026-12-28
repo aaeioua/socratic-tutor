@@ -71,13 +71,18 @@ export function useIsRemoved(source: Id<"sources">) {
   return sources && !sources.some(({ _id }) => _id === source);
 }
 
-/** How the vision model did with a page. One that it hasn't read yet goes first from now on. There may be no such page any more. */
+/**
+ * How the vision model did with a page, and whether it can read it again. One that waits to be read goes first
+ * from now on. There may be no such page any more.
+ */
 export function usePageState(source: Id<"sources">, page: number, isThere = true) {
   const state = useQuery(api.pages.state, isThere ? { source, n: page } : "skip");
+  const again = useQuery(api.pages.again, isThere ? { source, n: page } : "skip");
   const opened = useMutation(api.pages.opened);
+  const isWaiting = state === "waiting" || again === "waiting";
   useEffect(() => {
     // Without it, the page is only read later.
-    if (state === "waiting") nothingToLose(opened({ source, n: page })).catch(console.error);
-  }, [state, opened, source, page]);
-  return state;
+    if (isWaiting) nothingToLose(opened({ source, n: page })).catch(console.error);
+  }, [isWaiting, opened, source, page]);
+  return { mayHaveErrors: state === "may_have_errors", again };
 }

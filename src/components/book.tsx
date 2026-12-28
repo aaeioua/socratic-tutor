@@ -8,6 +8,7 @@ import type { SyntheticEvent } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { PageText } from "@/components/page-text";
+import { AgainNote, ReadPageAgain } from "@/components/read-again";
 import { Button } from "@/components/ui/button";
 import { openPdf } from "@/lib/open-pdf";
 import { useNarrow } from "@/lib/phone";
@@ -41,7 +42,7 @@ export function Book({ source, name, pageCount, page: asked, cited, onTurn }: Bo
   const lastPage = isText ? pageCount : pdf?.numPages;
   // The file may have been replaced by a shorter one.
   const page = Math.min(asked, lastPage ?? asked);
-  const mayHaveErrors = usePageState(source, page) === "may_have_errors";
+  const { mayHaveErrors, again } = usePageState(source, page);
   const citedHere = cited?.page === page ? cited : undefined;
 
   return (
@@ -53,6 +54,7 @@ export function Book({ source, name, pageCount, page: asked, cited, onTurn }: Bo
             {isText ? "Original" : "Text"}
           </Button>
         )}
+        {(again === "can" || again === "failed") && <ReadPageAgain key={page} source={source} n={page} isSmall={narrow} />}
         <Button
           variant="ghost"
           size="icon"
@@ -76,6 +78,11 @@ export function Book({ source, name, pageCount, page: asked, cited, onTurn }: Bo
       {mayHaveErrors && !isText && (
         <p role="status" className="border-b bg-background px-4 py-2 text-sm text-muted-foreground">
           The app couldn&apos;t read this page well, so what the tutor says about it may have errors.
+        </p>
+      )}
+      {again && again !== "can" && (
+        <p role="status" className="border-b bg-background px-4 py-2 text-sm text-muted-foreground">
+          <AgainNote again={again} />
         </p>
       )}
       {isText ? (
