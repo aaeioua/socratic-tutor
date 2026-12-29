@@ -121,9 +121,16 @@ function usual({ job, messages }: ModelRequest): Step[] {
 /** The hidden line that a reply begins with. */
 export function judged(
   kind: string,
-  { misjudged = false, misjudgedAnswer, pages = "enough" }: { misjudged?: boolean; misjudgedAnswer?: string; pages?: string } = {},
+  { misjudged = false, misjudgedAnswer, pages = "enough", missing = "", chapter = "" }: {
+    misjudged?: boolean;
+    misjudgedAnswer?: string;
+    pages?: string;
+    // The idea that isn't on the map, and the title of the Chapter that covers it.
+    missing?: string;
+    chapter?: string;
+  } = {},
 ) {
-  const line = { check: "As expected.", misjudged, misjudged_answer: misjudgedAnswer, pages, kind };
+  const line = { check: "As expected.", misjudged, misjudged_answer: misjudgedAnswer, pages, missing, missing_chapter: chapter, kind };
   return `<judge>${JSON.stringify(line)}</judge>\n`;
 }
 
@@ -173,6 +180,7 @@ export function sizeOf(picture: string) {
 /** Answers any request for the Concept Map: for a goal, for the Chapters, a Chapter's Concepts, their Parts, its own version of one, or those that two have in common. */
 function mapped(request: string): Step[] {
   if (request.includes("<learner_goal>")) return forGoal(request);
+  if (request.includes("<learner_question>")) return fromThread(request);
   // Of two Concepts to be merged, the first Parts are the same.
   if (idsOf("b", request).length > 0) return [1000, JSON.stringify({ pairs: [{ second: "b1", first: "a1" }] })];
   if (request.includes('Return {"name":')) return ownVersion(request);
@@ -206,6 +214,15 @@ function onePerPage(request: string): Step[] {
   const concepts = all.filter(({ id }) => id !== onMap);
   const relied_on = idsOf("p", request).map((pid) => ({ pid, concept: concepts[0]?.id ?? null }));
   return [3000, JSON.stringify({ matched, concepts, links, earlier, relied_on })];
+}
+
+/** Makes a Concept of what was offered in two seconds, which needs the first on the map. An idea on "busy" fails every other time. */
+function fromThread(request: string): Step[] {
+  const [, idea = ""] = /Concept Map: "(.*)"\.\n/.exec(request) ?? [];
+  if (idea.includes("busy") && (wasBusy = !wasBusy)) return [1000, { message: "Claude is busy or out of order." }];
+  const concept = { name: idea, shows: `Can explain ${idea}.`, parts: ["what it says", "why it holds"] };
+  const links = idsOf("m", request).slice(0, 1).map((from) => ({ from, to: "c1", why: "It is built on it.", strength: "must" }));
+  return [2000, JSON.stringify({ matched: null, concept, links })];
 }
 
 let wasBusy = false;

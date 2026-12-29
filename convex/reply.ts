@@ -12,10 +12,11 @@ import { filesToDraw, pageDrawer } from "./figures";
 import { asSent, historyOf, lookupsOf, messageFor, sizeOf } from "./history";
 import { cancelRun, goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
+import { makeOffer } from "./missing";
 import type { Problem } from "./model";
 import { lookUp as find } from "./lookups";
 import { imagesOf } from "./photos";
-import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, untilFind, visibleIn } from "./replyFormat";
+import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, missingIn, untilFind, visibleIn } from "./replyFormat";
 import schema, { lookupKind, pagePicture, problem } from "./schema";
 import { sleep } from "./sleep";
 import { judgementOf, judgeRequestFor, pagesGiven, recordTurn, saveApart, threadFor } from "./turn";
@@ -336,6 +337,8 @@ export const finish = internalMutation({
         model,
         writing: undefined,
       });
+      const missing = missingIn(text);
+      if (missing) await makeOffer(ctx, reply, missing, citations ?? []);
       await goOnWithPages(ctx);
     }
     return null;

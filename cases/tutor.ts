@@ -80,6 +80,8 @@ export type Exchange = {
   // The Concept that the tutor goes to first.
   movesTo?: string;
   reply: string;
+  // The app offered to add this to the map under the reply, and the Learner said no.
+  declines?: string;
   // The question that the reply ends on, with the number of the Part it tests, from 1.
   asks?: { part: number; question: string; expects: string };
 };
@@ -101,6 +103,8 @@ export type Reply = {
   concept: string;
   // The answers whose results it withdrew. Not in a run from before results could be withdrawn.
   withdrawn?: string[];
+  // What the app offers under it, to add to the map or to start the Chapter of.
+  offer?: { state: string; idea: string };
 };
 
 /** What the Learner wrote, and the reply that a model gave. */
@@ -141,7 +145,10 @@ export async function talkToTutor(
   return await current.run(scriptedFirst, async () => {
     const thread = await threadOn(on);
     if (removed === "other") await thread.teachFromAnother();
-    for (const { says, photo } of before) await thread.say(says, photo);
+    for (const { says, photo, declines } of before) {
+      await thread.say(says, photo);
+      if (declines) await thread.decline();
+    }
     if (removed) await thread.removeSource();
     if (scripts.length > 0) throw new Error("The Thread before the message didn't go as it is written.");
     const turns: Turn[] = [];
@@ -155,8 +162,8 @@ export async function talkToTutor(
 }
 
 /** One script for each request. */
-function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
-  const replies = [judged(kind), reply, ...(asked ? [asks(asked.part, asked.question, asked.expects)] : [])];
+function scriptsOf({ kind, movesTo, reply, declines, asks: asked }: Exchange): Step[][] {
+  const replies = [judged(kind, { missing: declines }), reply, ...(asked ? [asks(asked.part, asked.question, asked.expects)] : [])];
   return [...(movesTo ? [[finds({ concept: movesTo })]] : []), replies];
 }
 
@@ -240,6 +247,10 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
       await learner.mutation(api.messages.send, { thread, text, photos });
       return await nextReply();
     },
+    /** Says no to what the app offers under the last reply. */
+    async decline() {
+      await learner.mutation(api.offers.decline, { reply: (await lastShown())._id });
+    },
     /** Has the Concept taught from a Source of its own, with the pages that the sample has on it. The sample has them too. */
     async teachFromAnother() {
       const other = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
@@ -289,6 +300,7 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
         const { concept } = (await ctx.db.get(thread))!;
         return concept ? (await ctx.db.get(concept))!.name : "no Concept";
       });
+      const { offer } = await lastShown();
       return {
         kind: judged?.kind,
         model: model!,
@@ -306,8 +318,14 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
         })),
         concept,
         withdrawn: await withdrawnAnswers(),
+        ...(offer && { offer: { state: offer.state, idea: offer.idea } }),
       };
     }
+  }
+
+  async function lastShown() {
+    const { page } = await learner.query(api.messages.list, { thread, paginationOpts: { numItems: 1, cursor: null } });
+    return page[0]!;
   }
 
   async function withdrawnAnswers() {

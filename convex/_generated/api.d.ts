@@ -9,6 +9,7 @@
  */
 
 import type * as access from "../access.js";
+import type * as addOffered from "../addOffered.js";
 import type * as backups from "../backups.js";
 import type * as bookContents from "../bookContents.js";
 import type * as bookList from "../bookList.js";
@@ -65,7 +66,11 @@ import type * as measures from "../measures.js";
 import type * as mergeStep from "../mergeStep.js";
 import type * as merges from "../merges.js";
 import type * as messages from "../messages.js";
+import type * as missing from "../missing.js";
 import type * as model from "../model.js";
+import type * as offerPrompt from "../offerPrompt.js";
+import type * as offeredConcept from "../offeredConcept.js";
+import type * as offers from "../offers.js";
 import type * as outcomes from "../outcomes.js";
 import type * as owner from "../owner.js";
 import type * as pageReading from "../pageReading.js";
@@ -124,6 +129,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  addOffered: typeof addOffered;
   backups: typeof backups;
   bookContents: typeof bookContents;
   bookList: typeof bookList;
@@ -180,7 +186,11 @@ declare const fullApi: ApiFromModules<{
   mergeStep: typeof mergeStep;
   merges: typeof merges;
   messages: typeof messages;
+  missing: typeof missing;
   model: typeof model;
+  offerPrompt: typeof offerPrompt;
+  offeredConcept: typeof offeredConcept;
+  offers: typeof offers;
   outcomes: typeof outcomes;
   owner: typeof owner;
   pageReading: typeof pageReading;

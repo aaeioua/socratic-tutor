@@ -220,7 +220,7 @@ export const split = mutation({
   handler: async (ctx, args) => {
     const { concept, moving } = await requireSplit(ctx, args);
     const name = checkedName(onOneLine(args.name), "Concept");
-    const { _id, owner, project, can, parts, quotes, taughtFrom, chosenSources, pagesChangedAt, status, estimate, drafted } = concept;
+    const { _id, owner, project, can, parts, quotes, taughtFrom, chosenSources, pagesChangedAt, status, estimate, drafted, fromThread } = concept;
     const moved = moving.map(({ id }) => id);
     const other = await ctx.db.insert("concepts", {
       owner,
@@ -230,6 +230,7 @@ export const split = mutation({
       parts: moving,
       quotes,
       drafted,
+      fromThread,
       taughtFrom,
       chosenSources,
       pagesChangedAt,

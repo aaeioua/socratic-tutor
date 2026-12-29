@@ -40,7 +40,7 @@ export async function removeSource(ctx: MutationCtx, source: Doc<"sources">) {
 
 /**
  * The Concepts that a Source teaches: those that go with it, and those that stay. One stays if another Source
- * teaches it too, if it was drafted for the Learner's goal, or if they have touched it. Also the deleted and merged ones are among them.
+ * teaches it too, if it was drafted, or if they have touched it. Also the deleted and merged ones are among them.
  */
 export async function conceptsWithout(ctx: QueryCtx, { _id, project }: Pick<Doc<"sources">, "_id" | "project">) {
   const taught = (await allConceptsOf(ctx, project)).filter(({ quotes }) => quotes.some(({ source }) => source === _id));
@@ -113,7 +113,7 @@ export async function clearLinks(ctx: MutationCtx, project: Id<"projects">, gone
 }
 
 /** Has every Thread go on without the Concepts and Chapters that are gone. An open question on one is dropped. */
-async function clearThreads(ctx: MutationCtx, project: Id<"projects">, gone: Set<Id<"concepts">>, chapters: Set<Id<"chapters">>) {
+export async function clearThreads(ctx: MutationCtx, project: Id<"projects">, gone: Set<Id<"concepts">>, chapters: Set<Id<"chapters">>) {
   type Teaching = Pick<Doc<"threads">, "concept" | "chosen">;
   const withoutGone = ({ concept, chosen }: Teaching) => ({
     ...(concept && gone.has(concept) && { ...NOT_KEPT, concept: undefined }),

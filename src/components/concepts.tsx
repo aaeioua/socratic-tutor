@@ -7,7 +7,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { nextReview } from "../../convex/reviewDates";
 import { Choice } from "@/components/choice";
-import { ConceptMap, FOR_GOAL, goalFirst } from "@/components/concept-map";
+import { ConceptMap, draftedHeading, goalFirst } from "@/components/concept-map";
 import { DeletedConcepts } from "@/components/delete-concept";
 import { EditConcept } from "@/components/edit-concept";
 import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
@@ -68,9 +68,9 @@ export function Concepts(props: {
   if (chapter) {
     return <OneChapter {...chapter} concepts={concepts} onChoose={onChoose} onShowAll={onShowAll} />;
   }
-  const forGoal = concepts.filter(({ drafted }) => drafted);
+  const draftedOnes = concepts.filter(({ drafted }) => drafted);
   const withoutSource = concepts.filter(({ chapter, drafted }) => chapter === undefined && !drafted);
-  const hasMap = sources.length > 0 || forGoal.length > 0;
+  const hasMap = sources.length > 0 || draftedOnes.length > 0;
   if (sources.length === 0 && concepts.length === 0) {
     return (
       <>
@@ -79,10 +79,10 @@ export function Concepts(props: {
       </>
     );
   }
-  const goal = forGoal.length > 0 && (
+  const goal = draftedOnes.length > 0 && (
     <section className="mb-8">
-      <h2 className="font-semibold">{FOR_GOAL}</h2>
-      <ConceptList concepts={forGoal} onChoose={onChoose} />
+      <h2 className="font-semibold">{draftedHeading(draftedOnes)}</h2>
+      <ConceptList concepts={draftedOnes} onChoose={onChoose} />
     </section>
   );
   return (
@@ -246,7 +246,7 @@ function Details(
     onEdit: () => void;
   },
 ) {
-  const { _id, chapter, alsoIn, drafted, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose, onEdit } = props;
+  const { _id, chapter, alsoIn, drafted, fromThread, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose, onEdit } = props;
   const next = nextReview(reviewDates, useToday());
   const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
 
@@ -272,7 +272,7 @@ function Details(
       <TaughtFrom concept={_id} />
       {drafted && alsoIn.length === 0 && (
         <p className="mt-6 text-muted-foreground">
-          This is from your goal, and no Chapter that you started teaches it yet. Until there is a book, the tutor goes by general
+          {fromThread ? "You had this added in a Thread" : "This is from your goal"}, and no Chapter that you started teaches it yet. Until there is a book, the tutor goes by general
           knowledge.
         </p>
       )}

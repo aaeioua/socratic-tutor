@@ -339,6 +339,8 @@ export default defineSchema({
     // The same from before the Learner's last message, which an edit of it goes back to.
     // Not there until a message is sent with a version of the app that keeps it.
     before: v.optional(v.object(teaching)),
+    // The ideas whose offer the Learner has answered, with yes or no. None of them is offered again here.
+    answeredOffers: v.optional(v.array(v.string())),
     // When the Learner last wrote in it.
     usedAt: v.number(),
   })
@@ -404,6 +406,20 @@ export default defineSchema({
     ),
     // How the message it answers was judged, once the reply has ended.
     judged: v.optional(judged),
+    // What the Learner asked about and isn't on their map, which the app offers to add under this reply.
+    offer: v.optional(
+      v.object({
+        // Its name.
+        idea: v.string(),
+        // The Chapter that covers it and wasn't started then. Starting that is offered in place of adding it.
+        chapter: v.optional(v.id("chapters")),
+        declined: v.optional(v.literal(true)),
+        // The one that adds it, once the Learner has said yes.
+        job: v.optional(v.id("jobs")),
+        // What came of that: a new Concept, or one that was there already.
+        found: v.optional(v.object({ concept: v.id("concepts"), isNew: v.boolean() })),
+      }),
+    ),
     // Photos of the Learner's work, which `shown` has the checked text of.
     photos: v.optional(v.array(v.id("_storage"))),
     // The reply that the Learner disputes with this message, by the button under it.
@@ -563,8 +579,10 @@ export default defineSchema({
     can: v.string(),
     parts: v.array(v.object({ id: partId, text: v.string() })),
     quotes: v.array(quote),
-    // It was drafted for the Learner's goal, so it needs no Source to stay on the map. A Chapter that teaches it is a match.
+    // It was drafted for the Learner's goal or from a Thread, so it needs no Source to stay on the map. A Chapter that teaches it is a match.
     drafted: v.optional(v.literal(true)),
+    // The Learner had it added when they asked about it in a Thread. Such a one is drafted too.
+    fromThread: v.optional(v.literal(true)),
     // The Source whose Chapter was started last, or none if those that taught it were removed. taughtFrom.ts says
     // when another one is used.
     taughtFrom: v.optional(v.id("sources")),
@@ -614,7 +632,7 @@ export default defineSchema({
     addedBy: v.union(v.literal("app"), v.literal("learner")),
     // The Chapter that it came with, or that said which Concept the idea is. Not on one from before the app kept it.
     givenBy: v.optional(v.id("chapters")),
-    // Or that it came with a map that was drafted for a goal.
+    // Or that it came with a Concept that was drafted.
     drafted: v.optional(v.literal(true)),
     // It stands for a way through deleted Concepts, and goes once they are back. bridges.ts keeps these.
     bridge: v.optional(v.literal(true)),
@@ -745,11 +763,13 @@ export default defineSchema({
 
   jobs: ownedTable({
     project: v.id("projects"),
-    // Every job is for one, but the draft of a Concept Map.
+    // Every job is for one, but those that draft Concepts.
     source: v.optional(v.id("sources")),
     task: v.union(
       // For the goal as it was when the Learner asked for that.
       v.object({ kind: v.literal("draft_map"), goal: v.string() }),
+      // Adds the idea that was offered under this reply.
+      v.object({ kind: v.literal("add_concept"), reply: v.id("messages") }),
       v.object({ kind: v.literal("read_text") }),
       // Gets the languages that a scan is to be read again in, and then has that done.
       v.object({ kind: v.literal("get_languages"), languages: v.array(v.string()) }),
@@ -792,7 +812,7 @@ export default defineSchema({
     broken: v.optional(v.number()),
     // The action doing it. Its state shows whether a restart cut it short.
     run: v.optional(v.id("_scheduled_functions")),
-    // Why it is paused.
+    // Why it is paused, or why no model answered one that isn't tried again by itself.
     waitsFor: v.optional(problem),
     // Why it failed, in words for the Learner.
     problem: v.optional(v.string()),

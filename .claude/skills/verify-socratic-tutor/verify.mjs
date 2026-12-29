@@ -50,6 +50,7 @@ const commands = {
   press: (keys) => act((page) => press(page, keys.split("+"))),
   send,
   turn: (kind, text, question, part) => console.log(turn(kind, text, question, part)),
+  aside: (text, idea, chapter) => console.log(aside(text, idea, chapter)),
   find: (lookup) => console.log(find(lookup)),
   wait: (text, seconds) => act((page) => shows(page, text, true, seconds)),
   reply: (text) => act((page) => latestReplyIs(page, text)),
@@ -580,6 +581,12 @@ async function press(page, keys) {
 function turn(kind, text, question, part = "1") {
   if (!kind || !text) throw new Error("Use: turn <kind> <text> [question] [part]");
   return JSON.stringify([judged(kind), 1500, text, 1500, ...(question ? [asks(Number(part), question)] : [])]);
+}
+
+/** The script of a reply to a question about something that isn't on the map, with the Chapter that covers it if there is one. */
+function aside(text, idea, chapter) {
+  if (!text || !idea) throw new Error("Use: aside <text> <idea> [chapter]");
+  return JSON.stringify([judged("asks_fact", { missing: idea, chapter }), text]);
 }
 
 /** The script of what comes in place of a reply that looks something up first. */

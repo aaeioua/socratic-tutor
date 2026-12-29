@@ -14,7 +14,8 @@ import { sleep } from "./sleep";
 /**
  * The app's own list of long work, because Convex doesn't repeat an action that
  * a restart cuts short. One job of each kind runs at a time, the oldest first.
- * Drafting a map for a goal and finding a Chapter's Concepts count as one kind.
+ * Whatever puts Concepts on the map counts as one kind: drafting a map for a goal,
+ * finding a Chapter's Concepts, and adding one from a Thread.
  * Only pages are read several at a time, and the one the Learner opened last
  * goes first. What the Learner started comes before what a button does for a whole book.
  */
@@ -46,13 +47,15 @@ export const findingState = v.union(v.literal("queued"), v.literal("finding"), v
 type OfSource = { owner: string; project: Id<"projects">; source: Id<"sources"> };
 type OfProject = Omit<OfSource, "source">;
 type Task = Doc<"jobs">["task"];
-type Draft = Extract<Task, { kind: "draft_map" }>;
+/** What isn't done with a Source. */
+type Draft = Extract<Task, { kind: "draft_map" | "add_concept" }>;
 
 type Kind = Doc<"jobs">["task"]["kind"];
 const ALL_KINDS: Kind[] = schema.tables.jobs.validator.fields.task.members.map(({ fields }) => fields.kind.value);
 
-// Each adds Concepts by what is on the map. Two at a time could both make the same one.
-const MAPPING: Kind[] = ["draft_map", "find_concepts"];
+// Each adds Concepts by what is on the map. Two at a time could both make the same one. The first go first, because
+// the Learner waits for those: for one Concept, or for a map with nothing else to do yet.
+const MAPPING: Kind[] = ["add_concept", "draft_map", "find_concepts"];
 
 /** Has something done with a Source when its turn comes. */
 export async function addJob(ctx: MutationCtx, ofSource: OfSource, task: Exclude<Task, Draft>) {
@@ -60,10 +63,10 @@ export async function addJob(ctx: MutationCtx, ofSource: OfSource, task: Exclude
   await startNext(ctx, task.kind);
 }
 
-/** Has a Concept Map drafted for a goal, and returns the job. */
-export async function addDraft(ctx: MutationCtx, ofProject: OfProject, goal: string) {
-  const job = await ctx.db.insert("jobs", { ...ofProject, task: { kind: "draft_map", goal }, status: "waiting", attempts: 0 });
-  await startNext(ctx, "draft_map");
+/** Has Concepts drafted, and returns the job. */
+export async function addDraft(ctx: MutationCtx, ofProject: OfProject, task: Draft) {
+  const job = await ctx.db.insert("jobs", { ...ofProject, task, status: "waiting", attempts: 0 });
+  await startNext(ctx, task.kind);
   return job;
 }
 
@@ -298,6 +301,13 @@ export async function requireDraft(ctx: QueryCtx, args: Attempt) {
   return { ...job, task };
 }
 
+/** The same for one that adds a Concept from a Thread. */
+export async function requireAddition(ctx: QueryCtx, args: Attempt) {
+  const { task, ...job } = await requireRunning(ctx, args);
+  if (task.kind !== "add_concept") throw new Error("This job doesn't add a Concept from a Thread.");
+  return { ...job, task };
+}
+
 async function requireRunning(ctx: QueryCtx, { job: id, attempt }: Attempt) {
   const job = await ctx.db.get(id);
   if (!job || !isRunning(job, attempt)) throw new Error("Another try has taken this one's place.");
@@ -335,6 +345,12 @@ export async function endJob(ctx: MutationCtx, job: Doc<"jobs">, problem?: strin
   await ctx.db.patch(job._id, { status: problem ? "failed" : "done", problem });
   if (problem && job.task.kind === "read_page") await markPage(ctx, sure(job.source), job.task.page);
   await startNext(ctx, job.task.kind);
+}
+
+/** Ends a job that got no answer and isn't tried again by itself, with all that is known of why. */
+export async function failJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
+  await ctx.db.patch(job._id, { waitsFor: problem });
+  await endJob(ctx, job, problem.message);
 }
 
 /** Lets go of a scan that takes long, before Convex ends the action. The next try goes on from the pages that are done. */
@@ -543,10 +559,10 @@ async function startNext(ctx: MutationCtx, kind: Kind) {
   }
   const isMapping = MAPPING.includes(kind);
   for (const one of isMapping ? MAPPING : [kind]) if (await firstWith(ctx, "running", one)) return;
-  // The Learner waits for a draft with nothing else to do yet.
-  const [first] = await nextWaiting(ctx, isMapping ? "draft_map" : kind, 1);
-  const next = first ?? (isMapping ? await nextChapter(ctx) : undefined);
-  if (next) await startJob(ctx, next);
+  for (const one of isMapping ? MAPPING : [kind]) {
+    const next = one === "find_concepts" ? await nextChapter(ctx) : (await nextWaiting(ctx, one, 1))[0];
+    if (next) return await startJob(ctx, next);
+  }
 }
 
 /** The Chapter whose Concepts are found next: the one that the Learner started first, then those for a whole book, unless one waits. */
@@ -668,6 +684,8 @@ function actionFor(kind: Kind) {
   switch (kind) {
     case "draft_map":
       return internal.draftMap.run;
+    case "add_concept":
+      return internal.addOffered.run;
     case "read_text":
       return internal.readText.run;
     case "get_languages":

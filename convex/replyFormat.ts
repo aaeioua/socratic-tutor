@@ -3,7 +3,7 @@
  * message was judged, and a hidden last line holds the question that the reply
  * asks:
  *
- *   <judge>{"check": "...", "misjudged": false, "pages": "enough", "kind": "right"}</judge>
+ *   <judge>{"check": "...", "misjudged": false, "pages": "enough", "missing": "", "missing_chapter": "", "kind": "right"}</judge>
  *   The reply.
  *   <asked part="1">{"question": "...", "expects": "..."}</asked>
  *
@@ -23,6 +23,9 @@ import type { Asked, Kind } from "./policy";
  * earlier answer wrongly, with that answer's first words if it gave them.
  */
 export type Judgement = { kind: Kind; misjudged: boolean; misjudgedAnswer?: string };
+
+/** What the Learner asked about and isn't on their map, with the title of the Chapter that covers it if the tutor gave one. */
+export type Missing = { idea: string; chapter?: string };
 
 /** What the tutor wants to see before it replies. */
 export type Lookup =
@@ -56,6 +59,10 @@ const GAPS = `\\s*${GAP}[\\s${GAP}]*`;
 const TAGS = ["<judge>", "</judge>", "<find>", "</find>", "<asked ", "<asked>", "</asked>", "<reply>", "</reply>"];
 const LAST_TAG = /\s*<[^<>\s]*$/;
 const FIRST_OF_JUDGE = '{"check"';
+// A name has 8 words at most. Longer text is no name.
+const LONGEST_NAME = 100;
+// What a model may write in place of leaving a field empty.
+const NOTHING = /^(?:none|null|n\/a|-)?$/i;
 
 /** What the Learner sees of a reply, or of as much of it as there is so far. */
 export function visibleIn(text: string): string {
@@ -76,8 +83,22 @@ export function judgementIn(text: string): Judgement | undefined {
   const [, line, kind] = [...text.matchAll(JUDGE)].at(-1) ?? [];
   if (!line || !isKind(kind)) return undefined;
   if (!/"misjudged"\s*:\s*true/.test(line)) return { kind, misjudged: false };
-  const [, answer] = /"misjudged_answer"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(line) ?? [];
-  return { kind, misjudged: true, ...(answer && { misjudgedAnswer: unescaped(answer) }) };
+  const answer = fieldIn(line, "misjudged_answer");
+  return { kind, misjudged: true, ...(answer && { misjudgedAnswer: answer }) };
+}
+
+/** What a finished reply says is missing on the map, if it says so. */
+export function missingIn(text: string): Missing | undefined {
+  const line = [...text.matchAll(JUDGE)].at(-1)?.[1] ?? "";
+  const [idea = "", chapter = ""] = ["missing", "missing_chapter"].map((name) => (fieldIn(line, name) ?? "").trim().replaceAll(/\s+/g, " "));
+  if (NOTHING.test(idea) || idea.length > LONGEST_NAME) return undefined;
+  return { idea, ...(!NOTHING.test(chapter) && { chapter }) };
+}
+
+/** A text in a judge line. */
+function fieldIn(line: string, name: string) {
+  const [, value] = new RegExp(`"${name}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(line) ?? [];
+  return value === undefined ? undefined : unescaped(value);
 }
 
 function isKind(kind: string | undefined): kind is Kind {
@@ -86,7 +107,7 @@ function isKind(kind: string | undefined): kind is Kind {
 
 /** The line that a reply would have begun with, for one that has none. */
 export function judgeLine({ kind, misjudged }: Judgement) {
-  return `<judge>{"check": "none needed", "misjudged": ${misjudged}, "pages": "enough", "kind": "${kind}"}</judge>`;
+  return `<judge>{"check": "none needed", "misjudged": ${misjudged}, "pages": "enough", "missing": "", "missing_chapter": "", "kind": "${kind}"}</judge>`;
 }
 
 /**

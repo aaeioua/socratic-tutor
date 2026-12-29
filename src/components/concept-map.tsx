@@ -152,9 +152,9 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
         })}
       />
       {tops.has(GOAL) && (
-        <section aria-label={FOR_GOAL}>
+        <section aria-label={draftedHeading(concepts)}>
           <h2 className="absolute inset-x-0 border-t bg-background pt-3 font-semibold" style={{ top: tops.get(GOAL), height: HEADING }}>
-            {FOR_GOAL}
+            {draftedHeading(concepts)}
           </h2>
           <ul>{concepts.map((concept) => places.get(concept._id)?.chapter === GOAL && drawn(concept))}</ul>
         </section>
@@ -192,8 +192,12 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
   );
 }
 
-/** The heading of the Concepts that were drafted for the Learner's goal. */
-export const FOR_GOAL = "For your goal";
+/** The heading of the Concepts that were drafted: for the Learner's goal, from their Threads, or both. */
+export function draftedHeading(concepts: Concept[]) {
+  const drafted = concepts.filter((one) => one.drafted);
+  if (drafted.every(({ fromThread }) => fromThread)) return "From your Threads";
+  return drafted.some(({ fromThread }) => fromThread) ? "For your goal and from your Threads" : "For your goal";
+}
 
 /** Whether those come before the Concepts of the Project's Sources. Undefined if there are none. */
 export function goalFirst(concepts: Concept[]) {

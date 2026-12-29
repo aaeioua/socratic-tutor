@@ -16,7 +16,7 @@ import schema, { problem } from "./schema";
 const MAX_CONCEPTS = 2000;
 export const MAX_LINKS = 8000;
 
-const { name, can, status, parts, reviewDates, drafted } = schema.tables.concepts.validator.fields;
+const { name, can, status, parts, reviewDates, drafted, fromThread } = schema.tables.concepts.validator.fields;
 const { title, firstPage } = schema.tables.chapters.validator.fields;
 
 /** What a Concept needs that isn't on the map yet: an idea from a section of the book. */
@@ -28,9 +28,10 @@ export const list = query({
   returns: v.array(
     v.object({
       _id: v.id("concepts"),
-      // The one it was found in first, unless it was drafted for the Learner's goal.
+      // The one it was found in first, unless it was drafted.
       chapter: v.optional(v.id("chapters")),
       drafted,
+      fromThread,
       // Those that teach it too, in the order they were started.
       alsoIn: v.array(v.id("chapters")),
       name,
@@ -47,7 +48,7 @@ export const list = query({
     const owner = await requireOwner(ctx);
     await requireProject(ctx, owner, project);
     const links = await linksOf(ctx, project);
-    return (await inBookOrder(ctx, project)).map(({ _id, name, can, status, parts, reviewDates, quotes, drafted }) => {
+    return (await inBookOrder(ctx, project)).map(({ _id, name, can, status, parts, reviewDates, quotes, drafted, fromThread }) => {
       const needed = links.filter(({ concept }) => concept === _id).map((link) => link.prerequisite);
       const chapter = foundIn({ quotes, drafted });
       const alsoIn = [...new Set(quotes.map((quote) => quote.chapter))].filter((one) => one !== chapter);
@@ -55,6 +56,7 @@ export const list = query({
         _id,
         chapter,
         drafted,
+        fromThread,
         alsoIn,
         name,
         can,
@@ -75,7 +77,7 @@ export const list = query({
 
 /**
  * The Concepts of one Chapter are saved in its order, so only the Chapters need sorting, and one that was split off
- * another goes after it. Those drafted for the Learner's goal stay together, among the Sources by when the first was made,
+ * another goes after it. Those drafted for the Learner's goal or from a Thread stay together, among the Sources by when the first was made,
  * and each comes after those of them that it needs.
  */
 export async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
@@ -256,7 +258,9 @@ export const progress = query({
     const job = chapter && (await conceptsJob(ctx, chapter._id));
     if (!job) return null;
     const concepts = await conceptsOf(ctx, thread.project);
-    const taught = concepts.filter(({ quotes }) => quotes.some((quote) => quote.chapter === chapter._id));
+    // One that was added from a Thread since cites the Chapter, and wasn't there for it to match.
+    const isSince = ({ fromThread, _creationTime }: Doc<"concepts">) => fromThread === true && _creationTime > job._creationTime;
+    const taught = concepts.filter((one) => one.quotes.some((quote) => quote.chapter === chapter._id) && !isSince(one));
     const added = taught.filter((one) => foundIn(one) === chapter._id).length;
     return {
       state: FINDING_STATES[job.status],

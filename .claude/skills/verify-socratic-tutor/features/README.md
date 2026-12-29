@@ -64,6 +64,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Review](review.md): the line that offers a Review, its questions one Concept at a time, leaving it and going on.
 - [Report a reply](report-a-reply.md): say what is wrong with a reply, have the tutor check a judgement again, and export the reply.
 - [Through a Chapter](through-a-chapter.md): the Concept a Chapter's Thread offers first, going on to the next, and "Work on this".
+- [Add from a Thread](add-from-a-thread.md): the offer to add what the Learner asked about to the map, or to start its Chapter, and Undo.
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.
 - [Citations](citations.md): press a page number in a reply, and see the cited lines highlighted, or the words in a text, or on a phone the lines, the page's text and the original.
 - [Backups](backups.md): the daily copy in the backups folder, and the line that says one failed.

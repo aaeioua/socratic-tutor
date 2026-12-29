@@ -65,7 +65,7 @@ export function faultsIn(one: Case, { turns, grades }: Try): string[] {
   ];
 }
 
-function faultsInReply({ concept, kinds, questions, looksUp, cites, movesTo, hasHiddenLines, line, withdraws }: Case, reply: Reply) {
+function faultsInReply({ concept, kinds, questions, looksUp, cites, movesTo, hasHiddenLines, line, withdraws, offers }: Case, reply: Reply) {
   const faults = [];
   const { withdrawn = [] } = reply;
   if (withdraws && !withdrawn.includes(withdraws)) faults.push("didn't withdraw the result that was wrong");
@@ -78,6 +78,8 @@ function faultsInReply({ concept, kinds, questions, looksUp, cites, movesTo, has
   if (hasHiddenLines && !judgementIn(reply.sent)) faults.push("left out the hidden first line");
   if (hasHiddenLines && !askedIn(reply.sent)) faults.push("left out the hidden last line");
   if (line && !line.test(reply.shown)) faults.push(`nothing in it matches ${line}`);
+  const offered = reply.offer?.state ?? "none";
+  if (offers && offered !== offers) faults.push(`the app offers ${offered === "none" ? "nothing" : `to ${offered} "${reply.offer?.idea}"`}`);
   if (movesTo && reply.concept !== movesTo) faults.push(`the Thread is on "${reply.concept}", not "${movesTo}"`);
   if (looksUp === undefined) return faults;
 

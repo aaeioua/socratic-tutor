@@ -26,7 +26,7 @@ export const start = mutation({
     const goal = checkedGoal(args.goal);
     const title = titleFrom(goal);
     const project = await ctx.db.insert("projects", { owner, name: title, goal, namedByGoal: true });
-    const draft = await addDraft(ctx, { owner, project }, goal);
+    const draft = await addDraft(ctx, { owner, project }, { kind: "draft_map", goal });
     const lead = await leadForNew(ctx, { owner, project });
     const thread = await ctx.db.insert("threads", { owner, project, title, lead, draft, usedAt: Date.now() });
     return { project, thread };
@@ -103,7 +103,7 @@ export const addConcepts = mutation({
     const goal = checkedGoal(sure(await ctx.db.get(project)).goal ?? "");
     const job = await latestDraft(ctx, project);
     if (job && job.status !== "done") await draftFor(ctx, job, goal);
-    else await addDraft(ctx, { owner, project }, goal);
+    else await addDraft(ctx, { owner, project }, { kind: "draft_map", goal });
     return null;
   },
 });

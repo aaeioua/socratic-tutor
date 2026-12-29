@@ -45,7 +45,7 @@ export type Said = { text: string; photos?: Id<"_storage">[]; disputes?: Id<"mes
 
 /** What to save with the Learner's message when it is sent. */
 export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: message, disputes, beginsReview }: Said, history: History) {
-  const { lead } = thread;
+  const { lead, answeredOffers } = thread;
   const steps = await stepsFor(ctx, thread);
   const contents = await newContents(ctx, thread, history);
   const hasContents = contents !== undefined;
@@ -56,7 +56,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
     // A Review keeps to its own Concepts, also once the last of them was deleted.
     const ahead = thread.review ? { missing: [] } : await aheadIn(ctx, thread);
     const mastered = namesOf(await masteredIn(ctx, thread.project));
-    const sent = freeTurnText({ lead, contents, instructions, ahead: await inNames(ctx, thread, ahead), mastered, disputed }, message);
+    const sent = freeTurnText({ lead, contents, instructions, ahead: await inNames(ctx, thread, ahead), mastered, answeredOffers, disputed }, message);
     return { lead, steps, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, pagesAgain: undefined, given: undefined, pictures: undefined, next: undefined };
   }
 
@@ -77,6 +77,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
       pages: pages?.taught,
       record: opening || isNew || (thread.review && (await isAskedSince(ctx, thread, concept))) ? await recordOn(ctx, thread, concept) : undefined,
       nextUp,
+      answeredOffers,
       disputed,
     },
     beginsReview ? undefined : message,
@@ -324,7 +325,7 @@ async function beginChosen(ctx: MutationCtx, thread: Doc<"threads">): Promise<Do
 export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc<"messages">, reply: Doc<"messages">, name: string) {
   if (thread.review) return { answer: STAYS_IN_REVIEW, given: [] };
   const concepts = await taughtConcepts(ctx, thread.project);
-  const found = concepts.find((one) => plain(one.name) === plain(name));
+  const found = concepts.find((one) => plainName(one.name) === plainName(name));
   if (!found) return { answer: noConceptText(name, concepts.map((one) => one.name), await isBookless(ctx, thread.project)), given: [] };
   if (found._id === thread.concept) return { answer: SAME_CONCEPT, given: [] };
   // The Parts are given as they were when the reply was begun, because its question is recorded by those.
@@ -355,7 +356,7 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
 export const NOT_KEPT = { openQuestion: undefined, askedBack: undefined, taught: undefined, opening: undefined, stays: undefined };
 
 /** A Concept's name as a model may write it from memory. */
-function plain(name: string) {
+export function plainName(name: string) {
   return lettersOf(name.normalize("NFKD").replaceAll(/\\[a-zA-Z]+/g, ""));
 }
 
@@ -572,8 +573,8 @@ async function stateOf(
   };
 }
 
-export function inWords({ name, can, parts, drafted }: Doc<"concepts">) {
-  return { name, can, parts: parts.map(({ text }) => text), drafted };
+export function inWords({ name, can, parts, drafted, fromThread }: Doc<"concepts">) {
+  return { name, can, parts: parts.map(({ text }) => text), drafted, fromThread };
 }
 
 /**

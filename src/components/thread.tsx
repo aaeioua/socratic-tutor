@@ -11,6 +11,7 @@ import { Markdown } from "@/components/markdown";
 import { MessageBox } from "@/components/message-box";
 import { CurrentConcept, ResultLine } from "@/components/mastery";
 import { NextStep } from "@/components/next-step";
+import { Offer } from "@/components/offer";
 import { SentMessage, WaitingMessage } from "@/components/own-message";
 import type { Message } from "@/components/own-message";
 import { SentPhotos } from "@/components/photo";
@@ -170,6 +171,7 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
           Write it again
         </ActionButton>
       )}
+      {props.message.offer && <Offer reply={_id} {...props.message.offer} />}
       {role === "tutor" && (status === "complete" || status === "stopped") && (
         <ReportReply
           reply={_id}

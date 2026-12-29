@@ -14,8 +14,8 @@ import { KINDS, moveFor } from "./policy";
 import type { Kind, Lead, Move, Next, PartState, Result, State } from "./policy";
 import type { Standing } from "./mastery";
 
-/** The Concept being taught, with its Parts in the order of the state's, and whether it is from the Learner's goal and not from a book. */
-export type Taught = { name: string; can: string; parts: string[]; drafted?: true };
+/** The Concept being taught, with its Parts in the order of the state's, and whether it is from the Learner's goal or a Thread and not from a book. */
+export type Taught = { name: string; can: string; parts: string[]; drafted?: true; fromThread?: true };
 /** A page or a part of one, with the tag of its Source if there are several, and its heading if it is from a text. */
 export type TaughtPage = { tag?: string; printed: string; heading?: string; text: string };
 /**
@@ -59,6 +59,7 @@ ${KINDS.map((kind) => `- ${kind}: ${MEANINGS[kind]}`).join("\n")}
 If the message both answers and asks, judge the answer.`;
 
 const CHECK = `"check": "the correct answer, and how the Learner's message compares with it, in at most two sentences", "misjudged": false`;
+const MISSING = `"missing": "", "missing_chapter": ""`;
 const KIND = `"kind": "one of the kinds below"`;
 
 const MISJUDGED = `"misjudged" is almost always false. It is true only if you now find that you judged one of the Learner's earlier answers in this Thread wrongly, for example because they dispute it and are right. In that case only, put "misjudged_answer" after it, with the first words of that answer, copied exactly as the Learner wrote them.`;
@@ -69,7 +70,7 @@ Each turn gives you the state of the Thread, what to do for each kind of message
 
 Reply in exactly this form on every turn, also on the first one and when they ask to be told the answer:
 
-<judge>{${CHECK}, "pages": "enough", ${KIND}}</judge>
+<judge>{${CHECK}, "pages": "enough", ${MISSING}, ${KIND}}</judge>
 Your reply to the Learner.
 <asked part="N">{"question": "the whole question", "expects": "what a good answer must contain, in one sentence"}</asked>
 
@@ -79,6 +80,12 @@ ${MISJUDGED}
 - enough: the pages and passages you were given in this Thread cover what your reply will say about the book, or it says nothing about the book.
 - look_up: a good reply needs something that the book may cover on other pages, or the Learner wants to go on to another Concept.
 - not_in_book: you have searched for it in this turn, and the book doesn't cover it.
+"missing" is almost always "". It names an idea that the Learner's map lacks, so that the app can offer to add it. Fill it in only if all of this holds:
+- In this message, the Learner asks about that idea itself, and your reply answers them.
+- It belongs to the subject they are studying, and could have a lesson of its own, with an explanation and questions that would test it. A small fact, a date or a name, a piece of notation or one example couldn't. Go by the idea, not by how little they ask: a notion that much of the subject is built on counts, also when they only want its definition.
+- No Concept in the latest list covers it, by whatever name, as a case or as a part. The current Concept covers what its sentence and parts say.
+- The Thread isn't a Review, and the idea isn't in <answered_offers>.
+Then give its standard name, in at most 8 words, in the language of the Concepts. If a Chapter in the contents list is about it, put that Chapter's title in "missing_chapter", exactly as it stands there, and otherwise leave that "". The app makes the offer by itself, under your reply. So never offer to add anything to the map, and don't mention that it isn't there.
 
 Looking things up: when "pages" is look_up, write the first line and then, in place of the reply and the last line, one line that is one of these:
 <find>{"search": ["1 to 3 searches of 2 to 6 words each, in the words that the book would print"]}</find>
@@ -228,20 +235,26 @@ type OnConcept = {
 
 /** The Learner's message as the tutor gets it, or what stands for one when a Review begins or goes on. */
 export function turnText(
-  { contents, instructions, disputed, ...on }: OnConcept & { contents?: string; instructions?: NewInstructions; disputed?: Disputed },
+  { contents, instructions, answeredOffers, disputed, ...on }: OnConcept & {
+    contents?: string;
+    instructions?: NewInstructions;
+    answeredOffers?: string[];
+    disputed?: Disputed;
+  },
   message = "(The Learner has pressed the button for review questions, and hasn't written anything with it.)",
 ) {
-  return asTurn([contents, instructions && instructionsText(instructions), ...conceptTexts(on), disputed && disputedText(disputed)], message);
+  return asTurn([contents, instructions && instructionsText(instructions), ...conceptTexts(on), answeredText(answeredOffers), disputed && disputedText(disputed)], message);
 }
 
 /** The same in a Thread that has no Concept yet. */
 export function freeTurnText(
-  { lead, contents, instructions, ahead, mastered, disputed }: {
+  { lead, contents, instructions, ahead, mastered, answeredOffers, disputed }: {
     lead: Lead;
     contents?: string;
     instructions?: NewInstructions;
     ahead: AheadInNames;
     mastered: string[];
+    answeredOffers?: string[];
     disputed?: Disputed;
   },
   message: string,
@@ -256,7 +269,14 @@ export function freeTurnText(
   ];
   const state = `<thread_state>\n${lines.join("\n")}\n</thread_state>`;
   const todo = whatToDo(ahead.next === undefined ? NO_CONCEPT : `${NO_CONCEPT} ${BEGIN}`);
-  return asTurn([contents, instructions && instructionsText(instructions), state, todo, disputed && disputedText(disputed)], message);
+  return asTurn([contents, instructions && instructionsText(instructions), state, todo, answeredText(answeredOffers), disputed && disputedText(disputed)], message);
+}
+
+/** What isn't to be offered again. It goes with every message, so that it holds in a Thread whose older messages were left out. */
+function answeredText(ideas: string[] = []) {
+  if (ideas.length === 0) return undefined;
+  const names = ideas.map((idea) => `- ${withoutMarkers(idea)}`).join("\n");
+  return `<answered_offers>\nThe app has offered to add these to the Learner's map, or to start a Chapter on them, and they have answered. For each of them, also in other words, "missing" stays "":\n${names}\n</answered_offers>`;
 }
 
 /** The Learner's Instructions as the tutor gets them. The system prompt says what they can't change. */
@@ -383,8 +403,8 @@ export function holdsConceptPages(text: string) {
   return text.includes("<concept_pages>");
 }
 
-function conceptPagesText({ name, drafted }: Taught, pages: TaughtPage[]) {
-  if (pages.length === 0) return `<concept_pages>\n${drafted ? noPagesYetText(name) : noPagesText(name)}\n</concept_pages>`;
+function conceptPagesText({ name, drafted, fromThread }: Taught, pages: TaughtPage[]) {
+  if (pages.length === 0) return `<concept_pages>\n${drafted ? noPagesYetText(name, fromThread) : noPagesText(name)}\n</concept_pages>`;
   return `<concept_pages>\nThe book's pages on "${withoutMarkers(name)}":\n${pagesText(pages)}\n</concept_pages>`;
 }
 
@@ -393,9 +413,9 @@ function noPagesText(name: string) {
   return `There are no pages on "${withoutMarkers(name)}" any more, because the Learner removed the book that taught it. Don't go by pages on it that you were given before. If <book_contents> lists a book, search it for this Concept before you explain or ask anything about it, and cite what you find there. For what no book covers, teach from general knowledge, and start every reply that does so with "Not from your book:", also one that only gives an example of your own and asks about it.`;
 }
 
-/** The same for a Concept from the Learner's goal that no Chapter teaches. It has to hold once there is a book too, because it isn't sent again. */
-function noPagesYetText(name: string) {
-  return `There are no pages on "${withoutMarkers(name)}", because it is from the Learner's goal and not from a Chapter. If <book_contents> lists a book, now or in a later turn, search it for this Concept before you explain or ask anything more about it, and cite what you find there. Teach what no book covers from general knowledge.`;
+/** The same for a Concept from the Learner's goal or a Thread that no Chapter teaches. It has to hold once there is a book too, because it isn't sent again. */
+function noPagesYetText(name: string, fromThread = false) {
+  return `There are no pages on "${withoutMarkers(name)}", because ${fromThread ? "the Learner had it added when they asked about it" : "it is from the Learner's goal"} and not from a Chapter. If <book_contents> lists a book, now or in a later turn, search it for this Concept before you explain or ask anything more about it, and cite what you find there. Teach what no book covers from general knowledge.`;
 }
 
 export function pagesText(pages: TaughtPage[]) {

@@ -60,6 +60,10 @@ _Avoid_: Overdue, expired, stale, forgotten
 A Concept that must be understood before another one makes sense. A Concept that only helps, for example by appearing in one step of a proof, is not a Prerequisite.
 _Avoid_: Dependency, related Concept
 
+**Offer**:
+The line under a reply that asks whether to add what the Learner asked about to their Concept Map, or to start the Chapter that covers it. The app makes it, and nothing happens without a yes.
+_Avoid_: Suggestion, proposal, recommendation
+
 **Concept Map**:
 A Project's Concepts and the Prerequisite links between them.
 _Avoid_: Curriculum, curriculum graph, knowledge graph, syllabus

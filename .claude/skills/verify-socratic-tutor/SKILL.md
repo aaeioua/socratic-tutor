@@ -74,6 +74,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `press <keys>` | `press Enter`, `press Shift+Enter` |
 | `send <text> [script]...` | Fills in the message, presses Send and waits until it is saved. |
 | `turn <kind> <text> [question] [part]` | Prints the script of a reply on a Concept: how the message is judged, what the Learner sees, and the question it asks, with the number of the Part it tests (1 if not given). |
+| `aside <text> <idea> [chapter]` | Prints the script of a reply that answers something beside the Concept, for which the app then offers to add the idea to the map, or to start this Chapter. |
 | `find <lookup>` | Prints the script of what comes in place of a reply that first looks something up: `{"search": ["..."]}`, `{"pages": [125]}` or `{"concept": "..."}`. |
 | `reply <text>` | Waits until the tutor's last reply is exactly this text. |
 | `finished` | Waits until no reply is being written, however the last one ended. |
@@ -98,6 +99,8 @@ $V send "Teach me about groups" '["What do ",3000,"you know?"]' && $V reply "Wha
 A reply on a Concept begins with a hidden line that says how the message was judged, and may end with one that holds the question it asks. `turn` writes such a script: `$V send "Two." "$($V turn wrong 'Not so.' 'How many are there?')"`. If the tutor looks something up first, give `send` one script for each request: `$V send "Cosets?" "$($V find '{"search": ["cosets"]}')" "$($V turn asks_fact 'They are sets.')"`. A script without the hidden lines is a reply that forgot to judge: in a Thread on a Concept, the scripted model is then asked once more, and answers `other`.
 
 For finding a book's Chapters, the scripted model sorts the outline by its titles after a second. Without an outline it says there is no contents list. For a started Chapter, it makes one Concept of each page after three seconds, each needing the one before it, and gives them two Parts a second later. If the map has Concepts already, the Chapter's first page matches the first of them, and what later Chapters were waiting for becomes its first new Concept.
+
+For something that is added from a Thread, it writes a Concept of that name after two seconds, which needs the first on the map. For a name with "busy" in it, it fails every other time.
 
 For "Not the same", it writes a Concept named after the first matched page, after three seconds.
 

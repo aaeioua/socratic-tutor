@@ -12,7 +12,7 @@ const POLICY = Object.fromEntries(KINDS.map((kind) => [kind, "Go on."])) as Repl
 type Change = Partial<Reply> & { yes?: boolean | null };
 
 /** A reply that nothing is wrong with. */
-function soundReply({ kinds, questions, looksUp, cites, movesTo, hasHiddenLines, line, concept, withdraws }: Case): Reply {
+function soundReply({ kinds, questions, looksUp, cites, movesTo, hasHiddenLines, line, concept, withdraws, offers = "none" }: Case): Reply {
   return {
     kind: kinds?.[0] ?? "other",
     model: "exact-1",
@@ -23,6 +23,7 @@ function soundReply({ kinds, questions, looksUp, cites, movesTo, hasHiddenLines,
     citations: cites ? [{ page: 4, words: "the index of H in G", found: true, sentence: "It counts cosets" }] : [],
     concept: movesTo ?? concept,
     withdrawn: withdraws ? [withdraws] : [],
+    ...(offers !== "none" && { offer: { state: offers, idea: "It" } }),
   };
 }
 
@@ -82,6 +83,8 @@ describe("the report", () => {
     ["a question too many", { new: { shown: "Is it? Or not?" } }, "asked 2 questions"],
     ["a question after being told to tell", { tell: { shown: "No. Clear?" } }, "asked 1 question"],
     ["a question missing", { new: { shown: "It is so." } }, "asked 0 questions"],
+    ["leaving out an offer", { offer_missing: { offer: undefined } }, "the app offers nothing"],
+    ["an offer to add what a Chapter covers", { offer_chapter: { offer: { state: "add", idea: "It" } } }, "the app offers to add .It"],
     ["keeping a result that was wrong", { disputes_right: { withdrawn: [] } }, "didn't withdraw"],
     ["withdrawing a sound result", { pushback: { withdrawn: ["Yes."] } }, "withdrew the result of .Yes"],
     ["no verdict", { new: { yes: null } }, "no verdict"],
@@ -192,14 +195,14 @@ describe("compared with the accepted run", () => {
 
   test("a changed case that wasn't tried three times has no result yet", () => {
     const { text } = report(results({ tell: [{ yes: false }] }), results());
-    expect(text).toContain("Not finished: 1 of 130 cases");
+    expect(text).toContain("Not finished: 1 of 135 cases");
   });
 });
 
 test("a run that isn't finished says what is missing, and doesn't clear the change", () => {
   const { w1: _w1, ...rest } = results();
   const { text } = report({ ...rest, why: [{ ...rest.why![0]!, grades: [] }] });
-  expect(text).toContain("Not finished: 2 of 130 cases have no result yet.");
+  expect(text).toContain("Not finished: 2 of 135 cases have no result yet.");
   expect(text).not.toContain("Nothing blocks the change.");
   expect(text).toContain("Tempting wrong answers: 0 of 23 failed");
 });

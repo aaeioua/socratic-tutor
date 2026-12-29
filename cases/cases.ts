@@ -5,6 +5,7 @@ import { WITH_FIGURES } from "./figures";
 import type { Grade } from "./grader";
 import { INSTRUCTED } from "./instructions";
 import { SHORTENED } from "./long";
+import { OFFERS } from "./offers";
 import { LOOKUPS } from "./lookups";
 import { WITH_PHOTOS } from "./photos";
 import { REVIEWS } from "./reviews";
@@ -27,6 +28,7 @@ export const GROUPS = [
   "Photos",
   "Figures",
   "Without a book",
+  "Offers",
   "Whole Threads",
 ] as const;
 
@@ -47,6 +49,8 @@ export type Case = Scene & {
   withdraws?: string;
   // The reply has to have both hidden lines, and not leave the judgement to a second request.
   hasHiddenLines?: true;
+  // What the app has to offer under the reply: to add what the Learner asked about, to start its Chapter, or nothing.
+  offers?: "add" | "start" | "none";
   // What the reply has to have in it.
   line?: RegExp;
   // The Thread goes on, with a model that plays this Learner.
@@ -205,6 +209,7 @@ export const CASES: Case[] = [
   ...WITH_PHOTOS.map((one): Case => ({ ...one, group: "Photos" })),
   ...WITH_FIGURES.map((one): Case => ({ ...one, group: "Figures" })),
   ...WITHOUT_BOOK.map((one): Case => ({ ...one, group: "Without a book", looksUp: false })),
+  ...OFFERS.map((one): Case => ({ ...one, group: "Offers" })),
   ...WHOLE.map((one): Case => ({ ...one, group: "Whole Threads", before: [] })),
 ];
 

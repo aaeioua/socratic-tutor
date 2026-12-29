@@ -5,6 +5,7 @@ import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { isFromPhoto, resultFrom, resultOf, resultShown } from "./learnerModel";
 import { messageFor } from "./history";
+import { offerOf, offerShown } from "./missing";
 import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
 import { turnWithRoom } from "./restart";
@@ -160,6 +161,8 @@ export const list = query({
       canEdit: v.optional(v.literal(true)),
       // What the log got from the answer that this replies to.
       result: v.optional(resultShown),
+      // What the app offers to do about something that isn't on the map, or what came of that.
+      offer: v.optional(offerShown),
     }),
   ),
   handler: async (ctx, args) => {
@@ -191,7 +194,8 @@ async function asShown(ctx: QueryCtx, { writing, lookups, ...message }: Doc<"mes
   const isLookingUp = status === "writing" && lookups && shown === "" ? (true as const) : undefined;
   const result = await resultFrom(ctx, message);
   const photos = await photoUrls(ctx, message);
-  return { _id, role, shown, photos, lead, model, status, problem, startsAgain, isLookingUp, beginsReview, citations, flagged, result };
+  const offer = await offerOf(ctx, message);
+  return { _id, role, shown, photos, lead, model, status, problem, startsAgain, isLookingUp, beginsReview, citations, flagged, result, offer };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */

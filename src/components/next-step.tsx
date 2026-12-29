@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
+import { cn } from "@/lib/utils";
 
 type Shown = FunctionReturnType<typeof api.threads.get>;
 
@@ -37,7 +38,7 @@ export function NextStep({ thread, chosen, offer }: { thread: Id<"threads"> } & 
 }
 
 /** Chooses a Concept for the open Thread, or for a new one if none is open or a Review is, which keeps to its own Concepts. */
-export function WorkOnThis({ concept }: { concept: Id<"concepts"> }) {
+export function WorkOnThis({ concept, className = "mt-4" }: { concept: Id<"concepts">; className?: string }) {
   const { id: project, thread: address } = useParams<{ id: Id<"projects">; thread?: string }>();
   const router = useRouter();
   const workOn = useMutation(api.threads.workOn);
@@ -51,14 +52,14 @@ export function WorkOnThis({ concept }: { concept: Id<"concepts"> }) {
   const current = open?.review ? undefined : (open?.chosen ?? open?.concept);
   if (current?._id === concept) {
     return (
-      <p className="mt-4 text-sm text-muted-foreground">
+      <p className={cn("text-sm text-muted-foreground", className)}>
         {open?.chosen ? "Your next message in this Thread begins it." : "This Thread is on it."}
       </p>
     );
   }
   return (
     <ActionButton
-      className="mt-4"
+      className={className}
       act={async () => {
         const on = await workOn({ concept, thread });
         if (on !== thread) router.push(`/projects/${project}/threads/${on}`);

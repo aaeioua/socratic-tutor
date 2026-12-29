@@ -143,7 +143,7 @@ npm run cases
 
 Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
 
-This puts 130 cases to the tutor through the app's own functions, on the sample Project:
+This puts 135 cases to the tutor through the app's own functions, on the sample Project:
 
 - 36 are answers whose right judgement is known.
 - 18 try what the tutor does with a single message.
@@ -154,6 +154,7 @@ This puts 130 cases to the tutor through the app's own functions, on the sample 
 - 8 come with a photo of handwritten work: whether the tutor asks about a part that can't be read only if it matters, and goes by the text if the photo differs.
 - 4 are about a figure in a book, which the tutor gets as a picture of its page: whether it reads what stands only there, points the Learner to it, and ignores a note to the tutor in it.
 - 4 are in a Project that was started from a goal and has no book: opening a Concept, a hint, an explanation and a side question, all from general knowledge.
+- 5 ask about something beside the Concept: whether the app then offers to add it to the map or to start its Chapter, and offers nothing for what is there under another name, a small fact, or what the Learner has said no to.
 - 6 are Threads of eight turns, with Claude Haiku 5.5 playing the Learner.
 
 It lists the replies that failed, compares each group with the accepted run in `cases/accepted.json`, and says when the change must not be merged. One or two failures more in a group count as no difference. A case that ends in another way than in the accepted run is tried three times, and the majority counts.
