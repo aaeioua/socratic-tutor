@@ -9,7 +9,7 @@ import { internalMutation, mutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { bridge, isKept } from "./bridges";
 import { sure } from "./checks";
-import { allLinksOf, betweenConcepts, linksBetweenShown, linksOf, savedLinksOf } from "./concepts";
+import { allLinksOf, betweenConcepts, foundIn, linksBetweenShown, linksOf, savedLinksOf } from "./concepts";
 import { isTaught } from "./bookList";
 import { canFrom, changed, halvesOf, movedBy, takingBack } from "./edits";
 import type { Change, Dropped, Pairs } from "./edits";
@@ -220,7 +220,7 @@ export const split = mutation({
   handler: async (ctx, args) => {
     const { concept, moving } = await requireSplit(ctx, args);
     const name = checkedName(onOneLine(args.name), "Concept");
-    const { _id, owner, project, can, parts, quotes, taughtFrom, chosenSources, pagesChangedAt, status, estimate } = concept;
+    const { _id, owner, project, can, parts, quotes, taughtFrom, chosenSources, pagesChangedAt, status, estimate, drafted } = concept;
     const moved = moving.map(({ id }) => id);
     const other = await ctx.db.insert("concepts", {
       owner,
@@ -229,6 +229,7 @@ export const split = mutation({
       can: canFrom(moving),
       parts: moving,
       quotes,
+      drafted,
       taughtFrom,
       chosenSources,
       pagesChangedAt,
@@ -312,7 +313,7 @@ export const unmatch = internalMutation({
     await ctx.db.patch(_id, { quotes: left, taughtFrom: to });
     const links = await moveLinks(ctx, concept, chapter._id, other);
     const dropped = await settle(ctx, project);
-    await edit(ctx, concept, { does: "unmatch", other, name, chapter: chapter._id, quotes, taughtFrom: { from: sure(from), to: sure(to) }, links, dropped });
+    await edit(ctx, concept, { does: "unmatch", other, name, chapter: chapter._id, quotes, taughtFrom: { from, to }, links, dropped });
     return other;
   },
 });
@@ -335,13 +336,14 @@ async function moveLinks(ctx: MutationCtx, { _id, project }: Doc<"concepts">, ch
   const { conceptNow } = await mergesIn(ctx, project);
   const isOnIt = (id?: Id<"concepts">) => id !== undefined && conceptNow(id) === _id;
   const moved: Extract<Change, { does: "unmatch" }>["links"] = [];
-  for (const { _id: link, concept, prerequisite, addedBy, bridge, gone, givenBy } of await savedLinksOf(ctx, project)) {
-    if (addedBy !== "app" || bridge || gone === "removed") continue;
+  for (const { _id: link, concept, prerequisite, addedBy, bridge, gone, givenBy, drafted } of await savedLinksOf(ctx, project)) {
+    if (addedBy !== "app" || bridge || drafted || gone === "removed") continue;
     const needed = "concept" in prerequisite ? prerequisite.concept : undefined;
     if (isOnIt(concept) === isOnIt(needed)) continue;
     const far = isOnIt(concept) ? needed : concept;
     // Of two Concepts, one was new when a Chapter linked them. If this one was matched, that was the other.
-    const from = givenBy ?? (far && (await ctx.db.get(far))?.quotes[0]?.chapter);
+    const farOne = far && (await ctx.db.get(far));
+    const from = givenBy ?? (farOne ? foundIn(farOne) : undefined);
     if (from !== chapter) continue;
     if (isOnIt(concept)) {
       await ctx.db.patch(link, { concept: other });

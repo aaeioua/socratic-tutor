@@ -12,6 +12,7 @@ import { Concepts } from "@/components/concepts";
 import { EpubBook } from "@/components/epub-book";
 import { RemovedCitation } from "@/components/removed-citation";
 import { SavedPage } from "@/components/saved-page";
+import { AddSource } from "@/components/started-goal";
 import { TextBook } from "@/components/text-book";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -142,11 +143,14 @@ export function RightPanel(props: {
               />
             )}
             {sources && !book && !removed && (
-              <p className="p-6 text-muted-foreground">
-                {sources.length === 0
-                  ? "This Project has no book yet."
-                  : "This Project's book can't be read. Choose it under Sources to see why."}
-              </p>
+              <div className="space-y-4 p-6">
+                <p className="text-muted-foreground">
+                  {sources.length === 0
+                    ? "This Project has no book yet."
+                    : "This Project's book can't be read. Choose it under Sources to see why."}
+                </p>
+                {sources.length === 0 && <AddSource project={props.project} />}
+              </div>
             )}
           </TabsContent>
           <TabsContent

@@ -94,8 +94,8 @@ export const workOn = mutation({
 
 /**
  * Who leads in a Thread, whether a question of the tutor's is open, and the Concept
- * being taught. Until there is one, the Chapter it was started from, and the
- * Concept to begin with once that is known.
+ * being taught. Until there is one, the Chapter it was started from if it was, and the
+ * Concept to begin with once that is known. It is known for a Thread that was started from a goal too.
  */
 export const get = query({
   args: { thread: v.id("threads") },
@@ -117,7 +117,8 @@ export const get = query({
     const concept = await conceptOnMap(ctx, thread.concept);
     const chosen = thread.chosen === thread.concept ? null : await conceptOnMap(ctx, thread.chosen);
     const chapter = concept || !thread.chapter ? null : await ctx.db.get(thread.chapter);
-    const offer = chapter && !chosen ? (await aheadIn(ctx, thread)).next : undefined;
+    const isStart = chapter !== null || (!concept && thread.draft !== undefined);
+    const offer = isStart && !chosen ? (await aheadIn(ctx, thread)).next : undefined;
     return {
       lead,
       review: progressOf(thread),
@@ -175,7 +176,7 @@ export const remove = mutation({
 });
 
 /** The first line of the message, cut at a word if it is long. */
-function titleFrom(text: string) {
+export function titleFrom(text: string) {
   const line = sure(text.split("\n", 1)[0]);
   if (line.length <= MAX_TITLE_LENGTH) return line;
   return `${line.slice(0, MAX_TITLE_LENGTH).replace(/\s+\S*$/, "")}…`;

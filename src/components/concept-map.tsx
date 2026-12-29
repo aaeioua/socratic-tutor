@@ -12,8 +12,8 @@ import { StatusText } from "@/components/mastery";
 import { ChapterHeading, chaptersToList, whyNoChapters } from "@/components/start-chapter";
 import { useToday } from "@/lib/calendar";
 import { useChaptersOf } from "@/lib/chapters-of";
-import { drawMap } from "@/lib/concept-map";
-import type { Place } from "@/lib/concept-map";
+import { drawMap, GOAL } from "@/lib/concept-map";
+import type { Group, Place } from "@/lib/concept-map";
 import { cn } from "@/lib/utils";
 
 type Concept = FunctionReturnType<typeof api.concepts.list>[number];
@@ -82,7 +82,7 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
   const { places, rows, lines } = useMemo(() => drawMap(concepts, { columns, selected }), [concepts, columns, selected]);
   const chosen = concepts.find(({ _id }) => _id === selected);
 
-  const { bottom, tops, drawnSources } = stackUp(sources, found, rows);
+  const { bottom, tops, drawnSources } = stackUp(sources, found, rows, goalFirst(concepts));
   const across = (column: number) => column * (conceptWidth + GAP_ACROSS);
   const topOf = ({ chapter, row }: Place) => {
     const top = tops.get(chapter);
@@ -121,6 +121,22 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
     setSelected(concept);
   }
 
+  function drawn(concept: Concept) {
+    const place = sure(places.get(concept._id));
+    return (
+      <DrawnConcept
+        key={concept._id}
+        {...concept}
+        isDue={nextReview(concept.reviewDates, today) === "due"}
+        isTaught={concept._id === taught}
+        link={linkOf(concept._id, chosen)}
+        style={{ left: across(place.column), top: topOf(place), width: conceptWidth }}
+        onSelect={() => select(concept._id === selected ? undefined : concept._id)}
+        onOpen={() => onOpen(concept._id)}
+      />
+    );
+  }
+
   return (
     <div ref={box} className="relative" style={{ height: bottom }}>
       <Lines
@@ -135,8 +151,16 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
           return [{ key: `${from} ${to}`, ofSelected, path: pathBetween(start, end, lane) }];
         })}
       />
+      {tops.has(GOAL) && (
+        <section aria-label={FOR_GOAL}>
+          <h2 className="absolute inset-x-0 border-t bg-background pt-3 font-semibold" style={{ top: tops.get(GOAL), height: HEADING }}>
+            {FOR_GOAL}
+          </h2>
+          <ul>{concepts.map((concept) => places.get(concept._id)?.chapter === GOAL && drawn(concept))}</ul>
+        </section>
+      )}
       {drawnSources.map(({ source, nameTop, chapters, whyNone }) => (
-        <section key={source._id} aria-label={sources.length > 1 ? undefined : source.name}>
+        <section key={source._id} aria-label={nameTop !== undefined ? undefined : source.name}>
           {nameTop !== undefined && (
             <h2 className="absolute inset-x-0 truncate bg-background pt-2 font-semibold" style={{ top: nameTop, height: SOURCE_NAME }}>
               {source.name}
@@ -157,22 +181,7 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
                   style={{ top: tops.get(chapter._id), height: HEADING }}
                 />
                 <ul>
-                  {concepts.map((concept) => {
-                    const place = places.get(concept._id);
-                    if (place?.chapter !== chapter._id) return null;
-                    return (
-                      <DrawnConcept
-                        key={concept._id}
-                        {...concept}
-                        isDue={nextReview(concept.reviewDates, today) === "due"}
-                        isTaught={concept._id === taught}
-                        link={linkOf(concept._id, chosen)}
-                        style={{ left: across(place.column), top: topOf(place), width: conceptWidth }}
-                        onSelect={() => select(concept._id === selected ? undefined : concept._id)}
-                        onOpen={() => onOpen(concept._id)}
-                      />
-                    );
-                  })}
+                  {concepts.map((concept) => places.get(concept._id)?.chapter === chapter._id && drawn(concept))}
                 </ul>
               </li>
             ))}
@@ -183,26 +192,38 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
   );
 }
 
-/** Puts one Source and Chapter after another down the map, each with the room that its rows need. */
-function stackUp(sources: Source[], found: Found[], rows: Map<Id<"chapters">, number>) {
+/** The heading of the Concepts that were drafted for the Learner's goal. */
+export const FOR_GOAL = "For your goal";
+
+/** Whether those come before the Concepts of the Project's Sources. Undefined if there are none. */
+export function goalFirst(concepts: Concept[]) {
+  if (!concepts.some(({ drafted }) => drafted)) return undefined;
+  return concepts.find(({ drafted, chapter }) => drafted ?? chapter)?.drafted === true;
+}
+
+/** Puts the goal and one Source and Chapter after another down the map, each with the room that its rows need. */
+function stackUp(sources: Source[], found: Found[], rows: Map<Group, number>, isGoalFirst?: boolean) {
   let bottom = 0;
   const take = (height: number) => {
     const top = bottom;
     bottom += height;
     return top;
   };
-  const tops = new Map<Id<"chapters">, number>();
+  const tops = new Map<Group, number>();
+  const takeRows = (group: Group) => {
+    const down = rows.get(group) ?? 0;
+    tops.set(group, take(HEADING + (down > 0 ? GAP_DOWN + down * (HEIGHT + GAP_DOWN) : 0)));
+  };
+  if (isGoalFirst === true) takeRows(GOAL);
   const drawnSources = sources.map((source, i) => {
     const itsOwn = sure(found[i]);
-    const nameTop = sources.length > 1 ? take(SOURCE_NAME) : undefined;
+    const nameTop = sources.length > 1 || isGoalFirst !== undefined ? take(SOURCE_NAME) : undefined;
     const chapters = chaptersToList(itsOwn);
     const whyNone = chapters.length === 0 ? { top: take(NO_CHAPTERS), text: whyNoChapters(itsOwn) } : undefined;
-    for (const { _id } of chapters) {
-      const down = rows.get(_id) ?? 0;
-      tops.set(_id, take(HEADING + (down > 0 ? GAP_DOWN + down * (HEIGHT + GAP_DOWN) : 0)));
-    }
+    for (const { _id } of chapters) takeRows(_id);
     return { source, nameTop, chapters, whyNone };
   });
+  if (isGoalFirst === false) takeRows(GOAL);
   return { bottom, tops, drawnSources };
 }
 

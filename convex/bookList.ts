@@ -37,6 +37,16 @@ export async function readyBooks(ctx: QueryCtx, project: Id<"projects">) {
   return (await booksOf(ctx, project)).filter(({ source }) => source.status === "ready");
 }
 
+/**
+ * Whether the tutor teaches from general knowledge alone, because there is no Source yet. One that is being read
+ * counts from when it is ready, if the Learner began with a goal. Once one was removed, its Threads have pages of it.
+ */
+export async function isBookless(ctx: QueryCtx, project: Id<"projects">) {
+  const books = await booksOf(ctx, project);
+  if (books.some(({ source }) => source.status === "ready") || (await removedFrom(ctx, project)).length > 0) return false;
+  return books.length === 0 || (await ctx.db.get(project))?.goal !== undefined;
+}
+
 /** The numbers of the Sources that were removed from a Project. */
 async function removedFrom(ctx: QueryCtx, project: Id<"projects">) {
   return (await ctx.db.get(project))?.removedSourceNumbers ?? [];
@@ -81,11 +91,12 @@ export async function contentsOf(ctx: QueryCtx, project: Id<"projects">) {
   );
   const concepts = (await taughtConcepts(ctx, project)).map(({ name }) => name);
   const removed = (await removedFrom(ctx, project)).toSorted((a, b) => a - b);
-  const whole = contentsText(books, concepts, removed);
+  const rest = { concepts, removed, isBookless: await isBookless(ctx, project), goal: (await ctx.db.get(project))?.goal };
+  const whole = contentsText(books, rest);
   if (whole.length <= MAX_LENGTH) return whole;
   const short = books.map((book) => ({
     ...book,
     chapters: book.chapters.map(({ title, first }) => ({ title, first })),
   }));
-  return contentsText(short, concepts, removed);
+  return contentsText(short, rest);
 }

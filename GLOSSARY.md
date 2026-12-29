@@ -12,6 +12,10 @@ _Avoid_: User, student, account
 One learning endeavour, holding its own Threads, Sources, Instructions and Learner Model.
 _Avoid_: Course, workspace, notebook, subject
 
+**Goal**:
+What the Learner wants to learn in a Project, in their own words. A Project can begin with one instead of a Source, and then its Concept Map is drafted for it.
+_Avoid_: Topic, objective, prompt
+
 **Thread**:
 One conversation between the Learner and the tutor within a Project.
 _Avoid_: Chat, session, conversation

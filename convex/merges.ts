@@ -135,10 +135,11 @@ export async function matchesOf(ctx: QueryCtx, { _id, project, quotes }: Doc<"co
   const family = await Promise.all(ids.map(async (id) => sure(await ctx.db.get(id))));
   // A half was found where the whole was. One whose "Not the same" was undone is a match again.
   const found = family.filter(({ split, unmatched }) => !(split && ids.includes(split.from)) && !unmatched?.undone);
-  const own = new Set(found.map(({ quotes }) => quotes[0]?.chapter));
+  // One that was drafted for a goal was on the map before any Chapter.
+  const own = new Set(found.filter(({ drafted }) => !drafted).map(({ quotes }) => quotes[0]?.chapter));
   const chapters = [...new Set(quotes.map(({ chapter }) => chapter))];
   // Once the Source that it was found in is removed, the only one left is no match.
-  return chapters.length > 1 ? chapters.filter((id) => !own.has(id)) : [];
+  return chapters.length > 1 || found.some(({ drafted }) => drafted) ? chapters.filter((id) => !own.has(id)) : [];
 }
 
 /** Whether an undo put a Concept back into this one, which has had all its quotes since, so it brings nothing of its own. */

@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
+import { isBookless } from "./bookList";
 import { citationReader } from "./citations";
 import type { Citation } from "./citations";
 import { sure } from "./checks";
@@ -211,7 +212,7 @@ export const lookUp = internalMutation({
     const found = await find(ctx, thread, await messageFor(ctx, reply), reply, lookup);
     const isLast = lookups.length + 1 === MAX_LOOKUPS;
     const hasSearched = [...before, lookup.by].includes("search");
-    const answer = `${found.answer}\n\n${goOnText({ isLast, hasSearched })}`;
+    const answer = `${found.answer}\n\n${goOnText({ isLast, hasSearched, isBookless: await isBookless(ctx, thread.project) })}`;
     await ctx.db.patch(reply._id, {
       lookups: [...lookups, { by: lookup.by, asked: untilFind(text), answer, pictures: found.pictures }],
       given: [...given, ...found.given],

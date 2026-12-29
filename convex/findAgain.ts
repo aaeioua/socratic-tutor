@@ -141,15 +141,15 @@ export async function removeUnfound(ctx: MutationCtx, of: OfChapter, matched: Id
 }
 
 /**
- * The Concepts that only this Chapter keeps on the map: no other one teaches them, the Learner never answered,
- * corrected or edited them, and no Thread is on them.
+ * The Concepts that only this Chapter keeps on the map: no other one teaches them, they weren't drafted for a goal, the
+ * Learner never answered, corrected or edited them, and no Thread is on them.
  */
 async function onlyFoundIn(ctx: QueryCtx, { project, chapter }: OfChapter) {
   const isTouched = await touchedIn(ctx, project);
   const inUse = await inThreads(ctx, project);
   const only: Concept[] = [];
   for (const one of await allConceptsOf(ctx, project)) {
-    if (one.quotes.length === 0 || one.quotes.some((quote) => quote.chapter !== chapter)) continue;
+    if (one.drafted || one.quotes.length === 0 || one.quotes.some((quote) => quote.chapter !== chapter)) continue;
     if (!inUse.has(one._id) && !(await isTouched(one))) only.push(one);
   }
   return only;

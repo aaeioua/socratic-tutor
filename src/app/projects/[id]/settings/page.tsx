@@ -2,6 +2,7 @@
 
 import { DeleteProject } from "@/components/delete-project";
 import { Page } from "@/components/page";
+import { ProjectGoal } from "@/components/project-goal";
 import { ProjectName } from "@/components/project-name";
 import { useOpenProject } from "@/lib/use-open-project";
 
@@ -13,6 +14,7 @@ export default function ProjectSettingsPage() {
     <Page title="Project settings">
       <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-6 py-10 max-md:px-4 max-md:py-6">
         <ProjectName {...project} />
+        <ProjectGoal key={project._id} project={project._id} />
         <DeleteProject {...project} />
       </div>
     </Page>

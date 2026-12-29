@@ -46,21 +46,25 @@ export const CONCEPT_IS = "A Concept is a single idea or skill that a learner ca
 
 export const PART_RULES = `A part is a short phrase of at most 12 words, such as "why any two cosets have the same size". Together the parts must cover the "Can ..." sentence and nothing beyond it. Put them in teaching order.`;
 
+/** The rules that hold wherever the Concepts come from. */
+export const ONE_CONCEPT = `- One well-chosen open question must be enough for a tutor to judge whether the learner has the Concept. If you would need two unrelated questions, it is two Concepts. If two candidates would always be passed or failed together, it is one.
+- Fold a theorem's routine corollaries, and a definition's standard examples and notation, into the Concept they belong to.`;
+
 const conceptRules = (isStretch: boolean) => `${CONCEPT_IS}
 
 Rules for Concepts:
-- One well-chosen open question must be enough for a tutor to judge whether the learner has the Concept. If you would need two unrelated questions, it is two Concepts. If two candidates would always be passed or failed together, it is one.
-- Fold a theorem's routine corollaries, and a definition's standard examples and notation, into the Concept they belong to.
+${ONE_CONCEPT}
 - Leave out history, exercises, one-off examples, and anything the chapter only mentions.
 - Name each Concept the way the book does, in at most 8 words.
 - Give between ${isStretch ? "3 and 5 Concepts for this part of the chapter" : "5 and 10 Concepts for the whole chapter"}: only the ones a learner must come away with. Every numbered section that teaches something needs at least one.${isStretch ? " If this part teaches nothing, as with exercises, give none." : ""}
 - List them in the order they should be taught.`;
 
-const LINK_RULES = `A link "from A to B" means A is a prerequisite of B: a learner who does not understand A could not follow the explanation of B, or could not answer B's question.
+/** What makes a link, for Concepts in the order of a book or of a list. */
+export const linkRules = (order: "the book" | "your list") => `A link "from A to B" means A is a prerequisite of B: a learner who does not understand A could not follow the explanation of B, or could not answer B's question.
 
 Rules for links:
 - Direct prerequisites only. If A is needed for B and B for C, don't also link A to C unless C uses A directly.
-- Coming earlier in the book is not enough. Neither is being about the same topic, or being useful motivation or an analogy.
+- Coming earlier in ${order} is not enough. Neither is being about the same topic, or being useful motivation or an analogy.
 - Check the direction of every link: ask "can B be understood by someone who has never met A?" If yes, there is no link.
 - A Concept may have no links.
 
@@ -72,7 +76,9 @@ Examples from a calculus book:
 Give every link a "strength":
 - "must": a learner who does not have A cannot make sense of what B says, or cannot answer B's question.
 - "helps": A is used somewhere, for example in a proof step or one example, but a learner without A could still understand B and answer its question.
-Decide each pair on its own. Don't leave out a "must" link because a "helps" link seems to cover it. When two Concepts are close, check which one the other's statement is built on, not which comes later in your list.
+Decide each pair on its own. Don't leave out a "must" link because a "helps" link seems to cover it. When two Concepts are close, check which one the other's statement is built on, not which comes later in your list.`;
+
+const LINK_RULES = `${linkRules("the book")}
 
 Also list "earlier": ideas from earlier chapters that this chapter's Concepts directly need, graded in the same way. Leave out ideas everyone starting this chapter obviously has, such as sets or functions. If there is no earlier chapter, the list is empty.`;
 

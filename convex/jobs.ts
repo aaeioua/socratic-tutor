@@ -14,6 +14,7 @@ import { sleep } from "./sleep";
 /**
  * The app's own list of long work, because Convex doesn't repeat an action that
  * a restart cuts short. One job of each kind runs at a time, the oldest first.
+ * Drafting a map for a goal and finding a Chapter's Concepts count as one kind.
  * Only pages are read several at a time, and the one the Learner opened last
  * goes first. What the Learner started comes before what a button does for a whole book.
  */
@@ -43,14 +44,45 @@ export const FINDING_STATES = { waiting: "queued", running: "finding", paused: "
 export const findingState = v.union(v.literal("queued"), v.literal("finding"), v.literal("waiting"), v.literal("found"), v.literal("not_found"));
 
 type OfSource = { owner: string; project: Id<"projects">; source: Id<"sources"> };
+type OfProject = Omit<OfSource, "source">;
+type Task = Doc<"jobs">["task"];
+type Draft = Extract<Task, { kind: "draft_map" }>;
 
 type Kind = Doc<"jobs">["task"]["kind"];
 const ALL_KINDS: Kind[] = schema.tables.jobs.validator.fields.task.members.map(({ fields }) => fields.kind.value);
 
+// Each adds Concepts by what is on the map. Two at a time could both make the same one.
+const MAPPING: Kind[] = ["draft_map", "find_concepts"];
+
 /** Has something done with a Source when its turn comes. */
-export async function addJob(ctx: MutationCtx, ofSource: OfSource, task: Doc<"jobs">["task"]) {
+export async function addJob(ctx: MutationCtx, ofSource: OfSource, task: Exclude<Task, Draft>) {
   await ctx.db.insert("jobs", { ...ofSource, task, status: "waiting", attempts: 0 });
   await startNext(ctx, task.kind);
+}
+
+/** Has a Concept Map drafted for a goal, and returns the job. */
+export async function addDraft(ctx: MutationCtx, ofProject: OfProject, goal: string) {
+  const job = await ctx.db.insert("jobs", { ...ofProject, task: { kind: "draft_map", goal }, status: "waiting", attempts: 0 });
+  await startNext(ctx, "draft_map");
+  return job;
+}
+
+/** Has a map that isn't there yet drafted for this goal, and now. What a model is writing for another goal is given up. */
+export async function draftFor(ctx: MutationCtx, job: Doc<"jobs">, goal: string) {
+  const isOther = job.task.kind === "draft_map" && job.task.goal !== goal;
+  if (job.status === "running" && isOther && job.run) await cancelRun(ctx, job.run);
+  if (isOther) await ctx.db.patch(job._id, { task: { kind: "draft_map", goal }, broken: undefined });
+  if (isOther || job.status === "paused" || job.status === "failed") await repeatJob(ctx, job);
+}
+
+/** The last map that was drafted for a Project, or is to be. */
+export function latestDraft(ctx: QueryCtx, project: Id<"projects">) {
+  return ctx.db
+    .query("jobs")
+    .withIndex("by_project", (q) => q.eq("project", project))
+    .order("desc")
+    .filter((q) => q.eq(q.field("task.kind"), "draft_map"))
+    .first();
 }
 
 /** Has pages of a Chapter read, except those that were to be read for another one. */
@@ -253,8 +285,20 @@ export function problemOf(job: Doc<"jobs"> | null): Problem | undefined {
   return job?.waitsFor ?? (job?.problem ? { message: job.problem } : undefined);
 }
 
-/** The job, or an error if this try is over. */
-export async function requireAttempt(ctx: QueryCtx, { job: id, attempt }: Attempt) {
+/** The job, which is for a Source, or an error if this try is over. */
+export async function requireAttempt(ctx: QueryCtx, args: Attempt) {
+  const job = await requireRunning(ctx, args);
+  return { ...job, source: sure(job.source) };
+}
+
+/** The same for one that drafts a map. */
+export async function requireDraft(ctx: QueryCtx, args: Attempt) {
+  const { task, ...job } = await requireRunning(ctx, args);
+  if (task.kind !== "draft_map") throw new Error("This job doesn't draft a map.");
+  return { ...job, task };
+}
+
+async function requireRunning(ctx: QueryCtx, { job: id, attempt }: Attempt) {
   const job = await ctx.db.get(id);
   if (!job || !isRunning(job, attempt)) throw new Error("Another try has taken this one's place.");
   return job;
@@ -289,7 +333,7 @@ export async function askForJob(
 /** Ends a job, with the reason if it failed, and starts the next of its kind. */
 export async function endJob(ctx: MutationCtx, job: Doc<"jobs">, problem?: string) {
   await ctx.db.patch(job._id, { status: problem ? "failed" : "done", problem });
-  if (problem && job.task.kind === "read_page") await markPage(ctx, job.source, job.task.page);
+  if (problem && job.task.kind === "read_page") await markPage(ctx, sure(job.source), job.task.page);
   await startNext(ctx, job.task.kind);
 }
 
@@ -363,9 +407,10 @@ export async function forgetFirstReplies(ctx: MutationCtx, project: Id<"projects
 
 /** Ends a reading, with the reason if the Source can't be read. */
 export async function endReading(ctx: MutationCtx, job: Doc<"jobs">, problem?: string) {
-  await ctx.db.patch(job.source, { status: problem ? "failed" : "ready", problem });
+  const { owner, project } = job;
+  const source = sure(job.source);
+  await ctx.db.patch(source, { status: problem ? "failed" : "ready", problem });
   await endJob(ctx, job, problem);
-  const { owner, project, source } = job;
   if (!problem) await addJob(ctx, { owner, project, source }, { kind: "find_chapters" });
 }
 
@@ -496,8 +541,11 @@ async function startNext(ctx: MutationCtx, kind: Kind) {
     await ctx.scheduler.runAfter(0, internal.jobs.startPages, {});
     return;
   }
-  if (await firstWith(ctx, "running", kind)) return;
-  const [next] = kind === "find_concepts" ? [await nextChapter(ctx)] : await nextWaiting(ctx, kind, 1);
+  const isMapping = MAPPING.includes(kind);
+  for (const one of isMapping ? MAPPING : [kind]) if (await firstWith(ctx, "running", one)) return;
+  // The Learner waits for a draft with nothing else to do yet.
+  const [first] = await nextWaiting(ctx, isMapping ? "draft_map" : kind, 1);
+  const next = first ?? (isMapping ? await nextChapter(ctx) : undefined);
   if (next) await startJob(ctx, next);
 }
 
@@ -558,13 +606,13 @@ export async function stopJobs(ctx: MutationCtx, of: { project: Id<"projects"> }
 }
 
 /**
- * Has the Concepts of a Project's Chapters looked for anew where a model is at it, because it may match the
- * Chapter to a Concept that is gone. The stretches of a long Chapter that are on the map stay.
+ * Has the Concepts of a Project's Chapters or its goal looked for anew where a model is at it, because it may match
+ * one to a Concept that is gone. The stretches of a long Chapter that are on the map stay.
  */
 export async function findConceptsAnew(ctx: MutationCtx, project: Id<"projects">) {
   await forgetFirstReplies(ctx, project);
   for (const job of await runningJobs(ctx)) {
-    if (job.project !== project || job.task.kind !== "find_concepts") continue;
+    if (job.project !== project || !MAPPING.includes(job.task.kind)) continue;
     if (job.run) await cancelRun(ctx, job.run);
     await ctx.db.patch(job._id, { status: "waiting" });
   }
@@ -603,7 +651,7 @@ export async function carryOnJobs(ctx: MutationCtx) {
 
 async function startJob(ctx: MutationCtx, next: Doc<"jobs">) {
   // It is being deleted with its Project or its Source. The others get their turn right after that.
-  if (!(await ctx.db.get(next.project)) || !(await ctx.db.get(next.source))) return;
+  if (!(await ctx.db.get(next.project)) || (next.source && !(await ctx.db.get(next.source)))) return;
   const { kind } = next.task;
   const attempt = { job: next._id, attempt: next.attempts + 1 };
   const run = await ctx.scheduler.runAfter(0, actionFor(kind), attempt);
@@ -611,13 +659,15 @@ async function startJob(ctx: MutationCtx, next: Doc<"jobs">) {
   if (kind === "read_text") {
     // A scan goes on from the pages that are done.
     const anew = next.ocr ? {} : { pageCount: undefined, pagesRead: undefined };
-    await ctx.db.patch(next.source, { status: "reading", ...anew });
+    await ctx.db.patch(sure(next.source), { status: "reading", ...anew });
   }
   await ctx.scheduler.runAfter(CHECK_EVERY_MS, internal.jobs.check, attempt);
 }
 
 function actionFor(kind: Kind) {
   switch (kind) {
+    case "draft_map":
+      return internal.draftMap.run;
     case "read_text":
       return internal.readText.run;
     case "get_languages":
@@ -694,7 +744,7 @@ export const check = internalMutation({
       await startNext(ctx, job.task.kind);
     } else if (job.task.kind !== "read_text") {
       await endJob(ctx, job, problem);
-    } else if (await clearSomeText(ctx, job.source)) {
+    } else if (await clearSomeText(ctx, sure(job.source))) {
       // Half a book must not turn up in a search.
       await ctx.scheduler.runAfter(0, internal.jobs.check, args);
     } else {

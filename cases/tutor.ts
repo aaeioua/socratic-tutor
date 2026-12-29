@@ -57,6 +57,8 @@ export type Scene = {
   text?: "only" | "beside";
   // The Learner has ROADS beside the sample, with the page that has a note to the tutor in its figure or the one without.
   figure?: "plain" | "note";
+  // The Learner has no book, and wrote this as what they want to learn. The sample's Concepts were drafted for it.
+  goal?: string;
   // The Thread is a Review of these, in this order. The first message begins it, whatever it says here.
   review?: Reviewed[];
   // Due only once the Review is done. A message that is GOES_ON then goes on with these.
@@ -160,7 +162,7 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
 async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disputes" | "removed">) {
-  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings, text, figure } = scene;
+  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings, text, figure, goal } = scene;
   const t = convexTest(schema);
   rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
@@ -206,6 +208,8 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
     await ctx.db.patch(thread!._id, { concept: notBegun ? undefined : concept._id, ...(lead && { lead }) });
     return thread!._id;
   });
+
+  if (goal) await t.run((ctx) => withoutBook(ctx, goal));
 
   const { everyProject, project: forProject } = instructions;
   if (everyProject) await learner.mutation(api.instructions.save, { text: everyProject });
@@ -329,6 +333,17 @@ async function asText({ db }: MutationCtx) {
     const numbered = sections.map((section) => ({ ...section, first: count.get(section.first)! }));
     await db.patch(_id, { first: count.get(first)!, last: count.get(last)!, sections: numbered });
   }
+}
+
+/** Leaves of the sample what a Project started from this goal has: Concepts and links that were drafted, and no Source. */
+async function withoutBook({ db }: MutationCtx, goal: string) {
+  for (const table of ["pages", "passages", "chapters", "jobs", "sources"] as const) {
+    for (const { _id } of await db.query(table).collect()) await db.delete(_id);
+  }
+  for (const { _id } of await db.query("projects").collect()) await db.patch(_id, { name: "Group theory", goal });
+  for (const { _id } of await db.query("concepts").collect()) await db.patch(_id, { drafted: true, quotes: [], taughtFrom: undefined });
+  for (const { _id } of await db.query("links").collect()) await db.patch(_id, { drafted: true, quote: "" });
+  for (const { _id } of await db.query("threads").collect()) await db.patch(_id, { chapter: undefined });
 }
 
 /** Adds NOTES as a second Source, and returns its ID. */

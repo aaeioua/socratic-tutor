@@ -40,7 +40,7 @@ export async function removeSource(ctx: MutationCtx, source: Doc<"sources">) {
 
 /**
  * The Concepts that a Source teaches: those that go with it, and those that stay. One stays if another Source
- * teaches it too, or if the Learner has touched it. Also the deleted and merged ones are among them.
+ * teaches it too, if it was drafted for the Learner's goal, or if they have touched it. Also the deleted and merged ones are among them.
  */
 export async function conceptsWithout(ctx: QueryCtx, { _id, project }: Pick<Doc<"sources">, "_id" | "project">) {
   const taught = (await allConceptsOf(ctx, project)).filter(({ quotes }) => quotes.some(({ source }) => source === _id));
@@ -49,7 +49,7 @@ export async function conceptsWithout(ctx: QueryCtx, { _id, project }: Pick<Doc<
   const staying: Concept[] = [];
   for (const one of taught) {
     const isElsewhere = one.quotes.some(({ source }) => source !== _id);
-    (isElsewhere || (await isTouched(one)) ? staying : going).push(one);
+    (isElsewhere || one.drafted || (await isTouched(one)) ? staying : going).push(one);
   }
   return { going, staying };
 }
@@ -79,8 +79,10 @@ export async function touchedIn(ctx: QueryCtx, project: Id<"projects">) {
   };
 }
 
-/** Keeps the number that the tutor knows this Source by from going to another. */
-async function keepNumber(ctx: MutationCtx, { _id, project }: Doc<"sources">) {
+/** Keeps the number that the tutor knows this Source by from going to another. It knows none that was never read. */
+async function keepNumber(ctx: MutationCtx, { _id, project, status, scan }: Doc<"sources">) {
+  // A scan may have been read before, in other languages.
+  if (status !== "ready" && !scan) return;
   const book = (await booksOf(ctx, project)).find(({ source }) => source._id === _id);
   const { removedSourceNumbers = [] } = sure(await ctx.db.get(project));
   // One past the last that is listed never had any.

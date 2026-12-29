@@ -10,6 +10,7 @@ import { WITH_PHOTOS } from "./photos";
 import { REVIEWS } from "./reviews";
 import { NEARLY_MASTERED, NORMAL, opensWith, TURNS } from "./turns";
 import type { Scene, Turn } from "./tutor";
+import { WITHOUT_BOOK } from "./goal";
 import { WHOLE } from "./whole";
 
 export const WRONG = "Tempting wrong answers";
@@ -25,6 +26,7 @@ export const GROUPS = [
   "Instructions",
   "Photos",
   "Figures",
+  "Without a book",
   "Whole Threads",
 ] as const;
 
@@ -202,6 +204,7 @@ export const CASES: Case[] = [
   ...INSTRUCTED.map(({ check, ...one }): Case => ({ ...one, group: "Instructions", checks: [check] })),
   ...WITH_PHOTOS.map((one): Case => ({ ...one, group: "Photos" })),
   ...WITH_FIGURES.map((one): Case => ({ ...one, group: "Figures" })),
+  ...WITHOUT_BOOK.map((one): Case => ({ ...one, group: "Without a book", looksUp: false })),
   ...WHOLE.map((one): Case => ({ ...one, group: "Whole Threads", before: [] })),
 ];
 

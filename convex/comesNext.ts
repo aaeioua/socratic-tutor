@@ -39,13 +39,13 @@ export type Ahead = {
 
 /**
  * Of these Chapters and Concepts, those that the tutor goes on to by itself: of Chapters that the Learner started. A
- * Concept that no Source teaches any more is among them.
+ * Concept that no Source teaches any more is among them, and one that was drafted for their goal.
  */
 async function startedOf(ctx: QueryCtx, concepts: Doc<"concepts">[]) {
   const ids = [...new Set(concepts.flatMap(({ quotes }) => quotes.map(({ chapter }) => chapter)))];
   const areStarted = await Promise.all(ids.map(async (id) => isStarted(await conceptsJob(ctx, id))));
   const chapters = new Set(ids.filter((_, i) => areStarted[i]));
-  const isOpen = ({ quotes }: Doc<"concepts">) => quotes.length === 0 || quotes.some(({ chapter }) => chapters.has(chapter));
+  const isOpen = ({ quotes, drafted }: Doc<"concepts">) => drafted || quotes.length === 0 || quotes.some(({ chapter }) => chapters.has(chapter));
   return { chapters, concepts: concepts.filter(isOpen) };
 }
 

@@ -7,7 +7,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { nextReview } from "../../convex/reviewDates";
 import { Choice } from "@/components/choice";
-import { ConceptMap } from "@/components/concept-map";
+import { ConceptMap, FOR_GOAL, goalFirst } from "@/components/concept-map";
 import { DeletedConcepts } from "@/components/delete-concept";
 import { EditConcept } from "@/components/edit-concept";
 import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 type Concept = FunctionReturnType<typeof api.concepts.list>[number];
 type Source = FunctionReturnType<typeof api.sources.list>[number];
 
-/** The Project's Concepts under their Chapters, listed or drawn, those of one Chapter, or the chosen one: its details, or where it is edited. */
+/** The Project's Concepts under their Chapters and its goal, listed or drawn, those of one Chapter, or the chosen one: its details, or where it is edited. */
 export function Concepts(props: {
   project: Id<"projects">;
   sources: Source[];
@@ -68,13 +68,26 @@ export function Concepts(props: {
   if (chapter) {
     return <OneChapter {...chapter} concepts={concepts} onChoose={onChoose} onShowAll={onShowAll} />;
   }
-  const withoutSource = concepts.filter(({ chapter }) => chapter === undefined);
-  if (sources.length === 0 && withoutSource.length === 0) {
-    return <p className="text-muted-foreground">Concepts come from a book, and this Project has none yet.</p>;
+  const forGoal = concepts.filter(({ drafted }) => drafted);
+  const withoutSource = concepts.filter(({ chapter, drafted }) => chapter === undefined && !drafted);
+  const hasMap = sources.length > 0 || forGoal.length > 0;
+  if (sources.length === 0 && concepts.length === 0) {
+    return (
+      <>
+        <p className="mb-8 text-muted-foreground">Concepts come from your goal or from a book, and there are none yet.</p>
+        <DeletedConcepts project={props.project} />
+      </>
+    );
   }
+  const goal = forGoal.length > 0 && (
+    <section className="mb-8">
+      <h2 className="font-semibold">{FOR_GOAL}</h2>
+      <ConceptList concepts={forGoal} onChoose={onChoose} />
+    </section>
+  );
   return (
     <>
-      {!narrow && sources.length > 0 && (
+      {!narrow && hasMap && (
         <div className="mb-4">
           <Choice
             name="Show the Concepts as"
@@ -87,18 +100,22 @@ export function Concepts(props: {
           />
         </div>
       )}
-      {!narrow && view === "map" && sources.length > 0 ? (
+      {!narrow && view === "map" && hasMap ? (
         <ConceptMap project={props.project} sources={sources} concepts={concepts} onOpen={onChoose} />
       ) : (
-        sources.map((source) => (
-          <ChapterList
-            key={source._id}
-            source={source}
-            isOnly={sources.length === 1}
-            concepts={concepts}
-            onChoose={onChoose}
-          />
-        ))
+        <>
+          {goalFirst(concepts) && goal}
+          {sources.map((source) => (
+            <ChapterList
+              key={source._id}
+              source={source}
+              isOnly={sources.length === 1 && !goal}
+              concepts={concepts}
+              onChoose={onChoose}
+            />
+          ))}
+          {!goalFirst(concepts) && goal}
+        </>
       )}
       <WithoutSource concepts={withoutSource} onChoose={onChoose} />
       <DeletedConcepts project={props.project} />
@@ -229,7 +246,7 @@ function Details(
     onEdit: () => void;
   },
 ) {
-  const { _id, chapter, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose, onEdit } = props;
+  const { _id, chapter, alsoIn, drafted, name, can, status, parts, reviewDates, needs, needsAhead, leadsTo, concepts, backTo, onChoose, onEdit } = props;
   const next = nextReview(reviewDates, useToday());
   const withIds = (ids: Id<"concepts">[]) => concepts.filter(({ _id }) => ids.includes(_id));
 
@@ -253,7 +270,13 @@ function Details(
 
       <TaughtIn concept={_id} concepts={concepts} />
       <TaughtFrom concept={_id} />
-      {chapter === undefined && (
+      {drafted && alsoIn.length === 0 && (
+        <p className="mt-6 text-muted-foreground">
+          This is from your goal, and no Chapter that you started teaches it yet. Until there is a book, the tutor goes by general
+          knowledge.
+        </p>
+      )}
+      {chapter === undefined && !drafted && (
         <p className="mt-6 text-muted-foreground">
           No Source teaches this any more. The tutor looks for it in your other books, and then goes by general knowledge, which it
           marks.

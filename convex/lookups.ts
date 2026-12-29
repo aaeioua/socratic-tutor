@@ -5,7 +5,7 @@
  */
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { readyBooks, tagsOf } from "./bookList";
+import { isBookless, readyBooks, tagsOf } from "./bookList";
 import { sure } from "./checks";
 import { headingAt } from "./citations";
 import type { PagePicture } from "./figures";
@@ -15,7 +15,7 @@ import { hasPages } from "./kinds";
 import { placeNamer } from "./placeNames";
 import { sourcesUsed } from "./taughtFrom";
 import { asGiven, asTaught, moveTo } from "./turn";
-import { pagesText, passagesText } from "./tutorPrompt";
+import { NOTHING_TO_SEARCH, pagesText, passagesText } from "./tutorPrompt";
 
 const MAX_SEARCHES = 3;
 // Convex ignores the words after these.
@@ -50,6 +50,7 @@ export async function lookUp(
   lookup: Lookup,
 ): Promise<Found> {
   if (lookup.by === "concept") return await moveTo(ctx, thread, message, reply, lookup.name);
+  if (await isBookless(ctx, thread.project)) return { answer: NOTHING_TO_SEARCH, given: [] };
   if (lookup.by === "pages") return await pagesNumbered(ctx, thread, lookup.numbers);
   const { words } = lookup;
   const passages = await search(ctx, thread.project, words.length > 0 ? words : [message.shown]);

@@ -1,6 +1,6 @@
 # Project settings
 
-A page beside the left column where the Learner renames the Project, or deletes it with everything in it. A new name is saved as soon as they leave the box or press Enter, and can be undone. Before anything is deleted, a confirmation says how much goes.
+A page beside the left column where the Learner renames the Project, says what they want to learn, or deletes it with everything in it. A new name is saved as soon as they leave the box or press Enter, and can be undone. Before anything is deleted, a confirmation says how much goes.
 
 ## Sub-features
 
@@ -31,6 +31,7 @@ Preconditions:
 
 ## Gotchas
 
+- What the Learner wants to learn is in [Start from a goal](goal.md).
 - The rest of a Project is cleared in the background after it is gone from the page, so `rows` may still print some of a large one for a few seconds.
 - Deleting while text keeps coming is tested by `npm run test:browser`. Here the reply pauses, so that its start can be seen first.
 - With only an empty Thread page open, a Project has 0 Threads: one begins with its first message.

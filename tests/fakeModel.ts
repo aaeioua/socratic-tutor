@@ -170,8 +170,9 @@ export function sizeOf(picture: string) {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-/** Answers any request for the Concept Map: for the Chapters, a Chapter's Concepts, their Parts, its own version of one, or those that two have in common. */
+/** Answers any request for the Concept Map: for a goal, for the Chapters, a Chapter's Concepts, their Parts, its own version of one, or those that two have in common. */
 function mapped(request: string): Step[] {
+  if (request.includes("<learner_goal>")) return forGoal(request);
   // Of two Concepts to be merged, the first Parts are the same.
   if (idsOf("b", request).length > 0) return [1000, JSON.stringify({ pairs: [{ second: "b1", first: "a1" }] })];
   if (request.includes('Return {"name":')) return ownVersion(request);
@@ -205,6 +206,31 @@ function onePerPage(request: string): Step[] {
   const concepts = all.filter(({ id }) => id !== onMap);
   const relied_on = idsOf("p", request).map((pid) => ({ pid, concept: concepts[0]?.id ?? null }));
   return [3000, JSON.stringify({ matched, concepts, links, earlier, relied_on })];
+}
+
+let wasBusy = false;
+
+/**
+ * Drafts three Concepts in three seconds, each needing the one before it, and matches the first on the map if there is
+ * one. No map can be made of a goal that says "nothing". For one that says "busy", every other request fails.
+ */
+function forGoal(request: string): Step[] {
+  const goal = /<learner_goal>\n(.*?)\n<\/learner_goal>/s.exec(request)![1]!;
+  if (/nothing/i.test(goal)) return [1000, JSON.stringify({ no_map: "This names nothing that can be learned. Say which subject you mean." })];
+  if (/busy/i.test(goal)) {
+    wasBusy = !wasBusy;
+    if (wasBusy) return [1000, { message: "Claude is busy or out of order." }];
+  }
+  const [subject] = goal.split(/[.,\n]/);
+  const concepts = ["First", "Second", "Third"].map((nth, i) => ({
+    id: `c${i + 1}`,
+    name: `${nth} idea of ${subject}`,
+    shows: `Can explain the ${nth.toLowerCase()} idea of ${subject}.`,
+    parts: ["what it says", "why it holds"],
+  }));
+  const matched = idsOf("m", request).slice(0, 1);
+  const links = [...matched, "c1", "c2", "c3"].map((id, i, all) => ({ from: all[i - 1], to: id, why: "It is built on it.", strength: "must" }));
+  return [3000, JSON.stringify({ name: `About ${subject}`, matched, concepts, links: links.slice(1) })];
 }
 
 /** Writes a Concept from the first of these pages. */

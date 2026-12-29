@@ -46,7 +46,7 @@ export const rename = mutation({
   handler: async (ctx, { project, name }) => {
     const owner = await requireOwner(ctx);
     await requireProject(ctx, owner, project);
-    await ctx.db.patch(project, { name: checkedName(name, "Project"), namedAfter: undefined });
+    await ctx.db.patch(project, { name: checkedName(name, "Project"), namedAfter: undefined, namedByGoal: undefined });
     return null;
   },
 });

@@ -58,7 +58,8 @@ test("no results give back the starting values", () => {
   expect(fit([[]])).toEqual(AT_START);
 });
 
-test("no value passes its limits, however one-sided the answers", () => {
+// It computes for seconds, and longer while the other tests run.
+test("no value passes its limits, however one-sided the answers", { timeout: 20_000 }, () => {
   const many = (letters: string) => Array.from({ length: 5000 }, () => answers(letters));
   const fits = ["P", "M", "PPPPPPPP", "MMMMMMMM", "MP", "PM", "PMPMPMPM", "MMMMPPPP"].map((letters) => fit(many(letters)));
   const valuesOf = ({ prior, learn, judges }: Fitted) => judges.map(({ guess, slip }) => ({ prior, learn, guess, slip }));

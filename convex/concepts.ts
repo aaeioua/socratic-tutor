@@ -16,20 +16,21 @@ import schema, { problem } from "./schema";
 const MAX_CONCEPTS = 2000;
 export const MAX_LINKS = 8000;
 
-const { name, can, status, parts, reviewDates } = schema.tables.concepts.validator.fields;
+const { name, can, status, parts, reviewDates, drafted } = schema.tables.concepts.validator.fields;
 const { title, firstPage } = schema.tables.chapters.validator.fields;
 
 /** What a Concept needs that isn't on the map yet: an idea from a section of the book. */
 export const ahead = v.object({ idea: v.string(), section: v.string() });
 
-/** A Project's Concepts in the order of its books, with what each needs and leads to. */
+/** A Project's Concepts in the order of its books and its goal, with what each needs and leads to. */
 export const list = query({
   args: { project: v.id("projects") },
   returns: v.array(
     v.object({
       _id: v.id("concepts"),
-      // The one it was found in first.
+      // The one it was found in first, unless it was drafted for the Learner's goal.
       chapter: v.optional(v.id("chapters")),
+      drafted,
       // Those that teach it too, in the order they were started.
       alsoIn: v.array(v.id("chapters")),
       name,
@@ -46,12 +47,14 @@ export const list = query({
     const owner = await requireOwner(ctx);
     await requireProject(ctx, owner, project);
     const links = await linksOf(ctx, project);
-    return (await inBookOrder(ctx, project)).map(({ _id, name, can, status, parts, reviewDates, quotes }) => {
+    return (await inBookOrder(ctx, project)).map(({ _id, name, can, status, parts, reviewDates, quotes, drafted }) => {
       const needed = links.filter(({ concept }) => concept === _id).map((link) => link.prerequisite);
-      const [chapter, ...alsoIn] = new Set(quotes.map((quote) => quote.chapter));
+      const chapter = foundIn({ quotes, drafted });
+      const alsoIn = [...new Set(quotes.map((quote) => quote.chapter))].filter((one) => one !== chapter);
       return {
         _id,
         chapter,
+        drafted,
         alsoIn,
         name,
         can,
@@ -70,25 +73,60 @@ export const list = query({
   },
 });
 
-/** The Concepts of one Chapter are saved in its order, so only the Chapters need sorting, and one that was split off another goes after it. */
+/**
+ * The Concepts of one Chapter are saved in its order, so only the Chapters need sorting, and one that was split off
+ * another goes after it. Those drafted for the Learner's goal stay together, among the Sources by when the first was made,
+ * and each comes after those of them that it needs.
+ */
 export async function inBookOrder(ctx: QueryCtx, project: Id<"projects">) {
   const concepts = await conceptsOf(ctx, project);
-  const ids = [...new Set(concepts.flatMap(({ quotes }) => quotes[0]?.chapter ?? []))];
+  const ids = [...new Set(concepts.flatMap((one) => foundIn(one) ?? []))];
   const chapters = await Promise.all(
     ids.map(async (id) => {
       const { source, n } = sure(await ctx.db.get(id));
       return { id, n, added: sure(await ctx.db.get(source))._creationTime };
     }),
   );
-  const order = chapters.sort((a, b) => a.added - b.added || a.n - b.n).map(({ id }) => id);
-  const place = ({ quotes: [first] }: Doc<"concepts">) => (first ? order.indexOf(first.chapter) : Infinity);
-  const inOrder = [...Map.groupBy(concepts, place)].sort(([a], [b]) => a - b).flatMap(([, some]) => some);
+  const drafted = concepts.find((one) => one.drafted);
+  const groups = [...chapters, ...(drafted ? [{ id: GOAL, n: 0, added: drafted._creationTime }] : [])];
+  const order = groups.sort((a, b) => a.added - b.added || a.n - b.n).map(({ id }) => id);
+  const place = (one: Doc<"concepts">) => {
+    const group = one.drafted ? GOAL : foundIn(one);
+    return group ? order.indexOf(group) : Infinity;
+  };
+  const links = drafted ? await linksOf(ctx, project) : [];
+  const inOrder = [...Map.groupBy(concepts, place)]
+    .sort(([a], [b]) => a - b)
+    .flatMap(([, some]) => (some[0]?.drafted ? neededFirst(some, links) : some));
   const listed: Doc<"concepts">[] = [];
   for (const one of inOrder) {
     const from = one.split ? listed.findIndex(({ _id }) => _id === one.split?.from) : -1;
     listed.splice(from < 0 ? listed.length : from + 1, 0, one);
   }
   return listed;
+}
+
+/** Moves each of these Concepts behind those that it needs, and otherwise leaves their order. */
+function neededFirst(some: Doc<"concepts">[], links: Doc<"links">[]) {
+  const placed = new Set<Doc<"concepts">>();
+  const seen = new Set<Id<"concepts">>();
+  const put = (one: Doc<"concepts">) => {
+    if (seen.has(one._id)) return;
+    seen.add(one._id);
+    const needed = new Set(links.flatMap(({ concept, prerequisite }) => (concept === one._id && "concept" in prerequisite ? [prerequisite.concept] : [])));
+    for (const other of some) if (needed.has(other._id)) put(other);
+    placed.add(one);
+  };
+  some.forEach(put);
+  return [...placed];
+}
+
+// In place of a Chapter.
+const GOAL = "goal";
+
+/** The Chapter that a Concept was found in first. One that was drafted for a goal was there before any Chapter. */
+export function foundIn({ drafted, quotes }: Pick<Doc<"concepts">, "drafted" | "quotes">) {
+  return drafted ? undefined : quotes[0]?.chapter;
 }
 
 /** The Learner's deleted Concepts, in the order they were found. */
@@ -219,7 +257,7 @@ export const progress = query({
     if (!job) return null;
     const concepts = await conceptsOf(ctx, thread.project);
     const taught = concepts.filter(({ quotes }) => quotes.some((quote) => quote.chapter === chapter._id));
-    const added = taught.filter(({ quotes }) => quotes[0]?.chapter === chapter._id).length;
+    const added = taught.filter((one) => foundIn(one) === chapter._id).length;
     return {
       state: FINDING_STATES[job.status],
       problem: problemOf(job),

@@ -3,10 +3,14 @@ import type { Id } from "../../convex/_generated/dataModel";
 
 type ConceptId = Id<"concepts">;
 type ChapterId = Id<"chapters">;
-type Concept = { _id: ConceptId; chapter?: ChapterId; needs: ConceptId[] };
+type Concept = { _id: ConceptId; chapter?: ChapterId; drafted?: true; needs: ConceptId[] };
 
-/** Where a Concept stands under its Chapter, counted from 0. */
-export type Place = { chapter: ChapterId; row: number; column: number };
+/** In place of a Chapter, for the Concepts that were drafted for the Learner's goal. */
+export const GOAL = "goal";
+export type Group = ChapterId | typeof GOAL;
+
+/** Where a Concept stands under its Chapter or the goal, counted from 0. */
+export type Place = { chapter: Group; row: number; column: number };
 /** A line from a Prerequisite to what it leads to. */
 export type Line = { from: ConceptId; to: ConceptId; ofSelected: boolean };
 
@@ -16,8 +20,8 @@ export type Line = { from: ConceptId; to: ConceptId; ofSelected: boolean };
  */
 export function drawMap(concepts: Concept[], { columns, selected }: { columns: number; selected?: ConceptId }) {
   const places = new Map<ConceptId, Place>();
-  const rows = new Map<ChapterId, number>();
-  for (const [chapter, some] of Map.groupBy(concepts, (concept) => concept.chapter)) {
+  const rows = new Map<Group, number>();
+  for (const [chapter, some] of Map.groupBy(concepts, ({ drafted, chapter }) => (drafted ? GOAL : chapter))) {
     if (!chapter) continue;
     const levelOf = levelsIn(some);
     let row = 0;

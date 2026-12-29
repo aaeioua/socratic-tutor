@@ -5,7 +5,7 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { lettersOf } from "./bookContents";
-import { booksOf, isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
+import { booksOf, isBookless, isTaught, newContents, tagsOf, taughtConcepts } from "./bookList";
 import type { GivenPage } from "./citations";
 import { sure } from "./checks";
 import { aheadIn, aheadOf, masteredIn } from "./comesNext";
@@ -56,7 +56,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
     // A Review keeps to its own Concepts, also once the last of them was deleted.
     const ahead = thread.review ? { missing: [] } : await aheadIn(ctx, thread);
     const mastered = namesOf(await masteredIn(ctx, thread.project));
-    const sent = freeTurnText({ lead, contents, instructions, ahead: inNames(ahead), mastered, disputed }, message);
+    const sent = freeTurnText({ lead, contents, instructions, ahead: await inNames(ctx, thread, ahead), mastered, disputed }, message);
     return { lead, steps, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, pagesAgain: undefined, given: undefined, pictures: undefined, next: undefined };
   }
 
@@ -73,7 +73,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
       instructions,
       concept: inWords(concept),
       state,
-      ahead: inNames(ahead),
+      ahead: await inNames(ctx, thread, ahead),
       pages: pages?.taught,
       record: opening || isNew || (thread.review && (await isAskedSince(ctx, thread, concept))) ? await recordOn(ctx, thread, concept) : undefined,
       nextUp,
@@ -161,8 +161,8 @@ async function recordOn(ctx: QueryCtx, thread: Doc<"threads">, concept: Doc<"con
   };
 }
 
-function inNames({ next, chapter, missing }: Ahead): AheadInNames {
-  return { next: next?.name, chapter, missing: namesOf(missing) };
+async function inNames(ctx: QueryCtx, { project }: Doc<"threads">, { next, chapter, missing }: Ahead): Promise<AheadInNames> {
+  return { next: next?.name, chapter, missing: namesOf(missing), isBookless: await isBookless(ctx, project) };
 }
 
 function namesOf(concepts: Doc<"concepts">[]) {
@@ -325,7 +325,7 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
   if (thread.review) return { answer: STAYS_IN_REVIEW, given: [] };
   const concepts = await taughtConcepts(ctx, thread.project);
   const found = concepts.find((one) => plain(one.name) === plain(name));
-  if (!found) return { answer: noConceptText(name, concepts.map((one) => one.name)), given: [] };
+  if (!found) return { answer: noConceptText(name, concepts.map((one) => one.name), await isBookless(ctx, thread.project)), given: [] };
   if (found._id === thread.concept) return { answer: SAME_CONCEPT, given: [] };
   // The Parts are given as they were when the reply was begun, because its question is recorded by those.
   const until = reply._creationTime;
@@ -341,7 +341,7 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
     answer: movedText({
       concept: inWords(concept),
       state,
-      ahead: inNames(ahead),
+      ahead: await inNames(ctx, thread, ahead),
       pages: pages?.taught,
       record: await recordOn(ctx, thread, concept),
     }),
@@ -572,8 +572,8 @@ async function stateOf(
   };
 }
 
-function inWords({ name, can, parts }: Doc<"concepts">) {
-  return { name, can, parts: parts.map(({ text }) => text) };
+export function inWords({ name, can, parts, drafted }: Doc<"concepts">) {
+  return { name, can, parts: parts.map(({ text }) => text), drafted };
 }
 
 /**

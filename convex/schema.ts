@@ -158,7 +158,8 @@ const unmatchChange = {
   chapter: v.id("chapters"),
   // All the quotes that there were before.
   quotes: v.array(quote),
-  taughtFrom: v.object({ from: v.id("sources"), to: v.id("sources") }),
+  // One that was drafted for a goal can have none before or after.
+  taughtFrom: v.object({ from: v.optional(v.id("sources")), to: v.optional(v.id("sources")) }),
   // The links that went to the other, with the Concept that each had at this end.
   links: v.array(v.object({ link: v.id("links"), end: v.union(v.literal("concept"), v.literal("prerequisite")), was: v.id("concepts") })),
   dropped,
@@ -301,6 +302,10 @@ export default defineSchema({
     name: v.string(),
     // The Source that it is named after, until the Learner names it.
     namedAfter: v.optional(v.id("sources")),
+    // What the Learner wants to learn, in their own words.
+    goal: v.optional(v.string()),
+    // It is named after its goal, until the Learner names it.
+    namedByGoal: v.optional(v.literal(true)),
     // The Learner's Instructions for this one.
     instructions: v.optional(v.string()),
     // The numbers that its removed Sources had. No other one gets them, because the tutor knows a Source by its number.
@@ -315,6 +320,8 @@ export default defineSchema({
     lead: role,
     // The Chapter it was started from.
     chapter: v.optional(v.id("chapters")),
+    // Or the job that drafted the Concept Map for the goal it was started from.
+    draft: v.optional(v.id("jobs")),
     // It is a Review. It asks about these Parts, in this order. Each time it goes on, up to five more are added,
     // each of another Concept.
     review: v.optional(
@@ -556,6 +563,8 @@ export default defineSchema({
     can: v.string(),
     parts: v.array(v.object({ id: partId, text: v.string() })),
     quotes: v.array(quote),
+    // It was drafted for the Learner's goal, so it needs no Source to stay on the map. A Chapter that teaches it is a match.
+    drafted: v.optional(v.literal(true)),
     // The Source whose Chapter was started last, or none if those that taught it were removed. taughtFrom.ts says
     // when another one is used.
     taughtFrom: v.optional(v.id("sources")),
@@ -605,6 +614,8 @@ export default defineSchema({
     addedBy: v.union(v.literal("app"), v.literal("learner")),
     // The Chapter that it came with, or that said which Concept the idea is. Not on one from before the app kept it.
     givenBy: v.optional(v.id("chapters")),
+    // Or that it came with a map that was drafted for a goal.
+    drafted: v.optional(v.literal(true)),
     // It stands for a way through deleted Concepts, and goes once they are back. bridges.ts keeps these.
     bridge: v.optional(v.literal(true)),
     // It isn't on the map any more, but an undo can bring it back: the Learner removed it,
@@ -734,8 +745,11 @@ export default defineSchema({
 
   jobs: ownedTable({
     project: v.id("projects"),
-    source: v.id("sources"),
+    // Every job is for one, but the draft of a Concept Map.
+    source: v.optional(v.id("sources")),
     task: v.union(
+      // For the goal as it was when the Learner asked for that.
+      v.object({ kind: v.literal("draft_map"), goal: v.string() }),
       v.object({ kind: v.literal("read_text") }),
       // Gets the languages that a scan is to be read again in, and then has that done.
       v.object({ kind: v.literal("get_languages"), languages: v.array(v.string()) }),
@@ -790,7 +804,8 @@ export default defineSchema({
     fromPage: v.optional(v.number()),
     // What the pages before that gave, if the Concepts are looked for again. It goes on the map with the rest.
     found: v.optional(foundInChapter),
-    // What finding the Concepts again has changed: how many are new, stayed and went.
+    // What finding the Concepts again has changed: how many are new, stayed and went. Or drafting a map: how many are
+    // new, and how many were on it already.
     outcome: v.optional(v.object({ added: v.number(), stayed: v.number(), went: v.number() })),
     // A page has been read badly once.
     misread: v.optional(v.literal(true)),

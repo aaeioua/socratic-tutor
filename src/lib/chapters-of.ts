@@ -10,7 +10,7 @@ type Found = FunctionReturnType<typeof api.chapters.list>;
 export function useChaptersOf(sources: Id<"sources">[]): Found[] | undefined {
   const ids = sources.join(" ");
   const queries = useMemo(
-    () => Object.fromEntries(ids.split(" ").map((source) => [source, { query: api.chapters.list, args: { source } }])),
+    () => Object.fromEntries(ids.split(" ").filter(Boolean).map((source) => [source, { query: api.chapters.list, args: { source } }])),
     [ids],
   );
   const results: Record<string, Found | Error | undefined> = useQueries(queries);

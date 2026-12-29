@@ -1,6 +1,6 @@
 # Projects
 
-A Project holds one learning endeavour. The Learner starts one by adding a PDF, an EPUB, a text or a web page, and the app names it after that. They see all of them newest first, and switch between them from the left column.
+A Project holds one learning endeavour. The Learner starts one by adding a PDF, an EPUB, a text or a web page, or from a goal, and the app names it after that. They see all of them newest first, and switch between them from the left column.
 
 ## Sub-features
 
@@ -34,4 +34,5 @@ Preconditions:
 - On the Projects page and on New Project, the left column's list is open already, so its button is named `Projects`. In a Project the button has the Project's name and the list starts closed.
 - `click link "Topology"` on `/` finds two links with the same address, one in the left column and one in the list.
 - Renaming and deleting are in [Project settings](project-settings.md).
+- Starting from a goal is in [Start from a goal](goal.md).
 - Files that are refused, and what the Source's page shows, are in [Sources](sources.md).

@@ -18,6 +18,7 @@ import { ProblemText } from "@/components/problem";
 import { ReportReply } from "@/components/report-reply";
 import { FiveMore, ReviewNotBegun, ReviewOffer, ReviewProgress } from "@/components/review";
 import { StartedChapter } from "@/components/started-chapter";
+import { StartedGoal } from "@/components/started-goal";
 import { Button } from "@/components/ui/button";
 import { LeadChange, WhoLeads } from "@/components/who-leads";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
   const send = useMutation(api.messages.send);
   const stop = useMutation(api.messages.stop);
   const thread = useQuery(api.threads.get, { thread: id });
+  const hasBook = useQuery(api.sources.list, { project })?.length !== 0;
   const { results, status, loadMore } = usePaginatedQuery(
     api.messages.list,
     { thread: id },
@@ -55,6 +57,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
             </Button>
           )}
           <StartedChapter thread={id} />
+          <StartedGoal thread={id} project={project} />
           <ol aria-label="Messages" className="space-y-6">
             {results.toReversed().map((message) => (
               <Fragment key={message._id}>
@@ -87,7 +90,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
           {thread?.review?.isDone && !unfinished && <FiveMore thread={id} />}
           <p role="status" className="mt-2 h-5 text-sm text-muted-foreground">
             {latest?.status === "writing" &&
-              (latest.isLookingUp ? "Looking in your book…" : "The tutor is writing…")}
+              (latest.isLookingUp && hasBook ? "Looking in your book…" : "The tutor is writing…")}
             {latest?.startsAgain && "The reply was cut off. A new one starts in a few seconds…"}
           </p>
         </div>

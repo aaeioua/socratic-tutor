@@ -13,7 +13,7 @@ import { instructionsHad } from "./instructions";
 import { questionsWithdrawn, resultOf } from "./learnerModel";
 import { MOST_TOKENS } from "./model";
 import { askedIn } from "./replyFormat";
-import { pagesHad, turnFor } from "./turn";
+import { inWords, pagesHad, turnFor } from "./turn";
 import { restartText } from "./tutorPrompt";
 import type { AskedBefore } from "./tutorPrompt";
 import type { Said } from "./turn";
@@ -108,7 +108,7 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
       contents: messages.some(({ hasContents }) => hasContents) ? undefined : contents,
       instructions,
       pages: pages && {
-        concept: pages.concept.name,
+        concept: inWords(pages.concept),
         pages: pages.taught,
         record: { ...pages.record, asked: asked ?? [] },
       },

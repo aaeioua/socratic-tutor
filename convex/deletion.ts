@@ -80,9 +80,9 @@ async function lostSources({ db }: QueryCtx) {
       const after = last;
       const record = await db
         .query(table)
-        .withIndex("by_source", (q) => (after === undefined ? q : q.gt("source", after)))
+        .withIndex("by_source", (q) => q.gt("source", after))
         .first();
-      if (!record) break;
+      if (!record?.source) break;
       last = record.source;
       if (!(await db.get(last))) gone.add(last);
     }

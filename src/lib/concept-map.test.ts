@@ -74,3 +74,17 @@ test("a Concept without a Chapter, or not on the map, has no place and no lines"
   expect([...places.keys()]).toEqual(["B"]);
   expect(lines).toEqual([]);
 });
+
+test("the Concepts for the Learner's goal have a place of their own", () => {
+  const { places, rows, lines } = drawMap(
+    [
+      { _id: concept("A"), drafted: true, needs: [] },
+      { _id: concept("B"), drafted: true, needs: [concept("A")] },
+      { _id: concept("C"), chapter: chapter("Groups"), needs: [concept("B")] },
+    ],
+    { columns: 4 },
+  );
+  expect([...places].map(([name, { chapter, row }]) => `${name} ${chapter} ${row}`)).toEqual(["A goal 0", "B goal 1", "C Groups 0"]);
+  expect([...rows]).toEqual([["goal", 2], ["Groups", 1]]);
+  expect(lines).toHaveLength(1);
+});
