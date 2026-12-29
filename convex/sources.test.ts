@@ -40,12 +40,12 @@ function learnerApp() {
     },
     sources: (project: Id<"projects">) => learner.query(api.sources.list, { project }),
     /** Waits until nothing is being worked on, and returns the Project's Sources. */
-    async settled(project: Id<"projects">) {
+    async settled(project: Id<"projects">, timeout = 4000) {
       return await vi.waitFor(async () => {
         const sources = await this.sources(project);
         for (const { status } of sources) expect(status).toMatch(/ready|failed/);
         return sources;
-      }, 4000);
+      }, timeout);
     },
     /** What later work on a Source starts from. The page shows none of it yet. */
     saved: (source: Id<"sources">) =>
@@ -148,10 +148,11 @@ test("a page with very many pieces of text keeps the position of each", async ()
 
   const { project, source } = await app.startProject(makePdf([pieces], { size: [3700, 3200] }));
 
-  expect(await app.settled(project)).toMatchObject([{ status: "ready" }]);
+  // It takes three seconds on a fast computer that does nothing else.
+  expect(await app.settled(project, 20_000)).toMatchObject([{ status: "ready" }]);
   const { positions } = await app.saved(source);
   expect(positions.flatMap(({ items }) => items)).toHaveLength(9000);
-});
+}, 30_000);
 
 test("the text is cut into passages of 200 words, sharing 40 with the next", async () => {
   const app = learnerApp();
