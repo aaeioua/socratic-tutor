@@ -68,6 +68,14 @@ export const counted = v.object({ passed: v.boolean(), model: v.string(), logged
 
 const givenPage = v.object({ source: v.id("sources"), page: v.number() });
 
+/** A page that went to the model as a picture. The picture itself isn't kept. */
+export const pagePicture = v.object({
+  ...givenPage.fields,
+  // Its printed number and its Source's tag as they were then, which the picture is labelled with.
+  printed: v.string(),
+  tag: v.optional(v.string()),
+});
+
 // The log refers to a Part by its ID, so the ID is made once with
 // crypto.randomUUID() and never changed or used again. A Concept's is its _id.
 const partId = v.string();
@@ -372,6 +380,8 @@ export default defineSchema({
     instructions: v.optional(instructions),
     // The pages that the model was given with it, or before it wrote it if it is a reply.
     given: v.optional(v.array(givenPage)),
+    // Those of a Concept's pages that went along as pictures, because they have a figure.
+    pictures: v.optional(v.array(pagePicture)),
     // What the tutor looked up before it wrote this, oldest first.
     lookups: v.optional(
       v.array(
@@ -380,6 +390,8 @@ export default defineSchema({
           // What the model wrote in place of a reply, and what the app sent back.
           asked: v.string(),
           answer: v.string(),
+          // The pages that went along with that as pictures.
+          pictures: v.optional(v.array(pagePicture)),
         }),
       ),
     ),
@@ -441,6 +453,8 @@ export default defineSchema({
     // The Concept whose pages are in the text, and which those are.
     pagesOf: v.optional(v.id("concepts")),
     given: v.optional(v.array(givenPage)),
+    // The ones that go along as pictures.
+    pictures: v.optional(v.array(pagePicture)),
     // The Learner's Instructions that are in the text.
     instructions: v.optional(instructions),
   }).index("by_thread", ["thread"]),
@@ -820,8 +834,10 @@ export default defineSchema({
     // What the model was sent for the reply, with what it looked up. The system prompt is the one in use when it was flagged.
     request: v.object({
       system: v.string(),
-      // With how many photos went with each. They themselves aren't kept.
-      messages: v.array(v.object({ role, text: v.string(), photos: v.optional(v.number()) })),
+      // With how many photos went with each, and which pages as pictures. They themselves aren't kept.
+      messages: v.array(
+        v.object({ role, text: v.string(), photos: v.optional(v.number()), pictures: v.optional(v.array(pagePicture)) }),
+      ),
     }),
   })
     .index("by_project", ["project"])

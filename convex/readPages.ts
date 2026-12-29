@@ -3,15 +3,18 @@
 import { LiteParse } from "@llamaindex/liteparse";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
 import { sure } from "./checks";
 import { askForJob, attempt, MAX_PAGES } from "./jobs";
 import { MOST_IMAGE_BYTES } from "./model";
 import { needsVision, PROMPT, SYSTEM, transcriptIn } from "./pageReading";
 
+type Limits = { dotsPerInch: number; longestSide: number; mostBytes: number };
 // Enough for small subscripts. Models make anything larger smaller again.
-const DOTS_PER_INCH = 150;
-const LONGEST_SIDE = 2000;
+const TO_READ: Limits = { dotsPerInch: 150, longestSide: 2000, mostBytes: MOST_IMAGE_BYTES };
+// Smaller, because the tutor has the text too, and a Thread can have many, which go with every message of it.
+const FOR_TUTOR: Limits = { dotsPerInch: 130, longestSide: 1600, mostBytes: 1_000_000 };
 const PAGES_AT_ONCE = 50;
 
 /** How a page is looked at to tell whether the vision model has to read it. */
@@ -64,7 +67,7 @@ export const read = internalAction({
   handler: async (ctx, attempt) => {
     const { file, page, lines, around, stronger } = await ctx.runQuery(internal.pages.toRead, attempt);
     const bytes = Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer());
-    const base64 = (await pictureOf(bytes, page)).toString("base64");
+    const base64 = (await pictureOf(bytes, page, TO_READ)).toString("base64");
 
     const images = [{ type: "image/png" as const, base64 }];
     const answer = await askForJob(ctx, attempt, stronger ? "careful_reading" : "reading", { system: SYSTEM, text: PROMPT, images });
@@ -84,11 +87,31 @@ export const read = internalAction({
   },
 });
 
-/** Draws a page, as large as a model has use for. */
-async function pictureOf(bytes: Buffer, page: number) {
-  for (let dpi = DOTS_PER_INCH; ; dpi *= 0.7) {
+/** Draws pages for the tutor, always the same from the same file, with null for one that can't be drawn. */
+export const draw = internalAction({
+  args: { pages: v.array(v.object({ file: v.id("_storage"), page: v.number() })) },
+  returns: v.array(v.union(v.bytes(), v.null())),
+  handler: async (ctx, { pages }) => {
+    const pictures: (ArrayBuffer | null)[] = [];
+    let open: { file: Id<"_storage">; bytes: Buffer } | undefined;
+    for (const { file, page } of pages) {
+      try {
+        if (open?.file !== file) open = { file, bytes: Buffer.from(await sure(await ctx.storage.get(file)).arrayBuffer()) };
+        pictures.push(new Uint8Array(await pictureOf(open.bytes, page, FOR_TUTOR)).buffer);
+      } catch (error) {
+        console.error(`Page ${page} couldn't be drawn for the tutor:`, error);
+        pictures.push(null);
+      }
+    }
+    return pictures;
+  },
+});
+
+/** Draws a page as large as these limits let it be. */
+async function pictureOf(bytes: Buffer, page: number, { dotsPerInch, longestSide, mostBytes }: Limits) {
+  for (let dpi = dotsPerInch; ; dpi *= 0.7) {
     const [picture] = await new LiteParse({ dpi, quiet: true }).screenshot(bytes, [page]);
     const { width, height, imageBuffer } = sure(picture);
-    if (Math.max(width, height) <= LONGEST_SIDE && imageBuffer.length <= MOST_IMAGE_BYTES) return imageBuffer;
+    if (Math.max(width, height) <= longestSide && imageBuffer.length <= mostBytes) return imageBuffer;
   }
 }

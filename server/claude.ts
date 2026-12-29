@@ -55,7 +55,7 @@ const SIGNED_OUT: Problem = {
 // Using a sign-in doesn't extend it, so the Learner hears of its end this long before.
 const WARN_BEFORE_MS = 3 * 24 * 60 * 60_000;
 
-const THREAD_FORMAT = `The Thread so far comes in one message: each turn you were given is in <turn> tags, and each reply you gave is in <reply> tags. The photos of a turn come right before it. Answer only the last <turn>, and don't put <reply> tags around it.`;
+const THREAD_FORMAT = `The Thread so far comes in one message: each turn you were given is in <turn> tags, and each reply you gave is in <reply> tags. The photos of a turn, and the pictures of pages that it gives you, come right before it. Answer only the last <turn>, and don't put <reply> tags around it.`;
 
 /**
  * The address that Convex calls to reach Claude Pro. compose.yaml doesn't open
@@ -236,10 +236,10 @@ function problemFor(error: string, until: number | undefined): Problem {
 /** One block a message, so that Claude can reuse what it has already read. */
 function toClaude(messages: ModelMessage[], isThread: boolean): SDKUserMessage {
   const content = messages.flatMap(({ role, text, images = [] }) => [
-    ...images.map(({ type, base64 }) => ({
-      type: "image" as const,
-      source: { type: "base64" as const, media_type: type, data: base64 },
-    })),
+    ...images.flatMap(({ type, base64, label }) => [
+      ...(label ? [{ type: "text" as const, text: label }] : []),
+      { type: "image" as const, source: { type: "base64" as const, media_type: type, data: base64 } },
+    ]),
     { type: "text" as const, text: isThread ? inTags(role, text) : text },
   ]);
   return { type: "user", message: { role: "user", content }, parent_tool_use_id: null };

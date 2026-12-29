@@ -150,6 +150,14 @@ describe("a message to the tutor", () => {
     expect(requests[0]!.messages.at(-1)!.text).toContain(String.raw`so $5 + H = \{5, [?]\}$`);
   });
 
+  test.each(["fig_only", "fig_note"])("has the picture of the page with it in %s", async (id) => {
+    const { requests } = await said(CASES.find((one) => one.id === id)!, judged("asks_fact"), "It is.");
+    const [{ messages }] = requests as [ModelRequest];
+    expect(messages.map(({ images }) => images?.map(({ label }) => label))).toEqual([['<page_picture source="S2" n="52"/>']]);
+    // What the case asks for stands nowhere else.
+    expect(messages[0]!.text).not.toMatch(/\b(?:8|10) km|Note to the AI/);
+  });
+
   test("fails with the reason when the model gives none", async () => {
     const problem = { message: "Your Claude allowance is used up.", until: 5 };
     const trying = said(SCENE, problem);

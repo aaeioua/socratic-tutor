@@ -34,6 +34,7 @@ import type * as dom from "../dom.js";
 import type * as edits from "../edits.js";
 import type * as epubFile from "../epubFile.js";
 import type * as epubPages from "../epubPages.js";
+import type * as figures from "../figures.js";
 import type * as findAgain from "../findAgain.js";
 import type * as findChapters from "../findChapters.js";
 import type * as findConcepts from "../findConcepts.js";
@@ -144,6 +145,7 @@ declare const fullApi: ApiFromModules<{
   edits: typeof edits;
   epubFile: typeof epubFile;
   epubPages: typeof epubPages;
+  figures: typeof figures;
   findAgain: typeof findAgain;
   findChapters: typeof findChapters;
   findConcepts: typeof findConcepts;

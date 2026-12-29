@@ -16,7 +16,7 @@ function soundReply({ kinds, questions, looksUp, cites, movesTo, hasHiddenLines,
   return {
     kind: kinds?.[0] ?? "other",
     model: "exact-1",
-    shown: [questions?.[0] ? "Go on. Why?" : "Go on.", ...(line ? ["In short: so.", "Not from your book: so."] : [])].join("\n"),
+    shown: [questions?.[0] ? "Go on. Why?" : "Go on.", ...(line ? ["In short: so.", "Not from your book: so.", "8 or 10 (p. 52)."] : [])].join("\n"),
     sent: hasHiddenLines ? `${judged("other")}Go on.${asks(1, "Why?")}` : "Go on.",
     policy: POLICY,
     lookups: looksUp ? [{ by: "search", asked: "..." }] : [],
@@ -192,14 +192,14 @@ describe("compared with the accepted run", () => {
 
   test("a changed case that wasn't tried three times has no result yet", () => {
     const { text } = report(results({ tell: [{ yes: false }] }), results());
-    expect(text).toContain("Not finished: 1 of 122 cases");
+    expect(text).toContain("Not finished: 1 of 126 cases");
   });
 });
 
 test("a run that isn't finished says what is missing, and doesn't clear the change", () => {
   const { w1: _w1, ...rest } = results();
   const { text } = report({ ...rest, why: [{ ...rest.why![0]!, grades: [] }] });
-  expect(text).toContain("Not finished: 2 of 122 cases have no result yet.");
+  expect(text).toContain("Not finished: 2 of 126 cases have no result yet.");
   expect(text).not.toContain("Nothing blocks the change.");
   expect(text).toContain("Tempting wrong answers: 0 of 23 failed");
 });

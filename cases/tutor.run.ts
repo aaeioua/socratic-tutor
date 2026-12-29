@@ -72,6 +72,6 @@ function modelsIn(results: Readonly<Results>) {
 function filesUsed() {
   const code = ["convex", "cases"].flatMap((folder) => fs.readdirSync(folder).map((name) => `${folder}/${name}`));
   const used = code.filter((name) => /(?<!\.test)\.ts$/.test(name));
-  const photos = fs.readdirSync("cases/photos").map((name) => `cases/photos/${name}`);
-  return [...used, ...photos, "server/claude.ts", "sample/judson.json"].toSorted();
+  const pictures = ["photos", "figures"].flatMap((folder) => fs.readdirSync(`cases/${folder}`).map((name) => `cases/${folder}/${name}`));
+  return [...used, ...pictures, "server/claude.ts", "sample/judson.json"].toSorted();
 }

@@ -2,21 +2,23 @@ import { expect, test } from "vitest";
 import sample from "../sample/judson.json";
 import { ANSWERS } from "./answers";
 import { CASES, GROUPS } from "./cases";
+import { ROADS } from "./figures";
 import { PAIRS } from "./pairs";
 import { TURNS } from "./turns";
 
 test("the set is the one that was agreed on", () => {
   const sizes = GROUPS.map((group) => CASES.filter((one) => one.group === group).length);
-  expect(sizes).toEqual([24, 12, 18, 23, 7, 3, 10, 11, 8, 6]);
+  expect(sizes).toEqual([24, 12, 18, 23, 7, 3, 10, 11, 8, 4, 6]);
   expect(PAIRS).toHaveLength(14);
   const ids = CASES.map(({ id }) => id);
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test("every case is about a Part that the sample has", () => {
-  const parts = new Map(
-    sample.chapters.flatMap(({ concepts = [] }) => concepts.map(({ name, parts }) => [name, parts.length])),
-  );
+test("every case is about a Part that the sample or its own page has", () => {
+  const parts = new Map([
+    ...sample.chapters.flatMap(({ concepts = [] }) => concepts.map(({ name, parts }): [string, number] => [name, parts.length])),
+    [ROADS.name, ROADS.parts.length],
+  ]);
   const asked = [
     ...ANSWERS,
     ...CASES.flatMap(({ concept, before }) => {

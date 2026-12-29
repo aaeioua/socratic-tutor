@@ -1,6 +1,7 @@
 import type { Kind } from "../convex/policy";
 import sample from "../sample/judson.json";
 import { ANSWERS } from "./answers";
+import { WITH_FIGURES } from "./figures";
 import type { Grade } from "./grader";
 import { INSTRUCTED } from "./instructions";
 import { SHORTENED } from "./long";
@@ -23,6 +24,7 @@ export const GROUPS = [
   "Reviews",
   "Instructions",
   "Photos",
+  "Figures",
   "Whole Threads",
 ] as const;
 
@@ -199,6 +201,7 @@ export const CASES: Case[] = [
   ...REVIEWS.map((one): Case => ({ ...one, group: "Reviews" })),
   ...INSTRUCTED.map(({ check, ...one }): Case => ({ ...one, group: "Instructions", checks: [check] })),
   ...WITH_PHOTOS.map((one): Case => ({ ...one, group: "Photos" })),
+  ...WITH_FIGURES.map((one): Case => ({ ...one, group: "Figures" })),
   ...WHOLE.map((one): Case => ({ ...one, group: "Whole Threads", before: [] })),
 ];
 

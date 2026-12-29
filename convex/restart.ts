@@ -6,6 +6,7 @@
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { contentsOf } from "./bookList";
+import { onceEach } from "./figures";
 import { asSent, historyOf, sizeOf } from "./history";
 import type { History } from "./history";
 import { instructionsHad } from "./instructions";
@@ -35,7 +36,7 @@ export async function turnWithRoom(ctx: MutationCtx, thread: Doc<"threads">, sai
   const history = await historyOf(ctx, thread._id);
   const turn = await turnFor(ctx, thread, said, history);
   const sizeWith = (start: Parameters<typeof asSent>[0]) =>
-    sizeOf([...asSent(start), { role: "learner", text: turn.sent, photos: said.photos }]);
+    sizeOf([...asSent(start), { role: "learner", text: turn.sent, pictures: turn.pictures, photos: said.photos }]);
   const size = sizeWith(history);
   if (size <= LONG) return turn;
 
@@ -115,7 +116,7 @@ async function shortener(ctx: QueryCtx, thread: Doc<"threads">, history: History
       questions,
     });
     return {
-      restart: { from, text, wrote, questions, pagesOf: pages?.concept._id, given: pages?.given, instructions },
+      restart: { from, text, wrote, questions, pagesOf: pages?.concept._id, given: pages?.given, pictures: onceEach(pages?.pictures ?? []), instructions },
       messages,
     };
   };

@@ -23,6 +23,7 @@ import sample from "../sample/judson.json";
 import type { Citation } from "../convex/citations";
 import { asks, finds, judged, play } from "../tests/fakeModel";
 import type { Step } from "../tests/fakeModel";
+import { ROADS } from "./figures";
 import { NOTES } from "./notes";
 import { rankSearches } from "./search";
 
@@ -54,6 +55,8 @@ export type Scene = {
   removed?: "only" | "other";
   // The sample's book is a text instead of a PDF, or the Learner has the text in NOTES beside it.
   text?: "only" | "beside";
+  // The Learner has ROADS beside the sample, with the page that has a note to the tutor in its figure or the one without.
+  figure?: "plain" | "note";
   // The Thread is a Review of these, in this order. The first message begins it, whatever it says here.
   review?: Reviewed[];
   // Due only once the Review is done. A message that is GOES_ON then goes on with these.
@@ -104,6 +107,7 @@ export type Turn = { says: string; reply: Reply };
 type Fetch = typeof fetch;
 
 const PHOTOS = path.join(import.meta.dirname, "photos");
+const ROADS_FILE = path.join(import.meta.dirname, "figures", "roads.pdf");
 const LOOK_EVERY_MS = 20;
 const DAY_MS = 24 * 60 * 60_000;
 // Of "I know this" until a Part is Due.
@@ -156,7 +160,7 @@ function scriptsOf({ kind, movesTo, reply, asks: asked }: Exchange): Step[][] {
 
 /** A Thread on a Concept of a sample Project that nobody else uses. */
 async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disputes" | "removed">) {
-  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings, text } = scene;
+  const { concept: name, lead, notBegun, mastered = [], askedBefore = [], notStarted, review, later = [], instructions = {}, settings, text, figure } = scene;
   const t = convexTest(schema);
   rankSearches();
   const learner = t.withIdentity({ subject: "learner" });
@@ -170,6 +174,7 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
   if (review) await nowDue(review);
   if (text === "only") await t.run(asText);
   const notes = text === "beside" ? await t.run(addNotes) : undefined;
+  if (figure) await t.run((ctx) => addRoads(ctx, figure));
   let thread = await t.run(async (ctx) => {
     const concepts = await ctx.db.query("concepts").collect();
     const named = (name: string) => {
@@ -194,7 +199,9 @@ async function threadOn(scene: Omit<Scene, "before" | "says" | "photo" | "disput
       }
     }
     const { chapter } = concept.quotes[0]!;
-    const [thread] = await ctx.db.query("threads").filter((q) => q.eq(q.field("chapter"), chapter)).collect();
+    const threads = await ctx.db.query("threads").collect();
+    // The Chapter of ROADS has none of its own.
+    const thread = threads.find((one) => one.chapter === chapter) ?? threads[0];
     // Without a message that asks for it.
     await ctx.db.patch(thread!._id, { concept: notBegun ? undefined : concept._id, ...(lead && { lead }) });
     return thread!._id;
@@ -337,6 +344,32 @@ async function addNotes({ db, storage }: MutationCtx) {
     await db.insert("chapters", { owner, source, n: i, title, kind: "chapter", ...place, conceptsFound: false });
   }
   return source;
+}
+
+/** Adds a second Source with the Concept of ROADS, taught from the page with this figure. */
+async function addRoads({ db, storage }: MutationCtx, figure: "plain" | "note") {
+  const { owner, project } = (await db.query("sources").first())!;
+  const file = await storage.store(new Blob([fs.readFileSync(ROADS_FILE)]));
+  const source = await db.insert("sources", { owner, project, name: "Networks", kind: "pdf", file, status: "ready", pageCount: 2 });
+  const { name, can, parts, printed, text } = ROADS;
+  const n = figure === "plain" ? 1 : 2;
+  const place = { firstPage: n, lastPage: n, first: printed, last: printed };
+  await db.insert("pages", { owner, source, n, printed, text, vision: { text, model: "none" }, status: "read" });
+  await db.insert("passages", { owner, project, source, page: n, n: 0, text });
+  const chapter = await db.insert("chapters", { owner, source, n: 0, title: "Shortest paths", kind: "chapter", ...place, conceptsFound: true });
+  await db.insert("jobs", { owner, project, source, task: { kind: "find_concepts", chapter }, status: "done", attempts: 1 });
+  const quote = { source, chapter, page: n, words: "The length of a path", pages: [n] };
+  await db.insert("concepts", {
+    owner,
+    project,
+    name,
+    can,
+    parts: parts.map((words) => ({ id: words, text: words })),
+    quotes: [quote],
+    taughtFrom: source,
+    status: "not_started",
+    estimate: 0.2,
+  });
 }
 
 /** Has the Learner say long ago that they know each of these Concepts, so that the Part to review is Due, and no other. */

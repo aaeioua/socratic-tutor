@@ -28,7 +28,12 @@ export type ModelMessage = {
 /** What a picture may hold. Claude takes 5 MB, counted after it has been written as text. */
 export const MOST_IMAGE_BYTES = 3_500_000;
 
-type Image = { type: "image/png" | "image/jpeg" | "image/webp"; base64: string };
+export type Image = {
+  type: "image/png" | "image/jpeg" | "image/webp";
+  base64: string;
+  // What the model is told right before it.
+  label?: string;
+};
 
 export type Problem = Infer<typeof problem>;
 
@@ -70,11 +75,12 @@ export const MOST_TOKENS = 300_000;
 // Measured on Sonnet 5.6: 2.5 to 2.6 for whole Threads on maths, and 2.1 for the book's pages alone.
 const CHARACTERS_A_TOKEN = 2.5;
 // Measured on Sonnet 5.6, for one of 1,500 by 1,125 px. The page makes none larger, but a square one takes 2,900.
-const TOKENS_A_PHOTO = 2200;
+// A page is drawn to come to about the same.
+const TOKENS_AN_IMAGE = 2200;
 
-/** About how many tokens a model makes of these texts and so many photos. Asking it would take a request. */
-export function tokensIn(texts: string[], photos: number) {
-  return Math.ceil(texts.reduce((sum, { length }) => sum + length, 0) / CHARACTERS_A_TOKEN) + photos * TOKENS_A_PHOTO;
+/** About how many tokens a model makes of these texts and so many photos or pictures of pages. Asking it would take a request. */
+export function tokensIn(texts: string[], images: number) {
+  return Math.ceil(texts.reduce((sum, { length }) => sum + length, 0) / CHARACTERS_A_TOKEN) + images * TOKENS_AN_IMAGE;
 }
 
 const LONGEST_REPLY_MS = 5 * 60_000;

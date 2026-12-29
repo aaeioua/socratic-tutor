@@ -12,6 +12,8 @@ import { aheadIn, aheadOf, masteredIn } from "./comesNext";
 import type { Ahead } from "./comesNext";
 import { conceptOnMap } from "./concepts";
 import { valuesAt } from "./fitting";
+import { onceEach, picturesOf } from "./figures";
+import type { PagePicture } from "./figures";
 import { historyOf, messageFor } from "./history";
 import type { History } from "./history";
 import { newInstructions } from "./instructions";
@@ -55,7 +57,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
     const ahead = thread.review ? { missing: [] } : await aheadIn(ctx, thread);
     const mastered = namesOf(await masteredIn(ctx, thread.project));
     const sent = freeTurnText({ lead, contents, instructions, ahead: inNames(ahead), mastered, disputed }, message);
-    return { lead, steps, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, pagesAgain: undefined, given: undefined, next: undefined };
+    return { lead, steps, sent, hasContents, instructions: instructions?.now, pagesOf: undefined, pagesAgain: undefined, given: undefined, pictures: undefined, next: undefined };
   }
 
   const had = await pagesHadOf(ctx, history, concept);
@@ -89,6 +91,7 @@ export async function turnFor(ctx: QueryCtx, thread: Doc<"threads">, { text: mes
     pagesOf: isNew ? concept._id : undefined,
     pagesAgain: had === "some" ? (true as const) : undefined,
     given: pages || nextUp ? given : undefined,
+    pictures: onceEach([...(pages?.pictures ?? []), ...(nextUp?.pictures ?? [])]),
     next: ahead.next && nextUp && { concept: ahead.next._id, withPages: nextUp.pages !== undefined },
   };
 }
@@ -118,7 +121,7 @@ async function nextUpFor(
   thread: Doc<"threads">,
   concept: Doc<"concepts">,
   history: History,
-): Promise<NextUp & { given: ReturnType<typeof asGiven>[] }> {
+): Promise<NextUp & { given: ReturnType<typeof asGiven>[]; pictures: PagePicture[] }> {
   const pages = (await pagesHadOf(ctx, history, concept)) === "all" ? undefined : await conceptPages(ctx, concept);
   return {
     concept: inWords(concept),
@@ -126,6 +129,7 @@ async function nextUpFor(
     pages: pages?.taught,
     record: await recordOn(ctx, thread, concept),
     given: pages?.given ?? [],
+    pictures: pages?.pictures ?? [],
   };
 }
 
@@ -342,6 +346,7 @@ export async function moveTo(ctx: QueryCtx, thread: Doc<"threads">, message: Doc
       record: await recordOn(ctx, thread, concept),
     }),
     given: pages?.given ?? [],
+    pictures: onceEach(pages?.pictures ?? []),
     pagesOf: concept._id,
   };
 }
@@ -626,10 +631,11 @@ export async function pagesHad(ctx: QueryCtx, thread: Doc<"threads">, history: H
   return { concept, isWith, record, ...(await conceptPages(ctx, concept)) };
 }
 
-/** A Concept's pages as the tutor gets them, and which those are. */
+/** A Concept's pages as the tutor gets them, which those are, and which of them go along as pictures. */
 async function conceptPages(ctx: QueryCtx, concept: Doc<"concepts">) {
   const pages = await pagesOf(ctx, concept, await sourcesUsed(ctx, concept));
-  return { taught: await asTaught(ctx, concept.project, pages), given: pages.map(asGiven) };
+  const taught = await asTaught(ctx, concept.project, pages);
+  return { taught, given: pages.map(asGiven), pictures: await picturesOf(ctx, concept, pages, taught) };
 }
 
 /** The pages of a Concept in these Sources, one Source after the other. */

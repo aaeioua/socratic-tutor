@@ -7,6 +7,7 @@ import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { citationReader } from "./citations";
 import type { Citation } from "./citations";
 import { sure } from "./checks";
+import { filesToDraw, pageDrawer } from "./figures";
 import { asSent, historyOf, lookupsOf, messageFor, sizeOf } from "./history";
 import { cancelRun, goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
@@ -14,7 +15,7 @@ import type { Problem } from "./model";
 import { lookUp as find } from "./lookups";
 import { imagesOf } from "./photos";
 import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, untilFind, visibleIn } from "./replyFormat";
-import schema, { lookupKind, problem } from "./schema";
+import schema, { lookupKind, pagePicture, problem } from "./schema";
 import { sleep } from "./sleep";
 import { judgementOf, judgeRequestFor, pagesGiven, recordTurn, saveApart, threadFor } from "./turn";
 import { goOnText, JUDGE_SYSTEM, SYSTEM } from "./tutorPrompt";
@@ -155,15 +156,20 @@ async function askTutor(
   onText: (soFar: Written) => void,
   signal: AbortSignal,
 ): Promise<Infer<typeof ending> | null> {
+  const drawPages = pageDrawer(ctx);
   for (;;) {
     const thread: Infer<typeof soFar> | null = await ctx.runQuery(internal.reply.threadSoFar, attempt);
     if (!thread) return null;
-    const { messages, lookedUp, given } = thread;
+    const { messages, lookedUp, given, files } = thread;
     const size = sizeOf(messages);
     if (size > MOST_TOKENS) throw new ModelError(tooLong(size), true);
     const read = citationReader(given);
+    const drawn = await drawPages(messages.flatMap(({ pictures = [] }) => pictures), files);
     const withImages = await Promise.all(
-      messages.map(async ({ photos, ...message }) => (photos ? { ...message, images: await imagesOf(ctx, photos) } : message)),
+      messages.map(async ({ pictures = [], photos = [], ...message }) => {
+        const images = [...pictures.flatMap(drawn), ...(await imagesOf(ctx, photos))];
+        return images.length > 0 ? { ...message, images } : message;
+      }),
     );
 
     let text = "";
@@ -207,7 +213,7 @@ export const lookUp = internalMutation({
     const hasSearched = [...before, lookup.by].includes("search");
     const answer = `${found.answer}\n\n${goOnText({ isLast, hasSearched })}`;
     await ctx.db.patch(reply._id, {
-      lookups: [...lookups, { by: lookup.by, asked: untilFind(text), answer }],
+      lookups: [...lookups, { by: lookup.by, asked: untilFind(text), answer, pictures: found.pictures }],
       given: [...given, ...found.given],
       pagesOf: found.pagesOf ?? reply.pagesOf,
       sent: "",
@@ -238,7 +244,9 @@ export const judgeRequest = internalQuery({
 });
 
 const soFar = v.object({
-  messages: v.array(v.object({ role, text: v.string(), photos })),
+  messages: v.array(v.object({ role, text: v.string(), pictures: v.optional(v.array(pagePicture)), photos })),
+  // Those that pages can be drawn from.
+  files: v.array(v.object({ source: v.id("sources"), file: v.id("_storage") })),
   // What the tutor has looked up already for this reply.
   lookedUp: v.array(lookupKind),
   // The pages it can cite.
@@ -265,6 +273,7 @@ export const threadSoFar = internalQuery({
     const { restart, messages } = history;
     return {
       messages: [...asSent(history), ...lookupsOf(reply)],
+      files: await filesToDraw(ctx, sure(await ctx.db.get(reply.thread)).project),
       lookedUp: lookedUpFor(reply),
       given: await pagesGiven(ctx, reply.thread, [...(restart ? [restart] : []), ...messages, reply]),
     };

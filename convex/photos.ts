@@ -154,7 +154,7 @@ function asImage(photo: ArrayBuffer) {
   return { type: "image/jpeg" as const, base64: inBase64(photo) };
 }
 
-function inBase64(bytes: ArrayBuffer) {
+export function inBase64(bytes: ArrayBuffer) {
   const all = new Uint8Array(bytes);
   let text = "";
   // A function takes only so many arguments.

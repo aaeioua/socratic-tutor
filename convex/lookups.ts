@@ -8,6 +8,7 @@ import type { QueryCtx } from "./_generated/server";
 import { readyBooks, tagsOf } from "./bookList";
 import { sure } from "./checks";
 import { headingAt } from "./citations";
+import type { PagePicture } from "./figures";
 import { pageNumbered, pageOf } from "./pages";
 import type { Lookup } from "./replyFormat";
 import { hasPages } from "./kinds";
@@ -34,6 +35,8 @@ const PAGE_NUMBER = /^(?:(S\d+)\W+)?(?:(?:pp?|pages?)(?:\.\s*|\s+))?(.+)$/i;
 type Found = {
   answer: string;
   given: { source: Id<"sources">; page: number }[];
+  // The pages of a Concept that go along as pictures.
+  pictures?: PagePicture[];
   // The Concept that the Thread moves to.
   pagesOf?: Id<"concepts">;
 };
