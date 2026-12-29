@@ -6,6 +6,8 @@ import { composeOn } from "./compose";
 
 let browser: Browser;
 let page: Page;
+/** The address of this file's own sample. The other files' Projects are listed too, some with the same name and something to review. */
+let project: string;
 
 beforeAll(async () => {
   composeOn(SHARED, ["exec", "-T", "app", "load-sample"]);
@@ -17,6 +19,8 @@ afterAll(() => browser.close());
 
 const press = (name: string) => page.locator(`::-p-aria([role='button'][name='${name}'])`).click();
 const panel = () => page.$eval("aside[aria-label='Book and concepts']", (aside) => aside.innerText);
+/** This file's Project as a list of Projects shows it. */
+const listed = (page: Page, list: string) => page.$eval(`${list} a[href='${project}']`, (link) => (link as HTMLElement).innerText);
 
 test("a page left open shows that a Concept is Due once its day has come, by the Learner's own calendar", async () => {
   // It is always exactly a day later there than in Honolulu.
@@ -24,6 +28,7 @@ test("a page left open shows that a Concept is Due once its day has come, by the
   await page.goto(APP_URL);
   await page.locator("::-p-aria([role='link'][name='Abstract Algebra (sample)'])").click();
   await waitForText(page, "9 new concepts are on your map.");
+  project = /^\/projects\/[^/]+/.exec(new URL(page.url()).pathname)![0];
   await press("Left and right cosets 0 of 3 parts passed");
   await press("I know this");
   await waitForText(page, "Next review: ");
@@ -89,10 +94,7 @@ test("past Reviews fold into one row, except the open one, and the list of Proje
   await vi.waitFor(async () => expect(await reviews()).toHaveLength(1));
 
   await press("Abstract Algebra (sample)");
-  await vi.waitFor(async () => {
-    const projects = await page.$eval("ul[aria-label='Projects']", (list) => list.innerText);
-    expect(projects).toMatch(/Abstract Algebra \(sample\)\s+1 to review/);
-  });
+  await vi.waitFor(async () => expect(await listed(page, "ul[aria-label='Projects']")).toMatch(/^Abstract Algebra \(sample\)\s+1 to review$/));
 });
 
 test("a Review goes on with five more, and the page of Projects follows what is left to review", async () => {
@@ -103,7 +105,7 @@ test("a Review goes on with five more, and the page of Projects follows what is 
     Date.now = () => now() + time;
   }, 90 * 24 * 60 * 60 * 1000);
   await projects.goto(APP_URL);
-  await waitForText(projects, "1 to review");
+  await vi.waitFor(async () => expect(await listed(projects, "main")).toMatch(/\s1 to review$/), 10_000);
 
   await page.bringToFront();
   await press("Go on with your review");
@@ -119,6 +121,6 @@ test("a Review goes on with five more, and the page of Projects follows what is 
   await press("Open the book and concepts");
   await page.locator("aside[aria-label='Book and concepts'] ::-p-text(Left and right cosets)").click();
   await press("I don't know this");
-  await vi.waitFor(async () => expect(await projects.$eval("main", (main) => main.innerText)).not.toContain("to review"), 5000);
+  await vi.waitFor(async () => expect(await listed(projects, "main")).toBe("Abstract Algebra (sample)"), 5000);
   await projects.close();
 });
