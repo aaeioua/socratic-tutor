@@ -1,5 +1,7 @@
 ## Commits
 
+Do not commit on your own. When work is ready, show the developer the full commit message in a code block and stop. Commit only after they approve it, using their edited text exactly if they change it. One approval covers one commit. This covers anything that creates a commit (amend, merge, revert, cherry-pick) and overrides any skill or doc that says to commit. Tell subagents the same.
+
 If AI was used for a commit, do not mention the model or AI service anywhere in it, and do not list an AI service as the author or committer name/email. Use the configured git identity. This overrides any default attribution your tooling adds.
 
 ## The developer's install

@@ -1,3 +1,6 @@
 {
-  "attribution": { "commit": "", "pr": "" }
+  "attribution": { "commit": "", "pr": "" },
+  "permissions": {
+    "ask": ["Bash(git commit:*)", "Bash(git -C * commit*)"]
+  }
 }
