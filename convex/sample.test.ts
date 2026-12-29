@@ -13,6 +13,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function loadSample() {
+  const t = convexTest(schema);
+  const learner = t.withIdentity({ subject: "learner" });
+  const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
+  // As the command does, which can only hand over plain JSON.
+  const data = sample as Omit<FunctionArgs<typeof internal.sample.load>, "file">;
+  const source = await t.mutation(internal.sample.load, { file, ...data });
+  const [project] = await learner.query(api.projects.list, {});
+  return { t, learner, source, project: project!._id };
+}
+
 test("the sample is a Project whose Chapters are ready to be taught", async () => {
   const requests: ModelRequest[] = [];
   const reply = [judged("other"), "What is a coset?", asks(1, "What is a left coset of H in G?")];
@@ -23,17 +34,10 @@ test("the sample is a Project whose Chapters are ready to be taught", async () =
       return reply;
     }),
   );
-  const t = convexTest(schema);
-  const learner = t.withIdentity({ subject: "learner" });
-  const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
+  const { learner, project } = await loadSample();
 
-  // As the command does, which can only hand over plain JSON.
-  const data = sample as Omit<FunctionArgs<typeof internal.sample.load>, "file">;
-  await t.mutation(internal.sample.load, { file, ...data });
-
-  const [project] = await learner.query(api.projects.list, {});
-  expect(await learner.query(api.concepts.list, { project: project!._id })).toHaveLength(23);
-  const threads = await learner.query(api.threads.list, { project: project!._id });
+  expect(await learner.query(api.concepts.list, { project })).toHaveLength(23);
+  const threads = await learner.query(api.threads.list, { project });
   expect(threads.map(({ title }) => title)).toEqual([
     "6 Cosets and Lagrange's Theorem",
     "10 Normal Subgroups and Factor Groups",
@@ -50,14 +54,37 @@ test("the sample is a Project whose Chapters are ready to be taught", async () =
   expect(requests[0]!.messages[0]!.text).toMatch(/<page n="74">\n# Cosets and Lagrange's Theorem/);
 });
 
+test("Concepts of the sample need some from earlier Chapters", async () => {
+  const { learner, project } = await loadSample();
+
+  const concepts = await learner.query(api.concepts.list, { project });
+
+  const fromOtherChapters = concepts.flatMap(({ name, chapter, needs }) =>
+    concepts.filter((one) => needs.includes(one._id) && one.chapter !== chapter).map((one) => [name, one.name]),
+  );
+  expect(fromOtherChapters).toEqual([
+    ["Normal subgroups", "Left and right cosets"],
+    ["Factor (quotient) groups", "Index of a subgroup"],
+    ["Basic properties of group homomorphisms", "Equivalent conditions for normality (conjugation)"],
+    ["Kernel of a homomorphism", "Normal subgroups"],
+    ["Natural or canonical homomorphism", "Factor (quotient) groups"],
+    ["First Isomorphism Theorem", "Factor (quotient) groups"],
+    ["Second Isomorphism Theorem", "Factor (quotient) groups"],
+    ["Correspondence Theorem", "Factor (quotient) groups"],
+    ["Third Isomorphism Theorem", "Factor (quotient) groups"],
+  ]);
+});
+
+test("the quote for each link of the sample is on a page of the Concept that needs the other", () => {
+  const notThere = sample.chapters.flatMap(({ concepts = [], links = [] }) =>
+    links.filter(({ concept, quote }) => !concepts[concept]!.pages.some((n) => sample.pages[n - 1]!.text.includes(quote))),
+  );
+  expect(notThere).toEqual([]);
+});
+
 test("nothing is added to a sample that was deleted while it was being loaded", async () => {
-  const t = convexTest(schema);
-  const learner = t.withIdentity({ subject: "learner" });
-  const file = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF"])));
-  const data = sample as Omit<FunctionArgs<typeof internal.sample.load>, "file">;
-  const source = await t.mutation(internal.sample.load, { file, ...data });
-  const [project] = await learner.query(api.projects.list, {});
-  await learner.mutation(api.projects.remove, { project: project!._id });
+  const { t, learner, source, project } = await loadSample();
+  await learner.mutation(api.projects.remove, { project });
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
   await t.mutation(internal.sample.savePositions, { source, pages: [{ n: 1, positions: [[]] }] });

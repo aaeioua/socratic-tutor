@@ -51,10 +51,17 @@ export const load = internalMutation({
             }),
           ),
         ),
-        // Between this Chapter's Concepts, by their places in the list above.
+        // From this Chapter's Concepts to those that they need, by their places in the list above. If what is
+        // needed is in the list of an earlier Chapter, `chapter` is that one's place in `chapters`.
         links: v.optional(
           v.array(
-            v.object({ concept: v.number(), needs: v.number(), reason: v.string(), quote: v.string() }),
+            v.object({
+              concept: v.number(),
+              chapter: v.optional(v.number()),
+              needs: v.number(),
+              reason: v.string(),
+              quote: v.string(),
+            }),
           ),
         ),
       }),
@@ -83,6 +90,7 @@ export const load = internalMutation({
     const now = Date.now();
     const lead = await leadForNew(ctx, { owner, project });
     const numbered = pages.map((page, i) => ({ n: i + 1, ...page }));
+    const idsByChapter = [];
     for (const [n, { concepts, links = [], ...about }] of withSections(chapters, [], numbered).entries()) {
       const { title, firstPage, lastPage } = about;
       const chapter = await ctx.db.insert("chapters", {
@@ -114,8 +122,9 @@ export const load = internalMutation({
         });
         ids.push(id);
       }
-      for (const { concept, needs, ...because } of links) {
-        const prerequisite = { concept: sure(ids[needs]) };
+      idsByChapter[n] = ids;
+      for (const { concept, chapter: place = n, needs, ...because } of links) {
+        const prerequisite = { concept: sure(idsByChapter[place]?.[needs]) };
         const link = { concept: sure(ids[concept]), prerequisite, ...because };
         await ctx.db.insert("links", { owner, project, ...link, addedBy: "app" });
       }

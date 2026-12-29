@@ -457,6 +457,20 @@
      "needs": 4,
      "reason": "A normal subgroup with all needed 3-cycles equals Aₙ by generation.",
      "quote": "By Lemma 10.8, these 3-cycles generate"
+    },
+    {
+     "concept": 0,
+     "chapter": 1,
+     "needs": 0,
+     "reason": "A normal subgroup is defined by its left and right cosets being the same.",
+     "quote": "the right and left cosets are precisely the same"
+    },
+    {
+     "concept": 2,
+     "chapter": 1,
+     "needs": 2,
+     "reason": "The order of a factor group is the index of the normal subgroup.",
+     "quote": "The cosets of N in G form a group G/N of order [G : N]"
     }
    ]
   },
@@ -618,6 +632,55 @@
      "needs": 2,
      "reason": "The factor group is formed using the kernel.",
      "quote": "We already know that with every group homomorphism"
+    },
+    {
+     "concept": 1,
+     "chapter": 2,
+     "needs": 1,
+     "reason": "That preimages of normal subgroups are normal is shown by conjugating their elements.",
+     "quote": "If $H_{2}$ is normal in $G_{2}$, we must show that $g^{-1}hg\\in H_{1}$"
+    },
+    {
+     "concept": 2,
+     "chapter": 2,
+     "needs": 0,
+     "reason": "The kernel is shown to be a normal subgroup of the domain.",
+     "quote": "this subgroup is a normal subgroup of G since the trivial subgroup is normal in H"
+    },
+    {
+     "concept": 3,
+     "chapter": 2,
+     "needs": 2,
+     "reason": "The canonical map goes from a group to its factor group.",
+     "quote": "Define the natural or canonical homomorphism $\\phi :G\\to G/H$ by"
+    },
+    {
+     "concept": 4,
+     "chapter": 2,
+     "needs": 2,
+     "reason": "The theorem says what the factor group by the kernel is isomorphic to.",
+     "quote": "we can use factor groups to study homomorphisms"
+    },
+    {
+     "concept": 5,
+     "chapter": 2,
+     "needs": 2,
+     "reason": "The isomorphism comes from a map into the factor group HN/N.",
+     "quote": "Now define a map ϕ from H to HN/N by"
+    },
+    {
+     "concept": 6,
+     "chapter": 2,
+     "needs": 2,
+     "reason": "Subgroups of G are matched with subgroups of the factor group G/N.",
+     "quote": "Since N is normal in H, H/N is a factor group"
+    },
+    {
+     "concept": 7,
+     "chapter": 2,
+     "needs": 2,
+     "reason": "The theorem compares G/H with a factor group of factor groups.",
+     "quote": "$G/H=\\frac{G/N}{H/N}$"
     }
    ]
   },

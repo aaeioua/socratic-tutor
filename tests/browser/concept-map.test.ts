@@ -42,15 +42,15 @@ test("the map opens, goes to a Concept with the keyboard and back to the same pl
   await homomorphism!.focus();
   await page.keyboard.press("Enter");
   await waitForText(page, "Needed first");
-  // It needs the homomorphism too, by way of the kernel, so both have the mark.
-  expect((await panel()).match(/Needed first/g)).toHaveLength(2);
+  // It needs the homomorphism too, by way of the kernel, and the factor group from an earlier Chapter, so all three have the mark.
+  expect((await panel()).match(/Needed first/g)).toHaveLength(3);
   const before = await inFocus();
   expect(before).toMatchObject({ ariaPressed: "true", title: "Natural or canonical homomorphism" });
 
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await waitForText(page, "Leads to");
-  expect(await panel()).toMatch(/Needs\s+Group homomorphism\s+Not started\s+Kernel of a homomorphism/);
+  expect(await panel()).toMatch(/Needs\s+Factor \(quotient\) groups\s+Not started\s+Group homomorphism\s+Not started\s+Kernel of a homomorphism/);
   await page.locator(button("I know this")).click();
   await waitForText(page, "Mastered on your own word.");
   await page.locator(button("All concepts")).click();
