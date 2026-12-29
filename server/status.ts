@@ -103,7 +103,10 @@ ${buttonFor(status.copy)}`
     : `<p>${status.newer ? "The backups in the <code>backups</code> folder need a newer version of the app." : "There is no backup in the <code>backups</code> folder. If you have one somewhere else, copy all of it there."}</p>
 ${TRY_AGAIN}`
 }
-<p>To start with an empty app instead, see "Starting over" in the README.</p>`,
+<p>To start with an empty app instead, run this in the app's folder. It deletes all of the app's data and the Claude sign-in:</p>
+<pre>${ENGINE} compose down -v</pre>
+<p>Then move the <code>backups</code> folder somewhere else, and run:</p>
+<pre>${ENGINE} compose up -d</pre>`,
       };
     case "restore_failed":
       return {

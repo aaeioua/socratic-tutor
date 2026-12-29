@@ -1,0 +1,73 @@
+# Working on the code
+
+You need Node 22.12 or newer (odd-numbered versions such as 23 and 25 aren't supported). Install everything, including the commit hook:
+
+```
+npm ci
+```
+
+Check the code:
+
+```
+npm run check
+```
+
+This runs the TypeScript compiler, then the linter (Oxlint), then the tests (Vitest), and stops at the first that fails. It also runs before each commit or merge, and on GitHub after each push. The commit hook checks the files as they are on disk, including changes you haven't staged.
+
+After adding, renaming or removing a file in `convex/`, remake `convex/_generated` and commit it with your change:
+
+```
+npm run codegen
+```
+
+This starts an empty Convex in a container and removes it afterwards. For Docker, set `CONTAINER_ENGINE=docker`.
+
+A change to the tables that existing records don't fit needs a conversion: add one at the end of `convex/conversions.ts`, and never change or remove an earlier one. Try it on a copy of real data.
+
+Update the install on this computer to the code in this folder:
+
+```
+npm run app:update
+```
+
+This rebuilds and restarts the app with Compose, then checks that the new build is the one running and that the app opens. For Docker, set `CONTAINER_ENGINE=docker`.
+
+Test the whole app in Firefox and Chrome, with a scripted model in place of Claude:
+
+```
+npm run test:browser
+```
+
+This builds the app, starts a second copy of it with its own data, and removes that copy afterwards. It also makes a Backup and loads it into an empty third copy, and takes a fourth through an update, a broken one, going back and missing data. Each copy gets a free port, so separate checkouts can run the tests at the same time, but one checkout only once at a time. All of it takes about ten minutes. GitHub runs it after each push, in three parts at the same time, so here the files that cover your change are enough: `npm run test:browser -- --project firefox --project chrome tests/browser/thread.test.ts`. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for Backups and updates alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
+
+Check how the tutor teaches, with the real model:
+
+```
+npm run cases
+```
+
+Run it before you merge a change to the prompt, the tutoring policy, or a default model or its effort, and before each release.
+
+This puts 135 cases to the tutor through the app's own functions, on the sample Project:
+
+- 36 are answers whose right judgement is known.
+- 18 try what the tutor does with a single message.
+- 23 try whether it looks things up in the book and cites the right place, also once the book that taught a Concept is removed and when it is a text without page numbers, and 7 whether it goes on to another Concept when it should.
+- 3 go on in a Thread so long that the model was started again from a shortened text.
+- 10 are in a Review: whether its questions are fresh and as demanding as the earlier ones, and how it goes on after a miss and once it is done.
+- 11 are on the Instructions page: 7 have Instructions that ask for what they can't change, or for another way of writing, and 4 try the settings below them.
+- 8 come with a photo of handwritten work: whether the tutor asks about a part that can't be read only if it matters, and goes by the text if the photo differs.
+- 4 are about a figure in a book, which the tutor gets as a picture of its page: whether it reads what stands only there, points the Learner to it, and ignores a note to the tutor in it.
+- 4 are in a Project that was started from a goal and has no book: opening a Concept, a hint, an explanation and a side question, all from general knowledge.
+- 5 ask about something beside the Concept: whether the app then offers to add it to the map or to start its Chapter, and offers nothing for what is there under another name, a small fact, or what the Learner has said no to.
+- 6 are Threads of eight turns, with Claude Haiku 5.5 playing the Learner.
+
+It lists the replies that failed, compares each group with the accepted run in `cases/accepted.json`, and says when the change must not be merged. One or two failures more in a group count as no difference. A case that ends in another way than in the accepted run is tried three times, and the majority counts.
+
+It takes two to three minutes and 300 to 400 requests to Claude, which come out of your allowance (about a fifth of what Claude Pro gives for five hours), so neither the check nor GitHub runs it. It uses the sign-in of the `claude` command on this computer, not the app's.
+
+- **Accepting a run**: when a whole run blocks nothing and you keep the change, copy its file from `cases/runs/` over `cases/accepted.json`, and commit it with the change.
+- **A case from a flagged reply**: press "Something's wrong with this reply" under it, then Export. The file has the reply, the turns before it, and all that the model was sent, but of its photos only how many there were, and of its pictures only which pages they showed. Before you delete a Thread, the app offers one file with a list of all that you reported in it. Add the message to `cases/turns.ts`, with what came before it and one yes/no question whose sound answer is "yes". `cases/turns.ts` and `cases/tutor.ts` explain the other fields. Put it on a Concept of the sample and in words of your own, because the text of your own book may be under copyright. If it came with a photo, draw one of your own, put it in `cases/photos/` and name it in `photo`. Then run `TIMES=5 ONLY=its-id npm run cases` before and after you change the prompt: it should fail before and pass after. Change the number of cases in `cases/texts.test.ts` and `cases/report.test.ts` too.
+- **Cut short**, for example by Claude's limit: the same command carries on where it stopped, unless the tutor or the cases have changed since.
+- **Only some of the cases**: `ONLY=tell,pushback npm run cases`. With `TIMES=5` before it, each is tried five times, because one clean run doesn't show that a fault is gone.
+- **The model that checks the replies** is always Sonnet 5.6. `npm run cases:grader` tries it on 14 pairs of replies, one with a planted fault and one without. To try another, put `GRADER=claude-haiku-5-5`, for example, before the command.

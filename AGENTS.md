@@ -8,6 +8,10 @@ If AI was used for a commit, do not mention the model or AI service anywhere in 
 
 It runs on port 3000 with their own data. When they ask for it to be updated, run `npm run app:update` in the main checkout: it fails unless the new build is the one running.
 
+## Working on the code
+
+Read `docs/agents/development.md` before you set up, check or test the code, change a file in `convex/` or a table's shape, or change how the tutor teaches (the prompt, the tutoring policy, a default model or its effort).
+
 ## Agent skills
 
 ### Issue tracker
