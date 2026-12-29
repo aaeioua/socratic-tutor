@@ -92,13 +92,14 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
   const selectedPlace = selected && places.get(selected);
   const selectedTop = selectedPlace && topOf(selectedPlace);
 
+  const findScroller = () => box.current?.closest("[data-concepts-scroller]");
   const comeBack = useEffectEvent((scroller: Element) => {
     const { scrolled = 0, selectedTop: before } = leftAt.get(project) ?? {};
     // What was changed meanwhile can have moved the selected Concept. It is where it was in the window.
     scroller.scrollTop = scrolled + (selectedTop !== undefined && before !== undefined ? selectedTop - before : 0);
   });
   useLayoutEffect(() => {
-    const scroller = box.current?.closest("[data-concepts-scroller]");
+    const scroller = findScroller();
     if (!scroller) return;
     comeBack(scroller);
     // Back from the details, whose button had the focus and is gone.
@@ -121,6 +122,13 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
     setSelected(concept);
   }
 
+  function open(concept: Id<"concepts">) {
+    // The browser tells of a scroll only with its next frame, and the map can be gone by then.
+    const scroller = findScroller();
+    if (scroller) keepPlace(project, { scrolled: scroller.scrollTop });
+    onOpen(concept);
+  }
+
   function drawn(concept: Concept) {
     const place = sure(places.get(concept._id));
     return (
@@ -132,7 +140,7 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
         link={linkOf(concept._id, chosen)}
         style={{ left: across(place.column), top: topOf(place), width: conceptWidth }}
         onSelect={() => select(concept._id === selected ? undefined : concept._id)}
-        onOpen={() => onOpen(concept._id)}
+        onOpen={() => open(concept._id)}
       />
     );
   }
