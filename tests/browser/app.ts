@@ -72,8 +72,9 @@ export async function chooseFile(page: Page, name: string, content: Uint8Array) 
     fs.writeFileSync(file, content);
     const input = await page.waitForSelector("main input[type=file]");
     await (input as ElementHandle<HTMLInputElement>).uploadFile(file);
-    // The browser reads the file only when it sends it.
-    await page.waitForFunction(() => /\/sources\/(?!new)|isn't (?:a PDF|text)/.test(location.pathname + document.body.innerText));
+    // The browser reads the file only when it sends it. On GitHub, a large one can take longer than a page's own timeout.
+    const isTaken = () => /\/sources\/(?!new)|isn't (?:a PDF|text)/.test(location.pathname + document.body.innerText);
+    await page.waitForFunction(isTaken, { timeout: 20_000 });
   } finally {
     fs.rmSync(folder, { recursive: true });
   }
