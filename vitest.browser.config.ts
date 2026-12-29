@@ -25,7 +25,8 @@ export default defineConfig({
           name: browser,
           provide: { browser },
           include: ["tests/browser/**/*.test.ts"],
-          testTimeout: 30_000,
+          // Several times what the longest take, because GitHub's computers can be twice as slow from one run to the next.
+          testTimeout: 90_000,
           hookTimeout: 30_000,
           // Vitest's own is one second, and a press can take longer to show, above all in Firefox on GitHub.
           expect: { poll: { timeout: 10_000 } },
