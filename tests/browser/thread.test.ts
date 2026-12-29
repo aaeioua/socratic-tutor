@@ -96,7 +96,7 @@ test("a hostile reply gets nothing out, and its link opens only when pressed", a
 test("a Project lists its Threads and opens on the last one", async () => {
   await sendMessage(page, "Groups", ["About groups."]);
   await vi.waitFor(async () => expect(await latestReply(page)).toBe("About groups."), 5000);
-  await page.locator("::-p-aria([role='link'][name='New Thread'])").click();
+  await page.locator("::-p-aria([role='link'][name='New thread'])").click();
   await vi.waitFor(() => expect(page.url()).toMatch(/\/new$/), 5000);
   await sendMessage(page, "Rings", ["About rings."]);
   await vi.waitFor(async () => expect(await latestReply(page)).toBe("About rings."), 5000);
@@ -117,7 +117,7 @@ test("a Thread gets a new name in the list, which Undo takes back and Escape giv
     await press("button", "Rename or delete Groups");
     await press("menuitem", "Rename");
     // Its text is chosen by then, so typing replaces it.
-    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Name of the Thread");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Name of the thread");
     await page.keyboard.type(name);
   };
 

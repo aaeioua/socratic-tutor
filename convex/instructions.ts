@@ -43,7 +43,7 @@ export const save = mutation({
       const [most, length] = [MAX_LENGTH, text.length].map((n) => n.toLocaleString("en"));
       throw new ConvexError({
         code: "INSTRUCTIONS_TOO_LONG",
-        message: `This isn't saved. It has ${length} characters, and more than ${most} would leave too little room for the Thread.`,
+        message: `This isn't saved. It has ${length} characters, and more than ${most} would leave too little room for the thread.`,
       });
     }
     if (project) await ctx.db.patch(project, { instructions: text });

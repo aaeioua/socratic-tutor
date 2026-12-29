@@ -34,7 +34,7 @@ export function useUnmatching(concept: Id<"concepts">, chapter: Id<"chapters">) 
       // The app goes on with it if the page is closed.
       set(key, await nothingToLose(notTheSame({ concept, chapter })));
     } catch (error) {
-      set(key, { problem: { message: messageOf(error, "The app couldn't ask for this Chapter's version.") } });
+      set(key, { problem: { message: messageOf(error, "The app couldn't ask for this chapter's version.") } });
     }
   }
 

@@ -20,7 +20,7 @@ test("a book that has just been read is left without a question", async () => {
   await page.goto(`${APP_URL}/new`);
   await chooseFile(page, "Just read.pdf", makePdf([prose(["A", "group", "is", "a", "set."])]));
   await page.evaluate(() => sessionStorage.setItem("unanswered", "yes"));
-  await waitForText(page, "1 page, 1 Chapter");
+  await waitForText(page, "1 page, 1 chapter");
 
   await page.reload();
   expect(asked).toEqual([]);

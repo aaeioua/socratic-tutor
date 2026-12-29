@@ -15,7 +15,7 @@ type Measures = FunctionReturnType<typeof api.measures.get>;
 type Count = { count: number; of: number };
 
 const VERDICTS: Record<Measures["firstReviews"]["verdict"], string> = {
-  too_early: `It is too early to tell. That takes ${ENOUGH_REVIEWS} first Reviews.`,
+  too_early: `It is too early to tell. That takes ${ENOUGH_REVIEWS} first reviews.`,
   too_few: `That is under ${ENOUGH_PASSED * 100}%, so mastery may be too easy, or the first gap of ${FIRST_GAP} days too long.`,
   enough: `Under ${ENOUGH_PASSED * 100}% would suggest that mastery is too easy, or the first gap of ${FIRST_GAP} days too long.`,
 };
@@ -25,19 +25,19 @@ const MEASURES: { of: Exclude<keyof Measures, "firstReviews" | "laterReviews">; 
     of: "passedAfterExplanation",
     name: "Next question passed after a full explanation",
     means:
-      "Once the tutor has explained a Part in full, how often you answer the next question on it right without a hint. If that is rare, the explanations don't help enough.",
+      "Once the tutor has explained a part in full, how often you answer the next question on it right without a hint. If that is rare, the explanations don't help enough.",
   },
   {
     of: "justTellMe",
     name: "Questions ended with “Just tell me”",
     means:
-      "How often you asked for the answer, by the button or in your own words. If that is often, the questions may be too hard, or not worth your time.",
+      "How often you asked for the answer, by the button or in your own words. If you do so often, the questions may be too hard, or not worth your time.",
   },
   {
     of: "limitReached",
     name: "Questions that reached the explanation limit",
     means:
-      "How often so many replies to a question failed that the tutor stopped asking and explained in full. If that is often, the hints don't help enough.",
+      "How often so many replies to a question failed that the tutor stopped asking and explained in full. If this happens often, the hints don't help enough.",
   },
   {
     of: "withdrawn",
@@ -61,7 +61,7 @@ export function HowItsGoing() {
   return (
     <>
       <p className="text-muted-foreground">
-        Counted over all your Projects. It stays on this install. Of all this, only the fit of the estimate
+        Counted over all your projects. It stays on this install. Of all this, only the fit of the estimate
         changes anything by itself.
       </p>
       {problem && (
@@ -78,18 +78,18 @@ export function HowItsGoing() {
         <>
           <section aria-labelledby="first-reviews" className="mt-8">
             <h2 id="first-reviews" className="font-semibold">
-              First Reviews passed
+              First reviews passed
             </h2>
             <Share {...measures.firstReviews} isLeading />
             <p className="mt-2">{VERDICTS[measures.firstReviews.verdict]}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              How often you still knew a Part of a mastered Concept when it was first Due, about {FIRST_GAP} days after you passed
-              it. It is the best sign of whether mastered means mastered.
+              How often you still knew a part of a mastered concept when it was first due, about {FIRST_GAP} days after you passed
+              it. It is the best check on whether mastery is too easy.
             </p>
           </section>
           <section aria-labelledby="later-reviews" className="mt-8">
             <h2 id="later-reviews" className="font-semibold">
-              Later Reviews passed
+              Later reviews passed
             </h2>
             <dl className="mt-2 grid grid-cols-3 gap-4">
               {measures.laterReviews.map(({ gap, ...share }) => (
@@ -102,7 +102,7 @@ export function HowItsGoing() {
               ))}
             </dl>
             <p className="mt-2 text-sm text-muted-foreground">
-              Each pass when a Part is Due makes the time to its next Review longer, up to 180 days. After “I know this”, the first one
+              Each pass when a part is due makes the time to its next review longer, up to 180 days. After “I know this”, the first one
               comes after 90 days.
             </p>
           </section>
@@ -118,7 +118,7 @@ export function HowItsGoing() {
             ))}
           </dl>
           <p className="mt-6 text-sm text-muted-foreground">
-            Every pass or miss on a Part that was Due counts here as a Review, also in ordinary tutoring. Those{" "}
+            Every pass or miss on a part that was due counts here as a review, including in ordinary tutoring. Those{" "}
             {FIRST_GAP} days after a miss are left out. The figures on full explanations, “Just tell me” and the explanation limit only count from the version of
             the app that began to record them. The last two of these are out of all questions that ended, not those you
             left open.

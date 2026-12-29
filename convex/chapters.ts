@@ -120,7 +120,7 @@ export async function requireSettled(ctx: QueryCtx, source: Id<"sources">) {
   if (["finding", "waiting"].includes(stateOf(await latestJob(ctx, source, "find_chapters")))) {
     throw new ConvexError({
       code: "STILL_FINDING",
-      message: "Wait until the app has found this Source's Chapters.",
+      message: "Wait until the app has found this source's chapters.",
     });
   }
 }
@@ -139,7 +139,7 @@ export const start = mutation({
     const book = await requireSource(ctx, owner, source);
     const { project } = book;
     if (kind !== "chapter") {
-      throw new ConvexError({ code: "NOT_A_CHAPTER", message: "Only a Chapter can be started." });
+      throw new ConvexError({ code: "NOT_A_CHAPTER", message: "Only a chapter can be started." });
     }
     await requireSettled(ctx, source);
 
@@ -170,7 +170,7 @@ export const start = mutation({
 
 /** Refuses to have pages read that a text doesn't have. */
 export function requirePages(kind: SourceKind) {
-  if (!hasPages(kind)) throw new ConvexError({ code: "NO_PAGES", message: "This Source is a text, so it has no pages to read." });
+  if (!hasPages(kind)) throw new ConvexError({ code: "NO_PAGES", message: "This source is a text, so it has no pages to read." });
 }
 
 /** How many pages `readAgain` has read, or how many at most while the app hasn't chosen them. */
@@ -197,7 +197,7 @@ export const readAgain = mutation({
     const { project, kind } = await requireSource(ctx, owner, source);
     requirePages(kind);
     if (!isStarted(await conceptsJob(ctx, chapter))) {
-      throw new ConvexError({ code: "NOT_STARTED", message: "This Chapter hasn't been started." });
+      throw new ConvexError({ code: "NOT_STARTED", message: "This chapter hasn't been started." });
     }
     const choice = await choiceJob(ctx, chapter);
     const task = { kind: "choose_pages" as const, chapter, again: { stronger } };
@@ -219,7 +219,7 @@ export const find = mutation({
     const owner = await requireOwner(ctx);
     const source = await requireSource(ctx, owner, id);
     if (source.status !== "ready") {
-      throw new ConvexError({ code: "NOT_READ", message: "This Source hasn't been read yet." });
+      throw new ConvexError({ code: "NOT_READ", message: "This source hasn't been read yet." });
     }
     const job = await latestJob(ctx, id, "find_chapters");
     if (job?.status === "paused") await repeatJob(ctx, job);
@@ -228,7 +228,7 @@ export const find = mutation({
       if (await latestJob(ctx, id, "find_concepts")) {
         throw new ConvexError({
           code: "ALREADY_STARTED",
-          message: "The app has looked for Concepts in one of these Chapters, so they stay as they are.",
+          message: "The app has looked for concepts in one of these chapters, so they stay as they are.",
         });
       }
       await addJob(ctx, { owner, project: source.project, source: id }, { kind: "find_chapters" });

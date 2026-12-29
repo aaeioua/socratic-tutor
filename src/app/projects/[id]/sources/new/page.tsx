@@ -14,7 +14,7 @@ export default function AddSourcePage() {
 
   if (!project) return null;
   return (
-    <Page title="Add a Source">
+    <Page title="Add a source">
       <div className="mx-auto w-full max-w-xl px-6 py-10 max-md:px-4 max-md:py-6">
         <FileDrop
           onSent={async (sent) => {

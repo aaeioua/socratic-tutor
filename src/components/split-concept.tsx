@@ -16,10 +16,10 @@ export function SplitInTwo({ onBegin }: { onBegin: () => void }) {
     <>
       <h3 className="mt-6 mb-2 font-semibold">Split</h3>
       <p className="mb-3 text-sm text-muted-foreground">
-        If this Concept holds two ideas, move some of its Parts to a new one. You see the result before anything changes.
+        If this concept holds two ideas, move some of its parts to a new one. You see the result before anything changes.
       </p>
       <Button variant="outline" size="sm" onClick={onBegin}>
-        Split this Concept
+        Split this concept
       </Button>
     </>
   );
@@ -54,7 +54,7 @@ export function SplitStep({ concept, onDone }: { concept: Concept; onDone: () =>
       await split({ concept: _id, moved, name: newName });
       onDone();
     } catch (error) {
-      setProblem(messageOf(error, "The Concept couldn't be split. Try again."));
+      setProblem(messageOf(error, "The concept couldn't be split. Try again."));
       setSplitting(false);
     }
   }
@@ -65,12 +65,12 @@ export function SplitStep({ concept, onDone }: { concept: Concept; onDone: () =>
         Split &ldquo;{name}&rdquo; in two?
       </h2>
       <p className="text-sm text-muted-foreground">
-        Your answers go with their Parts. Both Concepts keep the pages, what this one needs and what it leads to, which you can
+        Your answers go with their parts. Both concepts keep the pages, what this one needs and what it leads to, which you can
         change afterwards. Nothing changes until you press Split, and you can undo it after that.
       </p>
 
       <fieldset className="mt-6">
-        <legend className="mb-2 font-semibold">Parts that move to the new Concept</legend>
+        <legend className="mb-2 font-semibold">Parts that move to the new concept</legend>
         {parts.map(({ id, text }) => (
           <label key={id} className="flex cursor-pointer items-baseline gap-3 py-1.5 thumb:py-3">
             <input
@@ -85,7 +85,7 @@ export function SplitStep({ concept, onDone }: { concept: Concept; onDone: () =>
       </fieldset>
 
       <label htmlFor={nameId} className="mt-6 mb-2 block font-semibold">
-        Name of the new Concept
+        Name of the new concept
       </label>
       <input
         id={nameId}
@@ -97,14 +97,14 @@ export function SplitStep({ concept, onDone }: { concept: Concept; onDone: () =>
       />
 
       <h3 className="mt-6 mb-2 font-semibold">After the split</h3>
-      {!isSplit && <p className="text-sm text-muted-foreground">Choose at least one Part to move, and leave at least one.</p>}
+      {!isSplit && <p className="text-sm text-muted-foreground">Choose at least one part to move, and leave at least one.</p>}
       {after && (
         <div className="space-y-4">
           <div>
             <ConceptAfter name={name} label="Parts that stay" {...after.kept} />
           </div>
           <div>
-            <ConceptAfter name={newName.trim() || "The new Concept"} label="Parts that move" {...after.moved} />
+            <ConceptAfter name={newName.trim() || "The new concept"} label="Parts that move" {...after.moved} />
           </div>
         </div>
       )}

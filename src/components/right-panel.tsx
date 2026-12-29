@@ -59,7 +59,7 @@ export function RightPanel(props: {
 
   return (
     <aside
-      aria-label="Book and Concepts"
+      aria-label="Book and concepts"
       onClickCapture={(event) => uncoverPage(event, props.onClose)}
       className="fixed inset-0 z-10 bg-muted md:static md:w-[46%] md:max-w-3xl md:shrink-0 md:border-l"
     >
@@ -146,8 +146,8 @@ export function RightPanel(props: {
               <div className="space-y-4 p-6">
                 <p className="text-muted-foreground">
                   {sources.length === 0
-                    ? "This Project has no book yet."
-                    : "This Project's book can't be read. Choose it under Sources to see why."}
+                    ? "This project has no book yet."
+                    : "This project's book can't be read. Choose it under Sources to see why."}
                 </p>
                 {sources.length === 0 && <AddSource project={props.project} />}
               </div>

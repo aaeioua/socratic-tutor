@@ -17,7 +17,7 @@ Under the Learner's last message is "Edit", once its reply has ended. The new ve
 
 Preconditions:
 
-- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new Concepts are on your map."`.
+- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new concepts are on your map."`.
 
 - **Opened.** Run `$V send "Hi" "$($V turn other 'What is a coset?' 'What is the left coset $gH$?')"`, `$V finished`, `$V send "All the hg." "$($V turn wrong 'Not so.')"`, `$V reply "Not so."`, `$V finished`, `$V wait "Missed: forming left"`, `$V click button "Edit"`, `$V wait "The tutor will reply again"`, `$V proof edit-open` and `$V look`. Prints `button "Replace"` and `button "Cancel"`. The picture shows the message in a text box, with what an edit does and two buttons under it.
 - **Cancelled.** Run `$V click button "Cancel"`, `$V gone "The tutor will reply again"` and `$V reply "Not so."`. The old reply stays.

@@ -76,7 +76,7 @@ export const workOn = mutation({
     const concept = await requireConcept(ctx, owner, args.concept);
     const { _id: chosen, project, name } = concept;
     if (!isTaught(concept)) {
-      throw new ConvexError({ code: "NOT_READY", message: "This Concept can't be taught yet." });
+      throw new ConvexError({ code: "NOT_READY", message: "This concept can't be taught yet." });
     }
     const thread = args.thread && (await requireThread(ctx, owner, args.thread));
     if (!thread || thread.review) {
@@ -84,7 +84,7 @@ export const workOn = mutation({
       return await ctx.db.insert("threads", { owner, project, title: name, lead, chosen, usedAt: Date.now() });
     }
     if (thread.project !== project) {
-      throw new ConvexError({ code: "OTHER_PROJECT", message: "This Concept is in another Project." });
+      throw new ConvexError({ code: "OTHER_PROJECT", message: "This concept is in another project." });
     }
     // Kept even if it is the one being taught, because a reply being written may go on to another.
     await ctx.db.patch(thread._id, { chosen });
@@ -145,7 +145,7 @@ export const setLead = mutation({
   handler: async (ctx, { thread, lead }) => {
     const owner = await requireOwner(ctx);
     if ((await requireThread(ctx, owner, thread)).review) {
-      throw new ConvexError({ code: "IN_REVIEW", message: "In a Review, the tutor always leads." });
+      throw new ConvexError({ code: "IN_REVIEW", message: "In a review, the tutor always leads." });
     }
     await ctx.db.patch(thread, { lead });
     return null;
@@ -158,7 +158,7 @@ export const rename = mutation({
   handler: async (ctx, { thread, title }) => {
     const owner = await requireOwner(ctx);
     await requireThread(ctx, owner, thread);
-    await ctx.db.patch(thread, { title: checkedName(title, "Thread") });
+    await ctx.db.patch(thread, { title: checkedName(title, "thread") });
     return null;
   },
 });

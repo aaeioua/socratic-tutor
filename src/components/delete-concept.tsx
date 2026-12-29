@@ -34,7 +34,7 @@ export function DeleteConcept({ concept, name, onDeleted }: { concept: Id<"conce
       await remove({ concept });
       onDeleted();
     } catch (error) {
-      setProblem(messageOf(error, "The Concept couldn't be deleted. Try again."));
+      setProblem(messageOf(error, "The concept couldn't be deleted. Try again."));
       setDeleting(false);
     }
   }
@@ -43,7 +43,7 @@ export function DeleteConcept({ concept, name, onDeleted }: { concept: Id<"conce
     <AlertDialog open={isOpen} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
         <Button variant="outline" size="sm" className="mt-8">
-          Delete this Concept
+          Delete this concept
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent onClose={() => setOpen(false)}>
@@ -54,10 +54,10 @@ export function DeleteConcept({ concept, name, onDeleted }: { concept: Id<"conce
               <p>
                 {answers === 0
                   ? "You haven't answered anything on it yet."
-                  : `${counted(answers, "answer")} ${answers === 1 ? "goes" : "go"} out of sight with it.`}
+                  : `${counted(answers, "answer")} ${answers === 1 ? "is" : "are"} hidden with it.`}
               </p>
             )}
-            <p>It stays deleted, also if another Chapter teaches it. Concepts that need it will need what it needs.</p>
+            <p>It stays deleted, even if another chapter teaches it. Concepts that need it will need what it needs.</p>
             <p>You can bring it back with its answers, at the end of the Concepts tab.</p>
           </div>
         </AlertDialogDescription>
@@ -71,7 +71,7 @@ export function DeleteConcept({ concept, name, onDeleted }: { concept: Id<"conce
             <Button variant="outline">Cancel</Button>
           </AlertDialogCancel>
           <Button variant="destructive" disabled={answers === undefined || deleting} onClick={() => void confirm()}>
-            Delete Concept
+            Delete concept
           </Button>
         </AlertDialogButtons>
       </AlertDialogContent>
@@ -86,7 +86,7 @@ export function DeletedConcepts({ project }: { project: Id<"projects"> }) {
   if (!deleted || deleted.length === 0) return null;
   return (
     <details className="mb-8 border-t pt-4">
-      <summary className="cursor-pointer thumb:py-2.5">{counted(deleted.length, "deleted Concept")}</summary>
+      <summary className="cursor-pointer thumb:py-2.5">{counted(deleted.length, "deleted concept")}</summary>
       <ul className="mt-2 space-y-2">
         {deleted.map(({ _id: concept, name }) => (
           <li key={concept} className="flex flex-wrap items-center gap-x-3 gap-y-1">

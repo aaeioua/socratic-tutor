@@ -18,10 +18,10 @@ import { nothingToLose } from "@/lib/unsaved";
 type InUse = FunctionReturnType<typeof api.fitting.inUse>;
 
 const VALUES: { name: keyof Values; means: string }[] = [
-  { name: "prior", means: "How likely you are to understand a Concept before your first answer on it." },
+  { name: "prior", means: "How likely you are to understand a concept before your first answer on it." },
   { name: "learn", means: "How likely you are to come to understand it from one counted answer to the next." },
-  { name: "guess", means: "How likely you are to pass a question without understanding the Concept." },
-  { name: "slip", means: "How likely you are to miss a question although you understand the Concept." },
+  { name: "guess", means: "How likely you are to pass a question without understanding the concept." },
+  { name: "slip", means: "How likely you are to miss a question although you understand the concept." },
 ];
 
 /** What the estimate goes by: the Learner's own answers or not, the values used now, and those to start from. */
@@ -37,9 +37,9 @@ export function FitOfEstimate() {
         <>
           <State {...inUse} />
           <p className="mt-1 text-sm text-muted-foreground">
-            The estimate of whether you understand a Concept allows for what you knew before, for learning, for lucky guesses
-            and for slips. A fit goes by all your counted answers, but leaves out those after a Concept was first mastered,
-            merged or split, and Concepts that you corrected.
+            The estimate of whether you understand a concept allows for what you knew before, for learning, for lucky guesses
+            and for slips. A fit uses all your counted answers, except those after a concept was first mastered,
+            merged or split, and concepts that you corrected.
           </p>
           <FittingSwitch isOn={inUse.isOn} />
           <UsedNow {...inUse} />
@@ -94,7 +94,7 @@ function NotFitted() {
   if (needs === undefined) return <Counting />;
   return (
     <p className="mt-2">
-      {needs === 0 ? "The app is fitting it to your answers now." : `Not fitted yet. It needs a counted answer on ${counted(needs, "more Concept")}.`}
+      {needs === 0 ? "The app is fitting it to your answers now." : `Not fitted yet. It needs a counted answer on ${counted(needs, "more concept")}.`}
     </p>
   );
 }
@@ -122,7 +122,7 @@ function FittingSwitch({ isOn }: Pick<InUse, "isOn">) {
         <Switch id={id} aria-describedby={`${id}-about`} checked={isOn} onCheckedChange={(on) => void turn(on)} />
       </div>
       <p id={`${id}-about`} className="mt-2 text-sm text-muted-foreground">
-        If on, the app works the values out from your answers, once ten Concepts have a counted answer and again after every 25 further
+        If on, the app works the values out from your answers, once ten concepts have a counted answer and again after every 25 further
         ones. If off, new results go by your starting values.
       </p>
       {problem && (
@@ -156,8 +156,8 @@ function UsedNow({ starting, fit }: InUse) {
       </dl>
       <p className="mt-2 text-sm text-muted-foreground">
         {fit && "Models judge differently, so each has its own lucky guess and slip. Another begins at the starting values. "}
-        These values are only for an estimate. To be mastered, a Concept needs an estimate of {MASTERED_FROM * 100}% and also a pass on every
-        Part.
+        These values are only for an estimate. To be mastered, a concept needs an estimate of {MASTERED_FROM * 100}% and also a pass on every
+        part.
       </p>
     </div>
   );
@@ -226,7 +226,7 @@ function StartingValues({ isOn, starting }: InUse) {
       </h3>
       <p className="mt-1 text-sm text-muted-foreground">
         {isOn ? "Each fit starts from these, and new results go by them until there is one." : "New results go by these."} A change holds from
-        your next result, in every Project. Results from before keep the values they had.
+        your next result, in every project. Results from before keep the values they had.
       </p>
       {VALUES.map(({ name, means }) => (
         <div key={name} className="mt-4">

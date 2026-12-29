@@ -8,7 +8,7 @@ export default function NotFound() {
       <p className="p-6">
         There is no page at this address.{" "}
         <Link href="/" className="text-primary underline">
-          See your Projects
+          See your projects
         </Link>
       </p>
     </Page>

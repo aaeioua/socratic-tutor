@@ -1,7 +1,7 @@
 // Used by the page as well, to refuse a file before sending it.
 
 export const UNKNOWN_KIND =
-  "This isn't a PDF, an EPUB, nor a Markdown or text file (.epub, .md, .markdown or .txt). The app can't read other kinds so far.";
+  "This isn't a PDF, an EPUB, or a Markdown or text file (.epub, .md, .markdown or .txt). The app can't read other kinds yet.";
 
 /** Looks at the start of a file, where a PDF says what it is. Some have a few bytes before it. */
 export function isPdf(bytes: Uint8Array) {

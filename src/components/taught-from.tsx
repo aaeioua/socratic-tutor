@@ -17,8 +17,8 @@ export function TaughtFrom({ concept }: { concept: Id<"concepts"> }) {
       <h3 className="mt-6 mb-2 font-semibold">Taught from</h3>
       <p className="mb-2 text-sm text-muted-foreground">
         {isAlone && hasChosen && "You chose this. The tutor still finds the others when it looks something up."}
-        {isAlone && !hasChosen && "Until you choose, this is the book whose Chapter you started last."}
-        {!isAlone && "More than one book is in use, because this Concept has been merged or split. Choose one to have only that."}
+        {isAlone && !hasChosen && "Until you choose, this is the book whose chapter you started last."}
+        {!isAlone && "More than one book is in use, because this concept has been merged or split. Choose one to have only that."}
       </p>
       <ul className="space-y-2">
         {sources.map(({ _id, name, isUsed, isChosen }) => (

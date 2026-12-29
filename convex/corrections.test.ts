@@ -171,7 +171,7 @@ test("a Concept without Parts can't be corrected yet, nor can somebody else's", 
   const { _id: concept } = await app.concept();
   const says = "i_know_this";
   const other = app.t.withIdentity({ subject: "other" });
-  await expect(other.mutation(api.learnerModel.correct, { concept, says })).rejects.toThrow("This Concept doesn't exist.");
+  await expect(other.mutation(api.learnerModel.correct, { concept, says })).rejects.toThrow("This concept doesn't exist.");
   await app.t.run(async (ctx) => await ctx.db.patch(concept, { parts: [] }));
   await expect(app.learner.mutation(api.learnerModel.correct, { concept, says })).rejects.toThrow("can't be corrected yet");
 });

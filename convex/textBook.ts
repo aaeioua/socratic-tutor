@@ -70,5 +70,5 @@ export const bookPageUrl = query({
 
 async function requireText(ctx: QueryCtx, id: Id<"sources">) {
   const source = await requireSource(ctx, await requireOwner(ctx), id);
-  if (hasPages(source.kind)) throw new ConvexError({ code: "NOT_A_TEXT", message: "This Source is a PDF." });
+  if (hasPages(source.kind)) throw new ConvexError({ code: "NOT_A_TEXT", message: "This source is a PDF." });
 }

@@ -274,7 +274,7 @@ test("a dropped link that the Learner added and removed since doesn't come back"
 test("a Concept can't need itself, one of another Project, or what it needs already", async () => {
   const app = await learnerInThread();
   const map = await withConcepts(app);
-  await expect(map.add("A", "A")).rejects.toThrow("A Concept can't need itself.");
+  await expect(map.add("A", "A")).rejects.toThrow("A concept can't need itself.");
   await map.linked("A B");
   await map.add("A", "B");
   expect((await map.record("A")).lastEdit).toBeUndefined();

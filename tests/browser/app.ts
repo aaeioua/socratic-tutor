@@ -60,7 +60,7 @@ export async function createProject(page: Page, name: string) {
   await chooseFile(page, `${name}.pdf`, makePdf([prose(["A", "group", "is", "a", "set."])]));
   // On a phone, the left column is in the menu.
   if (page.viewport()!.width < 768) await page.locator("::-p-aria([role='button'][name='Open the menu'])").click();
-  await page.locator("::-p-aria([role='link'][name='New Thread'])").click();
+  await page.locator("::-p-aria([role='link'][name='New thread'])").click();
   await page.locator(MESSAGE_BOX).wait();
 }
 

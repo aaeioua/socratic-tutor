@@ -22,7 +22,7 @@ export async function requireOwner(ctx: { auth: Auth }): Promise<string> {
 export async function requireProject(ctx: QueryCtx, owner: string, id: Id<"projects">) {
   const project = await ctx.db.get(id);
   if (project?.owner !== owner) {
-    throw new ConvexError({ code: "NO_PROJECT", message: "This Project doesn't exist." });
+    throw new ConvexError({ code: "NO_PROJECT", message: "This project doesn't exist." });
   }
 }
 
@@ -35,7 +35,7 @@ export async function isInProject(ctx: QueryCtx, owner: string, record: { owner:
 export async function requireThread(ctx: QueryCtx, owner: string, id: Id<"threads">) {
   const thread = await ctx.db.get(id);
   if (!thread || !(await isInProject(ctx, owner, thread))) {
-    throw new ConvexError({ code: "NO_THREAD", message: "This Thread doesn't exist." });
+    throw new ConvexError({ code: "NO_THREAD", message: "This thread doesn't exist." });
   }
   return await threadNow(ctx, thread);
 }
@@ -43,7 +43,7 @@ export async function requireThread(ctx: QueryCtx, owner: string, id: Id<"thread
 export async function requireChapter(ctx: QueryCtx, owner: string, id: Id<"chapters">) {
   const chapter = await ctx.db.get(id);
   if (!chapter || !(await isInProject(ctx, owner, await ctx.db.get(chapter.source)))) {
-    throw new ConvexError({ code: "NO_CHAPTER", message: "This Chapter doesn't exist." });
+    throw new ConvexError({ code: "NO_CHAPTER", message: "This chapter doesn't exist." });
   }
   return chapter;
 }
@@ -53,10 +53,10 @@ export async function requireConcept(ctx: QueryCtx, owner: string, id: Id<"conce
   const concept = await requireConceptOrDeleted(ctx, owner, id);
   if (concept.merged) {
     const { name } = await conceptNow(ctx, concept);
-    throw new ConvexError({ code: "CONCEPT_MERGED", message: `This Concept has been merged into “${name}”.` });
+    throw new ConvexError({ code: "CONCEPT_MERGED", message: `This concept has been merged into “${name}”.` });
   }
   if (concept.deleted) {
-    throw new ConvexError({ code: "CONCEPT_DELETED", message: "You have deleted this Concept. Bring it back first." });
+    throw new ConvexError({ code: "CONCEPT_DELETED", message: "You have deleted this concept. Bring it back first." });
   }
   return concept;
 }
@@ -64,7 +64,7 @@ export async function requireConcept(ctx: QueryCtx, owner: string, id: Id<"conce
 export async function requireConceptOrDeleted(ctx: QueryCtx, owner: string, id: Id<"concepts">) {
   const concept = await ctx.db.get(id);
   if (!concept || !(await isInProject(ctx, owner, concept))) {
-    throw new ConvexError({ code: "NO_CONCEPT", message: "This Concept doesn't exist." });
+    throw new ConvexError({ code: "NO_CONCEPT", message: "This concept doesn't exist." });
   }
   return concept;
 }
@@ -72,7 +72,7 @@ export async function requireConceptOrDeleted(ctx: QueryCtx, owner: string, id: 
 export async function requireSource(ctx: QueryCtx, owner: string, id: Id<"sources">) {
   const source = await ctx.db.get(id);
   if (!source || !(await isInProject(ctx, owner, source))) {
-    throw new ConvexError({ code: "NO_SOURCE", message: "This Source doesn't exist." });
+    throw new ConvexError({ code: "NO_SOURCE", message: "This source doesn't exist." });
   }
   return source;
 }

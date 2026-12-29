@@ -47,17 +47,17 @@ export function WholeBook({ source }: { source: Id<"sources"> }) {
             <HowFar source={source} what="chapters" {...chapters.progress} />
           ) : (
             <AskFirst
-              label="Find every Chapter's Concepts…"
-              title="Find every Chapter's Concepts?"
+              label="Find every chapter's concepts…"
+              title="Find every chapter's concepts?"
               confirm="Find them"
               isReady
               act={() => findConcepts({ source })}
             >
               <p>
-                {counted(chapters.left, "Chapter")} {chapters.left === 1 ? "is" : "are"} still to do. Each takes about a minute and
+                {counted(chapters.left, "chapter")} {chapters.left === 1 ? "is" : "are"} still to do. Each takes about a minute and
                 uses your Claude allowance.
               </p>
-              <p>The Concepts go on your map. The tutor doesn&apos;t go on to them until you start their Chapter.</p>
+              <p>The concepts go on your map. The tutor doesn&apos;t go on to them until you start their chapter.</p>
             </AskFirst>
           ))}
         <FailedChapters failed={chapters.failed} />
@@ -94,7 +94,7 @@ function PagesLeft({ left, problem }: Book["pages"]) {
         {counted(left, "page")} {left === 1 ? "is" : "are"} still to do: scans, and those with maths, tables or figures. This uses
         your Claude allowance.
       </p>
-      <p>Until a page&apos;s new text is there, everything goes on with the old.</p>
+      <p>Until a page&apos;s new text is ready, the app uses the old text.</p>
     </>
   );
 }
@@ -122,7 +122,7 @@ function AskFirst({ label, onOpen, ...asked }: Omit<ComponentProps<typeof AskDia
 
 const WORDS = {
   pages: { doing: "Reading every page closely…", bar: "Pages of the whole book read", thing: "page" },
-  chapters: { doing: "Finding every Chapter's Concepts…", bar: "Chapters of the whole book done", thing: "Chapter" },
+  chapters: { doing: "Finding every chapter's concepts…", bar: "Chapters of the whole book done", thing: "chapter" },
 };
 
 /** In a button's place while it is at work. */
@@ -162,7 +162,7 @@ function FailedChapters({ failed }: Pick<Book["chapters"], "failed">) {
   if (failed.length === 0) return null;
   return (
     <div role="status" className="rounded-lg border p-4">
-      <p>The Concepts of {failed.length === 1 ? "this Chapter" : "these Chapters"} haven&apos;t been found:</p>
+      <p>The concepts of {failed.length === 1 ? "this chapter" : "these chapters"} haven&apos;t been found:</p>
       <ul className="mt-2 space-y-1">
         {failed.map(({ _id, title, problem }) => (
           <li key={_id}>

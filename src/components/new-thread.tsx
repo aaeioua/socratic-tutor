@@ -15,7 +15,7 @@ export function NewThread({ project }: { project: Id<"projects"> }) {
     <>
       <ReviewOffer project={project} />
       <div className="grid flex-1 place-items-center p-6 text-muted-foreground">
-        <p>Write a message to start a Thread.</p>
+        <p>Write a message to start a thread.</p>
       </div>
       <MessageBox
         onSend={async (text, photos) => {

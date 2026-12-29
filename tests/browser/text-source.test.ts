@@ -10,7 +10,7 @@ let page: Page;
 afterEach(() => browser.close());
 
 const SOON = { timeout: 10_000 };
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const TEXT = `${PANEL} [aria-label='The text']`;
 const QUOTE = "[aria-label='The quoted lines']";
 
@@ -88,10 +88,10 @@ async function citedNotes(device: "computer" | "phone") {
   page.on("request", (request) => asked.push(request.url()));
   await page.goto(`${APP_URL}/new`);
   await chooseFile(page, "My_notes.md", new TextEncoder().encode(NOTES));
-  await waitForText(page, "Markdown, 2 Chapters");
+  await waitForText(page, "Markdown, 2 chapters");
   expect(await textOf("main")).not.toMatch(/\bpages?\b|\bpp?\. /);
   if (device === "phone") await press("button", "Open the menu");
-  await press("link", "New Thread");
+  await press("link", "New thread");
   await sendMessage(
     page,
     "Hi",

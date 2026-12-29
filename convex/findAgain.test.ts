@@ -283,12 +283,12 @@ test("if it fails, nothing has changed, and the Learner can try again or put tha
   const saved = await app.saved(project);
   app.answerWith(["Here are the Concepts."]);
   await ask();
-  expect(await reaches("waiting")).toMatchObject({ problem: { message: "The model's list of Concepts made no sense." } });
+  expect(await reaches("waiting")).toMatchObject({ problem: { message: "The model's list of concepts made no sense." } });
   // Pressed while it waits, it is tried now, and there is still only one.
   await ask();
   expect((await chapter()).again).toMatchObject({ state: "finding" });
   await ask();
-  expect(await reaches("not_found")).toMatchObject({ problem: { message: "The model's list of Concepts made no sense." } });
+  expect(await reaches("not_found")).toMatchObject({ problem: { message: "The model's list of concepts made no sense." } });
   expect(fetch).toHaveBeenCalledTimes(3);
   expect(await app.saved(project)).toEqual(saved);
   expect(await app.progress(thread)).toMatchObject({ state: "found", added: 2 });

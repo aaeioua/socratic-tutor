@@ -9,8 +9,8 @@ import { APP_URL, chooseFile, openBrowser, sendMessage, waitForText } from "./ap
 
 const button = (name: string) => `::-p-aria([role='button'][name='${name}'])`;
 const link = (name: string) => `::-p-aria([role='link'][name='${name}'])`;
-const PANEL = "aside[aria-label='Book and Concepts']";
-const GONE = "The Source that this sentence cites has been removed, so the place it points to is gone.";
+const PANEL = "aside[aria-label='Book and concepts']";
+const GONE = "The source that this sentence cites has been removed, so the place it points to is gone.";
 
 /** A page of a browser of its own, which saves what it downloads in the folder returned. */
 async function open(device: "computer" | "phone" = "computer"): Promise<{ page: Page; browser: Browser; folder: string }> {
@@ -44,7 +44,7 @@ async function addBook(page: Page, name: string, cited: string) {
   const titles = ["Preface", "Groups", "Rings", "Answers", "Index"];
   const outline = titles.map((title, i) => ({ level: 1, title, page: 2 * i }));
   await chooseFile(page, `${name}.pdf`, makePdf(pages, { outline }));
-  await waitForText(page, "10 pages, 2 Chapters");
+  await waitForText(page, "10 pages, 2 chapters");
 }
 
 test.each(["computer", "phone"] as const)("on a %s, the original file is saved unchanged under the Source's name", async (device) => {
@@ -76,7 +76,7 @@ test("a removed Source leaves its Thread, whose Citation says that it is gone, o
   const { page } = await open();
   await addBook(page, "Algebra", "every coset has the same size");
   await page.locator(button("Start Groups")).click();
-  await waitForText(page, "2 new Concepts are on your map.");
+  await waitForText(page, "2 new concepts are on your map.");
   const thread = page.url();
   await sendMessage(
     page,
@@ -91,27 +91,27 @@ test("a removed Source leaves its Thread, whose Citation says that it is gone, o
   await waitForText(page, "Mastered");
 
   await page.locator("nav a[href*='/sources/']").click();
-  await page.locator(button("Remove Source…")).click();
-  await waitForText(page, "Of its Concepts, 1 goes and 1 stays.");
+  await page.locator(button("Remove source…")).click();
+  await waitForText(page, "Of its concepts, 1 goes and 1 stays.");
   await waitForText(page, "This removes its text and its file.");
-  await waitForText(page, "Copies stay in older Backups for about a month.");
-  await page.locator(button("Remove Source")).click();
+  await waitForText(page, "Copies stay in older backups for about a month.");
+  await page.locator(button("Remove source")).click();
 
   // The Project opens in its place, with the Thread.
   await page.waitForFunction((thread) => location.href === thread, {}, thread);
   await waitForText(page, "All cosets match in");
   const book = () => page.$eval(PANEL, (panel) => panel.innerText);
   await page.locator("::-p-aria([role='tab'][name='Book'])").click();
-  expect(await book()).toContain("This Project has no book yet.");
+  expect(await book()).toContain("This project has no book yet.");
   await page.locator("li[aria-label='Tutor'] .markdown button").click();
   await expect.poll(book).toContain(GONE);
   expect(await book()).toContain("All cosets match in");
 
   // Its Concept is still open there.
   await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
-  await waitForText(page, "No Source teaches this any more.");
-  await page.locator(button("All Concepts")).click();
-  await expect.poll(book).toMatch(/No Source\s[^]*Idea on page 3/);
+  await waitForText(page, "No source teaches this any more.");
+  await page.locator(button("All concepts")).click();
+  await expect.poll(book).toMatch(/No source\s[^]*Idea on page 3/);
   expect(await book()).not.toContain("Idea on page 4");
   // The Thread goes on.
   await sendMessage(page, "And now?", [judged("other"), "Now we go on."]);
@@ -130,25 +130,25 @@ test("with another Source left, a Concept of both stays under that one, also on 
   const { page } = await open();
   await addBook(page, "Algebra", "every coset has the same size");
   await page.locator(button("Start Groups")).click();
-  await waitForText(page, "2 new Concepts are on your map.");
-  await page.locator(link("Add a Source")).click();
+  await waitForText(page, "2 new concepts are on your map.");
+  await page.locator(link("Add a source")).click();
   await page.waitForSelector(button("Choose a file"));
   await addBook(page, "Second", "two operations");
   await page.locator(button("Start Rings")).click();
   await waitForText(page, "1 already on your map, 1 new.");
 
   await page.locator("nav a[href*='/sources/']").click();
-  await page.locator(button("Remove Source…")).click();
-  await waitForText(page, "Of its Concepts, 1 goes and 1 stays.");
+  await page.locator(button("Remove source…")).click();
+  await waitForText(page, "Of its concepts, 1 goes and 1 stays.");
   await page.locator(button("Cancel")).click();
-  await page.locator(button("Remove Source…")).click();
-  await waitForText(page, "Of its Concepts, 1 goes and 1 stays.");
-  await page.locator(button("Remove Source")).click();
+  await page.locator(button("Remove source…")).click();
+  await waitForText(page, "Of its concepts, 1 goes and 1 stays.");
+  await page.locator(button("Remove source")).click();
   await page.waitForFunction(() => location.pathname.includes("/threads/"));
   await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
   const panel = () => page.$eval(PANEL, (panel) => panel.innerText);
   await expect.poll(panel).toContain("Idea on page 3");
   expect(await panel()).toContain("Idea on page 6");
   expect(await panel()).not.toContain("Idea on page 4");
-  expect(await panel()).not.toContain("No Source");
+  expect(await panel()).not.toContain("No source");
 }, 60_000);

@@ -46,7 +46,7 @@ export function DeleteThread(props: {
     try {
       await remove({ thread });
     } catch (error) {
-      setProblem(messageOf(error, "The Thread couldn't be deleted. Try again."));
+      setProblem(messageOf(error, "The thread couldn't be deleted. Try again."));
       setDeleting(false);
     }
   }
@@ -58,8 +58,8 @@ export function DeleteThread(props: {
         <AlertDialogDescription asChild>
           <div className="mt-3 space-y-2">
             <p>This deletes its messages, and the replies you reported in it.</p>
-            <p>Your results stay: every Concept keeps its status and the answers behind it.</p>
-            <p>It can&apos;t be undone. Copies stay in older Backups for about a month.</p>
+            <p>Your results stay: every concept keeps its status and the answers behind it.</p>
+            <p>It can&apos;t be undone. Copies stay in older backups for about a month.</p>
           </div>
         </AlertDialogDescription>
         {flagged && flagged.length > 0 && (
@@ -86,7 +86,7 @@ export function DeleteThread(props: {
             <Button variant="outline">Cancel</Button>
           </AlertDialogCancel>
           <Button variant="destructive" disabled={!flagged || deleting} onClick={() => void confirm()}>
-            Delete Thread
+            Delete thread
           </Button>
         </AlertDialogButtons>
       </AlertDialogContent>

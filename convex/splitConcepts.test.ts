@@ -161,7 +161,7 @@ describe("before confirming", () => {
     await expect(split([])).rejects.toThrow("EMPTY_HALF");
     await expect(split(["A, one", "A, two"])).rejects.toThrow("EMPTY_HALF");
     await expect(split(["B, one"])).rejects.toThrow("NO_PART");
-    await expect(split(["A, two"], "  ")).rejects.toThrow("A Concept needs a name.");
+    await expect(split(["A, two"], "  ")).rejects.toThrow("A concept needs a name.");
     expect(await map.names()).toEqual(["Taught", "A"]);
   });
 });

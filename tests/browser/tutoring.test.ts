@@ -16,12 +16,12 @@ beforeAll(async () => {
 afterAll(() => browser.close());
 
 const JUST_TELL_ME = "::-p-aria([role='button'][name='Just tell me'])";
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 
 test("the sample's tutor asks, and tells when it is asked to", async () => {
   await page.goto(APP_URL);
   await page.locator("::-p-aria([role='link'][name='Abstract Algebra (sample)'])").click();
-  await waitForText(page, "9 new Concepts are on your map.");
+  await waitForText(page, "9 new concepts are on your map.");
   expect(await page.$(JUST_TELL_ME)).toBeNull();
 
   await sendMessage(page, "Hi", [judged("other"), "What is a coset?", asks(1, "What is a left coset?")]);
@@ -46,7 +46,7 @@ test("the line under an answer opens the Concept, with the answers behind each P
   await page.locator(JUST_TELL_ME).wait();
   await sendMessage(page, "H itself.", [judged("right"), "Right."]);
   await waitForText(page, "Passed: forming left and right cosets in additive notation");
-  await page.locator("::-p-aria([role='button'][name='Left and right cosets 1 of 3 Parts passed'])").wait();
+  await page.locator("::-p-aria([role='button'][name='Left and right cosets 1 of 3 parts passed'])").wait();
 
   await page.locator("::-p-text(Passed: )").click();
 
@@ -146,7 +146,7 @@ test("a Thread is deleted while a reply is being written, also for another tab, 
     await tab.bringToFront();
     // Beside the Thread, the Concept's details ask for it too.
     await tab.locator("::-p-text(Passed: )").click();
-    await waitForText(tab, "This Thread is on it.");
+    await waitForText(tab, "This thread is on it.");
   }
   const [thread] = /\/projects\/.*/.exec(address)!;
   await page.bringToFront();
@@ -162,7 +162,7 @@ test("a Thread is deleted while a reply is being written, also for another tab, 
   await expect.poll(focused).toBe(`Rename or delete ${title}`);
   await page.keyboard.press("Enter");
   await press(page, "menuitem", "Delete…");
-  await press(page, "button", "Delete Thread");
+  await press(page, "button", "Delete thread");
 
   for (const tab of [page, other]) {
     await tab.bringToFront();

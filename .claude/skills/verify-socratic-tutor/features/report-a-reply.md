@@ -18,7 +18,7 @@ Under the tutor's latest reply is "Something's wrong with this reply". An older 
 
 Preconditions:
 
-- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new Concepts are on your map."`.
+- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new concepts are on your map."`.
 
 - **The choices.** Run `$V send "Hi" "$($V turn other 'What is a coset?' 'What is the left coset $gH$?')"`, `$V finished`, `$V click button "Something's wrong with this reply"`, `$V wait "Judged me wrongly"`, `$V proof report-choices` and `$V look`. Prints `button "Judged me wrongly"`, `button "Wrong or badly cited"`, `button "Not helpful"` and `button "Cancel"`. The picture shows the choices under the reply.
 - **Not helpful.** Run `$V click button "Not helpful"`, `$V wait "You reported: not helpful."`, `$V proof report-kept` and `$V look`. Prints `The file may quote your book.` and `button "Export"`. The picture shows what was reported under the reply, with Export beside it and a small flag.

@@ -7,7 +7,7 @@ export function RemovedCitation({ sentence }: { sentence: string }) {
       <blockquote className="border-l-2 pl-3">
         <Typeset text={sentence} />
       </blockquote>
-      <p className="text-muted-foreground">The Source that this sentence cites has been removed, so the place it points to is gone.</p>
+      <p className="text-muted-foreground">The source that this sentence cites has been removed, so the place it points to is gone.</p>
     </>
   );
 }

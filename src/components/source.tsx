@@ -38,7 +38,7 @@ export function Source(source: SourceProps) {
         <p className="text-muted-foreground">
           {KIND[source.kind]}
           {hasPages(source.kind) && source.pageCount !== undefined && `, ${counted(source.pageCount, "page")}`}
-          {count > 0 && `, ${counted(count, "Chapter")}`}
+          {count > 0 && `, ${counted(count, "chapter")}`}
           {source.scan && source.status === "ready" && `. A scan, read in ${namesOf(source.scan.languages)}`}
         </p>
         {/* The file can be opened as soon as it is here, before its text is read. */}
@@ -68,7 +68,7 @@ function Progress({ kind, status, pageCount, pagesRead = 0, scan }: SourceProps)
   return (
     <ol role="status" className="rounded-lg border">
       <li className={cn("p-4", isRead && "text-muted-foreground")}>
-        {status === "waiting" && "Waiting for another Source to be read first."}
+        {status === "waiting" && "Waiting for another source to be read first."}
         {isRead && "The text has been read."}
         {status === "reading" && (
           <>
@@ -102,7 +102,7 @@ function Progress({ kind, status, pageCount, pagesRead = 0, scan }: SourceProps)
         )}
       </li>
       <li className={cn("border-t p-4", !isRead && "text-muted-foreground")}>
-        {isRead ? "Finding the Chapters…" : "Next: find the Chapters"}
+        {isRead ? "Finding the chapters…" : "Next: find the chapters"}
       </li>
     </ol>
   );

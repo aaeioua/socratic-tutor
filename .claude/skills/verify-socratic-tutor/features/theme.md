@@ -23,8 +23,8 @@ Preconditions:
 
 - **Auto.** Run `$V proof theme-auto` and `$V look`. Prints `radio "Auto" checked`. The picture shows a dark page only if this computer is set to dark.
 - **Dark.** Run `$V click radio "Dark"`, `sleep 1` and `$V proof theme-dark`. The picture shows all of the page dark but the book's paper.
-- **Kept.** Run `$V open /`, `$V wait "New Project"`, `$V proof theme-kept` and `$V look`. Prints `radio "Dark" checked`. The picture shows a dark page.
-- **Wrong address.** Run `$V open /nowhere`, `$V wait "There is no page at this address."`, `$V proof theme-not-found`, `$V click link "See your Projects"` and `$V wait "New Project"`. The link leads back. The picture shows a dark page.
+- **Kept.** Run `$V open /`, `$V wait "New project"`, `$V proof theme-kept` and `$V look`. Prints `radio "Dark" checked`. The picture shows a dark page.
+- **Wrong address.** Run `$V open /nowhere`, `$V wait "There is no page at this address."`, `$V proof theme-not-found`, `$V click link "See your projects"` and `$V wait "New project"`. The link leads back. The picture shows a dark page.
 - **Light.** Run `$V click radio "Light"`, `sleep 1` and `$V proof theme-light`. The picture shows a light page.
 - **Menu.** Run `$V resize 390 844`, `$V click button "Open the menu"`, `$V click radio "Dark"`, `sleep 1`, `$V proof theme-menu` and `$V look`. Prints `radio "Dark" checked`. The picture shows the menu, still open and dark.
 - **Back to Auto.** Run `$V click radio "Auto"`, `$V resize 1400 900`, `$V proof theme-auto-again` and `$V look`. Prints `radio "Auto" checked`. The picture shows the page as it was in `theme-auto`.

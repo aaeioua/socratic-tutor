@@ -21,7 +21,7 @@ The Threads of the sample Project start on a Concept. How any other Thread gets 
 
 Preconditions:
 
-- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new Concepts are on your map."`.
+- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new concepts are on your map."`.
 
 - **Question.** Run `$V look`. Prints no `button "Just tell me"`. Run `$V send "Hi" "$($V turn other 'What is a coset?' 'What is a left coset of H in G?')"`, `$V reply "What is a coset?"`, `$V finished`, `$V proof tutoring-asking` and `$V look`. Prints `button "Just tell me"`.
 - **Hidden.** The script judged the message "As expected." and expects "The right answer.". Run `$V eval '[...document.querySelectorAll("li[aria-label=Tutor]")].some((item) => /As expected|The right answer/.test(item.innerText))'`. Prints `false`.

@@ -53,7 +53,7 @@ export const tryAgain = mutation({
     const other = args.goal === undefined ? undefined : checkedGoal(args.goal);
     const job = draft && (await ctx.db.get(draft));
     if (job?.task.kind !== "draft_map") {
-      throw new ConvexError({ code: "NO_DRAFT", message: "This Thread wasn't started from a goal." });
+      throw new ConvexError({ code: "NO_DRAFT", message: "This thread wasn't started from a goal." });
     }
     // It was done just before the Learner pressed.
     if (job.status === "done") return null;

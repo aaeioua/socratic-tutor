@@ -41,7 +41,7 @@ export function ConceptPicker(props: {
         id={id}
         type="text"
         autoComplete="off"
-        placeholder="Search your Concepts"
+        placeholder="Search your concepts"
         value={text}
         onChange={(event) => {
           setText(event.target.value);
@@ -72,7 +72,7 @@ export function ConceptPicker(props: {
       )}
       {wanted.length > 0 && found.length === 0 && (
         <p role="status" className="mt-1 text-sm text-muted-foreground">
-          No other Concept has that in its name.
+          No other concept has that in its name.
         </p>
       )}
     </div>

@@ -32,7 +32,7 @@ const SETTINGS: Setting[] = [
     name: "asksReasons",
     title: "Ask for the reason after a right answer",
     about:
-      "If off, the tutor gives the reason itself and goes on. An answer without its reason still isn’t counted, so you only pass a Part with an answer that has it.",
+      "If off, the tutor gives the reason itself and goes on. An answer without its reason still isn't counted, so you only pass a part with an answer that has it.",
     options: [
       [true, "On"],
       [false, "Off"],
@@ -40,8 +40,8 @@ const SETTINGS: Setting[] = [
   },
   {
     name: "leadsNewThread",
-    title: "Who leads a new Thread",
-    about: "Threads you have already keep theirs, and you can switch in any of them. In a Review, the tutor always leads.",
+    title: "Who leads a new thread",
+    about: "Threads you have already keep theirs, and you can switch in any of them. In a review, the tutor always leads.",
     options: [
       ["learner", "You"],
       ["tutor", "The tutor"],
@@ -61,7 +61,7 @@ export function TeachingSettings({ project, settings }: { project?: Id<"projects
         What the tutor does
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        The first two hold from your next message, in every Thread{project && " of this Project"}. The last is for Threads you begin from
+        The first two hold from your next message, in every thread{project && " of this project"}. The last is for threads you begin from
         now on.
       </p>
       {SETTINGS.map((setting) => (
@@ -108,7 +108,7 @@ function OneSetting(props: { project?: Id<"projects">; settings: Settings; setti
         onChange={(event) => void choose(event.target.value)}
         className="mt-2 h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {project && <option value={FOLLOWS}>Same as every Project: {textOf(setting, everywhere)}</option>}
+        {project && <option value={FOLLOWS}>Same as every project: {textOf(setting, everywhere)}</option>}
         {options.map(([value, text]) => (
           <option key={text} value={String(value)}>
             {text}

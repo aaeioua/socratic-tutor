@@ -195,12 +195,12 @@ test("an edit is undone once, and only when it is the latest", async () => {
 test("an empty name or Part is refused, and so is removing the last Part", async () => {
   const app = await learnerWithQuestion();
   const edit = await edits(app);
-  await expect(edit.rename(" ")).rejects.toThrow("A Concept needs a name.");
-  await expect(edit.reword("part-a", " \n ")).rejects.toThrow("A Part can't be empty.");
-  await expect(edit.add("")).rejects.toThrow("A Part can't be empty.");
+  await expect(edit.rename(" ")).rejects.toThrow("A concept needs a name.");
+  await expect(edit.reword("part-a", " \n ")).rejects.toThrow("A part can't be empty.");
+  await expect(edit.add("")).rejects.toThrow("A part can't be empty.");
   await expect(edit.remove("part-x")).rejects.toThrow("NO_PART");
   await edit.remove("part-a");
-  await expect(edit.remove("part-b")).rejects.toThrow("A Concept needs at least one Part.");
+  await expect(edit.remove("part-b")).rejects.toThrow("A concept needs at least one part.");
   // The same words again are no edit.
   await edit.rename("Normal subgroup");
   await edit.reword("part-b", "why kernels are normal ");

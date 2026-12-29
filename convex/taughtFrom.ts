@@ -49,7 +49,7 @@ export const choose = mutation({
   handler: async (ctx, { source, ...args }) => {
     const concept = await requireConcept(ctx, await requireOwner(ctx), args.concept);
     if (!concept.quotes.some((quote) => quote.source === source)) {
-      throw new ConvexError({ code: "NOT_TAUGHT_THERE", message: "This Source has no pages on this Concept any more." });
+      throw new ConvexError({ code: "NOT_TAUGHT_THERE", message: "This source has no pages on this concept any more." });
     }
     // Chosen again, it would only have the tutor get the same pages again.
     const isAlone = (await sourcesUsed(ctx, concept)).length === 1;

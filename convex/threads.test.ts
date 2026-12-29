@@ -569,7 +569,7 @@ test("a Thread gets a new name, and keeps its place in the list", async () => {
   await rename("  Group theory ");
   expect(await titles()).toEqual(["Rings", "Group theory"]);
 
-  await expect(rename(" \n ")).rejects.toMatchObject({ data: { code: "NAME_EMPTY", message: "A Thread needs a name." } });
+  await expect(rename(" \n ")).rejects.toMatchObject({ data: { code: "NAME_EMPTY", message: "A thread needs a name." } });
   await expect(rename("a".repeat(201))).rejects.toMatchObject({ data: { code: "NAME_TOO_LONG" } });
   const other = app.t.withIdentity({ subject: "other" });
   await expect(rename("Mine", other)).rejects.toMatchObject({ data: { code: "NO_THREAD" } });

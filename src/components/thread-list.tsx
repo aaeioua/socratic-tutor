@@ -106,7 +106,7 @@ function ThreadItem(props: Listed & { href: string; row: string; wasRenamedLast:
           >
             <input
               ref={box}
-              aria-label="Name of the Thread"
+              aria-label="Name of the thread"
               autoComplete="off"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}

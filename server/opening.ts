@@ -77,7 +77,7 @@ export async function restoreData(install: Openable, place: Place, copy: string)
   const { folder, hadData, version } = place;
   try {
     const needs = await neededBy(folder, copy);
-    if (needs > version) throw new Error(`This Backup needs version ${needs}, and this is version ${version}.`);
+    if (needs > version) throw new Error(`This backup needs version ${needs}, and this is version ${version}.`);
     // Before Convex has any tables, or a restore that is cut short would look like a new install.
     fs.writeFileSync(hadData, copy);
     await withRetries(place, install, async () => {

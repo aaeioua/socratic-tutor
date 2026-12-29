@@ -28,7 +28,7 @@ Preconditions:
 - **Not signed in.** Run `$V click link "Signed out"`, `$V send "Hello"`, `$V wait "Not answered. The app isn't signed in to Claude."`, `$V proof signed-out` and `$V look`. Prints `button "Send again"` and `button "Edit"`.
 - **Status.** It exits 1, which is right when signed out. Run `! $V compose exec -T app claude-login status`. Prints `"loggedIn": false`.
 - **Start signing in.** It exits 1 when the time is up. Run `! $V compose exec -T app timeout 6 claude-login`. Prints `claude.ai`, in an address, and `Paste code here`.
-- **Chapters without a model.** Run `$V open /new`, `$V choose "$($V pdf Algebra book 10)"`, `$V wait "these Chapters are a first guess"`, `$V proof chapters-signed-out` and `$V look`. Prints `Preface`, `Groups`, `Rings`, `Answers` and `Index`: every entry of the outline is a Chapter. Run `$V click button "Try again now"` and `$V wait "these Chapters are a first guess"`. It gives the same again.
+- **Chapters without a model.** Run `$V open /new`, `$V choose "$($V pdf Algebra book 10)"`, `$V wait "these chapters are a first guess"`, `$V proof chapters-signed-out` and `$V look`. Prints `Preface`, `Groups`, `Rings`, `Answers` and `Index`: every entry of the outline is a Chapter. Run `$V click button "Try again now"` and `$V wait "these chapters are a first guess"`. It gives the same again.
 
 ## Gotchas
 

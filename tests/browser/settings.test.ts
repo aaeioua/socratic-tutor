@@ -47,16 +47,16 @@ test("a Project is deleted while a reply is being written, also for another tab 
   await page.bringToFront();
 
   await press("link", "Project settings");
-  await press("button", "Delete Project…");
-  await waitForText(page, "This deletes 1 Thread, 1 Source, 0 Concepts and 0 results");
-  await press("button", "Delete Project");
+  await press("button", "Delete project…");
+  await waitForText(page, "This deletes 1 thread, 1 source, 0 concepts and 0 results");
+  await press("button", "Delete project");
 
   for (const tab of [page, other]) {
     await vi.waitFor(() => expect(tab.url()).toBe(`${APP_URL}/`), 5000);
     await tab.waitForFunction((link) => !document.querySelector(`a[href='${link}']`), {}, project);
   }
   await page.goto(address);
-  await waitForText(page, "There is no Project at this address.");
+  await waitForText(page, "There is no project at this address.");
   expect(problems).toEqual([]);
 });
 
@@ -66,10 +66,10 @@ test("Instructions are saved while the Learner writes, and when they leave at on
   await waitForText(page, "Saved as you write.");
   await page.locator("textarea").click();
   await page.keyboard.type("Write in Dutch. ");
-  await waitForText(page, "Saved. It holds from your next message, in every Thread of this Project.");
+  await waitForText(page, "Saved. It holds from your next message, in every thread of this project.");
   // What was saved doesn't take the space at the end away, or the cursor.
   await page.keyboard.type("Keep it short.");
-  await press("link", "New Thread");
+  await press("link", "New thread");
   await page.locator("::-p-aria([role='textbox'][name='Your message'])").wait();
 
   await press("link", "Instructions");
@@ -82,7 +82,7 @@ test("Instructions are saved while the Learner writes, and when they leave at on
   // As if pasted. React doesn't hear of a text that Puppeteer fills in at once.
   await page.evaluate((pasted) => document.execCommand("insertText", false, pasted), "x".repeat(10_001));
   await waitForText(page, "This isn't saved. It has 10,001 characters");
-  await press("tab", "Every Project");
+  await press("tab", "Every project");
   await press("tab", "To rename or delete");
   await waitForText(page, "This isn't saved.");
   expect((await boxes())[0]).toHaveLength(10_001);
@@ -97,18 +97,18 @@ test("a Project's settings follow those for every Project until they are changed
     await box.select(value);
   };
   // Both browsers share the install, so those for every Project stay as they are.
-  const followed = ["Same as every Project: after 3 failed replies", "Same as every Project: on", "Same as every Project: you"];
+  const followed = ["Same as every project: after 3 failed replies", "Same as every project: on", "Same as every project: you"];
   await press("link", "Instructions");
   await expect.poll(chosen).toEqual(followed);
 
   await pick("Explain in full", "asked");
-  await pick("Who leads a new Thread", "tutor");
+  await pick("Who leads a new thread", "tutor");
   const own = ["Only when I ask", followed[1], "The tutor"];
   await expect.poll(chosen).toEqual(own);
-  await press("tab", "Every Project");
+  await press("tab", "Every project");
   await expect.poll(chosen).toEqual(["After 3 failed replies", "On", "You"]);
 
-  await press("link", "New Thread");
+  await press("link", "New thread");
   await sendMessage(page, "Hi", ["Hello."]);
   const leader = () => page.$eval("[role='radiogroup'][aria-label='Who leads'] label:has(:checked)", (label) => label.innerText);
   await vi.waitFor(async () => expect(await leader()).toBe("Tutor leads"), 5000);
@@ -131,7 +131,7 @@ test("Settings shows how tutoring is going, over every Project", async () => {
   composeOn(SHARED, ["exec", "-T", "app", "load-sample"]);
   await page.goto(APP_URL);
   await press("link", "Abstract Algebra (sample)");
-  await waitForText(page, "9 new Concepts are on your map.");
+  await waitForText(page, "9 new concepts are on your map.");
   await sendMessage(page, "Hi", [judged("other"), "What is a coset?", asks(1, "What is a left coset?")]);
   await press("button", "Just tell me");
   await vi.waitFor(async () => expect(await latestReply(page)).toBe("Go on."), 5000);

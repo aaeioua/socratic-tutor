@@ -64,12 +64,12 @@ function OfferLine({ reply, state, idea, problem, chapter, concept }: { reply: I
       return (
         <>
           <p>
-            <Name>{idea}</Name> is in the Chapter <Name>{title}</Name>, which you {isStarted ? "have started" : "haven't started"}.
+            <Name>{idea}</Name> is in the chapter <Name>{title}</Name>, which you {isStarted ? "have started" : "haven't started"}.
           </p>
           <ActionButton
-            label={isStarted ? `Open the Thread on ${title}` : `Start ${title}`}
+            label={isStarted ? `Open the thread on ${title}` : `Start ${title}`}
             act={() => open(_id)}
-            otherwise="The Chapter couldn't be started. Try again."
+            otherwise="The chapter couldn't be started. Try again."
           >
             {isStarted ? "Open" : "Start it"}
           </ActionButton>
@@ -107,7 +107,7 @@ function OfferLine({ reply, state, idea, problem, chapter, concept }: { reply: I
       return (
         <>
           <p>
-            You have deleted the Concept for this, <Name>{name}</Name>.
+            You have deleted the concept for this, <Name>{name}</Name>.
           </p>
           <ActionButton label={`Bring back ${name}`} act={() => bringBack({ concept: _id })} otherwise="It couldn't be brought back. Try again.">
             Bring it back

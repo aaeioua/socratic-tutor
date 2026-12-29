@@ -13,7 +13,7 @@ import type { Attempt } from "./jobs";
 import { LANGUAGES, MOST_LANGUAGES } from "./languages";
 import { requireOwner, requireSource } from "./owner";
 
-const IN_USE = "The app has looked for Concepts in this Source, and they quote its text, so that stays as it is.";
+const IN_USE = "The app has looked for concepts in this source, and they quote its text, so that stays as it is.";
 
 /** Whether a scan can be read again in other languages, and those that the Learner chose while they are fetched. */
 export const get = query({
@@ -39,7 +39,7 @@ export const readIn = mutation({
     const owner = await requireOwner(ctx);
     const source = await requireSource(ctx, owner, args.source);
     if (!source.scan) {
-      throw new ConvexError({ code: "NOT_A_SCAN", message: "This Source has text of its own, so no language is needed." });
+      throw new ConvexError({ code: "NOT_A_SCAN", message: "This source has text of its own, so no language is needed." });
     }
     if (!(await canChange(ctx, source))) throw new ConvexError({ code: "ALREADY_STARTED", message: IN_USE });
     const languages = [...new Set(args.languages)];

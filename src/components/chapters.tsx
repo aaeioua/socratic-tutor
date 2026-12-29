@@ -22,7 +22,7 @@ export function Chapters({ source, state, problem, chapters }: Found & { source:
     <>
       {state === "finding" && startable.length > 0 && (
         <p role="status" className="mb-6 rounded-lg border p-4">
-          Finding the Chapters… Until then, these are a first guess.
+          Finding the chapters… Until then, these are a first guess.
         </p>
       )}
       {/* Once one has been started, they stay as they are. */}
@@ -80,17 +80,17 @@ function NotSorted(props: Pick<Found, "state" | "problem"> & { source: Id<"sourc
   return (
     <div role="status" className="mb-6 rounded-lg border p-4">
       <p>
-        {problem ? <ProblemText {...problem} /> : "This Source's Chapters haven't been looked for yet."}
+        {problem ? <ProblemText {...problem} /> : "This source's chapters haven't been looked for yet."}
       </p>
       {listed && (
         <p className="mt-2 text-sm text-muted-foreground">
-          Until a model has sorted them, these Chapters are a first guess.
+          Until a model has sorted them, these chapters are a first guess.
           {state === "waiting" && " The app tries again by itself."}
           {state === "not_found" && " Once you start one, they stay as they are."}
         </p>
       )}
       <Button variant="outline" className="mt-3" onClick={() => void look()}>
-        {problem ? "Try again now" : "Find the Chapters"}
+        {problem ? "Try again now" : "Find the chapters"}
       </Button>
       {refusal && <p className="mt-2 text-sm text-destructive">{refusal}</p>}
     </div>

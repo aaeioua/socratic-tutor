@@ -71,7 +71,7 @@ function FailedBackup() {
   if (!failedAt) return null;
   return (
     <p role="status" className="mb-4 text-xs text-destructive">
-      The Backup of {new Date(failedAt).toLocaleString()} failed. The app tries again the next day.
+      The backup of {new Date(failedAt).toLocaleString()} failed. The app tries again the next day.
     </p>
   );
 }
@@ -108,7 +108,7 @@ function ProjectSwitcher(props: { current?: string; title: string; startsOpen: b
           <li>
             <Link href="/new" className={cn(row, "font-medium text-primary")}>
               <Plus className="size-4" />
-              New Project
+              New project
             </Link>
           </li>
         </ul>
@@ -126,7 +126,7 @@ function Threads({ project }: { project: Id<"projects"> }) {
         <li>
           <Link href={`/projects/${project}/new`} className={cn(row, "font-medium text-primary")}>
             <Plus className="size-4" />
-            New Thread
+            New thread
           </Link>
         </li>
       </ul>
@@ -160,7 +160,7 @@ function Sources({ project }: { project: Id<"projects"> }) {
             className={cn(row, "font-medium text-primary")}
           >
             <Plus className="size-4" />
-            Add a Source
+            Add a source
           </Link>
         </li>
       </ul>

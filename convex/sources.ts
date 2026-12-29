@@ -53,7 +53,7 @@ export const tryAgain = mutation({
     const owner = await requireOwner(ctx);
     const source = await requireSource(ctx, owner, id);
     if (source.status !== "failed") {
-      throw new ConvexError({ code: "NOT_FAILED", message: "This Source can already be read." });
+      throw new ConvexError({ code: "NOT_FAILED", message: "This source can already be read." });
     }
     if (replacement) {
       await requireFile(ctx, replacement.file);
@@ -129,7 +129,7 @@ export const fileUrl = query({
     const owner = await requireOwner(ctx);
     const { file } = await requireSource(ctx, owner, args.source);
     const url = await ctx.storage.getUrl(file);
-    if (!url) throw new ConvexError({ code: "NO_FILE", message: "This Source's file is gone." });
+    if (!url) throw new ConvexError({ code: "NO_FILE", message: "This source's file is gone." });
     return url;
   },
 });

@@ -225,7 +225,7 @@ function problemFor(error: string, until: number | undefined): Problem {
       return { message: "Your Claude allowance is used up.", until };
     case "overloaded":
     case "server_error":
-      return { message: "Claude is busy or out of order." };
+      return { message: "Claude is busy or unavailable." };
     case "refusal":
       return { message: "Claude declined to answer this." };
     default:

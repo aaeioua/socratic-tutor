@@ -25,21 +25,21 @@ export function StartedGoal({ thread, project }: { thread: Id<"threads">; projec
     <div className="mb-6 rounded-lg border p-4">
       <div role="status">
         {state === "queued" && <p>Waiting for another map to be done first. You can already ask something.</p>}
-        {state === "finding" && <p>Drafting a Concept Map for your goal… This takes about a minute. You can already ask something.</p>}
-        {state === "found" && <p>{counted(added, "Concept")} for your goal {added === 1 ? "is" : "are"} on your map.</p>}
+        {state === "finding" && <p>Drafting a concept map for your goal… This takes about a minute. You can already ask something.</p>}
+        {state === "found" && <p>{counted(added, "concept")} for your goal {added === 1 ? "is" : "are"} on your map.</p>}
         {state === "waiting" && (
           <>
-            <p>Your goal is saved, but its Concept Map hasn&apos;t been drafted. {problem && <ProblemText {...problem} />}</p>
+            <p>Your goal is saved, but its concept map hasn&apos;t been drafted. {problem && <ProblemText {...problem} />}</p>
             <p className="mt-2 text-sm text-muted-foreground">The app tries again by itself.</p>
           </>
         )}
-        {state === "not_found" && <p>There is no Concept Map for this goal. {problem && <ProblemText {...problem} />}</p>}
+        {state === "not_found" && <p>There is no concept map for this goal. {problem && <ProblemText {...problem} />}</p>}
       </div>
       {state === "not_found" ? (
         <AnotherGoal goal={goal} onSend={(goal) => tryAgain({ thread, goal })} />
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">
-          The tutor teaches this from general knowledge. If you add a Source, its Chapters join this map, and the tutor cites them.
+          The tutor teaches this from general knowledge. If you add a source, its chapters join this map, and the tutor cites them.
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -63,7 +63,7 @@ export function StartedGoal({ thread, project }: { thread: Id<"threads">; projec
 export function AddSource({ project }: { project: Id<"projects"> }) {
   return (
     <Button asChild variant="outline" size="sm">
-      <Link href={`/projects/${project}/sources/new`}>Add a Source</Link>
+      <Link href={`/projects/${project}/sources/new`}>Add a source</Link>
     </Button>
   );
 }

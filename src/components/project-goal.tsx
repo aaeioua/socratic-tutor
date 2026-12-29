@@ -40,7 +40,7 @@ function Goal({ project, goal, draft }: Saved & { project: Id<"projects"> }) {
         aria-invalid={problem !== undefined}
       />
       <p id="project-goal-about" className="mt-2 text-sm text-muted-foreground">
-        The tutor knows this in every Thread. Changing it leaves your map as it is. You can have the Concepts added that it needs and your map lacks.
+        The tutor knows this in every thread. Changing it leaves your map as it is. You can then add the concepts that it needs and your map lacks.
       </p>
       <div className="mt-2 min-h-5 text-sm">
         {problem ? (
@@ -61,7 +61,7 @@ function Goal({ project, goal, draft }: Saved & { project: Id<"projects"> }) {
           }}
           otherwise="That didn't work. Try again."
         >
-          Add Concepts for this goal
+          Add concepts for this goal
         </ActionButton>
       </div>
       <div role="status" className="mt-2 text-sm">{shown && <HowFar {...shown} />}</div>
@@ -70,15 +70,15 @@ function Goal({ project, goal, draft }: Saved & { project: Id<"projects"> }) {
 }
 
 function HowFar({ state, problem, added, matched }: NonNullable<Saved["draft"]>) {
-  if (state === "queued") return <p>Waiting for another map or Chapter to be done first.</p>;
-  if (state === "finding") return <p>Looking for the Concepts that this goal needs… This takes about a minute.</p>;
+  if (state === "queued") return <p>Waiting for another map or chapter to be done first.</p>;
+  if (state === "finding") return <p>Looking for the concepts that this goal needs… This takes about a minute.</p>;
   if (state === "found") {
-    if (added === 0) return <p>Your map already has every Concept that this goal needs.</p>;
-    return <p>{matched > 0 ? `${matched} already on your map, ${added} new.` : `${counted(added, "new Concept")} on your map.`}</p>;
+    if (added === 0) return <p>Your map already has every concept that this goal needs.</p>;
+    return <p>{matched > 0 ? `${matched} already on your map, ${added} new.` : `${counted(added, "new concept")} on your map.`}</p>;
   }
   return (
     <p>
-      No Concepts were added. {problem && <ProblemText {...problem} />} {state === "waiting" && "The app tries again by itself."}
+      No concepts were added. {problem && <ProblemText {...problem} />} {state === "waiting" && "The app tries again by itself."}
     </p>
   );
 }

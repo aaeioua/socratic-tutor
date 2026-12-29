@@ -55,7 +55,7 @@ export const run = internalAction({
     const starts = request.read(answer.reply);
     if (!starts) {
       console.error("The model's list of Chapters made no sense:", answer.reply.slice(0, 1000));
-      const problem = { message: "The model's list of Chapters made no sense." };
+      const problem = { message: "The model's list of chapters made no sense." };
       return await makeDo({ problem, broken: true });
     }
 

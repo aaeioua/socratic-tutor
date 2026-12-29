@@ -20,12 +20,12 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
   const allDeleted = state === "found" && added + matched === 0;
   return (
     <div role="status" className="mb-6 rounded-lg border p-4">
-      {state === "queued" && <p>Waiting for another Chapter&apos;s Concepts to be found first.</p>}
-      {state === "finding" && <p>Finding this Chapter&apos;s Concepts… This takes about a minute.</p>}
+      {state === "queued" && <p>Waiting for another chapter&apos;s concepts to be found first.</p>}
+      {state === "finding" && <p>Finding this chapter&apos;s concepts… This takes about a minute.</p>}
       {state === "found" && (
         <p>
           {allDeleted
-            ? "You have deleted every Concept that this Chapter teaches. You can bring them back at the end of the Concepts tab."
+            ? "You have deleted every concept that this chapter teaches. You can bring them back at the end of the Concepts tab."
             : summary(added, matched)}
         </p>
       )}
@@ -34,8 +34,8 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
           <p>
             {/* A long Chapter is read in several requests, and some may have worked. */}
             {added + matched > 0
-              ? `${summary(added, matched)} The rest of this Chapter's Concepts haven't been found.`
-              : "This Chapter's Concepts haven't been found."}{" "}
+              ? `${summary(added, matched)} The rest of this chapter's concepts haven't been found.`
+              : "This chapter's concepts haven't been found."}{" "}
             {problem && <ProblemText {...problem} />}
           </p>
           {state === "waiting" && (
@@ -51,11 +51,11 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
         )}
         {state === "found" ? (
           <Button variant="outline" size="sm" onClick={() => openConcepts(allDeleted ? undefined : { id: chapter, title })}>
-            {allDeleted ? "All Concepts" : "See them"}
+            {allDeleted ? "All concepts" : "See them"}
           </Button>
         ) : (
           <Button variant="outline" size="sm" onClick={() => openBook(source, firstPage)}>
-            Read the Chapter meanwhile
+            Read the chapter meanwhile
           </Button>
         )}
       </div>
@@ -65,5 +65,5 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
 
 function summary(added: number, matched: number) {
   if (matched > 0) return `${matched} already on your map, ${added} new.`;
-  return added === 1 ? "1 new Concept is on your map." : `${added} new Concepts are on your map.`;
+  return added === 1 ? "1 new concept is on your map." : `${added} new concepts are on your map.`;
 }

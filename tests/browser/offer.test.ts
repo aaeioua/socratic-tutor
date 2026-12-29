@@ -13,7 +13,7 @@ beforeAll(async () => {
 afterAll(() => browser.close());
 
 const button = (name: string) => page.locator(`::-p-aria([role='button'][name='${name}'])`);
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const panel = () => page.$eval(PANEL, (aside) => aside.innerText);
 
 test("what the Learner asked about is added with one press, and taken back with another", async () => {
@@ -24,7 +24,7 @@ test("what the Learner asked about is added with one press, and taken back with 
   await button("Add Lattices to your map").click();
   await waitForText(page, "Lattices was added to your map.");
   await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
-  await waitForText(page, "From your Threads");
+  await waitForText(page, "From your threads");
 
   await button("Undo adding Lattices").click();
   await expect.poll(panel).not.toContain("Lattices");

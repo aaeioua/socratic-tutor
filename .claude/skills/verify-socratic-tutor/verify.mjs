@@ -563,9 +563,9 @@ async function project(name) {
   await act(async (page) => {
     await page.goto(`${page.app}/new`);
     await choose(page, await pdf(name));
-    await shows(page, ", 1 Chapter", true);
+    await shows(page, ", 1 chapter", true);
     await page.goto(page.url().replace(/\/sources\/.*/, ""));
-    await shows(page, "Write a message to start a Thread.", true);
+    await shows(page, "Write a message to start a thread.", true);
   });
 }
 

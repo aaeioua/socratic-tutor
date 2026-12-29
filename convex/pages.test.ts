@@ -444,7 +444,7 @@ test("a page that is left alone without an answer doesn't hold up the next Chapt
 test("while no page gets an answer, none is given up", async () => {
   const app = learnerApp();
   const { source, groups } = await app.withBook();
-  const problem = { message: "Claude is busy or out of order." };
+  const problem = { message: "Claude is busy or unavailable." };
   app.answerWith(() => [problem]);
 
   await app.start(groups);

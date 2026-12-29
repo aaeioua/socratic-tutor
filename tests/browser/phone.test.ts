@@ -21,7 +21,7 @@ const press = (role: string, name: string) => page.locator(`::-p-aria([role='${r
 /** As the phone's own button does. */
 const goBack = () => page.evaluate(() => history.back());
 const isOpen = (selector: string) => page.evaluate((selector) => document.querySelector(selector) !== null, selector);
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const MENU = "[role=dialog]";
 const CONFIRMATION = "[role=alertdialog]";
 
@@ -47,7 +47,7 @@ test("Back closes the panel at the same place in the Thread, and only then leave
   const thread = page.url();
   await (await threadScroller()).evaluate((scroller) => void (scroller.scrollTop = -500));
 
-  await press("button", "Open the book and Concepts");
+  await press("button", "Open the book and concepts");
   await press("tab", "Concepts");
   await goBack();
   await expect.poll(() => isOpen(PANEL)).toBe(false);
@@ -55,7 +55,7 @@ test("Back closes the panel at the same place in the Thread, and only then leave
   expect(await placeInThread()).toBe(-500);
 
   // Closed by its own button, it leaves nothing for Back to close.
-  await press("button", "Open the book and Concepts");
+  await press("button", "Open the book and concepts");
   await press("button", "Close the panel");
   await expect.poll(() => isOpen(PANEL)).toBe(false);
   expect(await placeInThread()).toBe(-500);
@@ -75,7 +75,7 @@ test("the menu closes with Back, and a link in it takes one Back to return from"
 
   await press("button", "Open the menu");
   await press("link", "Project settings");
-  await waitForText(page, "Delete this Project");
+  await waitForText(page, "Delete this project");
   await expect.poll(() => isOpen(MENU)).toBe(false);
   await goBack();
   await expect.poll(() => latestReply(page)).toBe("About groups.");
@@ -130,8 +130,8 @@ test("a confirmation comes up from the bottom, and Back closes it before the men
   // The open Thread goes with everything that was open over it.
   await press("button", "Open the menu");
   await ask();
-  await press("button", "Delete Thread");
-  await waitForText(page, "Write a message to start a Thread.");
+  await press("button", "Delete thread");
+  await waitForText(page, "Write a message to start a thread.");
   expect(page.url()).toBe(project);
   expect(await isOpen(MENU)).toBe(false);
 });
@@ -139,7 +139,7 @@ test("a confirmation comes up from the bottom, and Back closes it before the men
 test("a Chapter started in the panel shows its Thread, and one Back returns", async () => {
   await startThread("Groups", "About groups.");
   const thread = page.url();
-  await press("button", "Open the book and Concepts");
+  await press("button", "Open the book and concepts");
   await press("tab", "Concepts");
   await press("button", "Start Algebra");
   await expect.poll(() => isOpen(PANEL)).toBe(false);
@@ -147,8 +147,8 @@ test("a Chapter started in the panel shows its Thread, and one Back returns", as
   const chapter = page.url();
 
   // It is open now, so this only uncovers it.
-  await press("button", "Open the book and Concepts");
-  await press("link", "Open the Thread on Algebra");
+  await press("button", "Open the book and concepts");
+  await press("link", "Open the thread on Algebra");
   await expect.poll(() => isOpen(PANEL)).toBe(false);
   expect(page.url()).toBe(chapter);
 
@@ -163,7 +163,7 @@ test("Back closes a panel that covers the Thread only since the phone was turned
   const thread = page.url();
   const phone = page.viewport()!;
   await page.setViewport({ ...phone, width: 844, height: 390 });
-  await press("button", "Open the book and Concepts");
+  await press("button", "Open the book and concepts");
   await page.setViewport(phone);
   await expect.poll(() => page.evaluate(() => (history.state as { layer?: number }).layer)).toBeDefined();
 
@@ -175,8 +175,8 @@ test("Back closes a panel that covers the Thread only since the phone was turned
 test("deleting the Project from its confirmation opens the first page", async () => {
   await press("button", "Open the menu");
   await press("link", "Project settings");
-  await press("button", "Delete Project…");
-  await press("button", "Delete Project");
+  await press("button", "Delete project…");
+  await press("button", "Delete project");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");
   await page.waitForSelector("main h1");
 });

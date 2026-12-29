@@ -34,10 +34,10 @@ test("a 67 MB book starts a Project, and another file can be added to it", async
   const large = makePdf(book(3), { padding: 67_000_000 });
 
   await chooseFile(page, "Large_book.pdf", large);
-  await waitForText(page, "3 pages, 1 Chapter");
+  await waitForText(page, "3 pages, 1 chapter");
   expect(await page.$eval("h1", (title) => title.innerText)).toBe("Large book");
 
-  await page.locator("::-p-aria([role='link'][name='Add a Source'])").click();
+  await page.locator("::-p-aria([role='link'][name='Add a source'])").click();
   await chooseFile(page, "Damaged.pdf", large.subarray(0, 60));
   await waitForText(page, "This file is damaged.");
   expect(await listed()).toEqual(["Large book: 3 pp.", "Damaged: can't be read"]);
@@ -62,7 +62,7 @@ test("reading carries on by itself after Convex is stopped partway", async () =>
     composeOn(SHARED, ["start", "convex"]);
   }
 
-  await waitForText(page, "2000 pages, 50 Chapters", 60_000);
+  await waitForText(page, "2000 pages, 50 chapters", 60_000);
   expect(await listed()).toEqual(["Long: 2000 pp."]);
 }, 90_000);
 
@@ -74,7 +74,7 @@ test("a scan is read by OCR while its book is open, and its language can be chan
   await page.locator("::-p-aria([role='button'][name='Read'])").click();
   await page.waitForSelector("aside canvas");
   await page.goto(source);
-  await waitForText(page, "40 pages, 1 Chapter. A scan, read in English", 60_000);
+  await waitForText(page, "40 pages, 1 chapter. A scan, read in English", 60_000);
 
   await page.locator("::-p-aria([role='button'][name='Read it in another language…'])").click();
   await page.locator("::-p-aria([role='button'][name='Remove English'])").click();
@@ -83,5 +83,5 @@ test("a scan is read by OCR while its book is open, and its language can be chan
   await page.locator("select[aria-label='Add a language']").fill("eng");
   await page.locator(confirm).click();
   await waitForText(page, "This is a scan, so the app is reading", 20_000);
-  await waitForText(page, "40 pages, 1 Chapter. A scan, read in English", 60_000);
+  await waitForText(page, "40 pages, 1 chapter. A scan, read in English", 60_000);
 }, 150_000);

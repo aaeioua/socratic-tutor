@@ -16,7 +16,7 @@ beforeAll(async () => {
 });
 afterAll(() => browser.close());
 
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const LINES = `${PANEL} [aria-label='The cited lines']`;
 const SOON = { timeout: 10_000 };
 
@@ -53,13 +53,13 @@ test("pressing a Citation opens the right book at the page, with the cited lines
   ];
   await page.goto(`${APP_URL}/new`);
   await chooseFile(page, "Algebra.pdf", makePdf([words, [...words, ...cosets]]));
-  await waitForText(page, ", 1 Chapter");
-  await page.locator("::-p-aria([role='link'][name='Add a Source'])").click();
+  await waitForText(page, ", 1 chapter");
+  await page.locator("::-p-aria([role='link'][name='Add a source'])").click();
   await page.waitForFunction(() => location.pathname.endsWith("/sources/new"));
   const compact = { text: "A space is compact if each cover is finite", x: 200, y: 300 };
   await chooseFile(page, "Topology.pdf", makePdf([words, [...words, compact]]));
-  await waitForText(page, ", 1 Chapter");
-  await page.locator("::-p-aria([role='link'][name='New Thread'])").click();
+  await waitForText(page, ", 1 chapter");
+  await page.locator("::-p-aria([role='link'][name='New thread'])").click();
 
   await sendMessage(
     page,

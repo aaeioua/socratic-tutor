@@ -141,7 +141,7 @@ test("on a phone, what can't be used is refused with the reason, and the rest st
 
   await add({ "square.jpg": await cameraPhoto(300, 300) });
   await press("button", "Read the photo");
-  await waitForText(page, "Claude is busy or out of order.");
+  await waitForText(page, "Claude is busy or unavailable.");
   expect(await inBox()).toBe(1);
   await page.locator("::-p-aria([role='button'][name='Try again'])").wait();
   await press("button", "Take out photo 1");

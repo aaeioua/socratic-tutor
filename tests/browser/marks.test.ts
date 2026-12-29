@@ -9,7 +9,7 @@ let page: Page;
 afterEach(() => browser.close());
 
 const SOON = { timeout: 10_000 };
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const MARKS = `${PANEL} ul[aria-label='Concepts introduced here'] button`;
 const press = (role: string, name: string) => page.locator(`::-p-aria([role='${role}'][name="${name}"])`).click();
 
@@ -20,10 +20,10 @@ async function openedBook(device: "computer" | "phone", name: string, file: Uint
   page.setDefaultTimeout(5000);
   await page.goto(`${APP_URL}/new`);
   await chooseFile(page, name, file);
-  await waitForText(page, ", 1 Chapter");
+  await waitForText(page, ", 1 chapter");
   await page.locator("main button[aria-label^='Start ']").click();
   await waitForText(page, "on your map.", 20_000);
-  if (device === "phone") await press("button", "Open the book and Concepts");
+  if (device === "phone") await press("button", "Open the book and concepts");
   await press("tab", "Book");
   await page.waitForSelector(MARKS, SOON);
 }

@@ -45,9 +45,9 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
     return (
       <Page title="Not found">
         <p className="p-6">
-          There is no Project at this address.{" "}
+          There is no project at this address.{" "}
           <Link href="/" className="text-primary underline">
-            See your Projects
+            See your projects
           </Link>
         </p>
       </Page>
@@ -83,7 +83,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Open the book and Concepts"
+      aria-label="Open the book and concepts"
       onClick={() => setPanelOpen(true)}
     >
       <PanelRight />

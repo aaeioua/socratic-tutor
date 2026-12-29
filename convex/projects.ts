@@ -46,7 +46,7 @@ export const rename = mutation({
   handler: async (ctx, { project, name }) => {
     const owner = await requireOwner(ctx);
     await requireProject(ctx, owner, project);
-    await ctx.db.patch(project, { name: checkedName(name, "Project"), namedAfter: undefined, namedByGoal: undefined });
+    await ctx.db.patch(project, { name: checkedName(name, "project"), namedAfter: undefined, namedByGoal: undefined });
     return null;
   },
 });
@@ -116,7 +116,7 @@ export const remove = mutation({
 });
 
 /** Returns the name of a thing without the space around it, or refuses it. */
-export function checkedName(name: string, thing: "Project" | "Thread" | "Concept") {
+export function checkedName(name: string, thing: "project" | "thread" | "concept") {
   const clean = name.trim();
   if (clean === "") {
     throw new ConvexError({ code: "NAME_EMPTY", message: `A ${thing} needs a name.` });

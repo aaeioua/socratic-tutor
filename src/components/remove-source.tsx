@@ -27,9 +27,9 @@ export function DownloadOrRemove(source: SourceProps) {
   const fileUrl = useQuery(api.sources.fileUrl, { source: source._id });
   return (
     <section className="mt-10 border-t pt-6">
-      <h2 className="mb-2 font-semibold">This Source</h2>
+      <h2 className="mb-2 font-semibold">This source</h2>
       <p className="mb-4 text-muted-foreground">
-        You can download {source.kind === "web" ? "the saved copy" : "the original file"}. If you remove this Source, you first see what goes with it.
+        You can download {source.kind === "web" ? "the saved copy" : "the original file"}. If you remove this source, you first see what goes with it.
       </p>
       <div className="flex flex-wrap gap-3">
         {fileUrl && (
@@ -58,7 +58,7 @@ function RemoveSource({ _id: source, name }: SourceProps) {
     try {
       await remove({ source });
     } catch (error) {
-      setProblem(messageOf(error, "The Source couldn't be removed. Try again."));
+      setProblem(messageOf(error, "The source couldn't be removed. Try again."));
       setRemoving(false);
     }
   }
@@ -73,13 +73,13 @@ function RemoveSource({ _id: source, name }: SourceProps) {
     >
       <AlertDialogTrigger asChild>
         <Button variant="outline" className="text-destructive">
-          Remove Source…
+          Remove source…
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent onClose={() => setIsOpen(false)}>
         <AlertDialogTitle>Remove &ldquo;{name}&rdquo;?</AlertDialogTitle>
         <AlertDialogDescription asChild>
-          <div className="mt-3 space-y-2">{concepts ? <WhatGoes {...concepts} /> : <p>Counting its Concepts…</p>}</div>
+          <div className="mt-3 space-y-2">{concepts ? <WhatGoes {...concepts} /> : <p>Counting its concepts…</p>}</div>
         </AlertDialogDescription>
         {problem && (
           <p role="alert" className="mt-3 text-sm text-destructive">
@@ -91,7 +91,7 @@ function RemoveSource({ _id: source, name }: SourceProps) {
             <Button variant="outline">Cancel</Button>
           </AlertDialogCancel>
           <Button variant="destructive" disabled={!concepts || removing} onClick={() => void confirm()}>
-            Remove Source
+            Remove source
           </Button>
         </AlertDialogButtons>
       </AlertDialogContent>
@@ -105,12 +105,12 @@ function WhatGoes({ going, staying }: FunctionReturnType<typeof api.sources.goes
       <p>This removes its text and its file.</p>
       {going + staying > 0 && (
         <p>
-          Of its Concepts, {going} {going === 1 ? "goes" : "go"} and {staying} {staying === 1 ? "stays" : "stay"}. Those that you
-          have answered, corrected or edited stay, and so do those that another Source teaches.
+          Of its concepts, {going} {going === 1 ? "goes" : "go"} and {staying} {staying === 1 ? "stays" : "stay"}. Those that you
+          have answered, corrected or edited stay, and so do those that another source teaches.
         </p>
       )}
-      <p>Your Threads stay.</p>
-      <p>It can&apos;t be undone. Copies stay in older Backups for about a month.</p>
+      <p>Your threads stay.</p>
+      <p>It can&apos;t be undone. Copies stay in older backups for about a month.</p>
     </>
   );
 }

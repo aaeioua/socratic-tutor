@@ -38,7 +38,7 @@ export function EditConcept(props: Concept & { concepts: Concept[]; onDeleted: (
   if (splitting && parts.length > 1) return <SplitStep concept={props} onDone={() => setSplitting(false)} />;
   return (
     <>
-      <h2 className="text-lg font-semibold">Edit this Concept</h2>
+      <h2 className="text-lg font-semibold">Edit this concept</h2>
       <p className="text-sm text-muted-foreground">
         Changes are saved as you make them, and the tutor has them from your next message. Your answers are kept.
       </p>
@@ -58,7 +58,7 @@ export function EditConcept(props: Concept & { concepts: Concept[]; onDeleted: (
             <ActionButton
               act={() => removePart({ concept, part })}
               otherwise="It couldn't be removed. Try again."
-              label={`Remove Part ${i + 1}`}
+              label={`Remove part ${i + 1}`}
               className="mt-1.5"
             >
               <X />
@@ -69,7 +69,7 @@ export function EditConcept(props: Concept & { concepts: Concept[]; onDeleted: (
       <NewPart concept={concept} />
       {status === "mastered" && (
         <p className="mt-2 text-sm text-muted-foreground">
-          If you add a Part, this Concept goes back to learning until you pass it.
+          If you add a part, this concept goes back to learning until you pass it.
         </p>
       )}
       <Prerequisites {...props} />
@@ -128,7 +128,7 @@ function Prerequisites({ _id: concept, needs, needsAhead, concepts }: Concept & 
         </p>
       ))}
       <ConceptPicker
-        label="Add a Concept that it needs"
+        label="Add a concept that it needs"
         concepts={concepts.filter(({ _id }) => _id !== concept && !needs.includes(_id))}
         pick={(prerequisite) => add({ concept, prerequisite })}
         otherwise="It couldn't be added. Try again."
@@ -181,7 +181,7 @@ function NewPart({ concept }: { concept: Id<"concepts"> }) {
       await addPart({ concept, text });
       setText("");
     } catch (error) {
-      setProblem(messageOf(error, "The Part couldn't be added. Try again."));
+      setProblem(messageOf(error, "The part couldn't be added. Try again."));
     } finally {
       setAdding(false);
     }
@@ -192,9 +192,9 @@ function NewPart({ concept }: { concept: Id<"concepts"> }) {
       <div className="flex items-start gap-2">
         <textarea
           rows={1}
-          aria-label="New Part"
+          aria-label="New part"
           aria-invalid={problem !== undefined}
-          placeholder="Add a Part"
+          placeholder="Add a part"
           value={text}
           readOnly={adding}
           onChange={(event) => setText(event.target.value)}
@@ -259,9 +259,9 @@ function wordsFor(change: LastEdit["change"], concepts: Concept[]) {
     case "merge":
       return `Merged with “${change.name}”.`;
     case "split":
-      return `Split. The other Parts went to “${change.name}”.`;
+      return `Split. The other parts went to “${change.name}”.`;
     case "unmatch":
-      return `“${nameIn(concepts, change.other) ?? change.name}” is a Concept of its own now.`;
+      return `“${nameIn(concepts, change.other) ?? change.name}” is a concept of its own now.`;
     // Undoing is never the last edit.
     case "unmerge":
     case "unsplit":
@@ -276,5 +276,5 @@ function wordsFor(change: LastEdit["change"], concepts: Concept[]) {
 
 function nameOfNeeded(one: Extract<LastEdit["change"], { does: "link" }>["prerequisite"], concepts: Concept[]) {
   const name = "idea" in one ? one.idea : nameIn(concepts, one.concept);
-  return name === undefined ? "a Concept that you have deleted" : `“${name}”`;
+  return name === undefined ? "a concept that you have deleted" : `“${name}”`;
 }

@@ -156,7 +156,7 @@ function transcribed(picture: string): Step[] {
  */
 function photosRead(photos: string[]): Step[] {
   const sizes = photos.map(jpegSize);
-  if (sizes.some(({ width, height }) => width === height)) return [1000, { message: "Claude is busy or out of order." }];
+  if (sizes.some(({ width, height }) => width === height)) return [1000, { message: "Claude is busy or unavailable." }];
   const texts = sizes.map(({ width, height }, i) => {
     return `<photo n="${i + 1}">\n${width > height ? "" : "From $x^2 = 9$\nso $x = [?]$"}\n</photo>`;
   });
@@ -219,7 +219,7 @@ function onePerPage(request: string): Step[] {
 /** Makes a Concept of what was offered in two seconds, which needs the first on the map. An idea on "busy" fails every other time. */
 function fromThread(request: string): Step[] {
   const [, idea = ""] = /Concept Map: "(.*)"\.\n/.exec(request) ?? [];
-  if (idea.includes("busy") && (wasBusy = !wasBusy)) return [1000, { message: "Claude is busy or out of order." }];
+  if (idea.includes("busy") && (wasBusy = !wasBusy)) return [1000, { message: "Claude is busy or unavailable." }];
   const concept = { name: idea, shows: `Can explain ${idea}.`, parts: ["what it says", "why it holds"] };
   const links = idsOf("m", request).slice(0, 1).map((from) => ({ from, to: "c1", why: "It is built on it.", strength: "must" }));
   return [2000, JSON.stringify({ matched: null, concept, links })];
@@ -236,7 +236,7 @@ function forGoal(request: string): Step[] {
   if (/nothing/i.test(goal)) return [1000, JSON.stringify({ no_map: "This names nothing that can be learned. Say which subject you mean." })];
   if (/busy/i.test(goal)) {
     wasBusy = !wasBusy;
-    if (wasBusy) return [1000, { message: "Claude is busy or out of order." }];
+    if (wasBusy) return [1000, { message: "Claude is busy or unavailable." }];
   }
   const [subject] = goal.split(/[.,\n]/);
   const concepts = ["First", "Second", "Third"].map((nth, i) => ({

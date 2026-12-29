@@ -24,6 +24,6 @@ export default function ThreadPage() {
   }, [router, deletedFrom]);
 
   if (!project || !threads || deletedFrom) return null;
-  if (!thread) return <p className="p-6">There is no Thread at this address.</p>;
+  if (!thread) return <p className="p-6">There is no thread at this address.</p>;
   return <Thread key={id} id={thread._id} project={project._id} />;
 }

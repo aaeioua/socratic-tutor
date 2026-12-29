@@ -24,14 +24,14 @@ export function ReviewOffer({ project }: { project: Id<"projects"> }) {
     <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-sm">
       <p className="font-medium">{offer.count} to review</p>
       <ActionButton
-        label={offer.unfinished ? "Go on with your Review" : "Start a Review"}
+        label={offer.unfinished ? "Go on with your review" : "Start a review"}
         act={async () => {
           const thread = await begin({ project, today });
           // Its pages have the answers.
           closePanel();
           router.push(`/projects/${project}/threads/${thread}`);
         }}
-        otherwise="The Review couldn't be opened. Try again."
+        otherwise="The review couldn't be opened. Try again."
       >
         {offer.unfinished ? "Go on" : "Start"}
       </ActionButton>
@@ -62,7 +62,7 @@ export function FiveMore({ thread }: { thread: Id<"threads"> }) {
           // Its pages have the answers.
           closePanel();
         }}
-        otherwise="The Review couldn't go on. Try again."
+        otherwise="The review couldn't go on. Try again."
       >
         Five more
       </ActionButton>
@@ -87,10 +87,10 @@ export function ReviewNotBegun({ _id, problem }: Message) {
   return (
     <>
       <p className="text-sm text-destructive">
-        The Review hasn&apos;t begun. {problem && <ProblemText {...problem} />}
+        The review hasn&apos;t begun. {problem && <ProblemText {...problem} />}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <ActionButton act={() => sendAgain({ message: _id, text: "" })} otherwise="The Review couldn't be begun. Try again.">
+        <ActionButton act={() => sendAgain({ message: _id, text: "" })} otherwise="The review couldn't be begun. Try again.">
           Begin
         </ActionButton>
       </div>

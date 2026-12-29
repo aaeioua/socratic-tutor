@@ -36,7 +36,7 @@ export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; nam
     try {
       setContents(await nothingToLose(count({ project })));
     } catch (error) {
-      setProblem(messageOf(error, "The app couldn't look up what is in this Project. Close this and try again."));
+      setProblem(messageOf(error, "The app couldn't look up what is in this project. Close this and try again."));
     }
   }
 
@@ -46,14 +46,14 @@ export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; nam
     try {
       await remove({ project });
     } catch (error) {
-      setProblem(messageOf(error, "The Project couldn't be deleted. Try again."));
+      setProblem(messageOf(error, "The project couldn't be deleted. Try again."));
       setDeleting(false);
     }
   }
 
   return (
     <section className="mt-10 border-t pt-6">
-      <h2 className="mb-2 font-semibold">Delete this Project</h2>
+      <h2 className="mb-2 font-semibold">Delete this project</h2>
       <p className="mb-4 text-muted-foreground">You see what goes with it before anything is deleted.</p>
       <AlertDialog
         open={isOpen}
@@ -64,7 +64,7 @@ export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; nam
       >
         <AlertDialogTrigger asChild>
           <Button variant="outline" className="text-destructive">
-            Delete Project…
+            Delete project…
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent onClose={() => setIsOpen(false)}>
@@ -82,7 +82,7 @@ export function DeleteProject({ _id: project, name }: { _id: Id<"projects">; nam
               <Button variant="outline">Cancel</Button>
             </AlertDialogCancel>
             <Button variant="destructive" disabled={!contents || deleting} onClick={() => void confirm()}>
-              Delete Project
+              Delete project
             </Button>
           </AlertDialogButtons>
         </AlertDialogContent>
@@ -95,10 +95,10 @@ function WhatGoes({ threads, sources, concepts, results }: Contents) {
   return (
     <>
       <p>
-        This deletes {counted(threads, "Thread")}, {counted(sources, "Source")}, {counted(concepts, "Concept")} and{" "}
-        {counted(results, "result")}, with the files of its Sources and the replies you reported.
+        This deletes {counted(threads, "thread")}, {counted(sources, "source")}, {counted(concepts, "concept")} and{" "}
+        {counted(results, "result")}, with the files of its sources and the replies you reported.
       </p>
-      <p>It can&apos;t be undone. Copies stay in older Backups for about a month.</p>
+      <p>It can&apos;t be undone. Copies stay in older backups for about a month.</p>
     </>
   );
 }

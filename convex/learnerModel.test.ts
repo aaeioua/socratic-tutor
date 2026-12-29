@@ -168,5 +168,5 @@ test("nobody else sees a Concept's details", async () => {
   const app = await learnerInThread();
   const { _id: concept } = await app.concept();
   const other = app.t.withIdentity({ subject: "other" });
-  await expect(other.query(api.learnerModel.get, { concept })).rejects.toThrow("This Concept doesn't exist.");
+  await expect(other.query(api.learnerModel.get, { concept })).rejects.toThrow("This concept doesn't exist.");
 });

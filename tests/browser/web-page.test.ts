@@ -80,7 +80,7 @@ async function citedPage(device: "computer" | "phone") {
   await waitForText(page, "Web page, ");
   await waitForText(page, "Chapter");
   if (device === "phone") await press("button", "Open the menu");
-  await press("link", "New Thread");
+  await press("link", "New thread");
   await sendMessage(
     page,
     "Hi",

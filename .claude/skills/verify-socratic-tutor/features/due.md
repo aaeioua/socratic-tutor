@@ -17,14 +17,14 @@ Once a Concept is mastered, each of its Parts gets a date for its Review: 7 days
 
 Preconditions:
 
-- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new Concepts are on your map."`.
+- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new concepts are on your map."`.
 
-- **No date.** Run `$V click button "Left and right cosets 0 of 3 Parts passed"`, `$V wait "Not asked yet"` and `$V look`. Prints `Not started`. Prints no `Next Review` and `Due`.
-- **The next date.** Run `$V click button "I know this"`, `$V wait "$(date -d '+90 days' '+Next Review: %-d %b %Y')"`, `$V proof due-next` and `$V look`. Prints `Mastered` and `Next Review`. Prints no `Due`. The picture shows the date, 90 days from today, under the Concept's status.
-- **Due.** The page stays open. Run `$V later 90`, `$V wait "Due for Review now" 15`, `$V proof due-mark` and `$V look`. Prints `Mastered`, `Due` and `Due for Review now`. Prints no `Next Review`. The picture shows the mark beside "Mastered", which is still green.
-- **The list.** Run `$V click button "All Concepts"`, `$V wait "Cosets partition the group"`, `$V proof due-list` and `$V look`. Prints `Left and right cosets`, `Mastered`, `Due`, `Cosets partition the group` and `Not started`. The picture shows the mark on the first Concept alone.
-- **Missed.** Run `$V open /`, `$V click link "Abstract Algebra (sample)"`, `$V wait "9 new Concepts are on your map."`, `$V send "Test me" "$($V turn other 'Is this one?' 'Is every coset a subgroup?')"`, `$V finished`, `$V send "Yes." "$($V turn wrong 'Not so.')"`, `$V finished`, `$V click text "Missed:"`, `$V wait "You missed a Part, so it can be reviewed at any time"`, `$V proof due-missed` and `$V look`. Prints `Learning`. Prints no `Next Review` and `Due`. The picture shows the Concept as learning, without the mark.
-- **Cleared.** Run `$V click button "I don't know this"`, `$V gone "reviewed at any time"` and `$V look`. Prints `Not started`. Prints no `Next Review`.
+- **No date.** Run `$V click button "Left and right cosets 0 of 3 parts passed"`, `$V wait "Not asked yet"` and `$V look`. Prints `Not started`. Prints no `Next review` and `Due`.
+- **The next date.** Run `$V click button "I know this"`, `$V wait "$(date -d '+90 days' '+Next review: %-d %b %Y')"`, `$V proof due-next` and `$V look`. Prints `Mastered` and `Next review`. Prints no `Due`. The picture shows the date, 90 days from today, under the Concept's status.
+- **Due.** The page stays open. Run `$V later 90`, `$V wait "Due for review now" 15`, `$V proof due-mark` and `$V look`. Prints `Mastered`, `Due` and `Due for review now`. Prints no `Next review`. The picture shows the mark beside "Mastered", which is still green.
+- **The list.** Run `$V click button "All concepts"`, `$V wait "Cosets partition the group"`, `$V proof due-list` and `$V look`. Prints `Left and right cosets`, `Mastered`, `Due`, `Cosets partition the group` and `Not started`. The picture shows the mark on the first Concept alone.
+- **Missed.** Run `$V open /`, `$V click link "Abstract Algebra (sample)"`, `$V wait "9 new concepts are on your map."`, `$V send "Test me" "$($V turn other 'Is this one?' 'Is every coset a subgroup?')"`, `$V finished`, `$V send "Yes." "$($V turn wrong 'Not so.')"`, `$V finished`, `$V click text "Missed:"`, `$V wait "You missed a part, so it can be reviewed at any time"`, `$V proof due-missed` and `$V look`. Prints `Learning`. Prints no `Next review` and `Due`. The picture shows the Concept as learning, without the mark.
+- **Cleared.** Run `$V click button "I don't know this"`, `$V gone "reviewed at any time"` and `$V look`. Prints `Not started`. Prints no `Next review`.
 - **Saved.** Run `$V rows settings`. Prints `"timeZone":`. Run `$V rows log`. Prints `"says": "i_know_this"`.
 
 ## Gotchas

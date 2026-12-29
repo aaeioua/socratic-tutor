@@ -20,14 +20,14 @@ Preconditions:
 
 - The page for a new Project is open. Run `$V open /new`.
 
-- **Found.** Run `$V choose "$($V pdf Algebra book 10)"`, `$V wait "Finding the Chapters…"`, `$V proof chapters-finding`, `$V wait "10 pages, 2 Chapters"`, `$V proof chapters-found` and `$V look`. Prints `Groups`, `pp. 7–8`, `Rings` and `pp. 9–10`.
+- **Found.** Run `$V choose "$($V pdf Algebra book 10)"`, `$V wait "Finding the chapters…"`, `$V proof chapters-finding`, `$V wait "10 pages, 2 chapters"`, `$V proof chapters-found` and `$V look`. Prints `Groups`, `pp. 7–8`, `Rings` and `pp. 9–10`.
 - **Folded away.** Run `$V gone "Preface"`. It is folded away. Run `$V eval 'document.querySelector("details").open = true'`, `$V proof chapters-unfolded` and `$V look`. Prints `Preface`, `Answers` and `Index`.
 - **Saved.** Run `$V rows chapters`. Prints `"title": "Index"`, `"title": "Answers"`, `"title": "Rings"`, `"title": "Groups"` and `"title": "Preface"`. Run `$V rows passages`. Prints no `"page": 7`, `"page": 8`, `"page": 9` or `"page": 10`, because the answers and the index aren't taught from.
-- **One Chapter, and many.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Paper)"` and `$V wait "3 pages, 1 Chapter"`. A short Source is one Chapter. Run `$V click link "Add a Source"`, `$V choose "$($V pdf Long text 90)"` and `$V wait "90 pages, 3 Chapters"`. A long one is split.
-- **Stopped partway.** Run `$V click link "Add a Source"`, `$V choose "$($V pdf Cut book 10)"`, `$V wait "Finding the Chapters…"`, `$V compose kill convex`, `$V compose start convex` and `$V wait "10 pages, 2 Chapters" 60`. It carries on by itself.
+- **One Chapter, and many.** Run `$V click link "Add a source"`, `$V choose "$($V pdf Paper)"` and `$V wait "3 pages, 1 chapter"`. A short Source is one Chapter. Run `$V click link "Add a source"`, `$V choose "$($V pdf Long text 90)"` and `$V wait "90 pages, 3 chapters"`. A long one is split.
+- **Stopped partway.** Run `$V click link "Add a source"`, `$V choose "$($V pdf Cut book 10)"`, `$V wait "Finding the chapters…"`, `$V compose kill convex`, `$V compose start convex` and `$V wait "10 pages, 2 chapters" 60`. It carries on by itself.
 
 ## Gotchas
 
-- The scripted model takes a second, so look for `Finding the Chapters…` straight after `choose`.
+- The scripted model takes a second, so look for `Finding the chapters…` straight after `choose`.
 - After Convex is stopped, it can need half a minute to start.
 - The waiting state ends by itself when the allowance returns or the Learner signs in. Only the tests cover that.

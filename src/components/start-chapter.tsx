@@ -25,8 +25,8 @@ export function chaptersToList({ state, chapters }: Found) {
 
 export function whyNoChapters({ state }: Found) {
   return canStart(state)
-    ? "Its Chapters haven't been looked for yet. Choose it under Sources."
-    : "Its Chapters show here once they have been found.";
+    ? "Its chapters haven't been looked for yet. Choose it under Sources."
+    : "Its chapters show here once they have been found.";
 }
 
 /** Above a Chapter's Concepts: its title and pages, and the way into its Thread. */
@@ -52,7 +52,7 @@ export function StartChapter({ _id, title, thread }: Chapter) {
   if (thread) {
     return (
       <Button asChild variant="ghost" size="sm">
-        <Link href={address(thread)} aria-label={`Open the Thread on ${title}`}>
+        <Link href={address(thread)} aria-label={`Open the thread on ${title}`}>
           Open
         </Link>
       </Button>
@@ -62,7 +62,7 @@ export function StartChapter({ _id, title, thread }: Chapter) {
     <ActionButton
       label={`Start ${title}`}
       act={async () => router.push(address(await start({ chapter: _id })))}
-      otherwise="The Chapter couldn't be started. Try again."
+      otherwise="The chapter couldn't be started. Try again."
     >
       Start
     </ActionButton>

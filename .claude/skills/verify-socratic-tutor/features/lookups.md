@@ -19,7 +19,7 @@ The Threads of the sample Project start on a Concept. How any other Thread gets 
 
 Preconditions:
 
-- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new Concepts are on your map."`.
+- The sample is loaded and open. Run `$V compose exec -T app load-sample`, `$V open /`, `$V click link "Abstract Algebra (sample)"` and `$V wait "9 new concepts are on your map."`.
 
 - **Looking.** Run `$V send "What is a normal subgroup?" "$($V find '{"search": ["normal subgroup"]}')" "$($V turn asks_fact 'Its cosets agree [p. 99 "A subgroup H of a group G is normal"].')"`, `$V wait "Looking in your book…"` and `$V proof lookup-looking`. The picture shows the line under the Learner's message, and no reply yet.
 - **Cited.** The tutor gave page 99, and the words are on page 125. Run `$V reply "Its cosets agree (p. 125)."`, `$V finished`, `$V gone "Looking in your book…"` and `$V proof lookup-cited`. The number is the corrected one. The picture shows it after the sentence.

@@ -59,7 +59,7 @@ export function Concepts(props: {
       <Details
         {...concept}
         concepts={concepts}
-        backTo={backTo ?? chapter?.title ?? "All Concepts"}
+        backTo={backTo ?? chapter?.title ?? "All concepts"}
         onChoose={onChoose}
         onEdit={() => onEdit(true)}
       />
@@ -90,7 +90,7 @@ export function Concepts(props: {
       {!narrow && hasMap && (
         <div className="mb-4">
           <Choice
-            name="Show the Concepts as"
+            name="Show the concepts as"
             options={[
               ["list", "List"],
               ["map", "Map"],
@@ -128,9 +128,9 @@ function WithoutSource({ concepts, onChoose }: { concepts: Concept[]; onChoose: 
   if (concepts.length === 0) return null;
   return (
     <section className="mb-8">
-      <h2 className="mb-2 font-semibold">No Source</h2>
+      <h2 className="mb-2 font-semibold">No source</h2>
       <p className="text-sm text-muted-foreground">
-        The Source that taught {concepts.length === 1 ? "this" : "these"} was removed. What you have shown stays, and the tutor can
+        The source that taught {concepts.length === 1 ? "this" : "these"} was removed. What you have shown stays, and the tutor can
         go on with {concepts.length === 1 ? "it" : "them"}.
       </p>
       <ConceptList concepts={concepts} onChoose={onChoose} />
@@ -152,9 +152,9 @@ function OneChapter(
 
   return (
     <section>
-      <BackButton to="All Concepts" onClick={onShowAll} />
+      <BackButton to="All concepts" onClick={onShowAll} />
       <h2 className="text-lg font-semibold">{title}</h2>
-      {matched.length + added.length === 0 && <p className="mt-6 text-muted-foreground">None of its Concepts are on your map.</p>}
+      {matched.length + added.length === 0 && <p className="mt-6 text-muted-foreground">None of its concepts are on your map.</p>}
       {matched.length > 0 && (
         <>
           <h3 className="mt-6 font-semibold">Already on your map</h3>
@@ -255,7 +255,7 @@ function Details(
       <BackButton to={backTo} onClick={() => onChoose()} />
       <div className="flex items-start gap-3">
         <h2 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere">{name}</h2>
-        <Button variant="outline" size="sm" aria-label="Edit this Concept" onClick={onEdit}>
+        <Button variant="outline" size="sm" aria-label="Edit this concept" onClick={onEdit}>
           Edit
         </Button>
       </div>
@@ -272,14 +272,13 @@ function Details(
       <TaughtFrom concept={_id} />
       {drafted && alsoIn.length === 0 && (
         <p className="mt-6 text-muted-foreground">
-          {fromThread ? "You had this added in a Thread" : "This is from your goal"}, and no Chapter that you started teaches it yet. Until there is a book, the tutor goes by general
+          {fromThread ? "You had this added in a thread" : "This is from your goal"}, and no chapter that you started teaches it yet. Until there is a book, the tutor goes by general
           knowledge.
         </p>
       )}
       {chapter === undefined && !drafted && (
         <p className="mt-6 text-muted-foreground">
-          No Source teaches this any more. The tutor looks for it in your other books, and then goes by general knowledge, which it
-          marks.
+          No source teaches this any more. The tutor looks for it in your other books. If they don&apos;t cover it, the tutor uses general knowledge and says so.
         </p>
       )}
 

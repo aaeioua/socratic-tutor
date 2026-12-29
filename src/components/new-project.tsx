@@ -17,7 +17,7 @@ export function NewProject() {
   const heading = useId();
 
   return (
-    <Page title="New Project">
+    <Page title="New project">
       <div className="mx-auto w-full max-w-xl px-6 pt-[12vh] max-md:px-4 max-md:pt-6">
         <h2 id={heading} className="mb-4 text-2xl font-semibold tracking-tight">
           What do you want to learn?
@@ -30,14 +30,14 @@ export function NewProject() {
               const { project, thread } = await start({ goal });
               router.push(`/projects/${project}/threads/${thread}`);
             }}
-            otherwise="The Project couldn't be started. Try again."
+            otherwise="The project couldn't be started. Try again."
           >
             Start from this
           </ActionButton>
-          <p className="text-sm text-muted-foreground">Drafts a Concept Map in about a minute. You can add a book later.</p>
+          <p className="text-sm text-muted-foreground">Drafts a concept map in about a minute. You can add a book later.</p>
         </div>
         <p className="mt-8 mb-4 text-muted-foreground">
-          Or start from a book, a paper, your notes or a web page. The Project is named after it.
+          Or start from a book, a paper, your notes or a web page. The project is named after it.
         </p>
         <FileDrop
           onSent={async (sent) => {

@@ -138,7 +138,7 @@ export const stop = mutation({
 async function requireBook(ctx: QueryCtx, id: Id<"sources">) {
   const source = await requireSource(ctx, await requireOwner(ctx), id);
   if (source.status !== "ready") {
-    throw new ConvexError({ code: "NOT_READ", message: "This Source hasn't been read yet." });
+    throw new ConvexError({ code: "NOT_READ", message: "This source hasn't been read yet." });
   }
   await requireSettled(ctx, id);
   return source;

@@ -639,7 +639,7 @@ test("\"Five more\" pressed twice asks once, and only a Review has it", async ()
 
   app.thread = await app.learner.mutation(api.threads.workOn, { concept: app.ids["A"]! });
   expect(await app.hasMore()).toBe(false);
-  await expect(app.goOn()).rejects.toThrow("isn't a Review");
+  await expect(app.goOn()).rejects.toThrow("isn't a review");
 });
 
 test("a Review that went on without getting its question can be begun again there", async () => {

@@ -30,7 +30,7 @@ export default function ProjectsPage() {
           ))}
         </ul>
         <Button asChild className="mt-4">
-          <Link href="/new">New Project</Link>
+          <Link href="/new">New project</Link>
         </Button>
       </div>
     </Page>

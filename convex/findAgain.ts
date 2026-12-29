@@ -42,7 +42,7 @@ export const start = mutation({
     const { _id: chapter, source, conceptsFound } = await requireChapter(ctx, owner, args.chapter);
     const { project } = await requireSource(ctx, owner, source);
     if (!conceptsFound) {
-      throw new ConvexError({ code: "NOT_FOUND_YET", message: "This Chapter's Concepts haven't been found yet." });
+      throw new ConvexError({ code: "NOT_FOUND_YET", message: "This chapter's concepts haven't been found yet." });
     }
     const job = await againJob(ctx, chapter);
     if (job?.status === "paused" || job?.status === "failed") await repeatJob(ctx, job);

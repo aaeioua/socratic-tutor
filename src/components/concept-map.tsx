@@ -195,8 +195,8 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
 /** The heading of the Concepts that were drafted: for the Learner's goal, from their Threads, or both. */
 export function draftedHeading(concepts: Concept[]) {
   const drafted = concepts.filter((one) => one.drafted);
-  if (drafted.every(({ fromThread }) => fromThread)) return "From your Threads";
-  return drafted.some(({ fromThread }) => fromThread) ? "For your goal and from your Threads" : "For your goal";
+  if (drafted.every(({ fromThread }) => fromThread)) return "From your threads";
+  return drafted.some(({ fromThread }) => fromThread) ? "For your goal and from your threads" : "For your goal";
 }
 
 /** Whether those come before the Concepts of the Project's Sources. Undefined if there are none. */

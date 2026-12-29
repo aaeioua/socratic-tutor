@@ -284,7 +284,7 @@ export const find = mutation({
     const { _id } = await requireChapter(ctx, owner, args.chapter);
     const job = await conceptsJob(ctx, _id);
     if (!job) {
-      throw new ConvexError({ code: "NOT_STARTED", message: "This Chapter hasn't been started." });
+      throw new ConvexError({ code: "NOT_STARTED", message: "This chapter hasn't been started." });
     }
     if (job.status === "paused" || job.status === "failed") await repeatJob(ctx, job);
     return null;

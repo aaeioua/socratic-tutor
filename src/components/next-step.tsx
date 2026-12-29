@@ -53,7 +53,7 @@ export function WorkOnThis({ concept, className = "mt-4" }: { concept: Id<"conce
   if (current?._id === concept) {
     return (
       <p className={cn("text-sm text-muted-foreground", className)}>
-        {open?.chosen ? "Your next message in this Thread begins it." : "This Thread is on it."}
+        {open?.chosen ? "Your next message in this thread begins it." : "This thread is on it."}
       </p>
     );
   }

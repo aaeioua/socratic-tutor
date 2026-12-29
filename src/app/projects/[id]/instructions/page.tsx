@@ -30,18 +30,18 @@ function BothTexts({ _id: project, name }: { _id: Id<"projects">; name: string }
             <span className="truncate">{name}</span>
           </TabsTrigger>
           <TabsTrigger value="every" className="shrink-0">
-            Every Project
+            Every project
           </TabsTrigger>
         </TabsList>
         <TabsContent value="project" forceMount className={tab}>
           <InstructionsBox project={project} written={written.project}>
-            Only for this Project, added to what you wrote for every Project. Where the two clash, this one wins.
+            Only for this project, added to what you wrote for every project. Where the two clash, this one wins.
           </InstructionsBox>
           <TeachingSettings project={project} settings={settings} />
         </TabsContent>
         <TabsContent value="every" forceMount className={tab}>
           <InstructionsBox written={written.everyProject}>
-            For every Project. Where it clashes with what a Project says, the Project wins.
+            For every project. Where it clashes with what a project says, the project wins.
           </InstructionsBox>
           <TeachingSettings settings={settings} />
         </TabsContent>

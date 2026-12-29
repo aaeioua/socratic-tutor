@@ -22,7 +22,7 @@ function NotTheSame({ concept, chapter, about }: { concept: Id<"concepts">; chap
       </Button>
       {isWaiting && (
         <p role="status" className="basis-full text-sm text-muted-foreground">
-          Writing this Chapter&apos;s own version… This takes a few seconds.
+          Writing this chapter&apos;s own version… This takes a few seconds.
         </p>
       )}
       {problem && (
@@ -54,7 +54,7 @@ export function TaughtIn({ concept, concepts }: { concept: Id<"concepts">; conce
       <h3 className="mt-6 mb-2 font-semibold">Taught in</h3>
       {chapters.some(({ isMatch }) => isMatch) && (
         <p className="mb-2 text-sm text-muted-foreground">
-          If a Chapter means something else, press &ldquo;Not the same&rdquo;. Its version becomes a Concept of its own, and your
+          If a chapter means something else, press &ldquo;Not the same&rdquo;. Its version becomes a concept of its own, and your
           answers stay here.
         </p>
       )}
@@ -70,7 +70,7 @@ export function TaughtIn({ concept, concepts }: { concept: Id<"concepts">; conce
       </ul>
       {made.map(({ _id, name }) => (
         <p key={_id} role="status" className="mt-2 text-sm wrap-anywhere">
-          &ldquo;{name}&rdquo; is a Concept of its own now. You can undo that under Edit.
+          &ldquo;{name}&rdquo; is a concept of its own now. You can undo that under Edit.
         </p>
       ))}
     </>

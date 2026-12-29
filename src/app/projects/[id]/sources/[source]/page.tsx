@@ -32,7 +32,7 @@ export default function SourcePage() {
       {source ? (
         <Source key={id} {...source} />
       ) : (
-        <p className="p-6">There is no Source at this address.</p>
+        <p className="p-6">There is no source at this address.</p>
       )}
     </Page>
   );

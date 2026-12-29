@@ -62,7 +62,7 @@ export const undo = mutation({
     if (isMatched || (await (await touchedIn(ctx, project))(concept))) {
       throw new ConvexError({
         code: "IN_USE",
-        message: "You have worked on this Concept, or a Chapter teaches it too, so this can't be undone. You can delete it in the Concepts tab.",
+        message: "You have worked on this concept, or a chapter teaches it too, so this can't be undone. You can delete it in the Concepts tab.",
       });
     }
     await ctx.db.delete(_id);

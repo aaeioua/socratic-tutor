@@ -82,7 +82,7 @@ export const goOn = mutation({
   handler: async (ctx, { thread: id, today }) => {
     const owner = await requireOwner(ctx);
     const thread = await requireThread(ctx, owner, id);
-    if (!thread.review) throw new ConvexError({ code: "NO_REVIEW", message: "This Thread isn't a Review." });
+    if (!thread.review) throw new ConvexError({ code: "NO_REVIEW", message: "This thread isn't a review." });
     // It has gone on already, for example in another tab.
     if (!thread.reviewDone) return null;
     const { items } = thread.review;

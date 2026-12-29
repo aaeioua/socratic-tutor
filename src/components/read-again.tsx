@@ -109,14 +109,14 @@ function WhatIsRead({ pages, isMost }: FunctionReturnType<typeof api.chapters.to
         This reads {isMost && "up to "}
         {counted(pages, "page")}: those with maths, tables or figures, and any that were read closely before.
       </p>
-      <p>Until a page&apos;s new text is there, everything goes on with the old.</p>
+      <p>Until a page&apos;s new text is ready, the app uses the old text.</p>
     </>
   );
 }
 
 /** What became of the Learner's wish to have a page read again, unless its new text is there. */
 export function AgainNote({ again }: { again: Again | undefined }) {
-  if (again === "waiting") return "This page is to be read again. Until then, its old text stays.";
+  if (again === "waiting") return "This page is waiting to be read again. Until then, its old text stays.";
   if (again === "reading") return "This page is being read again. Until then, its old text stays.";
   if (again === "failed") return "This page was read again, but not well, so its old text stays.";
   return null;

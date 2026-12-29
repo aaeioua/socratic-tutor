@@ -49,7 +49,7 @@ export function ChapterAgain(props: Chapter & { hasPages: boolean }) {
         >
           {canRead && <DropdownMenuItem onSelect={() => setAsking("read")}>Read its pages again…</DropdownMenuItem>}
           {conceptsFound && !isUnderWay(again) && (
-            <DropdownMenuItem onSelect={() => setAsking("find")}>Find its Concepts again…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAsking("find")}>Find its concepts again…</DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -72,12 +72,12 @@ function FindConceptsAgain(props: { _id: Id<"chapters">; title: string; isOpen: 
       isOpen={isOpen}
       onOpenChange={onClose}
       onCloseAutoFocus={onCloseAutoFocus}
-      title={`Find the Concepts of “${title}” again?`}
+      title={`Find the concepts of “${title}” again?`}
       confirm="Find them again"
       isReady={counts !== undefined}
       act={() => start({ chapter })}
     >
-      {counts ? <WhatStays {...counts} /> : <p>Counting its Concepts…</p>}
+      {counts ? <WhatStays {...counts} /> : <p>Counting its concepts…</p>}
       <p>Until it is done, your map stays as it is. It takes about a minute and uses your Claude allowance.</p>
     </AskDialog>
   );
@@ -87,13 +87,13 @@ function WhatStays({ going, staying }: FunctionReturnType<typeof api.findAgain.c
   return (
     <>
       <p>
-        Everything that you have answered, corrected or edited stays as it is. So do Concepts that a Thread is on or that another
-        Chapter teaches.{staying > 0 && ` That is ${staying} of its ${counted(going + staying, "Concept")}.`}
+        Everything that you have answered, corrected or edited stays as it is. So do concepts that a thread is on or that another
+        chapter teaches.{staying > 0 && ` That is ${staying} of its ${counted(going + staying, "concept")}.`}
       </p>
       <p>
         {going === 0
-          ? "None of its Concepts can go. New ones may come."
-          : `The other${going === 1 ? " one goes if it isn't found again, with its" : ` ${going} go if they aren't found again, with their`} links to other Concepts. New ones may come.`}
+          ? "None of its concepts can go. New ones may come."
+          : `The other${going === 1 ? " one goes if it isn't found again, with its" : ` ${going} go if they aren't found again, with their`} links to other concepts. New ones may come.`}
       </p>
     </>
   );
@@ -135,15 +135,15 @@ export function FoundAgain({ _id: chapter, title, again }: Pick<Chapter, "_id" |
 }
 
 function HowItStands({ state, problem, outcome }: Again) {
-  if (state === "queued") return <p>Its Concepts are found again once those of another Chapter are done.</p>;
-  if (state === "finding") return <p>Finding its Concepts again… Until then, your map stays as it is.</p>;
+  if (state === "queued") return <p>Its concepts are found again once those of another chapter are done.</p>;
+  if (state === "finding") return <p>Finding its concepts again… Until then, your map stays as it is.</p>;
   if (outcome) {
     const { added, stayed, went } = outcome;
-    return <p>Its Concepts were found again: {added} new, {stayed} stayed and {went} went.</p>;
+    return <p>Its concepts were found again: {added} new, {stayed} stayed and {went} went.</p>;
   }
   return (
     <>
-      <p>Its Concepts haven&apos;t been found again, so nothing has changed. {problem && <ProblemText {...problem} />}</p>
+      <p>Its concepts haven&apos;t been found again, so nothing has changed. {problem && <ProblemText {...problem} />}</p>
       {state === "waiting" && <p className="mt-2 text-muted-foreground">The app tries again by itself.</p>}
     </>
   );

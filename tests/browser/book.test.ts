@@ -50,7 +50,7 @@ test("a large book is read beside the Thread, under the page policy", async () =
   // Two pages numbered i and ii, then 1 to 4.
   const labels = { 0: "<</S/r>>", 2: "<</S/D>>" };
   await chooseFile(page, "Algebra.pdf", makePdf(book(6), { labels, padding: 67_000_000 }));
-  await waitForText(page, ", 1 Chapter");
+  await waitForText(page, ", 1 chapter");
 
   await press("Read");
   await expect.poll(pageDrawn, SOON).toBe(1);
@@ -63,7 +63,7 @@ test("a large book is read beside the Thread, under the page policy", async () =
   await expect.poll(pageDrawn, SOON).toBe(5);
 
   await press("Close the panel");
-  await press("Open the book and Concepts");
+  await press("Open the book and concepts");
   await expect.poll(pageDrawn, SOON).toBe(5);
   await page.reload();
   await expect.poll(pageDrawn, SOON).toBe(5);
@@ -87,10 +87,10 @@ test("a book opens while another is still being read, and before its own turn", 
   const inLetters = (n: number) => String(n).replaceAll(/\d/g, (digit) => "abcdefghij"[Number(digit)]!);
   const long: PdfPage[] = Array.from({ length: 4000 }, (_, i) => [{ text: `Set ${inLetters(i)} is a group.`, x: 72, y: 100 }]);
   await chooseFile(page, "Long.pdf", makePdf(long));
-  await page.locator("::-p-aria([role='link'][name='Add a Source'])").click();
+  await page.locator("::-p-aria([role='link'][name='Add a source'])").click();
   await page.waitForFunction(() => location.pathname.endsWith("/sources/new"));
   await chooseFile(page, "Waiting.pdf", makePdf(book(2)));
-  await waitForText(page, "Waiting for another Source to be read first.");
+  await waitForText(page, "Waiting for another source to be read first.");
 
   await press("Read");
   await press("Next page");
@@ -145,7 +145,7 @@ test("a page that couldn't be fetched appears by itself once Convex is back", as
   await expect.poll(pageDrawn, { timeout: 30_000 }).toBe(4);
   // The last in line, so that no other test has to wait for these books.
   await page.locator("nav a[href*='/sources/']").click();
-  await waitForText(page, ", 1 Chapter", 60_000);
+  await waitForText(page, ", 1 chapter", 60_000);
 }, 120_000);
 
 /** From now on, only so many more parts of a book's file arrive. */

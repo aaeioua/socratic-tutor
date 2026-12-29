@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { APP_URL, openBrowser, SHARED, waitForText } from "./app";
 import { composeOn } from "./compose";
 
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const button = (name: string) => `::-p-aria([role='button'][name='${name}'])`;
 const MAP = "::-p-aria([role='radio'][name='Map'])";
 
@@ -28,7 +28,7 @@ const inFocus = () =>
 
 async function openConcepts() {
   await page.locator("::-p-aria([role='link'][name='Abstract Algebra (sample)'])").click();
-  await waitForText(page, "9 new Concepts are on your map.");
+  await waitForText(page, "9 new concepts are on your map.");
   await page.locator("::-p-aria([role='tab'][name='Concepts'])").click();
 }
 
@@ -53,7 +53,7 @@ test("the map opens, goes to a Concept with the keyboard and back to the same pl
   expect(await panel()).toMatch(/Needs\s+Group homomorphism\s+Not started\s+Kernel of a homomorphism/);
   await page.locator(button("I know this")).click();
   await waitForText(page, "Mastered on your own word.");
-  await page.locator(button("All Concepts")).click();
+  await page.locator(button("All concepts")).click();
   await waitForText(page, "Being taught");
   expect(await inFocus()).toEqual(before);
   expect(await panel()).toMatch(/Natural or canonical homomorphism\s+Mastered/);
@@ -61,12 +61,12 @@ test("the map opens, goes to a Concept with the keyboard and back to the same pl
   // What it needs now moves it down a row, but not in the window.
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  await page.locator(button("Edit this Concept")).click();
-  await page.locator("::-p-aria([role='textbox'][name='Add a Concept that it needs'])").fill("First Iso");
+  await page.locator(button("Edit this concept")).click();
+  await page.locator("::-p-aria([role='textbox'][name='Add a concept that it needs'])").fill("First Iso");
   await page.locator(button("First Isomorphism Theorem")).click();
   await waitForText(page, "Now needs “First Isomorphism Theorem”.");
   await page.locator(button("Natural or canonical homomorphism")).click();
-  await page.locator(button("All Concepts")).click();
+  await page.locator(button("All concepts")).click();
   await waitForText(page, "Being taught");
   expect(await inFocus()).toEqual(before);
 
@@ -77,7 +77,7 @@ test("the map opens, goes to a Concept with the keyboard and back to the same pl
 
 test("at phone width there is only the list", async () => {
   await page.setViewport({ width: 390, height: 844 });
-  await page.locator(button("Open the book and Concepts")).click();
+  await page.locator(button("Open the book and concepts")).click();
   await waitForText(page, "Third Isomorphism Theorem");
   expect(await panel()).not.toContain("Being taught");
   expect(await page.$(MAP)).toBeNull();

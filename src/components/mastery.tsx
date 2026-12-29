@@ -57,7 +57,7 @@ function shownOutcome({ outcome, withdrawn }: Pick<Result, "outcome" | "withdraw
 
 /** The same in words alone. */
 export function statusLabel({ status, isDue }: { status: ConceptDetails["status"]; isDue: boolean }) {
-  return `${STATUS[status].text}${isDue ? ", Due" : ""}`;
+  return `${STATUS[status].text}${isDue ? ", due" : ""}`;
 }
 
 /** Where a Concept stands, with a mark if it is Due. That takes nothing away from its status. */
@@ -78,9 +78,9 @@ export function NextReview({ next }: { next: ReturnType<typeof nextReview> }) {
 }
 
 function reviewText(next: NonNullable<ReturnType<typeof nextReview>>) {
-  if (next === "due") return "Due for Review now";
-  if (next === "missed") return "You missed a Part, so it can be reviewed at any time";
-  return `Next Review: ${dateOf(startOfDay(next), "UTC")}`;
+  if (next === "due") return "Due for review now";
+  if (next === "missed") return "You missed a part, so it can be reviewed at any time";
+  return `Next review: ${dateOf(startOfDay(next), "UTC")}`;
 }
 
 /** Above a Thread: the Concept being taught, with a bar for each Part. */
@@ -88,7 +88,7 @@ export function CurrentConcept({ _id, name, parts }: Taught) {
   const { openConcept } = usePanel();
   const onWord = parts.filter((part) => part.onWord).length;
   const passed = parts.filter(({ state }) => state === "passed").length - onWord;
-  const label = `${passed} of ${parts.length} Parts passed${onWord > 0 ? `, ${onWord} on your word` : ""}`;
+  const label = `${passed} of ${parts.length} parts passed${onWord > 0 ? `, ${onWord} on your word` : ""}`;
   return (
     <button
       type="button"
@@ -146,7 +146,7 @@ export function ConceptRecord({ concept }: { concept: Id<"concepts"> }) {
       </ul>
       {record.removed.length > 0 && (
         <>
-          <h3 className="mt-6 mb-2 font-semibold">Removed Parts</h3>
+          <h3 className="mt-6 mb-2 font-semibold">Removed parts</h3>
           <ul className="divide-y">
             {record.removed.map(({ id, text, results }) => (
               <li key={id} className="py-2">
@@ -312,12 +312,12 @@ function HowWorkedOut({ estimate, counted: count, corrections, values }: Concept
       {last && (
         <p>
           {last.says === "i_know_this"
-            ? `Your word set it to ${threshold}%, with every Part there was then as passed. Only answers after that count.`
-            : "Your word started it again from nothing. Only answers after that count."}
+            ? `Saying this set it to ${threshold}% and marked every part that it had then as passed. Only answers after that count.`
+            : "Saying this made it start over. Only answers after that count."}
         </p>
       )}
       <p>
-        This estimates how likely it is that you understand this Concept.
+        This estimates how likely it is that you understand this concept.
         {last?.says !== "i_know_this" && (
           <>
             {" "}
@@ -336,8 +336,8 @@ function HowWorkedOut({ estimate, counted: count, corrections, values }: Concept
         A change holds only for later answers, so each answer here keeps the figures from when you gave it.
       </p>
       <p>
-        A Concept is mastered at {threshold}% with every Part passed. After that, only a miss, your own word or a
-        Part that you add takes that back.
+        A concept is mastered at {threshold}% with every part passed. After that, only a miss, your own word or a
+        part that you add takes that back.
       </p>
     </div>
   );

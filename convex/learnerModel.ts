@@ -156,7 +156,7 @@ export const correct = mutation({
     const owner = await requireOwner(ctx);
     const concept = await requireConcept(ctx, owner, args.concept);
     if (!isTaught(concept)) {
-      throw new ConvexError({ code: "NOT_READY", message: "This Concept can't be corrected yet." });
+      throw new ConvexError({ code: "NOT_READY", message: "This concept can't be corrected yet." });
     }
     await addToLog(ctx, concept, Date.now(), { type: "correction", says: args.says, parts: partIds(concept) });
     return null;

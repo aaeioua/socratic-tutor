@@ -40,9 +40,9 @@ async function citedBook(device: "computer" | "phone", system: "light" | "dark" 
   page.on("request", (request) => asked.push(request.url()));
   await page.goto(`${APP_URL}/new`);
   await chooseFile(page, "file_1.epub", book("Algebra Made Easy"));
-  await waitForText(page, "EPUB, 3 Chapters");
+  await waitForText(page, "EPUB, 3 chapters");
   if (device === "phone") await press("button", "Open the menu");
-  await press("link", "New Thread");
+  await press("link", "New thread");
   await sendMessage(page, "Hi", [finds({ search: ["Lagrange subgroup divides"] })], [judged("other"), 'It divides [p. 3 "order of a subgroup divides $\\\\frac{n}{2}$, and"].\n\n', "It goes on. ".repeat(20)]);
   const cited = await page.waitForSelector("li[aria-label='Tutor'] .markdown button", SOON);
   await waitForText(page, "It goes on.");

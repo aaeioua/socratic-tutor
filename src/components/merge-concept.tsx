@@ -26,7 +26,7 @@ export function useMergeStep({ _id: concept, concepts }: Concept & { concepts: C
     try {
       suggested = await nothingToLose(suggest({ concept, other }));
     } catch (error) {
-      suggested = { problem: { message: messageOf(error, "The app couldn't ask which Parts are the same.") } };
+      suggested = { problem: { message: messageOf(error, "The app couldn't ask which parts are the same.") } };
     }
     setChosen((now) => (now?.other === other ? { other, suggested } : now));
   }
@@ -49,10 +49,10 @@ export function MergeWith({ _id, name, concepts, choose }: Concept & { concepts:
     <>
       <h3 className="mt-6 mb-2 font-semibold">Merge</h3>
       <p className="text-sm text-muted-foreground wrap-anywhere">
-        If another Concept is the same as this one, merge it into &ldquo;{name}&rdquo;. You see the result before anything changes.
+        If another concept is the same as this one, merge it into &ldquo;{name}&rdquo;. You see the result before anything changes.
       </p>
       <ConceptPicker
-        label="Merge another Concept into this one"
+        label="Merge another concept into this one"
         concepts={concepts.filter((one) => one._id !== _id && one.parts.length > 0)}
         pick={async (other) => choose(other)}
         otherwise="It couldn't be chosen. Try again."
@@ -96,7 +96,7 @@ export function MergeStep(props: { concept: Concept; other: Concept; suggested?:
       await merge(args);
       onDone();
     } catch (error) {
-      setProblem(messageOf(error, "The Concepts couldn't be merged. Try again."));
+      setProblem(messageOf(error, "The concepts couldn't be merged. Try again."));
       setMerging(false);
     }
   }
@@ -114,15 +114,15 @@ export function MergeStep(props: { concept: Concept; other: Concept; suggested?:
       <h3 className="mt-6 mb-2 font-semibold wrap-anywhere">Parts of &ldquo;{other.name}&rdquo;</h3>
       <div role="status" className="mb-3 text-sm text-muted-foreground">
         {own || suggested
-          ? "Answers to two Parts that are the same count as answers to one."
-          : "Looking for Parts that are the same. You can also choose them yourself."}
+          ? "Answers to two parts that are the same count as answers to one."
+          : "Looking for parts that are the same. You can also choose them yourself."}
         {!own && suggested && "problem" in suggested && (
           <p className="mt-1 text-foreground">
-            <ProblemText {...suggested.problem} /> You can choose the Parts that are the same yourself.
+            <ProblemText {...suggested.problem} /> You can choose the parts that are the same yourself.
           </p>
         )}
         {!own && suggested && "pairs" in suggested && (
-          <p className="mt-1">{pairs.length > 0 ? "These are suggestions, which you can change." : "No Parts seem to be the same."}</p>
+          <p className="mt-1">{pairs.length > 0 ? "These are suggestions, which you can change." : "No parts seem to be the same."}</p>
         )}
       </div>
       <ul className="space-y-4">
@@ -166,7 +166,7 @@ function SamePart(props: { text: string; parts: Concept["parts"]; same: string; 
         onChange={(event) => props.onChange(event.target.value)}
         className="mt-1 h-9 thumb:h-11 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        <option value="">Keep as a Part of its own</option>
+        <option value="">Keep as a part of its own</option>
         {props.parts.map(({ id, text }) => (
           <option key={id} value={id}>
             Same as: {text}

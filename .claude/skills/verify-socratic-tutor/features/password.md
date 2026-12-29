@@ -23,8 +23,8 @@ With `PASSWORD` in `.env`, the app asks for it before it shows anything. A devic
 - **Right.** Run `$V fill "Password" 'a $b # c'`, `$V click button "Open"`, `$V reply "Safe."` and `$V doctor`. Prints `ok` and `the app signs the Learner in`.
 - **The wait.** Another device tries five times. Run `for i in 1 2 3 4 5; do curl -s -d password=wrong "$($V eval location.origin | tr -d '"')/sign-in" || exit 1; done`. Prints `Wait 30 seconds, then try again.`. Run `$V open /settings` and `$V wait "Results withdrawn"`. This device notices nothing.
 - **Can't open.** The data is marked as converted by the next version. Run `$V compose exec -T app sh -c 'cd /app && node --input-type=module -e "$0"' 'import fs from "node:fs"; import { convex } from "./server/convex.ts"; fs.writeFileSync("/tmp/version.jsonl", JSON.stringify({ owner: "learner", data: 99 })); await convex(["import", "--table", "version", "--replace", "--yes", "/tmp/version.jsonl"]);'`, `$V compose restart app`, `$V open /`, `$V wait "Restore that backup" 60` and `$V proof password-older-signed-in`. The picture shows the button, because this device is signed in. Run `curl -s "$($V eval location.origin | tr -d '"')"`. Prints `This version is older than your data` and `To restore it, sign in.`. Prints no `Restore that backup`.
-- **Restored.** Run `$V click button "Restore that backup"`, `$V wait "New Project" 90`, `$V click link "Locked"` and `$V reply "Safe."`. The Thread is as it was.
-- **Without one.** Run `$V password`, `$V open /` and `$V wait "New Project"`. The app opens at once.
+- **Restored.** Run `$V click button "Restore that backup"`, `$V wait "New project" 90`, `$V click link "Locked"` and `$V reply "Safe."`. The Thread is as it was.
+- **Without one.** Run `$V password`, `$V open /` and `$V wait "New project"`. The app opens at once.
 
 ## Gotchas
 

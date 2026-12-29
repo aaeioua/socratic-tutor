@@ -4,7 +4,7 @@ import { makePdf, numberedWords, prose } from "../pdf";
 import { APP_URL, chooseFile, openBrowser, waitForText } from "./app";
 
 const button = (name: string) => `::-p-aria([role='button'][name='${name}'])`;
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const BETTER = "which the stronger model has read";
 
 let browser: Browser;
@@ -21,7 +21,7 @@ async function open(device: "computer" | "phone"): Promise<Page> {
     { text: "$x^2$ and $y^2$ make $z^2$", x: 72, y: 300 },
   ]);
   await chooseFile(page, "Algebra.pdf", makePdf(pages, { widths: { 1: 1000 } }));
-  await waitForText(page, "3 pages, 1 Chapter");
+  await waitForText(page, "3 pages, 1 chapter");
   const address = page.url();
   await page.locator(button("Start Algebra")).click();
   await page.waitForFunction(() => location.pathname.includes("/threads/"));

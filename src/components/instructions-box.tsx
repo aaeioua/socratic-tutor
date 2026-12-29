@@ -14,7 +14,7 @@ export function InstructionsBox(props: { project?: Id<"projects">; written: stri
   const write = useMutation(api.instructions.save);
   const { text, problem, state, change, saveNow } = useSavedText(written, (text) => write({ project, text }));
 
-  const holds = `It holds from your next message, in every Thread${project ? " of this Project" : ""}.`;
+  const holds = `It holds from your next message, in every thread${project ? " of this project" : ""}.`;
   return (
     <>
       <p className="mb-6 text-sm text-muted-foreground">{children}</p>
@@ -52,12 +52,12 @@ export function InstructionsBox(props: { project?: Id<"projects">; written: stri
           <p>Nothing you write here changes these:</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">
             <li>&ldquo;Just tell me&rdquo; always gets you the answer.</li>
-            <li>How your answers are judged, and when a Concept is mastered.</li>
-            <li>The tutor says when something isn&apos;t from your Sources.</li>
-            <li>It explains a new Concept first when you say that you don&apos;t know it.</li>
+            <li>How your answers are judged, and when a concept is mastered.</li>
+            <li>The tutor says when something isn&apos;t from your sources.</li>
+            <li>It explains a new concept first when you say that you don&apos;t know it.</li>
           </ul>
         </div>
-        <p>A new Thread doesn&apos;t remember earlier ones, so put lasting facts about yourself here. What you ask for in a Thread holds only there, and wins over this.</p>
+        <p>A new thread doesn&apos;t remember earlier ones, so put lasting facts about yourself here. What you ask for in a thread holds only there, and wins over this.</p>
       </div>
     </>
   );

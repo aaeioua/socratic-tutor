@@ -238,7 +238,7 @@ describe("finding every Chapter's Concepts", () => {
     const { chapters } = await app.ends(source, "chapters");
 
     expect(app.asked.chapters).toEqual(["Groups", "Rings", "Rings", "Rings", "Fields", "Modules"]);
-    const problem = { message: "The model's list of Concepts made no sense." };
+    const problem = { message: "The model's list of concepts made no sense." };
     expect(chapters).toMatchObject({ left: 1, failed: [{ _id: idOf("Rings"), title: "Rings", problem }] });
 
     app.answerWith();

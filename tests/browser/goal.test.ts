@@ -29,14 +29,14 @@ test("a goal opens a Thread that can be written in while its map is drafted, and
   await page.goto(`${APP_URL}/new`);
   await write("What do you want to learn?", "Knots, from the start.");
   await press("button", "Start from this");
-  await waitForText(page, "Drafting a Concept Map for your goal");
+  await waitForText(page, "Drafting a concept map for your goal");
   await sendMessage(page, "What is a knot?", ["A closed curve."]);
   await expect.poll(() => latestReply(page), { timeout: 5000 }).toBe("A closed curve.");
-  await waitForText(page, "3 Concepts for your goal are on your map.");
+  await waitForText(page, "3 concepts for your goal are on your map.");
   await press("button", "See them");
   await waitForText(page, "Second idea of Knots");
 
-  await press("link", "Add a Source");
+  await press("link", "Add a source");
   // The Thread has a box for photos, which isn't the one for a Source.
   await page.waitForFunction(() => location.pathname.endsWith("/sources/new"));
   await chooseFile(page, "Knot book.pdf", makePdf([prose(["A", "knot", "is", "a", "closed", "curve."]), prose(["Two", "knots", "can", "be", "added."])]));
@@ -52,6 +52,6 @@ test("a goal that no map can be made of is asked for again, in the same Thread",
   const address = page.url();
   await write("What do you want to learn?", "Clouds");
   await press("button", "Draft a map for this");
-  await waitForText(page, "3 Concepts for your goal are on your map.");
+  await waitForText(page, "3 concepts for your goal are on your map.");
   expect(page.url()).toBe(address);
 });

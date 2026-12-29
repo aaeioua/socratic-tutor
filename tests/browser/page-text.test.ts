@@ -25,7 +25,7 @@ beforeEach(async () => {
 });
 
 const SOON = { timeout: 10_000 };
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const TEXT = `${PANEL} [aria-label="The page's text"]`;
 const QUOTE = "[aria-label='The quoted lines']";
 const DRAWN = `${PANEL} [aria-label="The book's page"][aria-busy=false]`;
@@ -62,12 +62,12 @@ test("a Citation opens its lines, then the page's text, then the original", asyn
     { text: "![a picture](https://evil.example/b.png)", x: 72, y: 660 },
   ];
   await chooseFile(page, "Topology.pdf", makePdf([words, [...words, { text: "A space is compact.", x: 72, y: 700 }]]));
-  await waitForText(page, ", 1 Chapter");
-  await openMenu("Add a Source");
+  await waitForText(page, ", 1 chapter");
+  await openMenu("Add a source");
   await page.waitForFunction(() => location.pathname.endsWith("/sources/new"));
   await chooseFile(page, "Algebra.pdf", makePdf([words, [...words, ...hostile, ...cosets, exercise], words]));
-  await waitForText(page, ", 1 Chapter");
-  await openMenu("New Thread");
+  await waitForText(page, ", 1 chapter");
+  await openMenu("New thread");
   await sendMessage(
     page,
     "Hi",
@@ -149,7 +149,7 @@ test("a Citation opens its lines, then the page's text, then the original", asyn
   expect(await textOf(TEXT)).not.toContain("cosets");
   await press("button", "Next page");
   await press("button", "Close the panel");
-  await press("button", "Open the book and Concepts");
+  await press("button", "Open the book and concepts");
   await expect.poll(() => textOf(TEXT), SOON).toContain("cosets");
   expect(await textOf(`${PANEL} h2`)).toBe("Algebra");
 
@@ -165,7 +165,7 @@ test("the vision model's text takes the place of LiteParse's, and a page that it
   ];
   // The fake refuses a page that is wider than it is high.
   await chooseFile(page, "Algebra.pdf", makePdf([about("squares"), about("cubes")], { widths: { 1: 900 } }));
-  await waitForText(page, ", 1 Chapter");
+  await waitForText(page, ", 1 chapter");
   await press("button", "Read");
   await expect.poll(() => textOf(TEXT), SOON).toContain("comes straight from the PDF");
   expect(await textOf(TEXT)).toContain("squares");
@@ -173,7 +173,7 @@ test("the vision model's text takes the place of LiteParse's, and a page that it
   await press("tab", "Concepts");
   await press("button", "Start Algebra");
   await expect.poll(() => count(PANEL)).toBe(0);
-  await press("button", "Open the book and Concepts");
+  await press("button", "Open the book and concepts");
   await press("tab", "Book");
   await expect.poll(() => textOf(TEXT), SOON).toContain("and some words around it.");
   expect(await textOf(TEXT)).not.toMatch(/squares|straight from|closely yet/);

@@ -107,7 +107,7 @@ test("an update converts the data, and going back, a broken update and missing d
   await waitForText(page, "This version is older than your data", LONG);
   await page.locator(RESTORE).click();
   await answers(APP);
-  await waitForText(page, "New Project", LONG);
+  await waitForText(page, "New project", LONG);
   expect(missingFrom(everythingIn(APP), before)).toEqual([]);
   expect(copiesOf(APP)).toEqual(expect.arrayContaining([beforeUpdate]));
   expect(copiesOf(APP).at(-1)).not.toBe(beforeUpdate);

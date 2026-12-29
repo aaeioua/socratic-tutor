@@ -46,7 +46,7 @@ export const run = internalAction({
       : await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: request.text });
     if ("problem" in first) return await putOff(first);
     const found = request.read(first.reply);
-    if (!found) return await makesNoSense("list of Concepts", first);
+    if (!found) return await makesNoSense("list of concepts", first);
 
     let { nearLimit } = first;
     let parts: string[][] = [];
@@ -56,7 +56,7 @@ export const run = internalAction({
       const second = await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: split.text });
       if ("problem" in second) return await putOff(second);
       const lists = split.read(second.reply);
-      if (!lists) return await makesNoSense("list of Parts", second);
+      if (!lists) return await makesNoSense("list of parts", second);
       parts = lists;
       nearLimit = second.nearLimit;
     }

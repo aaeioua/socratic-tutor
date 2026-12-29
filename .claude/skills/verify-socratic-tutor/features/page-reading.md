@@ -21,7 +21,7 @@ When the Learner starts a Chapter, a second model reads its scanned pages and it
 
 Preconditions:
 
-- A book with formulas on every page has one Chapter, not started. Run `$V open /new`, `$V choose "$($V pdf Algebra formulas 30)"` and `$V wait "30 pages, 1 Chapter"`.
+- A book with formulas on every page has one Chapter, not started. Run `$V open /new`, `$V choose "$($V pdf Algebra formulas 30)"` and `$V wait "30 pages, 1 chapter"`.
 
 - **Progress.** Run `$V click button "Start Algebra"`, `$V click text "30 pp."`, `$V wait "Reading the pages with maths"`, `$V proof reading-progress` and `$V wait "of 30 pages"`. The count is out of 30 pages.
 - **The app restarted.** Run `$V compose restart app` and `$V wait "of 30 pages" 60`. It goes on by itself, from where it was.
@@ -34,7 +34,7 @@ Preconditions:
 - **A Chapter read again.** Run `$V click text "30 pp."`, `$V click button "More for Algebra"`, `$V click menuitem "Read its pages again…"`, `$V wait "This reads 30 pages"`, `$V click text "Sonnet"`, `$V wait "Stronger, and uses more of your Claude allowance."`, and `$V proof reading-again-chapter`. The picture shows how many pages it is and which model is chosen. Run `$V click button "Read again"`, `$V wait "Reading pages again"`, `$V proof reading-again-progress` and `$V wait "of 30 pages"`. The picture shows how far the reading has got. Run `$V gone "Reading pages again" 60`. All are read.
 - **On a phone.** Run `$V resize 390 844`, `$V open /`, `$V click link "Algebra"`, `$V click button "Open the menu"`, `$V click link "Algebra 30 pp."`, `$V wait "pp. 5–34"` and `$V proof reading-again-phone-source`. The picture shows the Chapter's row in full, nothing wider than the screen. Run `$V click button "Read"`, `$V wait "which the stronger model has read"`, `$V click button "Read it again"`, `$V wait "With Sonnet"` and `$V proof reading-again-phone`. The picture shows the page's text with the two models over it, nothing wider than the screen. Run `$V click text "With Haiku"`, `$V wait "This page is being read again."` and `$V wait "and some words around it"`. The new text is there. Run `$V resize 1400 900` and `$V look`. Prints `button "Read it again"`.
 - **Saved again.** Run `$V rows pages`. Prints `which the stronger model has read`.
-- **Stopped partway.** Run `$V open /new`, `$V choose "$($V pdf Cut formulas 30)"`, `$V wait "30 pages, 1 Chapter"`, `$V click button "Start Cut"`, `$V click text "30 pp."`, `$V wait "Pages that may have errors"`, `$V compose kill convex`, `$V compose start convex` and `$V gone "Reading the pages with maths" 60`. It carries on by itself.
+- **Stopped partway.** Run `$V open /new`, `$V choose "$($V pdf Cut formulas 30)"`, `$V wait "30 pages, 1 chapter"`, `$V click button "Start Cut"`, `$V click text "30 pp."`, `$V wait "Pages that may have errors"`, `$V compose kill convex`, `$V compose start convex` and `$V gone "Reading the pages with maths" 60`. It carries on by itself.
 
 ## Gotchas
 

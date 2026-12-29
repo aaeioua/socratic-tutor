@@ -44,7 +44,7 @@ export const rename = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const concept = await requireOwn(ctx, args.concept);
-    const to = checkedName(onOneLine(args.name), "Concept");
+    const to = checkedName(onOneLine(args.name), "concept");
     if (to !== concept.name) await edit(ctx, concept, { does: "rename", from: concept.name, to });
     return null;
   },
@@ -82,7 +82,7 @@ export const removePart = mutation({
     const concept = await requireOwn(ctx, args.concept);
     const { id, text } = requirePart(concept, args.part);
     if (concept.parts.length === 1) {
-      throw new ConvexError({ code: "LAST_PART", message: "A Concept needs at least one Part." });
+      throw new ConvexError({ code: "LAST_PART", message: "A concept needs at least one part." });
     }
     await edit(ctx, concept, { does: "remove", part: id, text, place: concept.parts.findIndex((one) => one.id === id) });
     return null;
@@ -97,10 +97,10 @@ export const addPrerequisite = mutation({
     const concept = await requireOwn(ctx, args.concept);
     const { _id: prerequisite, project } = await requireOwn(ctx, args.prerequisite);
     if (project !== concept.project) {
-      throw new ConvexError({ code: "OTHER_PROJECT", message: "This Concept is in another Project." });
+      throw new ConvexError({ code: "OTHER_PROJECT", message: "This concept is in another project." });
     }
     if (prerequisite === concept._id) {
-      throw new ConvexError({ code: "NEEDS_ITSELF", message: "A Concept can't need itself." });
+      throw new ConvexError({ code: "NEEDS_ITSELF", message: "A concept can't need itself." });
     }
     const added = { concept: concept._id, prerequisite };
     // One that stands for a way through deleted Concepts makes room for the Learner's own.
@@ -187,20 +187,20 @@ export async function requireMerge(ctx: QueryCtx, args: { concept: Id<"concepts"
   const concept = await requireOwn(ctx, args.concept);
   const other = await requireOwn(ctx, args.other);
   if (concept.project !== other.project) {
-    throw new ConvexError({ code: "OTHER_PROJECT", message: "This Concept is in another Project." });
+    throw new ConvexError({ code: "OTHER_PROJECT", message: "This concept is in another project." });
   }
   if (concept._id === other._id) {
-    throw new ConvexError({ code: "SAME_CONCEPT", message: "A Concept can't be merged with itself." });
+    throw new ConvexError({ code: "SAME_CONCEPT", message: "A concept can't be merged with itself." });
   }
   if (!isTaught(concept) || !isTaught(other)) {
-    throw new ConvexError({ code: "NOT_READY", message: "These Concepts can't be merged yet." });
+    throw new ConvexError({ code: "NOT_READY", message: "These concepts can't be merged yet." });
   }
   const isPart = ({ parts }: Doc<"concepts">, id: string) => parts.some((one) => one.id === id);
   if (!args.pairs.every(({ part, same }) => isPart(other, part) && isPart(concept, same))) {
-    throw new ConvexError({ code: "NO_PART", message: "A Part has been removed since. Choose the Concept again." });
+    throw new ConvexError({ code: "NO_PART", message: "A part has been removed since. Choose the concept again." });
   }
   if (new Set(args.pairs.map(({ part }) => part)).size < args.pairs.length) {
-    throw new ConvexError({ code: "PAIRED_TWICE", message: "A Part can be the same as one other only." });
+    throw new ConvexError({ code: "PAIRED_TWICE", message: "A part can be the same as one other only." });
   }
   return { concept, other };
 }
@@ -219,7 +219,7 @@ export const split = mutation({
   returns: v.id("concepts"),
   handler: async (ctx, args) => {
     const { concept, moving } = await requireSplit(ctx, args);
-    const name = checkedName(onOneLine(args.name), "Concept");
+    const name = checkedName(onOneLine(args.name), "concept");
     const { _id, owner, project, can, parts, quotes, taughtFrom, chosenSources, pagesChangedAt, status, estimate, drafted, fromThread } = concept;
     const moved = moving.map(({ id }) => id);
     const other = await ctx.db.insert("concepts", {
@@ -252,7 +252,7 @@ export async function requireSplit(ctx: QueryCtx, args: { concept: Id<"concepts"
   for (const id of args.moved) requirePart(concept, id);
   const { kept, moving } = halvesOf({ parts: concept.parts, moved: args.moved });
   if (kept.length === 0 || moving.length === 0) {
-    throw new ConvexError({ code: "EMPTY_HALF", message: "Each of the two Concepts needs at least one Part." });
+    throw new ConvexError({ code: "EMPTY_HALF", message: "Each of the two concepts needs at least one part." });
   }
   return { concept, kept, moving };
 }
@@ -324,7 +324,7 @@ export async function requireMatch(ctx: QueryCtx, args: { concept: Id<"concepts"
   const concept = await requireOwn(ctx, args.concept);
   const chapter = await requireChapter(ctx, concept.owner, args.chapter);
   if (!(await matchesOf(ctx, concept)).includes(chapter._id)) {
-    throw new ConvexError({ code: "NO_MATCH", message: "This Chapter isn't matched to this Concept any more." });
+    throw new ConvexError({ code: "NO_MATCH", message: "This chapter isn't matched to this concept any more." });
   }
   return { concept, chapter, matched: concept.quotes.filter((one) => one.chapter === chapter._id) };
 }
@@ -582,13 +582,13 @@ async function requireOwn(ctx: QueryCtx, id: Id<"concepts">) {
 
 function requirePart({ parts }: Doc<"concepts">, id: string) {
   const part = parts.find((one) => one.id === id);
-  if (!part) throw new ConvexError({ code: "NO_PART", message: "This Part has been removed." });
+  if (!part) throw new ConvexError({ code: "NO_PART", message: "This part has been removed." });
   return part;
 }
 
 function checkedPart(text: string) {
   const clean = onOneLine(text);
-  if (clean === "") throw new ConvexError({ code: "PART_EMPTY", message: "A Part can't be empty." });
+  if (clean === "") throw new ConvexError({ code: "PART_EMPTY", message: "A part can't be empty." });
   if (clean.length > MAX_PART_LENGTH) {
     throw new ConvexError({ code: "PART_TOO_LONG", message: `Use ${MAX_PART_LENGTH} characters or fewer.` });
   }

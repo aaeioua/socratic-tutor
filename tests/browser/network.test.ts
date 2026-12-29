@@ -9,7 +9,7 @@ import { ENGINE } from "./compose";
 
 const PASSWORD = "only for this test";
 const LISTEN = "0.0.0.0";
-const PANEL = "aside[aria-label='Book and Concepts']";
+const PANEL = "aside[aria-label='Book and concepts']";
 const SOON = { timeout: 10_000 };
 
 let browser: Browser;
@@ -66,7 +66,7 @@ test("over plain http from the network, the Learner signs in, adds a PDF, talks,
   const words = prose(numberedWords(40));
   const cited = { text: "The left cosets of H in G are all of the same size.", x: 100, y: 700 };
   await chooseFile(page, "Algebra.pdf", makePdf([words, [...words, cited]]));
-  await waitForText(page, ", 1 Chapter");
+  await waitForText(page, ", 1 chapter");
   await press("button", "Read");
   await press("button", "Original");
   await page.waitForSelector(`${PANEL} [aria-label="The book's page"][aria-busy=false] canvas`, SOON);

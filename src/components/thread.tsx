@@ -129,7 +129,7 @@ function MessageItem(props: { message: Message; isLatest: boolean; busy: boolean
   const writeAgain = useMutation(api.messages.writeAgain);
   if (beginsReview) {
     return (
-      <li aria-label="The Review">
+      <li aria-label="The review">
         <ReviewNotBegun {...props.message} />
       </li>
     );

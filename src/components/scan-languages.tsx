@@ -33,7 +33,7 @@ export function ScanLanguages({ source, languages }: Props) {
       )}
       <p className="mb-3 text-sm text-muted-foreground">
         If the book isn&apos;t in {namesOf(languages)}, choose its language. You can do that until
-        you start a Chapter or have its Concepts found.
+        you start a chapter or have its concepts found.
       </p>
       <AskDialog
         isOpen={isOpen}
@@ -48,7 +48,7 @@ export function ScanLanguages({ source, languages }: Props) {
         act={() => readIn({ source, languages: chosen })}
         options={<Languages chosen={chosen} onChoose={setChosen} />}
       >
-        <p>The app reads every page again, which takes minutes for a whole book, and then finds the Chapters again.</p>
+        <p>The app reads every page again, which takes minutes for a whole book, and then finds the chapters again.</p>
         <p>A language other than English is downloaded first, once, from GitHub. Choose several only if the book mixes them.</p>
       </AskDialog>
     </section>
