@@ -27,6 +27,8 @@ export default defineConfig({
           include: ["tests/browser/**/*.test.ts"],
           testTimeout: 30_000,
           hookTimeout: 30_000,
+          // Vitest's own is one second, and a press can take longer to show, above all in Firefox on GitHub.
+          expect: { poll: { timeout: 10_000 } },
           sequence: { groupOrder: 2 },
         },
       })),
