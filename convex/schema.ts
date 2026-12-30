@@ -16,6 +16,8 @@ export const problem = v.object({
   // What to run in the app's folder to put it right.
   command: v.optional(v.string()),
   until: v.optional(v.number()),
+  // Only the model that was asked has it. Without this, no model with the same sign-in or key can answer.
+  onlyModel: v.optional(v.literal(true)),
 });
 
 /**
@@ -39,6 +41,13 @@ export const offeredModel = v.object({ model: v.string(), levels: v.array(effort
 
 /** The one that the Learner chose for a job, as it was reported then. Without an effort, it goes by its own default. */
 export const chosenModel = offeredModel.extend({ effort: v.optional(effortLevel) });
+
+/** Those for which the Learner chose one, or its effort. */
+export const chosenModels = v.object({
+  tutoring: v.optional(chosenModel),
+  concept_map: v.optional(chosenModel),
+  reading: v.optional(chosenModel),
+});
 
 /** The Learner's Instructions for every Project and for one. Each is empty if there are none. */
 export const instructions = v.object({ everyProject: v.string(), project: v.string() });
@@ -308,10 +317,8 @@ export default defineSchema({
     backupFailedAt: v.optional(v.number()),
     // The Learner's Instructions for every Project.
     instructions: v.optional(v.string()),
-    // The models of the jobs for which the Learner chose one, or its effort. modelSettings.ts has the others.
-    models: v.optional(
-      v.object({ tutoring: v.optional(chosenModel), concept_map: v.optional(chosenModel), reading: v.optional(chosenModel) }),
-    ),
+    // For every Project. modelSettings.ts has those of the other jobs.
+    models: v.optional(chosenModels),
     // Those that the Learner changed for every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
@@ -328,7 +335,9 @@ export default defineSchema({
     instructions: v.optional(v.string()),
     // The numbers that its removed Sources had. No other one gets them, because the tutor knows a Source by its number.
     removedSourceNumbers: v.optional(v.array(v.number())),
-    // Those that it has of its own. In the others it follows every Project.
+    // The models that it has of its own. For the other jobs it follows every Project.
+    models: v.optional(chosenModels),
+    // The settings that it has of its own. In the others it follows every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
 
@@ -834,6 +843,8 @@ export default defineSchema({
     broken: v.optional(v.number()),
     // The action doing it. Its state shows whether a restart cut it short.
     run: v.optional(v.id("_scheduled_functions")),
+    // The model that its last try asked, or that it is paused for.
+    asks: v.optional(which),
     // Why it is paused, or why no model answered one that isn't tried again by itself.
     waitsFor: v.optional(problem),
     // Why it failed, in words for the Learner.
@@ -863,6 +874,8 @@ export default defineSchema({
   })
     // The Learner's own come before those for the whole book.
     .index("by_status", ["status", "task.kind", "openedAt", "forBook"])
+    // The same among the pages of one Project that one model reads.
+    .index("by_reader", ["status", "task.kind", "project", "task.stronger", "openedAt", "forBook"])
     .index("by_project", ["project"])
     .index("by_chapter", ["task.chapter", "task.kind"])
     .index("by_source", ["source", "task.kind", "task.page"]),

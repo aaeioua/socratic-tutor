@@ -5,6 +5,7 @@ import type { Infer } from "convex/values";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import type { problem as problemOf } from "../../convex/schema";
 import { CheckedLines } from "@/components/checked-lines";
 import { Photo } from "@/components/photo";
@@ -17,8 +18,8 @@ import { bytesOf } from "@/lib/shrink-photo";
 export type ChangePhotos = (change: (photos: AddedPhoto[]) => AddedPhoto[]) => void;
 
 /** The photos in the message box, each with what was read in it, for the Learner to check. */
-export function AddedPhotos(props: { photos: AddedPhoto[]; onChange: ChangePhotos; disabled: boolean }) {
-  const { photos, onChange, disabled } = props;
+export function AddedPhotos(props: { project: Id<"projects">; photos: AddedPhoto[]; onChange: ChangePhotos; disabled: boolean }) {
+  const { project, photos, onChange, disabled } = props;
   const readPhotos = useAction(api.photos.read);
   const remove = useMutation(api.photos.remove);
   // The photos of the last request, and why it failed. Once those are taken out, neither matters.
@@ -35,7 +36,7 @@ export function AddedPhotos(props: { photos: AddedPhoto[]; onChange: ChangePhoto
     // Another request may have been made since.
     const fail = (problem: Infer<typeof problemOf>) => setAsked((now) => (now?.keys === keys ? { keys, problem } : now));
     try {
-      const answer = await readPhotos({ photos: unread.map(({ picture }) => bytesOf(picture)) });
+      const answer = await readPhotos({ project, photos: unread.map(({ picture }) => bytesOf(picture)) });
       if (answer.problem) return fail(answer.problem);
       const found = new Map(keys.map((key, i) => [key, answer.read[i]]));
       onChange((now) =>

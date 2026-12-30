@@ -190,7 +190,7 @@ export async function askClaude(
   let streamed = "";
   // The finished message, which is what counts.
   const final = { id: "", text: "" };
-  let allowanceReturns: number | undefined;
+  let allowance: Limit = {};
   let nearLimit: Problem | undefined;
   let failure: string | undefined;
   for await (const message of output) {
@@ -208,12 +208,11 @@ export async function askClaude(
         send({ type: "text", text: event.delta.text });
       }
     } else if (message.type === "rate_limit_event") {
-      const { status, resetsAt } = message.rate_limit_info;
-      const until = resetsAt && resetsAt * 1000;
-      if (status === "rejected" && until) allowanceReturns = until;
-      if (status === "allowed_warning") {
-        nearLimit = { message: "Your Claude allowance is nearly used up.", until };
-      }
+      const { status, resetsAt, rateLimitType } = message.rate_limit_info;
+      const onlyModel = rateLimitType && OF_ONE_MODEL.has(rateLimitType) ? (true as const) : undefined;
+      const limit = { until: resetsAt && resetsAt * 1000, onlyModel };
+      if (status === "rejected") allowance = limit;
+      if (status === "allowed_warning") nearLimit = { message: "Your Claude allowance is nearly used up.", ...limit };
     } else if (message.type === "system" && message.subtype === "model_refusal_no_fallback") {
       failure = "refusal";
     } else if (message.type === "assistant" && message.error) {
@@ -229,7 +228,7 @@ export async function askClaude(
         console.error("[claude] no reply:", "errors" in message ? message.errors : message.result);
         // Only now, because the time the allowance returns may come after the failure.
         const problem = failure
-          ? problemFor(failure, allowanceReturns)
+          ? problemFor(failure, allowance)
           : { message: "Claude couldn't answer." };
         const onlyThis = failure && ONLY_THIS.has(failure) ? (true as const) : undefined;
         return { type: "problem", problem, onlyThis };
@@ -248,13 +247,21 @@ export async function askClaude(
 // What fails because of the request, and would again.
 const ONLY_THIS = new Set(["refusal", "invalid_request", "max_output_tokens"]);
 
-function problemFor(error: string, until: number | undefined): Problem {
+/** When an allowance returns, and whether it is that of one model alone. */
+type Limit = Pick<Problem, "until" | "onlyModel">;
+// A plan can have these beside the allowance that all models share.
+const OF_ONE_MODEL = new Set(["seven_day_opus", "seven_day_sonnet"]);
+
+function problemFor(error: string, allowance: Limit): Problem {
   switch (error) {
     case "authentication_failed":
       return SIGNED_OUT;
     case "rate_limit":
-      return { message: "Your Claude allowance is used up.", until };
+      return { message: "Your Claude allowance is used up.", ...allowance };
     case "overloaded":
+      return { message: "Claude is busy or unavailable.", onlyModel: true };
+    case "model_not_found":
+      return { message: "Claude doesn't have this model any more. Choose another one under Models.", onlyModel: true };
     case "server_error":
       return { message: "Claude is busy or unavailable." };
     case "refusal":

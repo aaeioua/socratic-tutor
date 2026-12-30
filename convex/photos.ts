@@ -24,20 +24,20 @@ const readPhoto = v.object({ photo: v.id("unsentPhotos"), text: v.string() });
 
 /** Has a model read a message's photos, which the page has made smaller. The tutor hears nothing of it. */
 export const read = action({
-  args: { photos: v.array(v.bytes()) },
+  args: { project: v.id("projects"), photos: v.array(v.bytes()) },
   returns: v.union(
     v.object({ problem }),
     // In the same order, with null for one in which nothing can be read.
     v.object({ read: v.array(v.union(readPhoto, v.null())) }),
   ),
-  handler: async (ctx, { photos }) => {
+  handler: async (ctx, { project, photos }) => {
     const owner = await requireOwner(ctx);
     requireFew(photos);
     if (!photos.every(isPhoto)) {
       throw new ConvexError({ code: "NOT_A_PHOTO", message: "This isn't a photo that can be read. Add another one." });
     }
     const request = { system: SYSTEM, text: promptFor(photos.length), images: photos.map(asImage) };
-    const which: Which = await ctx.runQuery(internal.modelSettings.forJob, { owner, job: "photos" });
+    const which: Which = await ctx.runQuery(internal.modelSettings.forPhotos, { owner, project });
     const answer = await askForWhole("photos", which, request, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const texts = textsIn(answer.reply, photos.length);

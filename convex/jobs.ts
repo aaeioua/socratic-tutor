@@ -1,7 +1,8 @@
+import type { IndexRangeBuilder } from "convex/server";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { sure } from "./checks";
 import { askForWhole } from "./model";
 import type { NoReply, Problem, Which, WholeRequest } from "./model";
@@ -19,6 +20,9 @@ import { sleep } from "./sleep";
  * finding a Chapter's Concepts, and adding one from a Thread.
  * Only pages are read several at a time, and the one the Learner opened last
  * goes first. What the Learner started comes before what a button does for a whole book.
+ *
+ * When a model can't answer, one page or one Chapter for a whole book is paused, and it holds up all others of its
+ * kind that need the same access to a model. Those of a Project with another one go on.
  */
 
 const CHECK_EVERY_MS = 3000;
@@ -37,6 +41,9 @@ const PAGES_AT_ONCE = 5;
 // Of one Source.
 export const MAX_PAGES = 5000;
 
+// Once another model is asked.
+const NOTHING_AGAINST_IT = { misread: undefined, broken: undefined, othersAnswered: undefined };
+
 /** One try at a job. A try that was given up can't save anything any more. */
 export const attempt = v.object({ job: v.id("jobs"), attempt: v.number() });
 export type Attempt = Infer<typeof attempt>;
@@ -51,7 +58,9 @@ type Task = Doc<"jobs">["task"];
 /** What isn't done with a Source. */
 type Draft = Extract<Task, { kind: "draft_map" | "add_concept" }>;
 
-type Kind = Doc<"jobs">["task"]["kind"];
+type Kind = Task["kind"];
+/** Those of which one that is paused holds up others, and which a button does for a whole book. */
+type BookKind = "read_page" | "find_concepts";
 const ALL_KINDS: Kind[] = schema.tables.jobs.validator.fields.task.members.map(({ fields }) => fields.kind.value);
 
 // Each adds Concepts by what is on the map. Two at a time could both make the same one. The first go first, because
@@ -139,9 +148,6 @@ export async function startFound(ctx: MutationCtx, job: Doc<"jobs">) {
   if (isLeft) await repeatJob(ctx, job);
 }
 
-/** What a button does for a whole book. */
-type BookKind = "read_page" | "find_concepts";
-
 /** The jobs of those groups that aren't done as a whole. */
 export function notOver(together: Map<unknown, Doc<"jobs">[]>) {
   return [...together.values()].filter((some) => !some.every(isOver)).flat();
@@ -153,7 +159,7 @@ export async function bookProgress(ctx: QueryCtx, source: Id<"sources">, kind: B
   // What an earlier press had done doesn't count again.
   const current = notOver(Map.groupBy(jobs, ({ forBook }) => forBook));
   if (current.length === 0) return null;
-  const problem = problemOf(await firstWith(ctx, "paused", kind));
+  const problem = await whyWaiting(ctx, kind, current);
   return { done: current.filter(isOver).length, of: current.length, canStop: current.some(canDrop), problem };
 }
 
@@ -162,8 +168,8 @@ export async function stopBook(ctx: MutationCtx, source: Id<"sources">, kind: Bo
   const dropped = (await jobsOf(ctx, source, kind)).filter(canDrop);
   for (const { _id } of dropped) await ctx.db.delete(_id);
   // The one that was put off may have kept others waiting too, for a reason that still holds.
-  const problem = dropped.find(({ status }) => status === "paused")?.waitsFor;
-  if (problem) await (kind === "read_page" ? pausePages : pauseBook)(ctx, problem);
+  const paused = dropped.find(({ status }) => status === "paused");
+  if (paused?.waitsFor) await (kind === "read_page" ? pausePages : pauseBook)(ctx, paused, paused.waitsFor);
   await startNext(ctx, kind);
 }
 
@@ -196,6 +202,7 @@ export async function readPagesAgain(
   // It is no longer only for the whole book.
   const first = { forBook: undefined, ...(goFirst && { openedAt: againAt }) };
   const by = { stronger: stronger ? (true as const) : undefined };
+  const asks = await modelFor(ctx, ofSource, readingBy(stronger));
   const jobs = await Promise.all(pages.map((page) => pageJob(ctx, ofSource.source, page)));
   const askedAt = (job: Doc<"jobs"> | null) => (job?.task.kind === "read_page" ? job.task.againAt : undefined);
   const underWay = new Set(jobs.filter((job) => job && !isOver(job)).map(askedAt));
@@ -213,14 +220,14 @@ export async function readPagesAgain(
     await ctx.db.patch(job._id, first);
     if (job.task.kind !== "read_page" || job.task.stronger === by.stronger) continue;
     if (job.status === "running" && job.run) await cancelRun(ctx, job.run);
+    // Unless this one can't answer either.
+    const goesOn = job.status !== "paused" || !holdsUp(job, asks.model);
     await ctx.db.patch(job._id, {
       task: { ...job.task, ...by },
-      // If no model can answer, this one can't either.
-      status: job.status === "paused" ? "paused" : "waiting",
-      misread: undefined,
-      broken: undefined,
-      othersAnswered: undefined,
+      ...(goesOn ? { status: "waiting", waitsFor: undefined } : { asks }),
+      ...NOTHING_AGAINST_IT,
     });
+    if (goesOn) await handOverPause(ctx, job);
   }
   await startNext(ctx, "read_page");
 }
@@ -325,18 +332,45 @@ export const goesOn = internalQuery({
   },
 });
 
-const modelJob = v.union(v.literal("concept_map"), v.literal("reading"), v.literal("careful_reading"));
+type ModelJob = "concept_map" | "reading" | "careful_reading";
+
+/** What reading a page is by the model for tutoring, or by the one for pages. */
+export const readingBy = (stronger: boolean | undefined) => (stronger ? "careful_reading" : "reading");
+
+/** What a model is asked for in a task, if one is. */
+function modelJobOf(task: Task): ModelJob | undefined {
+  switch (task.kind) {
+    case "draft_map":
+    case "add_concept":
+    case "find_chapters":
+    case "find_concepts":
+      return "concept_map";
+    case "read_page":
+      return readingBy(task.stronger);
+    case "read_text":
+    case "get_languages":
+    case "choose_pages":
+    case "choose_book_pages":
+      return undefined;
+  }
+}
+
+/** The model that a job would ask if it began now, if it asks one. */
+async function modelNow(ctx: QueryCtx, job: Doc<"jobs">) {
+  const its = modelJobOf(job.task);
+  return its && (await modelFor(ctx, job, its));
+}
 
 /** The model that this try is to ask. */
 export const modelOf = internalQuery({
-  args: { ...attempt.fields, for: modelJob },
+  args: attempt,
   returns: which,
-  handler: async (ctx, { for: job, ...args }) => await modelFor(ctx, (await requireRunning(ctx, args)).owner, job),
+  handler: async (ctx, args) => sure((await requireRunning(ctx, args)).asks),
 });
 
 /** Asks a model for a job that takes one request. */
-export async function askForJob(ctx: ActionCtx, attempt: Attempt, job: Infer<typeof modelJob>, request: WholeRequest) {
-  const which: Which = await ctx.runQuery(internal.jobs.modelOf, { ...attempt, for: job });
+export async function askForJob(ctx: ActionCtx, attempt: Attempt, job: ModelJob, request: WholeRequest) {
+  const which: Which = await ctx.runQuery(internal.jobs.modelOf, attempt);
   return await askWith(ctx, attempt, job, which, request);
 }
 
@@ -344,7 +378,7 @@ export async function askForJob(ctx: ActionCtx, attempt: Attempt, job: Infer<typ
 export async function askWith(
   ctx: ActionCtx,
   attempt: Attempt,
-  job: Infer<typeof modelJob>,
+  job: ModelJob,
   which: Which,
   request: WholeRequest,
 ) {
@@ -382,13 +416,13 @@ export async function requeueJob(ctx: MutationCtx, job: Doc<"jobs">) {
  */
 export async function goOnFrom(ctx: MutationCtx, job: Doc<"jobs">, fromPage: number, nearLimit?: Problem) {
   await ctx.db.patch(job._id, { status: "waiting", fromPage, broken: undefined });
-  if (nearLimit) await pauseBook(ctx, nearLimit);
+  if (nearLimit) await pauseBook(ctx, job, nearLimit);
   await startNext(ctx, job.task.kind);
 }
 
 /** Has a page read once more that was read badly, or gives it up if that was the second time. */
 export async function endMisread(ctx: MutationCtx, job: Doc<"jobs">) {
-  if (job.misread) return await endJob(ctx, job, "The page was read badly twice.");
+  if (job.misread && !(await hasNewModel(ctx, job))) return await endJob(ctx, job, "The page was read badly twice.");
   await ctx.db.patch(job._id, { status: "waiting", misread: true });
   await startNext(ctx, job.task.kind);
 }
@@ -452,9 +486,11 @@ export async function endReading(ctx: MutationCtx, job: Doc<"jobs">, problem?: s
  * one for the whole book alone waits for that.
  */
 export async function putOff(ctx: MutationCtx, job: Doc<"jobs">, { problem, broken }: NoReply, nearLimit?: Problem) {
+  // The problem was the old one's.
+  if (await hasNewModel(ctx, job)) return await resumeJob(ctx, job);
   // Each try costs the Learner something, so there is an end to them.
   if (broken && (await breaksForGood(ctx, job))) {
-    if (nearLimit) await pauseBook(ctx, nearLimit);
+    if (nearLimit) await pauseBook(ctx, job, nearLimit);
     await endJob(ctx, job, problem.message);
   } else await pauseJob(ctx, job, nearLimit && !isStarted(job) ? nearLimit : problem);
 }
@@ -467,8 +503,8 @@ async function breaksForGood(ctx: MutationCtx, job: Doc<"jobs">) {
 }
 
 /**
- * Puts a job off until a model may be able to answer. The next one gets its turn,
- * unless it is a page or a Chapter for the whole book: those all wait for the same model.
+ * Puts a job off until its model may be able to answer. The next one gets its turn,
+ * unless it is a page or a Chapter for the whole book that needs the same access.
  */
 async function pauseJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
   const pause = Math.min(FIRST_PAUSE_MS * 4 ** Math.max(0, job.attempts - 1), LONGEST_PAUSE_MS);
@@ -476,8 +512,44 @@ async function pauseJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
   // The time a model gives may have just passed without its answering.
   const until = problem.until && problem.until > now ? problem.until : now + pause;
   await ctx.db.patch(job._id, { status: "paused", waitsFor: problem });
+  await setModel(ctx, job);
   await ctx.scheduler.runAt(until, internal.jobs.resume, { job: job._id, attempt: job.attempts });
   await startNext(ctx, job.task.kind);
+}
+
+/**
+ * Whether what a paused job waits for keeps this model from answering too. All models are Claude's, so they
+ * share one sign-in and one allowance.
+ */
+function holdsUp({ waitsFor, asks }: Pick<Doc<"jobs">, "waitsFor" | "asks">, model: string) {
+  return waitsFor?.onlyModel === undefined || asks?.model === model;
+}
+
+/** Whether a job can be held up by another. Whatever the Learner waits for is tried by itself, except pages. */
+function canBeHeldUp(job: Doc<"jobs">) {
+  return job.task.kind === "read_page" || !isStarted(job);
+}
+
+function pausedOf(ctx: QueryCtx, kind: BookKind) {
+  return ctx.db
+    .query("jobs")
+    .withIndex("by_status", (q) => q.eq("status", "paused").eq("task.kind", kind))
+    .take(MAX_UNFINISHED);
+}
+
+/** Why these jobs of one Source wait, if any of them does: for a reason of its own, or one of another that holds it up. */
+export async function whyWaiting(ctx: QueryCtx, kind: BookKind, jobs: Doc<"jobs">[]) {
+  const own = jobs.find(({ status }) => status === "paused");
+  if (own) return problemOf(own);
+  const paused = await pausedOf(ctx, kind);
+  const heldUp = jobs.filter((job) => job.status === "waiting" && canBeHeldUp(job));
+  // They are of one Project, so those that ask for the same have the same model.
+  for (const job of new Map(heldUp.map((job) => [modelJobOf(job.task), job])).values()) {
+    const { model } = sure(await modelNow(ctx, job));
+    const holder = paused.find((one) => holdsUp(one, model));
+    if (holder) return problemOf(holder);
+  }
+  return undefined;
 }
 
 /**
@@ -488,18 +560,16 @@ export async function putPageOff(ctx: MutationCtx, job: Doc<"jobs">, problem: Pr
   await putOff(ctx, job, { problem, broken: job.othersAnswered === true && !isExplained(problem) });
 }
 
-/** Notes that a page got an answer, for those that got none. */
-export async function pageAnswered(ctx: MutationCtx) {
-  for (const { _id } of await unexplained(ctx)) await ctx.db.patch(_id, { othersAnswered: true });
+/** Notes that a page got an answer, for those that got none though the reason would have held for this one too. */
+export async function pageAnswered(ctx: MutationCtx, { asks }: Doc<"jobs">) {
+  for (const job of await unexplained(ctx)) {
+    if (holdsUp(job, sure(asks).model)) await ctx.db.patch(job._id, { othersAnswered: true });
+  }
 }
 
 /** The pages that got no answer, for a reason that may be their own. */
 async function unexplained(ctx: QueryCtx) {
-  const paused = await ctx.db
-    .query("jobs")
-    .withIndex("by_status", (q) => q.eq("status", "paused").eq("task.kind", "read_page"))
-    .take(PAGES_AT_ONCE);
-  return paused.filter(({ waitsFor }) => !isExplained(sure(waitsFor)));
+  return (await pausedOf(ctx, "read_page")).filter(({ waitsFor }) => !isExplained(sure(waitsFor)));
 }
 
 /** Whether a problem is known to be the same for every request: the allowance, or signing in. */
@@ -507,21 +577,19 @@ function isExplained({ until, command }: Problem) {
   return until !== undefined || command !== undefined;
 }
 
-/** Why no page is being read, if one was put off. It holds for the pages of every Source. */
-export async function whyPagesWait(ctx: QueryCtx) {
-  return problemOf(await firstWith(ctx, "paused", "read_page"));
+/** Stops reading pages for now where this job's problem holds, by putting off the one that is next. */
+export async function pausePages(ctx: MutationCtx, { asks }: Doc<"jobs">, problem: Problem) {
+  const [next] = await nextPages(ctx, 1, (model) => holdsUp({ waitsFor: problem, asks }, model));
+  if (next) await pauseJob(ctx, next, problem);
 }
 
-/** Stops reading pages for now, by putting off the one that is next. */
-export async function pausePages(ctx: MutationCtx, problem: Problem) {
-  const [next] = await nextWaiting(ctx, "read_page", 1);
-  if (next && !(await firstWith(ctx, "paused", "read_page"))) await pauseJob(ctx, next, problem);
-}
-
-/** Stops finding the Concepts of whole books for now, by putting off the Chapter that is next. Those that the Learner started go on. */
-export async function pauseBook(ctx: MutationCtx, problem: Problem) {
-  const next = await nextChapter(ctx);
-  if (next && !isStarted(next)) await pauseJob(ctx, next, problem);
+/**
+ * Stops finding the Concepts of whole books for now where this job's problem holds, by putting off the Chapter that is
+ * next. Those that the Learner started go on.
+ */
+export async function pauseBook(ctx: MutationCtx, { asks }: Doc<"jobs">, problem: Problem) {
+  const next = await nextForBook(ctx, await waitingChapters(ctx), (model) => holdsUp({ waitsFor: problem, asks }, model));
+  if (next) await pauseJob(ctx, next, problem);
 }
 
 /** Goes on reading pages if nothing keeps them waiting any more. */
@@ -539,6 +607,53 @@ async function resumeJob(ctx: MutationCtx, job: Doc<"jobs">) {
   await ctx.db.patch(job._id, { status: "waiting", waitsFor: undefined });
   await startNext(ctx, job.task.kind);
 }
+
+/** Whether the Learner has given a job another model since it asked one, or was paused for one. */
+async function hasNewModel(ctx: QueryCtx, job: Doc<"jobs">) {
+  const now = await modelNow(ctx, job);
+  return now !== undefined && now.model !== job.asks?.model;
+}
+
+/** Notes the model that a job is to ask or wait for. What counted against the job with another one doesn't any more. */
+async function setModel(ctx: MutationCtx, job: Doc<"jobs">) {
+  const asks = await modelNow(ctx, job);
+  await ctx.db.patch(job._id, { asks, ...(job.asks && job.asks.model !== asks?.model && NOTHING_AGAINST_IT) });
+}
+
+/** Has the pages, or the Chapters for whole books, go on waiting that a job held up with its old model, now that it doesn't wait. */
+async function handOverPause(ctx: MutationCtx, job: Doc<"jobs">) {
+  if (!job.asks || !job.waitsFor || !canBeHeldUp(job)) return;
+  const problem = { ...job.waitsFor, onlyModel: true as const };
+  if (job.task.kind === "read_page") await pausePages(ctx, job, problem);
+  else if (job.task.kind === "find_concepts") await pauseBook(ctx, job, problem);
+}
+
+/**
+ * Tries the jobs now that waited for a model that isn't theirs any more, and those that such a job held up. The new
+ * model gets a try even if the problem was the provider's, so until that fails too, it is taken for the old model's own.
+ */
+export const retryWithNewModels = internalMutation({
+  args: { owner: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { owner }) => {
+    const paused = await ctx.db
+      .query("jobs")
+      .withIndex("by_status", (q) => q.eq("status", "paused"))
+      .take(MAX_UNFINISHED);
+    const freed: Doc<"jobs">[] = [];
+    for (const job of paused) {
+      if (job.owner !== owner) continue;
+      if (await hasNewModel(ctx, job)) freed.push(job);
+      else await ctx.db.patch(job._id, { waitsFor: { ...sure(job.waitsFor), onlyModel: true } });
+    }
+    for (const job of freed) await resumeJob(ctx, job);
+    for (const job of freed) await handOverPause(ctx, job);
+    // Others may have been held up by a job that still waits for the old one.
+    await startNext(ctx, "read_page");
+    await startNext(ctx, "find_concepts");
+    return null;
+  },
+});
 
 export const resume = internalMutation({
   args: attempt,
@@ -577,19 +692,35 @@ async function startNext(ctx: MutationCtx, kind: Kind) {
   const isMapping = MAPPING.includes(kind);
   for (const one of isMapping ? MAPPING : [kind]) if (await firstWith(ctx, "running", one)) return;
   for (const one of isMapping ? MAPPING : [kind]) {
-    const next = one === "find_concepts" ? await nextChapter(ctx) : (await nextWaiting(ctx, one, 1))[0];
+    const next = one === "find_concepts" ? await nextChapter(ctx) : await firstWith(ctx, "waiting", one);
     if (next) return await startJob(ctx, next);
   }
 }
 
-/** The Chapter whose Concepts are found next: the one that the Learner started first, then those for a whole book, unless one waits. */
+/** The Chapter whose Concepts are found next: the one that the Learner started first, then those for a whole book that nothing holds up. */
 async function nextChapter(ctx: QueryCtx) {
-  const waiting = await ctx.db
+  const waiting = await waitingChapters(ctx);
+  const [first] = waiting.filter(isStarted).toSorted((a, b) => sure(startedAt(a)) - sure(startedAt(b)));
+  return first ?? (await nextForBook(ctx, waiting));
+}
+
+function waitingChapters(ctx: QueryCtx) {
+  return ctx.db
     .query("jobs")
     .withIndex("by_status", (q) => q.eq("status", "waiting").eq("task.kind", "find_concepts"))
     .take(MAX_UNFINISHED);
-  const [first] = waiting.filter(isStarted).toSorted((a, b) => sure(startedAt(a)) - sure(startedAt(b)));
-  return first ?? ((await firstWith(ctx, "paused", "find_concepts")) ? undefined : waiting[0]);
+}
+
+/** The first of these Chapters that is for a whole book, that nothing holds up, and whose model is one of those meant. */
+async function nextForBook(ctx: QueryCtx, waiting: Doc<"jobs">[], isMeant = (_model: string) => true) {
+  const paused = await pausedOf(ctx, "find_concepts");
+  const ofProjects = Map.groupBy(waiting.filter(canBeHeldUp), ({ project }) => project);
+  const free = new Set<Id<"projects">>();
+  for (const [project, [job]] of ofProjects) {
+    const { model } = sure(await modelNow(ctx, sure(job)));
+    if (isMeant(model) && !paused.some((one) => holdsUp(one, model))) free.add(project);
+  }
+  return waiting.find((job) => canBeHeldUp(job) && free.has(job.project));
 }
 
 /** Starts as many pages as may be read at once. The Learner's messages go ahead of them. */
@@ -597,14 +728,12 @@ export const startPages = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    if ((await firstWith(ctx, "paused", "read_page")) || (await isReplying(ctx))) return null;
+    if (await isReplying(ctx)) return null;
     const running = await ctx.db
       .query("jobs")
       .withIndex("by_status", (q) => q.eq("status", "running").eq("task.kind", "read_page"))
       .take(PAGES_AT_ONCE);
-    for (const job of await nextWaiting(ctx, "read_page", PAGES_AT_ONCE - running.length)) {
-      await startJob(ctx, job);
-    }
+    for (const job of await nextPages(ctx, PAGES_AT_ONCE - running.length)) await startJob(ctx, job);
     return null;
   },
 });
@@ -689,6 +818,7 @@ async function startJob(ctx: MutationCtx, next: Doc<"jobs">) {
   const attempt = { job: next._id, attempt: next.attempts + 1 };
   const run = await ctx.scheduler.runAfter(0, actionFor(kind), attempt);
   await ctx.db.patch(next._id, { status: "running", attempts: attempt.attempt, run });
+  await setModel(ctx, next);
   if (kind === "read_text") {
     // A scan goes on from the pages that are done.
     const anew = next.ocr ? {} : { pageCount: undefined, pagesRead: undefined };
@@ -727,19 +857,48 @@ function firstWith(ctx: QueryCtx, status: Doc<"jobs">["status"], kind: Kind) {
     .first();
 }
 
-/** The jobs whose turn it is: those the Learner opened, the last one first, then the oldest. */
-async function nextWaiting(ctx: QueryCtx, kind: Kind, count: number) {
+type ReaderIndex = IndexRangeBuilder<Doc<"jobs">, DataModel["jobs"]["indexes"]["by_reader"]>;
+
+/**
+ * The pages whose turn it is, of those that nothing holds up and whose model is one of those meant: the ones the
+ * Learner opened, the last one first, then the oldest.
+ */
+async function nextPages(ctx: QueryCtx, count: number, isMeant = (_model: string) => true) {
   if (count === 0) return [];
-  const opened = await ctx.db
-    .query("jobs")
-    .withIndex("by_status", (q) => q.eq("status", "waiting").eq("task.kind", kind).gt("openedAt", undefined))
-    .order("desc")
-    .take(count);
-  const others = await ctx.db
-    .query("jobs")
-    .withIndex("by_status", (q) => q.eq("status", "waiting").eq("task.kind", kind).eq("openedAt", undefined))
-    .take(count - opened.length);
-  return [...opened, ...others];
+  const paused = await pausedOf(ctx, "read_page");
+  const opened: Doc<"jobs">[] = [];
+  const others: Doc<"jobs">[] = [];
+  // By Project and model, because thousands that are held up may come before one that isn't.
+  for (const { owner, project } of await firstPages(ctx)) {
+    for (const stronger of [undefined, true] as const) {
+      const { model } = await modelFor(ctx, { owner, project }, readingBy(stronger));
+      if (!isMeant(model) || paused.some((one) => holdsUp(one, model))) continue;
+      const waiting = (q: ReaderIndex) => q.eq("status", "waiting").eq("task.kind", "read_page").eq("project", project).eq("task.stronger", stronger);
+      opened.push(...(await ctx.db.query("jobs").withIndex("by_reader", (q) => waiting(q).gt("openedAt", undefined)).order("desc").take(count)));
+      others.push(...(await ctx.db.query("jobs").withIndex("by_reader", (q) => waiting(q).eq("openedAt", undefined)).take(count)));
+    }
+  }
+  opened.sort((a, b) => sure(b.openedAt) - sure(a.openedAt));
+  // Those for a whole book come last.
+  others.sort((a, b) => (a.forBook ?? 0) - (b.forBook ?? 0) || a._creationTime - b._creationTime);
+  return [...opened, ...others].slice(0, count);
+}
+
+/** One page that waits to be read from each Project that has any. */
+async function firstPages(ctx: QueryCtx) {
+  const found: Doc<"jobs">[] = [];
+  for (;;) {
+    const after = found.at(-1)?.project;
+    const next = await ctx.db
+      .query("jobs")
+      .withIndex("by_reader", (q) => {
+        const waiting = q.eq("status", "waiting").eq("task.kind", "read_page");
+        return after === undefined ? waiting : waiting.gt("project", after);
+      })
+      .first();
+    if (!next) return found;
+    found.push(next);
+  }
 }
 
 function isRunning(job: Doc<"jobs">, attempt: number) {

@@ -16,6 +16,8 @@ import { useTouch } from "@/lib/phone";
  * written, which is when there is an `onStop`, Stop takes the place of Send.
  */
 export function MessageBox(props: {
+  /** Its models read the photos. */
+  project: Id<"projects">;
   onSend: (text: string, photos: Id<"unsentPhotos">[]) => Promise<unknown>;
   onStop?: () => Promise<unknown>;
   /** What stands above it. */
@@ -77,7 +79,7 @@ export function MessageBox(props: {
     <form onSubmit={(event) => void send(event)} className="border-t px-4 py-3">
       <div className="mx-auto max-w-2xl">
         {props.children && <div className="mb-2 flex min-h-8 flex-wrap items-center gap-2">{props.children}</div>}
-        <AddedPhotos photos={photos} onChange={setPhotos} disabled={sending} />
+        <AddedPhotos project={props.project} photos={photos} onChange={setPhotos} disabled={sending} />
         {problem && (
           <p role="alert" className="mb-2 text-sm text-destructive">
             {problem}

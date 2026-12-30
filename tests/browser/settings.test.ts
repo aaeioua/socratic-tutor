@@ -179,3 +179,30 @@ test("Settings opens with each job's model and effort, which can be changed, and
   await page.reload();
   await expect.poll(chosen).toEqual(atStart);
 });
+
+test("a Project can have its own model for a job, follows the others again with one press, and fits a phone", async () => {
+  const shown = (tab = page) => tab.$$eval("main select", (all) => all.map((one) => one.selectedOptions[0]!.text));
+  const pick = async (name: string, value: string) => {
+    const box = await page.locator(`::-p-aria([role='combobox'][name='${name}'])`).waitHandle();
+    await box.select(value);
+  };
+  const same = "Same as every project: ";
+  await press("link", "Project settings");
+  await page.setViewport({ width: 390, height: 844 });
+  await vi.waitFor(async () => expect((await shown()).slice(4)).toEqual([`${same}Haiku 5.5`, "High"]), 5000);
+
+  await pick("Model for reading pages", "claude-opus-5-6");
+  await waitForText(page, "Only for this project.");
+  await pick("Effort for reading pages", "max");
+  await expect.poll(async () => (await shown()).slice(4)).toEqual(["Opus 5.6", "Max"]);
+  const wide = await page.$$eval("main, main *", (all) => all.filter((one) => one.clientWidth > 0 && one.scrollWidth > one.clientWidth + 1).length);
+  expect(wide).toBe(0);
+  // It is saved, so another tab has it too. A reload could come before that, and the browser would ask first.
+  const other = await page.browserContext().newPage();
+  await other.goto(page.url());
+  await vi.waitFor(async () => expect((await shown(other)).slice(4)).toEqual(["Opus 5.6", "Max"]), 5000);
+  await page.bringToFront();
+
+  await press("button", "Use the same as every project for reading pages");
+  await expect.poll(async () => (await shown()).slice(4)).toEqual([`${same}Haiku 5.5`, "High"]);
+});

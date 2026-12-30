@@ -38,7 +38,7 @@ export const run = internalAction({
     const left = whole.filter(({ n }) => n >= (work.fromPage ?? 0));
     const { pages, next } = nextStretch(left, sections);
     // Once, so that its Concepts and their Parts come from the same one.
-    const which: Which = await ctx.runQuery(internal.jobs.modelOf, { ...attempt, for: "concept_map" });
+    const which: Which = await ctx.runQuery(internal.jobs.modelOf, attempt);
     const isStretch = pages.length < whole.length;
     const request = conceptsRequest({ chapter, sections, pages, isStretch, map, waiting });
     // One from before an update of the app may no longer make sense.

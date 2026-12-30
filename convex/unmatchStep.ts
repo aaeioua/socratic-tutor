@@ -17,11 +17,12 @@ import { conceptsOf } from "./concepts";
 import { withoutMarkers } from "./markers";
 import { matchesOf } from "./merges";
 import { askForWhole } from "./model";
-import type { Problem, Which } from "./model";
+import type { Problem } from "./model";
+import { modelFor } from "./modelSettings";
 import { requireConcept, requireOwner } from "./owner";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
-import schema, { problem } from "./schema";
+import schema, { problem, which } from "./schema";
 
 const { name, can } = schema.tables.concepts.validator.fields;
 const { title } = schema.tables.chapters.validator.fields;
@@ -49,8 +50,7 @@ export const notTheSame = action({
   returns: v.union(v.object({ problem }), v.object({ concept: v.id("concepts") })),
   handler: async (ctx, args): Promise<{ problem: Problem } | { concept: Id<"concepts"> }> => {
     const asked: FunctionReturnType<typeof internal.unmatchStep.matched> = await ctx.runQuery(internal.unmatchStep.matched, args);
-    const which: Which = await ctx.runQuery(internal.modelSettings.forJob, { owner: await requireOwner(ctx), job: "concept_map" });
-    const answer = await askForWhole("concept_map", which, { system: SYSTEM, text: versionPrompt(asked) }, new AbortController().signal);
+    const answer = await askForWhole("concept_map", asked.which, { system: SYSTEM, text: versionPrompt(asked) }, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const version = versionIn(answer.reply);
     if (!version) {
@@ -62,6 +62,8 @@ export const notTheSame = action({
 });
 
 const asked = v.object({
+  // The model to ask.
+  which,
   chapter: title,
   // The quotes by which it was matched.
   words: v.array(v.string()),
@@ -92,6 +94,7 @@ export const matched = internalQuery({
       ({ _id, quotes }) => _id !== concept._id && quotes.some((quote) => quote.chapter === chapter._id),
     );
     return {
+      which: await modelFor(ctx, concept, "concept_map"),
       chapter: chapter.title,
       words: matched.map(({ words }) => words).filter(isText),
       pages,

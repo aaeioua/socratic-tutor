@@ -33,7 +33,7 @@ const PHOTO_READ = ['<photo n="1">\n$x = 2$\n</photo>'];
 /** Which model and effort a photo is read with. */
 async function photoRead(app: App) {
   app.willAnswer(PHOTO_READ);
-  await app.learner.action(api.photos.read, { photos: [PHOTO] });
+  await app.learner.action(api.photos.read, { project: app.project, photos: [PHOTO] });
   return asked(app.requests.at(-1)!);
 }
 
@@ -164,6 +164,83 @@ describe("the models that are offered", () => {
     vi.stubGlobal("fetch", fakeFetch(() => [], null, []));
     expect(await app.learner.action(api.modelSettings.offered)).toEqual([]);
     await expect(choose(app, "tutoring", OPUS)).rejects.toMatchObject({ data: { code: "NOT_OFFERED" } });
+  });
+});
+
+describe("a Project's own models", () => {
+  const chooseOwn = (app: App, job: Job, model: string) =>
+    app.learner.action(api.modelSettings.chooseModel, { project: app.project, job, model });
+  const setOwnEffort = (app: App, job: Job, effort: "low" | "max") =>
+    app.learner.mutation(api.modelSettings.chooseEffort, { project: app.project, job, effort });
+  const follow = (app: App, job: Job) => app.learner.mutation(api.modelSettings.follow, { project: app.project, job });
+  const both = (app: App) => app.learner.query(api.modelSettings.getForProject, { project: app.project });
+
+  test("are none at first, so it changes with the install", async () => {
+    const app = await learnerInThread();
+    expect(await both(app)).toMatchObject({ everyProject: { tutoring: { model: SONNET } }, project: {} });
+    await choose(app, "tutoring", OPUS);
+    expect(await both(app)).toMatchObject({ everyProject: { tutoring: { model: OPUS } }, project: {} });
+    await app.says("Hi", [judged("other"), "Hello."]);
+    expect(asked(app.requests.at(-1)!)).toEqual([OPUS, "low"]);
+  });
+
+  test("hold from its next message and for its photos, whatever the install changes to, until it follows again", async () => {
+    const app = await learnerWithQuestion();
+    await chooseOwn(app, "tutoring", OPUS);
+    await setOwnEffort(app, "tutoring", "max");
+    await choose(app, "tutoring", HAIKU);
+    expect(await both(app)).toMatchObject({ everyProject: { tutoring: { model: HAIKU } }, project: { tutoring: { model: OPUS, effort: "max" } } });
+    await app.says("Er.", ["No. Is it normal?"], [judged("wrong")]);
+    expect(app.requests.slice(-2).map(asked)).toEqual([[OPUS, "max"], [OPUS, "max"]]);
+    expect(await photoRead(app)).toEqual([OPUS, "high"]);
+
+    await follow(app, "tutoring");
+    expect((await both(app)).project).toEqual({});
+    await app.says("Hm.", [judged("wrong"), "Not so."]);
+    expect(asked(app.requests.at(-1)!)).toEqual([HAIKU, "low"]);
+  });
+
+  test("can be the same as the install's now, and then stay when that changes", async () => {
+    const app = await learnerInThread();
+    await chooseOwn(app, "tutoring", SONNET);
+    await choose(app, "tutoring", OPUS);
+    await app.says("Hi", [judged("other"), "Hello."]);
+    expect(asked(app.requests.at(-1)!)).toEqual([SONNET, "low"]);
+  });
+
+  test("begin with the install's model if only the effort is changed, and each job is set by itself", async () => {
+    const app = await learnerInThread();
+    await choose(app, "concept_map", OPUS);
+    await setOwnEffort(app, "concept_map", "max");
+    await choose(app, "concept_map", HAIKU);
+    const { project } = await both(app);
+    expect(project).toMatchObject({ concept_map: { model: OPUS, effort: "max" } });
+    expect(Object.keys(project)).toEqual(["concept_map"]);
+  });
+
+  test("decide who reads photos if its model for tutoring can't read images", async () => {
+    const app = await learnerInThread();
+    await chooseOwn(app, "tutoring", "text-only");
+    await chooseOwn(app, "reading", OPUS);
+    expect(await photoRead(app)).toEqual([OPUS, "high"]);
+    await expect(chooseOwn(app, "reading", "text-only")).rejects.toMatchObject({ data: { code: "NO_IMAGES" } });
+  });
+
+  test("are for this Project alone, and nobody else can see or change them", async () => {
+    const app = await learnerInThread();
+    const other = await app.t.run((ctx) => ctx.db.insert("projects", { owner: "learner", name: "Topology" }));
+    await chooseOwn(app, "tutoring", OPUS);
+    expect((await app.learner.query(api.modelSettings.getForProject, { project: other })).project).toEqual({});
+    expect((await settings(app)).tutoring.model).toBe(SONNET);
+
+    const [stranger, { project }] = [app.t.withIdentity({ subject: "stranger" }), app];
+    const refused = { data: { code: "NO_PROJECT" } };
+    await expect(stranger.query(api.modelSettings.getForProject, { project })).rejects.toMatchObject(refused);
+    await expect(stranger.action(api.modelSettings.chooseModel, { project, job: "tutoring", model: HAIKU })).rejects.toMatchObject(refused);
+    await expect(stranger.mutation(api.modelSettings.chooseEffort, { project, job: "tutoring", effort: "low" })).rejects.toMatchObject(refused);
+    await expect(stranger.mutation(api.modelSettings.follow, { project, job: "tutoring" })).rejects.toMatchObject(refused);
+    await expect(stranger.action(api.photos.read, { project, photos: [PHOTO] })).rejects.toMatchObject(refused);
+    await expect(app.t.mutation(api.modelSettings.follow, { project, job: "tutoring" })).rejects.toMatchObject({ data: { code: "NOT_SIGNED_IN" } });
   });
 });
 

@@ -97,6 +97,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
         </div>
       </div>
       <MessageBox
+        project={project}
         onSend={(text, photos) => send({ thread: id, text, photos })}
         onStop={unfinished ? () => stop({ thread: id }) : undefined}
       >

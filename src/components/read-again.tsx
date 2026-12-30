@@ -13,15 +13,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { counted } from "@/lib/counted";
 import { messageOf } from "@/lib/message-of";
 import { modelName } from "@/lib/model-name";
+import { useOpenProject } from "@/lib/use-open-project";
 
 /** How a page's reading stands that the Learner may ask for, or has. */
 export type Again = FunctionReturnType<typeof api.pages.again>;
 
-/** The models that can read a page again: the one that is set for pages, and the one for tutoring if it is another and reads images. */
+/** The open Project's models that can read a page again: the one that is set for pages, and the one for tutoring if it is another and reads images. */
 function useReaders() {
-  const inUse = useQuery(api.modelSettings.get);
-  if (!inUse) return undefined;
-  const { reading, tutoring } = inUse;
+  const project = useOpenProject()?._id;
+  const models = useQuery(api.modelSettings.getForProject, project ? { project } : "skip");
+  if (!models) return undefined;
+  const { reading, tutoring } = { ...models.everyProject, ...models.project };
   const usual = { name: modelName(reading.model), about: "The model that is set for reading pages.", stronger: false };
   if (!tutoring.readsImages || tutoring.model === reading.model) return [usual];
   const other = { name: modelName(tutoring.model), about: "The model that is set for tutoring.", stronger: true };

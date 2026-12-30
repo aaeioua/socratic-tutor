@@ -5,9 +5,12 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { ActionButton } from "@/components/action-button";
 import { messageOf } from "@/lib/message-of";
 import { modelName } from "@/lib/model-name";
 import { nothingToLose } from "@/lib/unsaved";
+import { cn } from "@/lib/utils";
 
 type InUse = FunctionReturnType<typeof api.modelSettings.get>;
 type Job = keyof InUse;
@@ -18,6 +21,8 @@ const LEVELS: Record<Level, string> = { low: "Low", medium: "Medium", high: "Hig
 
 /** Stands for the model's own default. */
 const OWN = "own";
+/** Stands for the model that is set for every Project. */
+const FOLLOWS = "same";
 
 const JOBS: { job: Job; title: string; about: (inUse: InUse) => string }[] = [
   {
@@ -40,9 +45,58 @@ const JOBS: { job: Job; title: string; about: (inUse: InUse) => string }[] = [
   },
 ];
 
+const NO_MODELS = "Claude Code isn't part of this install, so there are no models to choose from.";
+
 /** The model and effort of each job, for every Project. Each is saved when it is changed. */
 export function Models() {
   const inUse = useQuery(api.modelSettings.get);
+  const { offered, problem } = useOffered();
+
+  if (offered?.length === 0) return <p className="text-muted-foreground">{NO_MODELS}</p>;
+  return (
+    <>
+      <p className="text-muted-foreground">
+        Which Claude model does each job, in every project that doesn&apos;t have its own. More effort takes longer and uses more of your
+        Claude allowance. A change holds from your next message, in every thread, and for work that hasn&apos;t begun.
+      </p>
+      <Jobs inUse={inUse} offered={offered} problem={problem} />
+    </>
+  );
+}
+
+/** The same for one Project. A job that has no model of its own there follows every Project. */
+export function ProjectModels({ project }: { project: Id<"projects"> }) {
+  const id = useId();
+  const models = useQuery(api.modelSettings.getForProject, { project });
+  const { offered, problem } = useOffered();
+
+  return (
+    <section aria-labelledby={id} className="mb-8">
+      <h2 id={id} className="font-semibold">
+        Models
+      </h2>
+      {offered?.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">{NO_MODELS}</p>
+      ) : (
+        <>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Which model does each job in this project. A change holds from your next message, in every thread of this project, and for work
+            that hasn&apos;t begun.
+          </p>
+          <Jobs
+            inUse={models && { ...models.everyProject, ...models.project }}
+            offered={offered}
+            problem={problem}
+            ofProject={models && { project, everyProject: models.everyProject, own: models.project }}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The models that there are to choose from, or why they aren't known. */
+function useOffered() {
   const look = useAction(api.modelSettings.offered);
   const [offered, setOffered] = useState<Offered>();
   const [problem, setProblem] = useState<string>();
@@ -53,15 +107,16 @@ export function Models() {
     );
   }, [look]);
 
-  if (offered?.length === 0) {
-    return <p className="text-muted-foreground">Claude Code isn&apos;t part of this install, so there are no models to choose from.</p>;
-  }
+  return { offered, problem };
+}
+
+/** One Project, with the models for every Project and those of its own. */
+type OfProject = { project: Id<"projects">; everyProject: InUse; own: Partial<InUse> };
+
+function Jobs(props: { inUse?: InUse; offered?: Offered; problem?: string; ofProject?: OfProject }) {
+  const { inUse, offered, problem, ofProject } = props;
   return (
     <>
-      <p className="text-muted-foreground">
-        Which Claude model does each job, in every project. More effort takes longer and uses more of your Claude allowance. A change holds
-        from your next message, in every thread, and for work that hasn&apos;t begun.
-      </p>
       {problem && (
         <p role="alert" className="mt-6 text-destructive">
           {problem}
@@ -74,59 +129,73 @@ export function Models() {
           </p>
         )
       ) : (
-        JOBS.map((one) => <OneJob key={one.job} {...one} inUse={inUse} offered={offered ?? []} />)
+        JOBS.map((one) => <OneJob key={one.job} {...one} inUse={inUse} offered={offered ?? []} ofProject={ofProject} />)
       )}
     </>
   );
 }
 
-function OneJob({ job, title, about, inUse, offered }: (typeof JOBS)[number] & { inUse: InUse; offered: Offered }) {
+function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered; ofProject?: OfProject }) {
+  const { job, title, about, inUse, offered, ofProject } = props;
   const id = useId();
   const now = inUse[job];
+  const project = ofProject?.project;
   const chooseModel = useAction(api.modelSettings.chooseModel);
-  const chooseEffort = useMutation(api.modelSettings.chooseEffort).withOptimisticUpdate((store, { job, effort }) => {
+  const follow = useMutation(api.modelSettings.follow);
+  const chooseEffort = useMutation(api.modelSettings.chooseEffort).withOptimisticUpdate((store, { project, job, effort }) => {
+    if (project) {
+      const before = store.getQuery(api.modelSettings.getForProject, { project });
+      if (!before) return;
+      const its = before.project[job] ?? before.everyProject[job];
+      store.setQuery(api.modelSettings.getForProject, { project }, { ...before, project: { ...before.project, [job]: { ...its, effort } } });
+      return;
+    }
     const before = store.getQuery(api.modelSettings.get);
     if (before) store.setQuery(api.modelSettings.get, {}, { ...before, [job]: { ...before[job], effort } });
   });
-  // The model just chosen, until the one that it takes the place of is gone.
-  const [picked, setPicked] = useState<{ model: string; inPlaceOf: string }>();
+  const isOwn = !ofProject || ofProject.own[job] !== undefined;
+  const chosen = isOwn ? now.model : FOLLOWS;
+  // What was just chosen, until what it takes the place of is gone.
+  const [picked, setPicked] = useState<{ value: string; inPlaceOf: string }>();
   // One after the other, so that the last one chosen is the one that stays.
   const saving = useRef(Promise.resolve());
   const [problem, setProblem] = useState<string>();
-  const isChanging = picked !== undefined && picked.inPlaceOf === now.model && picked.model !== now.model;
-  const model = isChanging ? picked.model : now.model;
+  const isChanging = picked !== undefined && picked.inPlaceOf === chosen && picked.value !== chosen;
+  const value = isChanging ? picked.value : chosen;
 
   const names = offered.filter(({ readsImages }) => job !== "reading" || readsImages).map((one) => one.model);
   // One that was chosen before an update may not be listed any more.
-  const models = names.includes(model) ? names : [model, ...names];
+  const models = value === FOLLOWS || names.includes(value) ? names : [value, ...names];
 
   function save(change: () => Promise<unknown>) {
     setProblem(undefined);
-    saving.current = saving.current.then(change).then(
+    return (saving.current = saving.current.then(change).then(
       () => undefined,
       (error: unknown) => {
         setPicked(undefined);
         setProblem(messageOf(error, "That couldn't be changed. Try again."));
       },
-    );
+    ));
   }
 
+  const Heading = ofProject ? "h3" : "h2";
   return (
-    <section aria-labelledby={id} className="mt-8">
-      <h2 id={id} className="font-semibold">
+    <section aria-labelledby={id} className={ofProject ? "mt-6" : "mt-8"}>
+      <Heading id={id} className={ofProject ? "text-sm font-semibold" : "font-semibold"}>
         {title}
-      </h2>
+      </Heading>
       <p className="mt-1 text-sm text-muted-foreground">{about(inUse)}</p>
-      <div className="mt-3 grid grid-cols-2 gap-4">
+      <div className={cn("mt-3 grid grid-cols-2 gap-4", ofProject && "max-md:grid-cols-1")}>
         <Select
           label="Model"
           job={title}
-          value={model}
-          onChoose={(model) => {
-            setPicked({ model, inPlaceOf: now.model });
-            save(() => chooseModel({ job, model }));
+          value={value}
+          onChoose={(value) => {
+            setPicked({ value, inPlaceOf: chosen });
+            void save(() => (project && value === FOLLOWS ? follow({ project, job }) : chooseModel({ project, job, model: value })));
           }}
         >
+          {ofProject && <option value={FOLLOWS}>Same as every project: {modelName(ofProject.everyProject[job].model)}</option>}
           {models.map((model) => (
             <option key={model} value={model}>
               {modelName(model)}
@@ -142,7 +211,7 @@ function OneJob({ job, title, about, inUse, offered }: (typeof JOBS)[number] & {
             isDisabled={isChanging}
             onChoose={(value) => {
               const effort = now.levels.find((level) => level === value);
-              if (effort) save(() => chooseEffort({ job, effort }));
+              if (effort) void save(() => chooseEffort({ project, job, effort }));
             }}
           >
             {!now.effort && <option value={OWN}>The model&apos;s own</option>}
@@ -154,6 +223,21 @@ function OneJob({ job, title, about, inUse, offered }: (typeof JOBS)[number] & {
           </Select>
         )}
       </div>
+      {project && isOwn && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <p>Only for this project.</p>
+          <ActionButton
+            label={`Use the same as every project for ${inSentence(title)}`}
+            act={() => {
+              setPicked(undefined);
+              return save(() => follow({ project, job }));
+            }}
+            otherwise="That couldn't be changed. Try again."
+          >
+            Use the same as every project
+          </ActionButton>
+        </div>
+      )}
       {problem && (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {problem}
@@ -169,7 +253,7 @@ function Select(props: { label: string; job: string; value: string; isDisabled?:
     <label className="block min-w-0 text-sm font-medium">
       {label}
       <select
-        aria-label={`${label} for ${job.charAt(0).toLowerCase()}${job.slice(1)}`}
+        aria-label={`${label} for ${inSentence(job)}`}
         value={value}
         disabled={isDisabled}
         onChange={({ target }) => onChoose(target.value)}
@@ -179,4 +263,8 @@ function Select(props: { label: string; job: string; value: string; isDisabled?:
       </select>
     </label>
   );
+}
+
+function inSentence(title: string) {
+  return `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
 }

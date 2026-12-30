@@ -6,6 +6,7 @@ import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { action, internalQuery, query } from "./_generated/server";
 import { isRecord } from "./checks";
 import { fieldsIn } from "./bookContents";
@@ -15,9 +16,9 @@ import type { Pairs } from "./edits";
 import { inTime, logOn, partShown, partsShown, standingOn } from "./learnerModel";
 import { withoutMarkers } from "./markers";
 import { askForWhole } from "./model";
-import type { Problem, Which } from "./model";
-import { requireOwner } from "./owner";
-import schema, { problem } from "./schema";
+import type { Problem } from "./model";
+import { modelFor } from "./modelSettings";
+import schema, { problem, which } from "./schema";
 
 const { status, estimate, name, can, merged } = schema.tables.concepts.validator.fields;
 const { pairs } = merged.fields;
@@ -47,10 +48,9 @@ export const suggest = action({
   args: { concept, other },
   returns: v.union(v.object({ problem }), v.object({ pairs })),
   handler: async (ctx, args): Promise<{ problem: Problem } | { pairs: Pairs }> => {
-    const [own, others]: FunctionReturnType<typeof internal.mergeStep.compared> = await ctx.runQuery(internal.mergeStep.compared, args);
-    if (!own || !others) return { pairs: [] };
+    const asked: FunctionReturnType<typeof internal.mergeStep.compared> = await ctx.runQuery(internal.mergeStep.compared, args);
+    const { which, own, others } = asked;
     const text = pairsPrompt(own, others);
-    const which: Which = await ctx.runQuery(internal.modelSettings.forJob, { owner: await requireOwner(ctx), job: "concept_map" });
     const answer = await askForWhole("concept_map", which, { system: SYSTEM, text }, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const found = pairsIn(answer.reply, own.parts, others.parts);
@@ -61,13 +61,14 @@ export const suggest = action({
 const parts = v.array(v.object({ id: v.string(), text: v.string() }));
 const described = v.object({ name, can, parts });
 
-/** The two Concepts as the model is told of them. */
+/** The two Concepts as the model is told of them, and the model to ask. */
 export const compared = internalQuery({
   args: { concept, other },
-  returns: v.array(described),
+  returns: v.object({ which, own: described, others: described }),
   handler: async (ctx, args) => {
     const { concept, other } = await requireMerge(ctx, { ...args, pairs: [] });
-    return [concept, other].map(({ name, can, parts }) => ({ name, can, parts }));
+    const asDescribed = ({ name, can, parts }: Doc<"concepts">) => ({ name, can, parts });
+    return { which: await modelFor(ctx, concept, "concept_map"), own: asDescribed(concept), others: asDescribed(other) };
   },
 });
 

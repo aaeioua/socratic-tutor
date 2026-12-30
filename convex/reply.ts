@@ -210,7 +210,9 @@ export const tutorFor = internalQuery({
   returns: v.union(v.null(), asked),
   handler: async (ctx, attempt) => {
     const reply = await beingWritten(ctx, attempt);
-    return reply && { ...(await modelFor(ctx, reply.owner, "tutoring")), readsImages: await tutorReadsImages(ctx, reply.owner) };
+    if (!reply) return null;
+    const thread = sure(await ctx.db.get(reply.thread));
+    return { ...(await modelFor(ctx, thread, "tutoring")), readsImages: await tutorReadsImages(ctx, thread) };
   },
 });
 

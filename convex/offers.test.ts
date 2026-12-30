@@ -61,6 +61,14 @@ test("the tutor answers, and the app offers to add what isn't on the map; nothin
   expect(await names(app)).toEqual(["Normal subgroup"]);
 });
 
+test("the Concept is written by the Project's own model, if it has one", async () => {
+  const app = await learnerWithOffer();
+  await app.learner.action(api.modelSettings.chooseModel, { project: app.project, job: "concept_map", model: "claude-opus-5-6" });
+  await accept(app, concept());
+  expect(await offerOf(app)).toMatchObject({ state: "added" });
+  expect(app.requests.at(-1)!.model).toBe("claude-opus-5-6");
+});
+
 test("after a yes, one request adds the Concept with its Parts and links", async () => {
   const app = await learnerWithOffer();
 

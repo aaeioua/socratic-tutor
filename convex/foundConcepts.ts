@@ -224,7 +224,7 @@ export const finish = internalMutation({
     else {
       await ctx.db.patch(chapter, { conceptsFound: true });
       if (isAgain) await ctx.db.patch(job._id, { outcome: { added: ids.length, stayed: had - gone.size, went: gone.size } });
-      if (nearLimit) await pauseBook(ctx, nearLimit);
+      if (nearLimit) await pauseBook(ctx, job, nearLimit);
       await endJob(ctx, job);
     }
     return null;

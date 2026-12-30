@@ -22,7 +22,7 @@ const written = (...texts: string[]) => [texts.map((text, i) => `<photo n="${i +
 
 function reads(app: App, photos: ArrayBuffer[], answer: Step[]) {
   app.willAnswer(answer);
-  return app.learner.action(api.photos.read, { photos });
+  return app.learner.action(api.photos.read, { project: app.project, photos });
 }
 
 /** Has photos read that can be, and returns their IDs. */
@@ -114,7 +114,7 @@ test("a request that fails says why and until when, keeps nothing, and can be ma
 
 test("only a few photos are read, and nothing else, and only for the Learner", async () => {
   const app = await learnerInThread();
-  const read = (photos: ArrayBuffer[]) => app.learner.action(api.photos.read, { photos });
+  const read = (photos: ArrayBuffer[]) => app.learner.action(api.photos.read, { project: app.project, photos });
   const page = new TextEncoder().encode("<script>").buffer;
 
   await expect(read([photo(), photo(), photo(), photo()])).rejects.toMatchObject({ data: { code: "TOO_MANY_PHOTOS" } });
@@ -122,7 +122,7 @@ test("only a few photos are read, and nothing else, and only for the Learner", a
   await expect(read([new Uint8Array([0xff, 0xd8, 0xff, ...new Uint8Array(4_000_000)]).buffer])).rejects.toMatchObject({
     data: { code: "NOT_A_PHOTO" },
   });
-  await expect(app.t.action(api.photos.read, { photos: [photo()] })).rejects.toMatchObject({ data: { code: "NOT_SIGNED_IN" } });
+  await expect(app.t.action(api.photos.read, { project: app.project, photos: [photo()] })).rejects.toMatchObject({ data: { code: "NOT_SIGNED_IN" } });
   expect(app.requests).toEqual([]);
 });
 

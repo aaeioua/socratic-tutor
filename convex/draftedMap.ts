@@ -53,7 +53,7 @@ export const refuse = internalMutation({
   returns: v.null(),
   handler: async (ctx, { why, nearLimit, ...args }) => {
     const job = await requireDraft(ctx, args);
-    if (nearLimit) await pauseBook(ctx, nearLimit);
+    if (nearLimit) await pauseBook(ctx, job, nearLimit);
     await endJob(ctx, job, why);
     return null;
   },
@@ -129,7 +129,7 @@ export const finish = internalMutation({
     const known = await Promise.all([...new Set(matched.map(conceptNow))].map((one) => ctx.db.get(one)));
     const stayed = known.filter((one) => one && !one.deleted).length;
     await ctx.db.patch(job._id, { outcome: { added: ids.length, stayed, went: 0 } });
-    if (nearLimit) await pauseBook(ctx, nearLimit);
+    if (nearLimit) await pauseBook(ctx, job, nearLimit);
     await endJob(ctx, job);
     return null;
   },

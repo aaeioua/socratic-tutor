@@ -6,7 +6,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
 import { sure } from "./checks";
-import { askForJob, attempt, MAX_PAGES } from "./jobs";
+import { askForJob, attempt, MAX_PAGES, readingBy } from "./jobs";
 import { MOST_IMAGE_BYTES } from "./model";
 import { needsVision, PROMPT, SYSTEM, transcriptIn } from "./pageReading";
 
@@ -70,7 +70,7 @@ export const read = internalAction({
     const base64 = (await pictureOf(bytes, page, TO_READ)).toString("base64");
 
     const images = [{ type: "image/png" as const, base64 }];
-    const answer = await askForJob(ctx, attempt, stronger ? "careful_reading" : "reading", { system: SYSTEM, text: PROMPT, images });
+    const answer = await askForJob(ctx, attempt, readingBy(stronger), { system: SYSTEM, text: PROMPT, images });
     if ("problem" in answer) {
       // If the fault is with this page, it counts as read badly.
       const { problem, broken } = answer;

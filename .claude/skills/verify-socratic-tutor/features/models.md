@@ -33,5 +33,6 @@ Preconditions:
 
 ## Gotchas
 
+- A Project can have its own. That is in [Project settings](project-settings.md).
 - The scripted model lists three made-up models beside Claude's: `only-medium`, `no-levels` and `text-only`. It answers in the same way for each.
 - `up --model claude` shows the list that Claude Code really gives, also while signed out.

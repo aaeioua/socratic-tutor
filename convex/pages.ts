@@ -21,7 +21,7 @@ import {
   readFirst,
   readPagesAgain,
   requireAttempt,
-  whyPagesWait,
+  whyWaiting,
 } from "./jobs";
 import { isContentsList } from "./bookContents";
 import { sure } from "./checks";
@@ -248,7 +248,7 @@ export const reading = query({
     const choice = await latestJob(ctx, source, "choose_pages");
     return {
       progress: current.length > 0 ? { read: current.filter(isOver).length, of: current.length, isAgain } : null,
-      problem: (current.length > 0 && (await whyPagesWait(ctx))) || problemOf(choice),
+      problem: (await whyWaiting(ctx, "read_page", current)) ?? problemOf(choice),
       mayHaveErrors: marked.map(({ n, printed }) => ({ n, printed, again: rereadingOf(jobOf.get(n)) })),
     };
   },
@@ -373,8 +373,8 @@ export const save = internalMutation({
     const isSearched = old.length > 0 || (hadNoText && !(await isLeftOut(ctx, source, page, text)));
     if (isSearched) await savePassages(ctx, { owner, project, source, page }, text);
     await findQuotesAgain(ctx, { project, source }, page);
-    await pageAnswered(ctx);
-    if (nearLimit) await pausePages(ctx, nearLimit);
+    await pageAnswered(ctx, job);
+    if (nearLimit) await pausePages(ctx, job, nearLimit);
     await endJob(ctx, job);
     return null;
   },
@@ -395,8 +395,8 @@ export const misread = internalMutation({
   handler: async (ctx, { nearLimit, ...args }) => {
     const job = await requirePage(ctx, args);
     await endMisread(ctx, job);
-    await pageAnswered(ctx);
-    if (nearLimit) await pausePages(ctx, nearLimit);
+    await pageAnswered(ctx, job);
+    if (nearLimit) await pausePages(ctx, job, nearLimit);
     return null;
   },
 });

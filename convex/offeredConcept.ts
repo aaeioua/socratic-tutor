@@ -57,7 +57,7 @@ export const fail = internalMutation({
   returns: v.null(),
   handler: async (ctx, { problem, nearLimit, ...args }) => {
     const job = await requireAddition(ctx, args);
-    if (nearLimit) await pauseBook(ctx, nearLimit);
+    if (nearLimit) await pauseBook(ctx, job, nearLimit);
     await failJob(ctx, job, problem);
     return null;
   },
@@ -75,7 +75,7 @@ export const finish = internalMutation({
   returns: v.null(),
   handler: async (ctx, { addition, nearLimit, ...args }) => {
     const job = await requireAddition(ctx, args);
-    if (nearLimit) await pauseBook(ctx, nearLimit);
+    if (nearLimit) await pauseBook(ctx, job, nearLimit);
     const reply = await ctx.db.get(job.task.reply);
     if (reply?.offer) {
       const found = "matched" in addition
