@@ -142,14 +142,17 @@ async function listModels(res: http.ServerResponse) {
   res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(models));
 }
 
-/** A prompt that never comes. */
-const NOTHING: AsyncIterable<never> = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
-
 /** The models that Claude Code reports, each once. It knows them without using the network or asking one. */
 async function modelsOf(abortController: AbortController): Promise<OfferedModel[]> {
-  const claude = query({ prompt: NOTHING, options: { ...ALONE, abortController } });
+  // A prompt that never comes, and only ends.
+  const { promise: end, resolve: stop } = Promise.withResolvers<IteratorReturnResult<undefined>>();
+  const prompt: AsyncIterable<never> = { [Symbol.asyncIterator]: () => ({ next: () => end }) };
+  const claude = query({ prompt, options: { ...ALONE, abortController } });
   try {
     const reported = await claude.supportedModels();
+    // Claude Code still writes to its folder until it has ended.
+    stop({ done: true, value: undefined });
+    while (!(await claude.next()).done);
     // Its "default" is one of the others. The exact name stays the same when an update has "sonnet" mean a newer one.
     const levels = new Map(reported.map(({ resolvedModel, value, supportedEffortLevels = [] }) => [resolvedModel ?? value, supportedEffortLevels]));
     // It doesn't say which read images, but every Claude model does.
