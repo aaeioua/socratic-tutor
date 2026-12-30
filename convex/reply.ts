@@ -13,11 +13,12 @@ import { asSent, historyOf, lookupsOf, messageFor, sizeOf } from "./history";
 import { cancelRun, goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
 import { makeOffer } from "./missing";
-import type { Problem } from "./model";
+import type { Problem, Which } from "./model";
+import { modelFor, tutorReadsImages } from "./modelSettings";
 import { lookUp as find } from "./lookups";
 import { imagesOf } from "./photos";
 import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, missingIn, untilFind, visibleIn } from "./replyFormat";
-import schema, { lookupKind, pagePicture, problem } from "./schema";
+import schema, { effortLevel, lookupKind, pagePicture, problem, which } from "./schema";
 import { sleep } from "./sleep";
 import { judgementOf, judgeRequestFor, pagesGiven, recordTurn, saveApart, threadFor } from "./turn";
 import { goOnText, JUDGE_SYSTEM, SYSTEM } from "./tutorPrompt";
@@ -72,7 +73,8 @@ export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
     // Nothing in a cut-off reply counts, until the one that replaces it has judged the message.
     const counts = judges || status !== "cut_off";
     const judgement = counts ? judgementOf(message, sent) : undefined;
-    const judged = judgement && { ...judgement, model: writing?.model ?? "unknown" };
+    const { model, effort } = writing ?? {};
+    const judged = judgement && { ...judgement, model: model ?? "unknown", effort };
     if (counts) await recordTurn(ctx, message, { reply, judged, stopped: true });
     else await ctx.db.patch(reply._id, NO_LOOKUPS);
     // Without the question that it may have been about to ask, because that isn't open.
@@ -81,7 +83,8 @@ export async function stopReply(ctx: MutationCtx, reply: Doc<"messages">) {
       sent: kept,
       judged,
       status: "stopped",
-      model: writing?.model,
+      model,
+      effort,
       writing: undefined,
     });
   }
@@ -109,7 +112,7 @@ export const drop = internalMutation({
 });
 
 /** What there is of a reply so far: as the model wrote it, and as the Learner sees it. */
-type Written = { text: string; shown: string; citations: Citation[]; model?: string };
+type Written = { text: string; shown: string; citations: Citation[]; model?: string; effort?: Which["effort"] };
 const NOTHING: Written = { text: "", shown: "", citations: [] };
 // What a try that came to nothing had looked up goes with it. The next one looks for itself.
 const NO_LOOKUPS = { lookups: undefined, given: undefined, pagesOf: undefined };
@@ -131,7 +134,7 @@ export const write = internalAction({
     for (;;) {
       const end = await Promise.race([ending, sleep(SAVE_EVERY_MS)]);
       if (end === null) return null;
-      const { model, ...reply } = written;
+      const { model, effort, ...reply } = written;
       if (end) {
         await ctx.runMutation(internal.reply.finish, { ...attempt, ...reply, end });
         return null;
@@ -139,7 +142,7 @@ export const write = internalAction({
       if (reply.text === saved && Date.now() - savedAt < LOOK_EVERY_MS) continue;
       saved = reply.text;
       savedAt = Date.now();
-      if (!(await ctx.runMutation(internal.reply.save, { ...attempt, ...reply, model }))) {
+      if (!(await ctx.runMutation(internal.reply.save, { ...attempt, ...reply, model, effort }))) {
         stop.abort();
         return null;
       }
@@ -159,6 +162,10 @@ async function askTutor(
   signal: AbortSignal,
 ): Promise<Infer<typeof ending> | null> {
   const drawPages = pageDrawer(ctx);
+  // Once, so that a change while it writes holds from the next message, or from the next try if this one breaks off.
+  const tutor: Infer<typeof asked> | null = await ctx.runQuery(internal.reply.tutorFor, attempt);
+  if (!tutor) return null;
+  const { readsImages, ...which } = tutor;
   for (;;) {
     const thread: Infer<typeof soFar> | null = await ctx.runQuery(internal.reply.threadSoFar, attempt);
     if (!thread) return null;
@@ -169,6 +176,7 @@ async function askTutor(
     const drawn = await drawPages(messages.flatMap(({ pictures = [] }) => pictures), files);
     const withImages = await Promise.all(
       messages.map(async ({ pictures = [], photos = [], ...message }) => {
+        if (!readsImages) return message;
         const images = [...pictures.flatMap(drawn), ...(await imagesOf(ctx, photos))];
         return images.length > 0 ? { ...message, images } : message;
       }),
@@ -176,10 +184,10 @@ async function askTutor(
 
     let text = "";
     const { model } = await ask(
-      { job: "tutoring", system: SYSTEM, messages: withImages },
+      { job: "tutoring", ...which, system: SYSTEM, messages: withImages },
       (soFar, model) => {
         text = soFar;
-        onText({ text, ...read(lookupIn(text, lookedUp) ? "" : visibleIn(text)), model });
+        onText({ text, ...read(lookupIn(text, lookedUp) ? "" : visibleIn(text)), model, effort: which.effort });
       },
       signal,
     );
@@ -187,12 +195,24 @@ async function askTutor(
       onText(NOTHING);
       if (!(await ctx.runMutation(internal.reply.lookUp, { ...attempt, text }))) return null;
     } else if (visibleIn(text).trim() === "" || judgementIn(text)) {
-      return { model };
+      return { model, effort: which.effort };
     } else {
-      return { model, judged: await judgeApart(ctx, attempt, signal) };
+      return { model, effort: which.effort, judged: await judgeApart(ctx, attempt, which, signal) };
     }
   }
 }
+
+const asked = which.extend({ readsImages: v.boolean() });
+
+/** The model that writes this reply, and judges the message if the reply doesn't. */
+export const tutorFor = internalQuery({
+  args: attempt,
+  returns: v.union(v.null(), asked),
+  handler: async (ctx, attempt) => {
+    const reply = await beingWritten(ctx, attempt);
+    return reply && { ...(await modelFor(ctx, reply.owner, "tutoring")), readsImages: await tutorReadsImages(ctx, reply.owner) };
+  },
+});
 
 function tooLong(size: number): Problem {
   const [needed, most] = [Math.ceil(size / 1000) * 1000, MOST_TOKENS].map((n) => n.toLocaleString("en"));
@@ -227,13 +247,13 @@ export const lookUp = internalMutation({
 });
 
 /** Has a message judged by a request of its own, because the reply doesn't say how it was. */
-async function judgeApart(ctx: ActionCtx, attempt: Attempt, signal: AbortSignal) {
+async function judgeApart(ctx: ActionCtx, attempt: Attempt, which: Which, signal: AbortSignal) {
   const text: string | null = await ctx.runQuery(internal.reply.judgeRequest, attempt);
   if (text === null) return undefined;
-  const answer = await askForWhole("judging", { system: JUDGE_SYSTEM, text }, signal);
+  const answer = await askForWhole("judging", which, { system: JUDGE_SYSTEM, text }, signal);
   // Without an answer, the reply stands and the message counts for nothing.
   const judgement = "reply" in answer ? judgementIn(answer.reply) : undefined;
-  return judgement && "model" in answer ? { ...judgement, model: answer.model } : undefined;
+  return judgement && "model" in answer ? { ...judgement, model: answer.model, effort: which.effort } : undefined;
 }
 
 export const judgeRequest = internalQuery({
@@ -289,14 +309,14 @@ function lookedUpFor({ lookups = [] }: Doc<"messages">) {
 
 /** Returns whether to go on writing. */
 export const save = internalMutation({
-  args: { ...attempt.fields, text: v.string(), shown: v.string(), citations, model: v.optional(v.string()) },
+  args: { ...attempt.fields, text: v.string(), shown: v.string(), citations, model: v.optional(v.string()), effort: v.optional(effortLevel) },
   returns: v.boolean(),
-  handler: async (ctx, { text, shown, citations, model, ...attempt }) => {
+  handler: async (ctx, { text, shown, citations, model, effort, ...attempt }) => {
     const reply = await beingWritten(ctx, attempt);
     if (reply && text !== "" && (text !== reply.sent || reply.status !== "writing")) {
       await ctx.db.patch(reply._id, {
         sent: text,
-        writing: { ...sure(reply.writing), model },
+        writing: { ...sure(reply.writing), model, effort },
         // Until there is something to see, a cut-off reply stays as it is.
         ...(shown.trim() !== "" && { shown, citations, status: "writing" }),
       });
@@ -307,7 +327,7 @@ export const save = internalMutation({
 
 const ending = v.union(
   // How the message was judged is only there if the reply itself doesn't say so.
-  v.object({ model: v.string(), judged: schema.tables.messages.validator.fields.judged }),
+  which.extend({ judged: schema.tables.messages.validator.fields.judged }),
   v.object({ problem }),
   v.object({ brokeOff: v.literal(true) }),
 );
@@ -323,10 +343,10 @@ export const finish = internalMutation({
     else if (shown.trim() === "") {
       await giveUp(ctx, reply, { shown, citations }, { message: "The tutor's reply was empty." });
     } else {
-      const { model } = end;
+      const { model, effort } = end;
       const message = await messageFor(ctx, reply);
       const judgement = judgementOf(message, text);
-      const judged = judgement ? { ...judgement, model } : end.judged;
+      const judged = judgement ? { ...judgement, model, effort } : end.judged;
       await recordTurn(ctx, message, { reply, judged, asked: askedIn(text) });
       await ctx.db.patch(reply._id, {
         shown,
@@ -335,6 +355,7 @@ export const finish = internalMutation({
         judged,
         status: "complete",
         model,
+        effort,
         writing: undefined,
       });
       const missing = missingIn(text);

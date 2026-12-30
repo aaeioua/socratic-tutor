@@ -68,6 +68,7 @@ import type * as merges from "../merges.js";
 import type * as messages from "../messages.js";
 import type * as missing from "../missing.js";
 import type * as model from "../model.js";
+import type * as modelSettings from "../modelSettings.js";
 import type * as offerPrompt from "../offerPrompt.js";
 import type * as offeredConcept from "../offeredConcept.js";
 import type * as offers from "../offers.js";
@@ -188,6 +189,7 @@ declare const fullApi: ApiFromModules<{
   messages: typeof messages;
   missing: typeof missing;
   model: typeof model;
+  modelSettings: typeof modelSettings;
   offerPrompt: typeof offerPrompt;
   offeredConcept: typeof offeredConcept;
   offers: typeof offers;

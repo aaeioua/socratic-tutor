@@ -17,7 +17,7 @@ import { conceptsOf } from "./concepts";
 import { withoutMarkers } from "./markers";
 import { matchesOf } from "./merges";
 import { askForWhole } from "./model";
-import type { Problem } from "./model";
+import type { Problem, Which } from "./model";
 import { requireConcept, requireOwner } from "./owner";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
@@ -49,7 +49,8 @@ export const notTheSame = action({
   returns: v.union(v.object({ problem }), v.object({ concept: v.id("concepts") })),
   handler: async (ctx, args): Promise<{ problem: Problem } | { concept: Id<"concepts"> }> => {
     const asked: FunctionReturnType<typeof internal.unmatchStep.matched> = await ctx.runQuery(internal.unmatchStep.matched, args);
-    const answer = await askForWhole("concept_map", { system: SYSTEM, text: versionPrompt(asked) }, new AbortController().signal);
+    const which: Which = await ctx.runQuery(internal.modelSettings.forJob, { owner: await requireOwner(ctx), job: "concept_map" });
+    const answer = await askForWhole("concept_map", which, { system: SYSTEM, text: versionPrompt(asked) }, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const version = versionIn(answer.reply);
     if (!version) {

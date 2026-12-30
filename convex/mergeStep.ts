@@ -15,7 +15,8 @@ import type { Pairs } from "./edits";
 import { inTime, logOn, partShown, partsShown, standingOn } from "./learnerModel";
 import { withoutMarkers } from "./markers";
 import { askForWhole } from "./model";
-import type { Problem } from "./model";
+import type { Problem, Which } from "./model";
+import { requireOwner } from "./owner";
 import schema, { problem } from "./schema";
 
 const { status, estimate, name, can, merged } = schema.tables.concepts.validator.fields;
@@ -49,7 +50,8 @@ export const suggest = action({
     const [own, others]: FunctionReturnType<typeof internal.mergeStep.compared> = await ctx.runQuery(internal.mergeStep.compared, args);
     if (!own || !others) return { pairs: [] };
     const text = pairsPrompt(own, others);
-    const answer = await askForWhole("concept_map", { system: SYSTEM, text }, new AbortController().signal);
+    const which: Which = await ctx.runQuery(internal.modelSettings.forJob, { owner: await requireOwner(ctx), job: "concept_map" });
+    const answer = await askForWhole("concept_map", which, { system: SYSTEM, text }, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const found = pairsIn(answer.reply, own.parts, others.parts);
     return found ? { pairs: found } : { problem: { message: "The model's answer made no sense." } };

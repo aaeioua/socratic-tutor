@@ -1,5 +1,6 @@
 import { ENGINE } from "../../../server/engine";
 import { HowItsGoing } from "@/components/how-its-going";
+import { Models } from "@/components/models";
 import { OnYourPhone } from "@/components/on-your-phone";
 import { Page } from "@/components/page";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -9,11 +10,15 @@ export default function SettingsPage() {
   return (
     <Page title="Settings">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Tabs defaultValue="going" className="mx-auto w-full max-w-xl gap-8 px-6 py-10 max-md:px-4 max-md:py-6">
+        <Tabs defaultValue="models" className="mx-auto w-full max-w-xl gap-8 px-6 py-10 max-md:px-4 max-md:py-6">
           <TabsList>
+            <TabsTrigger value="models">Models</TabsTrigger>
             <TabsTrigger value="going">How it&apos;s going</TabsTrigger>
             <TabsTrigger value="phone">On your phone</TabsTrigger>
           </TabsList>
+          <TabsContent value="models">
+            <Models />
+          </TabsContent>
           <TabsContent value="going">
             <HowItsGoing />
           </TabsContent>

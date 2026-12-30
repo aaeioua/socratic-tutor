@@ -7,8 +7,8 @@ import { conceptsRequest, nextStretch, partsRequest, sectionsUpTo } from "./chap
 import { SYSTEM } from "./conceptPrompt";
 import { sure } from "./checks";
 import { outlineOf, pagesOf } from "./findChapters";
-import { askForJob, attempt } from "./jobs";
-import type { NoReply, Problem } from "./model";
+import { askWith, attempt } from "./jobs";
+import type { NoReply, Problem, Which } from "./model";
 
 /**
  * Finds the Concepts of a job's Chapter with one request, and the Parts of the
@@ -37,13 +37,15 @@ export const run = internalAction({
     const sections = sectionsUpTo(chapter, book, outline, whole);
     const left = whole.filter(({ n }) => n >= (work.fromPage ?? 0));
     const { pages, next } = nextStretch(left, sections);
+    // Once, so that its Concepts and their Parts come from the same one.
+    const which: Which = await ctx.runQuery(internal.jobs.modelOf, { ...attempt, for: "concept_map" });
     const isStretch = pages.length < whole.length;
     const request = conceptsRequest({ chapter, sections, pages, isStretch, map, waiting });
     // One from before an update of the app may no longer make sense.
     const isKept = work.firstReply && request.read(work.firstReply);
     const first = isKept
       ? { reply: sure(work.firstReply), nearLimit: undefined }
-      : await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: request.text });
+      : await askWith(ctx, attempt, "concept_map", which, { system: SYSTEM, text: request.text });
     if ("problem" in first) return await putOff(first);
     const found = request.read(first.reply);
     if (!found) return await makesNoSense("list of concepts", first);
@@ -53,7 +55,7 @@ export const run = internalAction({
     if (found.concepts.length > 0) {
       await ctx.runMutation(internal.foundConcepts.keepFirstReply, { ...attempt, firstReply: first.reply });
       const split = partsRequest(found.concepts);
-      const second = await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: split.text });
+      const second = await askWith(ctx, attempt, "concept_map", which, { system: SYSTEM, text: split.text });
       if ("problem" in second) return await putOff(second);
       const lists = split.read(second.reply);
       if (!lists) return await makesNoSense("list of parts", second);

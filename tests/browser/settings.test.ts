@@ -123,6 +123,7 @@ test("Settings shows how tutoring is going, over every Project", async () => {
   /** The figure under "Questions ended with Just tell me". Other tests may have added to it. */
   const told = async () => {
     await press("link", "Settings");
+    await press("tab", "How it's going");
     await waitForText(page, "Results withdrawn");
     const [, count, of] = /“Just tell me”\s+(?:(\d+) of (\d+)|Nothing to count yet)/.exec(await page.$eval("main", (main) => main.innerText))!;
     return [Number(count ?? 0), Number(of ?? 0)] as const;
@@ -138,5 +139,43 @@ test("Settings shows how tutoring is going, over every Project", async () => {
   await waitForText(page, "Not counted: ");
 
   expect(await told()).toEqual([count + 1, of + 1]);
-  expect(await page.$$eval("button[role='tab']", (tabs) => tabs.map(({ innerText }) => innerText))).toEqual(["How it's going", "On your phone"]);
+  expect(await page.$$eval("button[role='tab']", (tabs) => tabs.map(({ innerText }) => innerText))).toEqual(["Models", "How it's going", "On your phone"]);
+});
+
+test("Settings opens with each job's model and effort, which can be changed, and fits a phone", async () => {
+  /** What each of the boxes shows, by its name. */
+  const chosen = () =>
+    page.$$eval("main select", (all) => {
+      const shown: Record<string, string> = {};
+      for (const one of all) shown[one.getAttribute("aria-label")!] = one.selectedOptions[0]!.text;
+      return shown;
+    });
+  const pick = async (name: string, value: string) => {
+    const box = await page.locator(`::-p-aria([role='combobox'][name='${name}'])`).waitHandle();
+    await box.select(value);
+  };
+  const atStart = {
+    "Model for tutoring": "Sonnet 5.6",
+    "Effort for tutoring": "Low",
+    "Model for building the concept map": "Sonnet 5.6",
+    "Effort for building the concept map": "Low",
+    "Model for reading pages": "Haiku 5.5",
+    "Effort for reading pages": "High",
+  };
+  await page.setViewport({ width: 390, height: 844 });
+  await page.goto(`${APP_URL}/settings`);
+  await expect.poll(chosen).toEqual(atStart);
+  const wide = await page.$$eval("main, main *", (all) => all.filter((one) => one.clientWidth > 0 && one.scrollWidth > one.clientWidth + 1).length);
+  expect(wide).toBe(0);
+
+  // Of the three, no other test goes by this one.
+  await pick("Effort for building the concept map", "max");
+  await pick("Model for building the concept map", "only-medium");
+  await expect.poll(chosen).toMatchObject({ "Model for building the concept map": "only-medium", "Effort for building the concept map": "The model's own" });
+  await page.reload();
+  await expect.poll(chosen).toMatchObject({ "Model for building the concept map": "only-medium", "Effort for building the concept map": "The model's own" });
+  await pick("Model for building the concept map", "claude-sonnet-5-6");
+  await expect.poll(chosen).toEqual(atStart);
+  await page.reload();
+  await expect.poll(chosen).toEqual(atStart);
 });

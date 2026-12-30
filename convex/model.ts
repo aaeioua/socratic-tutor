@@ -1,16 +1,18 @@
 import type { Infer } from "convex/values";
 import { sure } from "./checks";
-import type { access, problem } from "./schema";
+import type { access, offeredModel, problem, which } from "./schema";
 
 /**
  * The one way the app asks a model for anything. Nothing outside this file and
  * the address it calls knows which provider answers.
  */
 
-export type ModelRequest = {
-  // Which model does a job, and how, is decided behind the address.
+export type Which = Infer<typeof which>;
+
+export type ModelRequest = Which & {
+  // modelSettings.ts says which model does a job, and how.
   // "concept_map" covers all that builds the Concept Map, from finding the Chapters on.
-  // "reading" is for pictures of pages, and "careful_reading" for those that the Learner has read by a stronger model.
+  // "reading" is for pictures of pages, and "careful_reading" for those that the Learner has read by the model for tutoring.
   // "photos" is for reading those of the Learner's handwriting. With "tutoring", they go with their messages.
   // "judging" is for a message whose reply doesn't say how it was judged.
   job: "tutoring" | "judging" | "concept_map" | "reading" | "careful_reading" | "photos";
@@ -39,6 +41,9 @@ export type Problem = Infer<typeof problem>;
 
 /** What the address answers when it is asked for nothing else. */
 export type Access = Infer<typeof access>;
+
+/** What it answers a list of at "/models". */
+export type OfferedModel = Infer<typeof offeredModel>;
 
 /** What the address sends back, one JSON object a line. The last says how it ended. */
 export type ModelEvent =
@@ -136,6 +141,7 @@ export type WholeRequest = { system: string; text: string; images?: Image[] };
 /** Asks for a reply that is only of use when it is whole. */
 export async function askForWhole(
   job: Exclude<ModelRequest["job"], "tutoring">,
+  which: Which,
   request: WholeRequest,
   signal: AbortSignal,
 ): Promise<WholeReply | NoReply> {
@@ -143,7 +149,7 @@ export async function askForWhole(
   let reply = "";
   try {
     const end = await ask(
-      { job, system, messages: [{ role: "learner", ...message }] },
+      { job, ...which, system, messages: [{ role: "learner", ...message }] },
       (soFar) => {
         reply = soFar;
       },
@@ -166,8 +172,15 @@ export async function currentAccess() {
   return (await response.json()) as Access;
 }
 
-async function call(init: RequestInit) {
-  const response = await fetch(sure(process.env.MODEL_URL), {
+/** The models that the Learner can choose from. This asks no model either. */
+export async function offeredModels() {
+  const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) }, "/models");
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
+  return (await response.json()) as OfferedModel[];
+}
+
+async function call(init: RequestInit, path = "") {
+  const response = await fetch(`${sure(process.env.MODEL_URL)}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${process.env.MODEL_SECRET}` },
   });

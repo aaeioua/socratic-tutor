@@ -104,7 +104,7 @@ For something that is added from a Thread, it writes a Concept of that name afte
 
 For "Not the same", it writes a Concept named after the first matched page, after three seconds.
 
-For a picture of a page, it gives the same short text after two seconds, and refuses one that is wider than it is high, such as the second page of `formulas`. The stronger model reads that one too, and says so in its text.
+For a picture of a page, it gives the same short text after two seconds, and refuses one that is wider than it is high, such as the second page of `formulas`. The model for tutoring reads that one too, and calls itself the stronger model in its text.
 
 In an upright photo of the Learner's work, it reads the same two lines after a second, the second with a gap.
 

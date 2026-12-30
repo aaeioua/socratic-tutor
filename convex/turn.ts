@@ -20,6 +20,7 @@ import { newInstructions } from "./instructions";
 import { asOf, askedOn, misjudgedIn, logEnding, logOn, logResult, ownerOf, partsCorrected, resultOf, standingOn, takeBack, withdraw } from "./learnerModel";
 import type { Entry } from "./learnerModel";
 import { mergesIn } from "./merges";
+import type { Which } from "./model";
 import { bestText } from "./pageReading";
 import { pageOf } from "./pages";
 import { placeNamer } from "./placeNames";
@@ -391,7 +392,7 @@ export async function recordTurn(
   message: Doc<"messages">,
   { reply, judged, ...turn }: {
     reply: Doc<"messages">;
-    judged?: Judgement & { model: string };
+    judged?: Judgement & Which;
     asked?: Asked;
     stopped?: boolean;
   },
@@ -441,7 +442,7 @@ export async function recordTurn(
   }
   // The answer came before the reply to it was begun, which a correction may have come after.
   const at = reply._creationTime;
-  if (result) await logResult(ctx, concept, at, { ...result, model: sure(judged).model, message: reply._id });
+  if (result) await logResult(ctx, concept, at, { ...result, model: sure(judged).model, effort: sure(judged).effort, message: reply._id });
   // After its result, so that the next result on the Part is that of another question.
   if (ending) await logEnding(ctx, concept, at, { ...ending, message: reply._id });
   // A merge may have been undone while the reply was written.

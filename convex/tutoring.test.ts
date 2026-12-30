@@ -90,6 +90,7 @@ test("a result can be read without its Thread", async () => {
       justTaught: false,
       helped: true,
       model: "claude-exact-1",
+      effort: "low",
       message: (await app.read()).at(-1)!._id,
       // The reply that first asked it.
       questionId: (await app.read())[1]!._id,

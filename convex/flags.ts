@@ -17,7 +17,7 @@ const LOOKED_AT_ONCE = 100;
 // Convex allows 16 MiB, and the message of each is read too.
 const BYTES_AT_ONCE = 4 * 1024 * 1024;
 
-const { reasons, model, reply, turnsBefore, request } = schema.tables.flaggedReplies.validator.fields;
+const { reasons, model, effort, reply, turnsBefore, request } = schema.tables.flaggedReplies.validator.fields;
 
 /** Keeps a reply with what led to it. If it judged the Learner wrongly, also asks the tutor to check again. */
 export const flag = mutation({
@@ -58,7 +58,7 @@ export const flag = mutation({
 /** All that is kept of a flagged reply, for a file that a checking case can be made from. It may quote the book. */
 export const exported = query({
   args: { reply: v.id("messages") },
-  returns: v.object({ flaggedAt: v.number(), repliedAt: v.number(), reasons, model, turnsBefore, reply, request }),
+  returns: v.object({ flaggedAt: v.number(), repliedAt: v.number(), reasons, model, effort, turnsBefore, reply, request }),
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     // The reply itself may be gone, because an edit replaced it.
@@ -68,8 +68,8 @@ export const exported = query({
       throw new ConvexError({ code: "NOT_FLAGGED", message: "This reply hasn't been reported." });
     }
     const { repliedAt = (await requireMessage(ctx, owner, args.reply))._creationTime } = record;
-    const { _creationTime: flaggedAt, reasons, model, turnsBefore, reply, request } = record;
-    return { flaggedAt, repliedAt, reasons, model, turnsBefore, reply, request };
+    const { _creationTime: flaggedAt, reasons, model, effort, turnsBefore, reply, request } = record;
+    return { flaggedAt, repliedAt, reasons, model, effort, turnsBefore, reply, request };
   },
 });
 
@@ -128,13 +128,14 @@ function recordOf(ctx: QueryCtx, message: Id<"messages">) {
 /** The reply, with what the model was sent for it. */
 async function copyOf(ctx: QueryCtx, reply: Doc<"messages">) {
   const history = await historyOf(ctx, reply.thread, reply);
-  const { shown, sent, judged, citations, model } = reply;
+  const { shown, sent, judged, citations, model, effort } = reply;
   // The photos are the Learner's, and may be gone before this is. Only their text is judged. The pictures of pages can be drawn again.
   const messages = [...asSent(history), ...lookupsOf(reply)].map(({ photos, ...message }) => ({ ...message, ...(photos && { photos: photos.length }) }));
   return {
     message: reply._id,
     repliedAt: reply._creationTime,
     model,
+    effort,
     reply: { shown, sent, judged, citations },
     turnsBefore: history.messages.map(({ role, shown, judged }) => ({ role, shown, judged })),
     request: { system: SYSTEM, messages },

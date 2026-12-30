@@ -328,7 +328,7 @@ export const toRead = internalQuery({
     page: v.number(),
     lines: v.array(v.string()),
     around: v.array(v.string()),
-    // Whether the Learner wants the stronger model.
+    // Whether the Learner wants the model for tutoring.
     stronger: v.boolean(),
   }),
   handler: async (ctx, args) => {

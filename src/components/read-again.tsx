@@ -12,20 +12,27 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { counted } from "@/lib/counted";
 import { messageOf } from "@/lib/message-of";
+import { modelName } from "@/lib/model-name";
 
 /** How a page's reading stands that the Learner may ask for, or has. */
 export type Again = FunctionReturnType<typeof api.pages.again>;
 
-const MODELS = {
-  Haiku: { about: "The model that usually reads pages.", stronger: false },
-  Sonnet: { about: "Stronger, and uses more of your Claude allowance.", stronger: true },
-};
-const NAMES = ["Haiku", "Sonnet"] as const;
+/** The models that can read a page again: the one that is set for pages, and the one for tutoring if it is another and reads images. */
+function useReaders() {
+  const inUse = useQuery(api.modelSettings.get);
+  if (!inUse) return undefined;
+  const { reading, tutoring } = inUse;
+  const usual = { name: modelName(reading.model), about: "The model that is set for reading pages.", stronger: false };
+  if (!tutoring.readsImages || tutoring.model === reading.model) return [usual];
+  const other = { name: modelName(tutoring.model), about: "The model that is set for tutoring.", stronger: true };
+  return [usual, other];
+}
 
 /** Has one page read again, by the model that the Learner picks. On a phone, it can be only a sign. */
 export function ReadPageAgain(props: { source: Id<"sources">; n: number; printed?: string; isSmall?: boolean }) {
   const { source, n, printed, isSmall = false } = props;
   const readAgain = useMutation(api.pages.readAgain);
+  const readers = useReaders();
   const [problem, setProblem] = useState<string>();
   const label = printed === undefined ? "Read it again" : `Read p. ${printed} again`;
 
@@ -53,10 +60,10 @@ export function ReadPageAgain(props: { source: Id<"sources">; n: number; printed
           )}
         </DropdownMenuTrigger>
         <DropdownMenuContent align={printed === undefined ? "end" : "start"} className="max-w-72">
-          {NAMES.map((name) => (
-            <DropdownMenuItem key={name} onSelect={() => void read(MODELS[name].stronger)}>
+          {readers?.map(({ name, about, stronger }) => (
+            <DropdownMenuItem key={name} onSelect={() => void read(stronger)}>
               <span className="block font-medium">With {name}</span>
-              <span className="block text-muted-foreground">{MODELS[name].about}</span>
+              <span className="block text-muted-foreground">{about}</span>
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
@@ -75,7 +82,9 @@ export function ReadChapterAgain(props: { _id: Id<"chapters">; title: string; is
   const { _id: chapter, title, isOpen, onClose, onCloseAutoFocus } = props;
   const asked = useQuery(api.chapters.toReadAgain, isOpen ? { chapter } : "skip");
   const readAgain = useMutation(api.chapters.readAgain);
-  const [model, setModel] = useState<keyof typeof MODELS>("Haiku");
+  const readers = useReaders();
+  const [wantsStronger, setWantsStronger] = useState(false);
+  const chosen = readers?.find(({ stronger }) => stronger === wantsStronger) ?? readers?.[0];
   return (
     <AskDialog
       isOpen={isOpen}
@@ -83,13 +92,22 @@ export function ReadChapterAgain(props: { _id: Id<"chapters">; title: string; is
       onCloseAutoFocus={onCloseAutoFocus}
       title={`Read “${title}” again?`}
       confirm="Read again"
-      isReady={asked !== undefined && asked.pages > 0}
-      act={() => readAgain({ chapter, stronger: MODELS[model].stronger })}
+      isReady={asked !== undefined && asked.pages > 0 && chosen !== undefined}
+      act={() => readAgain({ chapter, stronger: chosen?.stronger ?? false })}
       options={
-        asked?.pages !== 0 && (
+        asked?.pages !== 0 && readers && chosen && (
           <div className="mt-4 space-y-2">
-            <Choice name="Which model" options={NAMES.map((name) => [name, name])} chosen={model} onChoose={setModel} />
-            <p className="text-sm text-muted-foreground">{MODELS[model].about}</p>
+            {readers.length > 1 ? (
+              <Choice
+                name="Which model"
+                options={readers.map(({ name }) => [name, name])}
+                chosen={chosen.name}
+                onChoose={(name) => setWantsStronger(readers.some((one) => one.name === name && one.stronger))}
+              />
+            ) : (
+              <p>With {chosen.name}</p>
+            )}
+            <p className="text-sm text-muted-foreground">{chosen.about}</p>
           </div>
         )
       }

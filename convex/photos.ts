@@ -12,6 +12,7 @@ import { action, internalMutation, mutation } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { sure } from "./checks";
 import { askForWhole, MOST_IMAGE_BYTES } from "./model";
+import type { Which } from "./model";
 import { requireOwner } from "./owner";
 import { MAX_PHOTOS, promptFor, SYSTEM, textsIn } from "./photoReading";
 import { problem } from "./schema";
@@ -21,7 +22,7 @@ const KEPT_MS = 24 * 60 * 60_000;
 
 const readPhoto = v.object({ photo: v.id("unsentPhotos"), text: v.string() });
 
-/** Has the tutoring model read a message's photos, which the page has made smaller. The tutor hears nothing of it. */
+/** Has a model read a message's photos, which the page has made smaller. The tutor hears nothing of it. */
 export const read = action({
   args: { photos: v.array(v.bytes()) },
   returns: v.union(
@@ -36,7 +37,8 @@ export const read = action({
       throw new ConvexError({ code: "NOT_A_PHOTO", message: "This isn't a photo that can be read. Add another one." });
     }
     const request = { system: SYSTEM, text: promptFor(photos.length), images: photos.map(asImage) };
-    const answer = await askForWhole("photos", request, new AbortController().signal);
+    const which: Which = await ctx.runQuery(internal.modelSettings.forJob, { owner, job: "photos" });
+    const answer = await askForWhole("photos", which, request, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const texts = textsIn(answer.reply, photos.length);
     if (!texts) return { problem: { message: "Claude didn't read the photos as it was asked to." } };

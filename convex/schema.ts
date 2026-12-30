@@ -28,6 +28,18 @@ export const access = v.union(
   v.null(),
 );
 
+/** How much a model thinks before it answers. */
+export const effortLevel = v.union(v.literal("low"), v.literal("medium"), v.literal("high"), v.literal("xhigh"), v.literal("max"));
+
+/** A model by the name that its provider knows, and how much effort it puts in. Without one, it goes by its own default. */
+export const which = v.object({ model: v.string(), effort: v.optional(effortLevel) });
+
+/** A model that can be chosen, with the levels of effort that it has. It may have none. */
+export const offeredModel = v.object({ model: v.string(), levels: v.array(effortLevel), readsImages: v.boolean() });
+
+/** The one that the Learner chose for a job, as it was reported then. Without an effort, it goes by its own default. */
+export const chosenModel = offeredModel.extend({ effort: v.optional(effortLevel) });
+
 /** The Learner's Instructions for every Project and for one. Each is empty if there are none. */
 export const instructions = v.object({ everyProject: v.string(), project: v.string() });
 
@@ -211,6 +223,8 @@ const judged = v.object({
   misjudgedAnswer: v.optional(v.string()),
   // The exact model that judged it.
   model: v.string(),
+  // Not there if that was the model's own default, nor on one from before the app kept it.
+  effort: v.optional(effortLevel),
 });
 
 const citation = v.object({
@@ -294,6 +308,10 @@ export default defineSchema({
     backupFailedAt: v.optional(v.number()),
     // The Learner's Instructions for every Project.
     instructions: v.optional(v.string()),
+    // The models of the jobs for which the Learner chose one, or its effort. modelSettings.ts has the others.
+    models: v.optional(
+      v.object({ tutoring: v.optional(chosenModel), concept_map: v.optional(chosenModel), reading: v.optional(chosenModel) }),
+    ),
     // Those that the Learner changed for every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
@@ -427,6 +445,8 @@ export default defineSchema({
     // What the Learner said is wrong with this reply. The record of it is in flaggedReplies.
     flagged: v.optional(v.array(flagReason)),
     model: v.optional(v.string()),
+    // How much effort that model was asked for, kept as in `judged`.
+    effort: v.optional(effortLevel),
     status: v.union(
       v.literal("waiting"),
       v.literal("writing"),
@@ -443,8 +463,9 @@ export default defineSchema({
         attempt: v.number(),
         // The action writing it. Its state shows whether a restart cut it short.
         run: v.id("_scheduled_functions"),
-        // The exact model, once it has begun.
+        // The exact model, once it has begun, and its effort.
         model: v.optional(v.string()),
+        effort: v.optional(effortLevel),
       }),
     ),
     // One for each "(p. N)" in what is shown, in the same order.
@@ -505,8 +526,9 @@ export default defineSchema({
         // How the answer was judged.
         kind,
         outcome,
-        // The exact model that judged it.
+        // The exact model that judged it, and its effort, kept as in a message's `judged`. Another effort isn't another judge.
         model: v.string(),
+        effort: v.optional(effortLevel),
         // Those that were in force when the answer was given. Without any, the app's starting ones were.
         values: v.optional(values),
         // The reply that judged it.
@@ -795,7 +817,7 @@ export default defineSchema({
         chapter: v.optional(v.id("chapters")),
         // When the Learner had it read again. The pages of one press have the same time.
         againAt: v.optional(v.number()),
-        // By the stronger model.
+        // By the model for tutoring.
         stronger: v.optional(v.literal(true)),
       }),
     ),
@@ -857,6 +879,7 @@ export default defineSchema({
     reasons: v.array(flagReason),
     // The exact model. Not on a reply that was stopped before the app kept it.
     model: v.optional(v.string()),
+    effort: v.optional(effortLevel),
     // As the Learner saw it, and as the model wrote it.
     reply: v.object({
       shown: v.string(),

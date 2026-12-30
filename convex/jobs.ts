@@ -4,11 +4,12 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { sure } from "./checks";
 import { askForWhole } from "./model";
-import type { NoReply, Problem, WholeRequest } from "./model";
+import type { NoReply, Problem, Which, WholeRequest } from "./model";
+import { modelFor } from "./modelSettings";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
-import schema from "./schema";
+import schema, { which } from "./schema";
 import { sleep } from "./sleep";
 
 /**
@@ -324,15 +325,31 @@ export const goesOn = internalQuery({
   },
 });
 
-/** Asks a model for a job, and breaks the request off once this try is over, because each costs the Learner something. */
-export async function askForJob(
+const modelJob = v.union(v.literal("concept_map"), v.literal("reading"), v.literal("careful_reading"));
+
+/** The model that this try is to ask. */
+export const modelOf = internalQuery({
+  args: { ...attempt.fields, for: modelJob },
+  returns: which,
+  handler: async (ctx, { for: job, ...args }) => await modelFor(ctx, (await requireRunning(ctx, args)).owner, job),
+});
+
+/** Asks a model for a job that takes one request. */
+export async function askForJob(ctx: ActionCtx, attempt: Attempt, job: Infer<typeof modelJob>, request: WholeRequest) {
+  const which: Which = await ctx.runQuery(internal.jobs.modelOf, { ...attempt, for: job });
+  return await askWith(ctx, attempt, job, which, request);
+}
+
+/** Asks this model for a job, and breaks the request off once this try is over, because each costs the Learner something. */
+export async function askWith(
   ctx: ActionCtx,
   attempt: Attempt,
-  job: "concept_map" | "reading" | "careful_reading",
+  job: Infer<typeof modelJob>,
+  which: Which,
   request: WholeRequest,
 ) {
   const stop = new AbortController();
-  const answer = askForWhole(job, request, stop.signal);
+  const answer = askForWhole(job, which, request, stop.signal);
   for (;;) {
     const end = await Promise.race([answer, sleep(LOOK_EVERY_MS)]);
     if (end) return end;

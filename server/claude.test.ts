@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import type { Access } from "../convex/model";
+import type { Access, OfferedModel } from "../convex/model";
 
 // Claude Code itself answers here, about a sign-in that is made up. It doesn't use the network.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "socratic-tutor-test-"));
@@ -75,4 +75,17 @@ test("a sign-in that has ended is the same as none", async () => {
 test("a sign-in without a date needs nothing", async () => {
   signIn();
   expect(await access()).toBeNull();
+});
+
+test("the models are listed once each with their levels, without a sign-in, and the app's own are among them", async () => {
+  fs.rmSync(path.join(home, ".claude"), { recursive: true, force: true });
+  const { port } = server.address() as AddressInfo;
+  const response = await fetch(`http://localhost:${port}/models`, { headers: { Authorization: "Bearer secret" } });
+  const models = (await response.json()) as OfferedModel[];
+  const names = models.map(({ model }) => model);
+  expect(new Set(names).size).toBe(names.length);
+  expect(names).toEqual(expect.arrayContaining(["claude-sonnet-5-6", "claude-haiku-5-5"]));
+  for (const { levels } of models.filter(({ model }) => /sonnet|haiku/.test(model))) {
+    expect(levels).toEqual(expect.arrayContaining(["low", "high"]));
+  }
 });

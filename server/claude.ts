@@ -6,19 +6,8 @@ import fs from "node:fs";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { fieldsOf } from "../convex/checks.ts";
-import type { Access, ModelEvent, ModelMessage, ModelRequest, Problem } from "../convex/model.ts";
+import type { Access, ModelEvent, ModelMessage, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
 import { ENGINE } from "./engine.ts";
-
-const JOBS = {
-  tutoring: { model: "claude-sonnet-5-6", effort: "low" },
-  judging: { model: "claude-sonnet-5-6", effort: "low" },
-  concept_map: { model: "claude-sonnet-5-6", effort: "low" },
-  // The same model as for tutoring. With less, it put a mistake right and marked fewer of the signs it wasn't sure of.
-  photos: { model: "claude-sonnet-5-6", effort: "high" },
-  // With less, it got a table wrong and wrote remarks of its own into the page.
-  reading: { model: "claude-haiku-5-5", effort: "high" },
-  careful_reading: { model: "claude-sonnet-5-6", effort: "high" },
-} satisfies Record<ModelRequest["job"], Pick<Options, "model" | "effort">>;
 
 // Claude Code reads the folder it runs in, so it gets an empty one.
 const EMPTY_FOLDER = "/tmp/empty";
@@ -45,6 +34,16 @@ const ENVIRONMENT = {
   CLAUDE_CODE_MAX_RETRIES: "2",
 };
 
+/** Without tools, settings or anything that it would keep. */
+const ALONE = {
+  tools: [],
+  settingSources: [],
+  strictMcpConfig: true,
+  persistSession: false,
+  cwd: EMPTY_FOLDER,
+  env: ENVIRONMENT,
+} satisfies Options;
+
 const SIGN_IN_COMMAND = `${ENGINE} compose exec app claude-login`;
 
 const SIGNED_OUT: Problem = {
@@ -67,12 +66,17 @@ export function openModelAddress(port: number, secret: string) {
       res.writeHead(401).end();
       return;
     }
-    (req.method === "POST" ? answer(req, res) : checkSignIn(res)).catch((error: unknown) => {
+    respond(req, res).catch((error: unknown) => {
       console.error("[claude] failed:", error);
       res.destroy();
     });
   });
   return server.listen(port);
+}
+
+function respond(req: http.IncomingMessage, res: http.ServerResponse) {
+  if (req.method === "POST") return answer(req, res);
+  return req.url === "/models" ? listModels(res) : checkSignIn(res);
 }
 
 async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -85,9 +89,8 @@ async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200, { "Content-Type": "application/x-ndjson" });
   const send = (event: ModelEvent) => res.write(`${JSON.stringify(event)}\n`);
   try {
-    const { job, system, messages } = request;
-    const isThread = job === "tutoring";
-    send(await askClaude({ ...JOBS[job], system, messages, isThread }, gone, send));
+    const { job, ...asked } = request;
+    send(await askClaude({ ...asked, isThread: job === "tutoring" }, gone, send));
   } catch (error) {
     if (gone.signal.aborted) return;
     console.error("[claude] failed:", error);
@@ -107,11 +110,19 @@ async function checkSignIn(res: http.ServerResponse) {
   res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(access));
 }
 
+/** Where Claude Code is, unless this install was built without it. */
+function claudeCode() {
+  try {
+    return import.meta.resolve(`@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Asks Claude Code, which answers from what it has saved, without using the network. */
 async function signInStatus() {
-  const claude = import.meta.resolve(
-    `@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`,
-  );
+  const claude = claudeCode();
+  if (!claude) throw new Error("Claude Code isn't part of this install.");
   const env = { ...ENVIRONMENT, NODE_ENV: "production" as const };
   const options = { cwd: EMPTY_FOLDER, env, timeout: 10_000 };
   const answer = await new Promise<string>((resolve, reject) => {
@@ -124,9 +135,31 @@ async function signInStatus() {
   return fieldsOf(JSON.parse(answer));
 }
 
-type ClaudeRequest = Pick<ModelRequest, "system" | "messages"> & {
-  model: string;
-  effort: Options["effort"];
+async function listModels(res: http.ServerResponse) {
+  const gone = new AbortController();
+  res.on("close", () => gone.abort());
+  const models = claudeCode() ? await modelsOf(gone) : [];
+  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(models));
+}
+
+/** A prompt that never comes. */
+const NOTHING: AsyncIterable<never> = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
+
+/** The models that Claude Code reports, each once. It knows them without using the network or asking one. */
+async function modelsOf(abortController: AbortController): Promise<OfferedModel[]> {
+  const claude = query({ prompt: NOTHING, options: { ...ALONE, abortController } });
+  try {
+    const reported = await claude.supportedModels();
+    // Its "default" is one of the others. The exact name stays the same when an update has "sonnet" mean a newer one.
+    const levels = new Map(reported.map(({ resolvedModel, value, supportedEffortLevels = [] }) => [resolvedModel ?? value, supportedEffortLevels]));
+    // It doesn't say which read images, but every Claude model does.
+    return [...levels].map(([model, levels]) => ({ model, levels, readsImages: true }));
+  } finally {
+    claude.close();
+  }
+}
+
+type ClaudeRequest = Omit<ModelRequest, "job"> & {
   // The messages are turns of one Thread.
   isThread: boolean;
 };
@@ -142,15 +175,10 @@ export async function askClaude(
     options: {
       ...which,
       systemPrompt: isThread ? `${system}\n\n${THREAD_FORMAT}` : system,
-      tools: [],
-      settingSources: [],
-      strictMcpConfig: true,
+      ...ALONE,
       verbatimPrompts: true,
       includePartialMessages: true,
       maxTurns: 1,
-      persistSession: false,
-      cwd: EMPTY_FOLDER,
-      env: ENVIRONMENT,
       abortController,
     },
   });

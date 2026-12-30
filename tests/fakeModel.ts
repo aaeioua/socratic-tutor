@@ -2,7 +2,7 @@
 // the same form. It isn't in the app's image, so an install can't choose it.
 import fs from "node:fs";
 import http from "node:http";
-import type { Access, ModelEvent, ModelRequest, Problem } from "../convex/model.ts";
+import type { Access, ModelEvent, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
 
 /**
  * Text to write, a wait in milliseconds, or starting the text over. Or how it
@@ -19,6 +19,16 @@ export type Step =
   | { refuse: true };
 
 export const FAKE_MODEL = "fake-1";
+
+/** The models that can be chosen: those that the app starts with, and some that lack a level or can't read images. */
+export const OFFERED: OfferedModel[] = [
+  { model: "claude-opus-5-6", levels: ["low", "medium", "high", "xhigh", "max"], readsImages: true },
+  { model: "claude-sonnet-5-6", levels: ["low", "medium", "high", "xhigh", "max"], readsImages: true },
+  { model: "claude-haiku-5-5", levels: ["low", "medium", "high", "xhigh", "max"], readsImages: true },
+  { model: "only-medium", levels: ["medium"], readsImages: true },
+  { model: "no-levels", levels: [], readsImages: true },
+  { model: "text-only", levels: ["low", "high"], readsImages: false },
+];
 
 /** Plays the steps. A script that doesn't say how it ends is a complete reply. */
 export function play(script: Step[], signal?: AbortSignal | null): Response {
@@ -61,17 +71,20 @@ export function play(script: Step[], signal?: AbortSignal | null): Response {
 
 /**
  * A stand-in for `fetch` that answers each request with the script made for it,
- * and says how the app's sign-in stands.
+ * and says how the app's sign-in stands and which models there are.
  */
 export function fakeFetch(
   scriptFor: (request: ModelRequest) => Step[],
   access: Access = null,
+  offered = OFFERED,
 ): typeof fetch {
-  return async (_url, init) => {
-    if (init?.method !== "POST") return Response.json(access);
+  return async (url, init) => {
+    if (init?.method !== "POST") return Response.json(isForModels(url) ? offered : access);
     return play(scriptFor(JSON.parse(init.body as string) as ModelRequest), init.signal);
   };
 }
+
+const isForModels = (url: unknown) => typeof url === "string" && url.endsWith("/models");
 
 /** In the app's container. A test writes an Access here, and without it all is well. */
 export const ACCESS_FILE = "/tmp/access.json";
@@ -82,6 +95,7 @@ export function openModelAddress(port: number, secret: string) {
     void (async () => {
       if (req.headers.authorization !== `Bearer ${secret}`) return res.writeHead(401).end();
       if (req.method !== "POST") {
+        if (isForModels(req.url)) return res.end(JSON.stringify(OFFERED));
         return res.end(fs.existsSync(ACCESS_FILE) ? fs.readFileSync(ACCESS_FILE) : "null");
       }
       const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
