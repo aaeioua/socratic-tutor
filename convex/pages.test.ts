@@ -414,15 +414,22 @@ test("with the allowance nearly used up, the page is kept and the others wait", 
 test("a page that gets no answer though others do is given up in the end", async () => {
   const app = learnerApp();
   const { source, groups } = await app.withBook();
-  app.answerWith((page) => (page === 2 ? [{ message: "Claude couldn't answer." }] : [2000, readWell(page)]));
+  app.answerWith((page) => (page === 2 ? [{ message: "Claude couldn't answer." }] : [readWell(page)]));
+  app.hold();
 
   await app.start(groups);
+  await app.inProgress(1, 2, 3, 4, 5);
+  // The others are answered between its first try and its second, however slow the computer is.
+  app.answer(2);
+  await app.wait(1);
+  app.answer();
+  await app.until(() => app.reading(source), ({ progress }) => progress!.read > 0);
   for (let i = 0; i < 10; i++) await app.wait(60);
   const { mayHaveErrors, problem } = await app.finished(source);
 
   expect(mayHaveErrors).toEqual([{ n: 2, printed: "2" }]);
   expect(problem).toBeUndefined();
-  // The first try could have been anything. The next three count.
+  // The first try could have been anything, because no other page had an answer yet. The next three count.
   expect(app.asked.toSorted(byNumber)).toEqual([1, 2, 2, 2, 2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
