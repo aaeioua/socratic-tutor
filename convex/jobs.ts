@@ -7,7 +7,8 @@ import { sure } from "./checks";
 import { isFree } from "./freeModels";
 import { askForWhole } from "./model";
 import type { NoReply, Problem, Which, WholeReply, WholeRequest } from "./model";
-import { modelFor } from "./modelSettings";
+import { modelFor, tutorReadsImages } from "./modelSettings";
+import type { SettingJob } from "./modelSettings";
 import { keptForTutoring } from "./openRouter";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
@@ -166,8 +167,8 @@ export async function bookProgress(ctx: QueryCtx, source: Id<"sources">, kind: B
   // What an earlier press had done doesn't count again.
   const current = notOver(Map.groupBy(jobs, ({ forBook }) => forBook));
   if (current.length === 0) return null;
-  const problem = await whyWaiting(ctx, kind, current);
-  return { done: current.filter(isOver).length, of: current.length, canStop: current.some(canDrop), problem, isHeld: problem === NO_READER || undefined };
+  const { problem, job: waitsForModelOf } = await whyWaiting(ctx, kind, current);
+  return { done: current.filter(isOver).length, of: current.length, canStop: current.some(canDrop), problem, waitsForModelOf, isHeld: problem === NO_READER || undefined };
 }
 
 /** Drops what a button is still to do for a book and hasn't begun. */
@@ -571,20 +572,31 @@ function pausedOf(ctx: QueryCtx, kind: BookKind) {
     .take(MAX_UNFINISHED);
 }
 
-/** Why these jobs of one Source wait, if any of them does: for a reason of its own, or one of another that holds it up. */
-export async function whyWaiting(ctx: QueryCtx, kind: BookKind, jobs: Doc<"jobs">[]) {
+/** Which of the three jobs in Settings has the model that does a task. */
+async function settingOf(ctx: QueryCtx, job: Doc<"jobs">): Promise<SettingJob | undefined> {
+  const its = modelJobOf(job.task);
+  if (its !== "careful_reading") return its;
+  // The stronger model for pages is the one for tutoring, if that can read them.
+  return (await tutorReadsImages(ctx, job)) ? "tutoring" : "reading";
+}
+
+/**
+ * Why these jobs of one Source wait, if any of them does: for a reason of its own, or one of another that holds it up.
+ * `job` is the one in Settings whose model they wait for.
+ */
+export async function whyWaiting(ctx: QueryCtx, kind: BookKind, jobs: Doc<"jobs">[]): Promise<{ problem?: Problem; job?: SettingJob }> {
   const own = jobs.find(({ status }) => status === "paused");
-  if (own) return problemOf(own);
+  if (own) return { problem: problemOf(own), job: await settingOf(ctx, own) };
   const paused = await pausedOf(ctx, kind);
   const heldUp = jobs.filter((job) => job.status === "waiting" && canBeHeldUp(job));
   // They are of one Project, so those that ask for the same have the same model.
   for (const job of new Map(heldUp.map((job) => [modelJobOf(job.task), job])).values()) {
     const which = await modelNow(ctx, job);
-    if (!which) return NO_READER;
+    if (!which) return { problem: NO_READER };
     const holder = paused.find((one) => holdsUp(one, which));
-    if (holder) return problemOf(holder);
+    if (holder) return { problem: problemOf(holder), job: await settingOf(ctx, job) };
   }
-  return undefined;
+  return {};
 }
 
 /**
@@ -717,7 +729,7 @@ export const resumeSignedIn = internalMutation({
 });
 
 /** Tries the jobs now that waited for a provider, because there is a new key or address. Or only those that waited for a reason that is meant. */
-export async function resumeOn(ctx: MutationCtx, owner: string, provider: "openrouter" | "ollama", isMeant = (_waitsFor: Problem) => true) {
+export async function resumeOn(ctx: MutationCtx, owner: string, provider: Which["provider"], isMeant = (_waitsFor: Problem) => true) {
   const paused = await ctx.db
     .query("jobs")
     .withIndex("by_status", (q) => q.eq("status", "paused"))

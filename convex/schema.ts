@@ -66,7 +66,7 @@ export const which = v.object({
   provider,
   model: v.string(),
   effort: v.optional(effortLevel),
-  // How many tokens the request and its answer may have together. Only for one in Ollama, where the Learner sets it.
+  // How many tokens the request and its answer may have together. In Ollama the Learner sets it. Without a number, it is plenty.
   context: v.optional(v.number()),
 });
 
@@ -76,7 +76,7 @@ export const offeredModel = v.object({
   model: v.string(),
   levels: v.array(effortLevel),
   readsImages: v.boolean(),
-  // The most that it takes, if it is in Ollama and that is known.
+  // The most that it takes, if that is known. It isn't for Claude Code's.
   context: v.optional(v.number()),
 });
 
@@ -89,6 +89,26 @@ export const chosenModels = v.object({
   concept_map: v.optional(chosenModel),
   // Null if none reads pages, so that the app goes by the text in the file.
   reading: v.optional(v.union(chosenModel, v.null())),
+});
+
+/** The three jobs that have a model each. */
+export const settingJob = v.union(v.literal("tutoring"), v.literal("concept_map"), v.literal("reading"));
+
+/**
+ * The jobs that the Learner had go on with another model when theirs couldn't answer, and what was chosen before. Nothing
+ * was if `from` isn't there. One is forgotten once its model or effort is changed again.
+ */
+const switched = v.optional(v.array(v.object({ job: settingJob, from: v.optional(chosenModel) })));
+
+/**
+ * An allowance of the Learner's Claude plan that is used up, until it returns. If the plan goes on with paid extra usage,
+ * the Learner is asked about that, and then it says whether they allowed it.
+ */
+export const usedAllowance = v.object({
+  // The only one that it is for. Without this, it is for all of Claude's.
+  model: v.optional(v.string()),
+  until: v.number(),
+  extra: v.optional(v.union(v.literal("asks"), v.literal("allowed"), v.literal("refused"))),
 });
 
 /** The Learner's Instructions for every Project and for one. Each is empty if there are none. */
@@ -361,6 +381,8 @@ export default defineSchema({
     instructions: v.optional(v.string()),
     // For every Project. modelSettings.ts has those of the other jobs.
     models: v.optional(chosenModels),
+    switched,
+    usedAllowances: v.optional(v.array(usedAllowance)),
     // There is a key for OpenRouter, and whether it had a spending limit when the app last looked. The key itself is only
     // in Convex's environment. So if this is here without it, a Backup was loaded that can't have had it.
     openRouterKey: v.optional(keyFound.extend({ lookedAt: v.optional(v.number()) })),
@@ -386,6 +408,7 @@ export default defineSchema({
     removedSourceNumbers: v.optional(v.array(v.number())),
     // The models that it has of its own. For the other jobs it follows every Project.
     models: v.optional(chosenModels),
+    switched,
     // The settings that it has of its own. In the others it follows every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),

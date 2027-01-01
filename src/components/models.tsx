@@ -8,12 +8,13 @@ import { api } from "../../convex/_generated/api";
 import { FREE_MODELS } from "../../convex/freeModels";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
+import { ExtraUsageAnswer } from "@/components/extra-usage";
 import { FindModel } from "@/components/find-model";
 import { FreeTraining } from "@/components/free-training";
 import { Ollama } from "@/components/ollama";
 import { OpenRouterKey } from "@/components/openrouter-key";
 import { messageOf } from "@/lib/message-of";
-import { modelName } from "@/lib/model-name";
+import { modelName, nameWithPlace } from "@/lib/model-name";
 import { nothingToLose } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +86,7 @@ export function Models() {
           <Jobs inUse={inUse} offered={offered} problem={problem} />
         </>
       )}
+      <ExtraUsageAnswer />
       <FreeTraining />
       {openRouterKey && inUse && <OpenRouterKey {...openRouterKey} isUsed={isUsed("openrouter")} />}
       {ollama && inUse && <Ollama {...ollama} isUsed={isUsed("ollama")} hasNone={hasNoneOnOllama} />}
@@ -215,7 +217,7 @@ function valueOf(one: Pick<Offered[number], "provider" | "model"> | null) {
 }
 
 const nameOf = (one: Pick<Offered[number], "provider" | "model"> | null) =>
-  one ? `${modelName(one.model)}${one.provider === "ollama" ? " (Ollama)" : ""}` : "None";
+  one ? nameWithPlace(one) : "None";
 
 function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered; ofProject?: OfProject }) {
   const { job, title, about, inUse, offered, ofProject } = props;

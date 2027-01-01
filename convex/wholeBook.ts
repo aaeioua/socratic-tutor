@@ -24,7 +24,7 @@ import {
 import { hasPages } from "./kinds";
 import { requireReader } from "./modelSettings";
 import { requireOwner, requireSource } from "./owner";
-import schema, { problem } from "./schema";
+import schema, { problem, settingJob } from "./schema";
 
 const { title } = schema.tables.chapters.validator.fields;
 
@@ -37,6 +37,8 @@ const progress = v.union(
     canStop: v.boolean(),
     // Why it waits, if it does.
     problem: v.optional(problem),
+    // The job in Settings whose model it waits for, if it waits for one.
+    waitsForModelOf: v.optional(settingJob),
     // Only the Learner can have it go on. Otherwise it does so by itself.
     isHeld: v.optional(v.boolean()),
   }),

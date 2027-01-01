@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { AccessCheck, AccessNotice } from "@/components/access";
+import { ContinuedOn } from "@/components/continue-on";
+import { ExtraUsageQuestion } from "@/components/extra-usage";
 import { BackButton } from "@/components/back-closes";
 import { Connection } from "@/components/connection";
 import { KeyboardRoom } from "@/components/keyboard-room";
@@ -53,6 +55,8 @@ export default async function Layout({ children }: { children: ReactNode }) {
           <AccessCheck>
             <div className="flex h-(--app-height,100dvh) flex-col">
               <AccessNotice />
+              <ExtraUsageQuestion />
+              <ContinuedOn />
               <div className="flex min-h-0 flex-1">
                 <aside className="hidden w-64 shrink-0 overflow-y-auto border-r bg-muted wide:block">
                   <LeftColumn />

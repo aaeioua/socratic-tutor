@@ -3,6 +3,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
 import { ReadPageAgain } from "@/components/read-again";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,7 @@ import { usePanel } from "@/lib/reader";
 type Reading = FunctionReturnType<typeof api.pages.reading>;
 
 /** How far the vision model has got with the pages of the started Chapters, or why it waits. */
-export function PageReading({ progress, problem }: Reading) {
+export function PageReading({ progress, problem, waitsForModelOf }: Reading) {
   if (!progress && !problem) return null;
   return (
     <div role="status" className="mb-6 rounded-lg border p-4">
@@ -39,6 +40,11 @@ export function PageReading({ progress, problem }: Reading) {
             {problem && ". The app goes on by itself."}
           </p>
         </>
+      )}
+      {problem && waitsForModelOf && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
+          <ContinueOn job={waitsForModelOf} problem={problem} mustReadImages />
+        </div>
       )}
     </div>
   );

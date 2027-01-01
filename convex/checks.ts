@@ -23,3 +23,6 @@ export function fieldsOf(value: unknown) {
   if (!isRecord(value)) throw new Error("This JSON isn't an object.");
   return value;
 }
+
+/** Whether an allowance returns by the time that a yes holds until. The same one is told with times that differ by seconds. */
+export const isCovered = (returns: number, holdsUntil: number) => returns <= holdsUntil + 60_000;

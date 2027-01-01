@@ -9,3 +9,9 @@ export function modelName(model: string): string {
   if (!family || !version) return model;
   return `${family.charAt(0).toUpperCase()}${family.slice(1)} ${version.replace("-", ".")}${rest && ` (${rest.replace(/^-/, "")})`}`;
 }
+
+/** The same, with where it is if that is the Learner's own Ollama. */
+export const nameWithPlace = ({ provider, model }: { provider?: "openrouter" | "ollama"; model: string }) => `${modelName(model)}${provider === "ollama" ? " (Ollama)" : ""}`;
+
+/** A free model's name on OpenRouter, without what says that it is free. */
+export const plainName = (model: string) => model.replace(/:free$/, "");

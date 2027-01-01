@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
+import { ContinueOn } from "@/components/continue-on";
 import { GoalBox } from "@/components/goal-box";
 import { ProblemText } from "@/components/problem";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ export function StartedGoal({ thread, project }: { thread: Id<"threads">; projec
             Try again now
           </ActionButton>
         )}
+        {state === "waiting" && problem && <ContinueOn job="concept_map" problem={problem} />}
         {state === "found" && (
           <Button variant="outline" size="sm" onClick={() => openConcepts()}>
             See them

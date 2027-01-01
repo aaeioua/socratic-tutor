@@ -113,6 +113,19 @@ export async function routesFor(asker: Asker, { model, job }: Pick<ModelRequest,
   return routes.length > 0 ? routes : whyNone(found, models, unsaid);
 }
 
+/** Those free models of a job that want to train and that the Learner hasn't answered about, after finding out about each. */
+export async function unanswered(asker: Asker, { model, job }: Pick<ModelRequest, "model" | "job">) {
+  const models = candidatesFor(model, job);
+  const { found } = await findOut(asker, models);
+  return models.filter((one) => trainingOf(found, one) === "asks");
+}
+
+/** Whether the Learner said no to every model that could answer. */
+export async function refusesAll(ctx: QueryCtx, owner: string, { model, job }: Pick<ModelRequest, "model" | "job">) {
+  const before = await knownBy(ctx, owner);
+  return candidatesFor(model, job).every((one) => trainingOf(before, one) === "refused");
+}
+
 /** Those of a route that may still be asked, because the Learner may say no while others are. */
 export async function stillIn({ ctx, owner }: Asker, { models, mayTrain }: Route): Promise<string[]> {
   if (!mayTrain) return models;

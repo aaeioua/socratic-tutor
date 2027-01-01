@@ -456,7 +456,7 @@ test("while no page gets an answer, none is given up", async () => {
 
   await app.start(groups);
   await app.wait(3 * 60 * 60);
-  expect(await app.reading(source)).toEqual({ progress: { read: 0, of: 9 }, problem, mayHaveErrors: [] });
+  expect(await app.reading(source)).toEqual({ progress: { read: 0, of: 9 }, problem, waitsForModelOf: "reading", mayHaveErrors: [] });
 
   app.answerWith(well);
   await app.wait(6 * 60 * 60);

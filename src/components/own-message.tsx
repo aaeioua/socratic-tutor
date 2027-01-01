@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
 import { ActionButton } from "@/components/action-button";
+import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
 import { Button } from "@/components/ui/button";
 
@@ -82,6 +83,14 @@ export function WaitingMessage(props: Message & { busy: boolean; children: React
         >
           {draft === undefined ? "Edit" : "Cancel"}
         </Button>
+        {problem && (
+          <ContinueOn
+            job="tutoring"
+            problem={problem}
+            waiting={{ message: _id, text: draft ?? shown }}
+            disabled={busy || draft?.trim() === ""}
+          />
+        )}
       </div>
     </>
   );

@@ -59,7 +59,7 @@ export const LISTED = [
   { id: "~anthropic/claude-sonnet-latest", canonical_slug: "~anthropic/claude-sonnet-latest", name: "Anthropic: Claude Sonnet Latest", architecture: IMAGES, pricing: PAID, endpoints: CHAT, reasoning: ALL },
   { id: "z-ai/glm-5.3", canonical_slug: "z-ai/glm-5.3-20260816", name: "Z.ai: GLM 5.3", architecture: TEXT, pricing: PAID, endpoints: CHAT, reasoning: { supported_efforts: ["high", "minimal", "none"] } },
   { id: "z-ai/glm-5.3:free", canonical_slug: "z-ai/glm-5.3-20260816", name: "Z.ai: GLM 5.3 (free)", architecture: TEXT, pricing: FREE, endpoints: CHAT, reasoning: { supported_efforts: ["high", "minimal", "none"] } },
-  { id: "plain/seer", canonical_slug: "plain/seer-20260101", name: "Plain: Seer", architecture: IMAGES, pricing: PAID, endpoints: CHAT, reasoning: { mandatory: false } },
+  { id: "plain/seer", canonical_slug: "plain/seer-20260101", name: "Plain: Seer", context_length: 32_768, architecture: IMAGES, pricing: PAID, endpoints: CHAT, reasoning: { mandatory: false } },
   { id: "plain/painter", canonical_slug: "plain/painter-20260101", name: "Plain: Painter", architecture: { input_modalities: ["text"], output_modalities: ["image"] }, pricing: PAID, endpoints: CHAT },
   { id: "openrouter/auto", canonical_slug: "openrouter/auto", name: "Auto Router", architecture: IMAGES, pricing: { prompt: "-1", completion: "-1" }, endpoints: CHAT },
 ];

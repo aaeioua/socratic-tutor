@@ -8,6 +8,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
 import { AskDialog } from "@/components/ask-dialog";
+import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
 import { ReadChapterAgain } from "@/components/read-again";
 import { Button } from "@/components/ui/button";
@@ -123,6 +124,7 @@ export function FoundAgain({ _id: chapter, title, again }: Pick<Chapter, "_id" |
               Try again now
             </ActionButton>
           )}
+          {state === "waiting" && again.problem && <ContinueOn job="concept_map" problem={again.problem} />}
           {state !== "waiting" && (
             <ActionButton act={() => dismiss({ chapter })} otherwise="That didn't work. Try again.">
               OK

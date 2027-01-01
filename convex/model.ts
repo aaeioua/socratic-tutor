@@ -1,4 +1,6 @@
+import type { FunctionReturnType } from "convex/server";
 import type { Infer } from "convex/values";
+import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import { sure } from "./checks";
 import type { access, offeredModel, problem, which } from "./schema";
@@ -21,6 +23,12 @@ export type ModelRequest = Which & {
   // The Thread so far, ending with the message to answer. Other jobs have one message.
   messages: ModelMessage[];
 };
+
+/** An allowance that is used up, for which the Learner allowed paid extra usage until it returns. */
+export type ExtraAllowed = { until: number; onlyModel?: true };
+
+/** What the address is asked. */
+export type ClaudeRequest = ModelRequest & { extraAllowed: ExtraAllowed[] };
 
 /** On whose behalf a model is asked. */
 export type Asker = { ctx: ActionCtx; owner: string };
@@ -58,10 +66,13 @@ export type ModelEvent =
   | { type: "restart" }
   // Nothing has come yet, for this reason, and it is asked for again within seconds.
   | { type: "again"; problem: Problem }
+  // The allowance is used up, and the plan goes on with paid extra usage. This request may be the first that is charged.
+  | { type: "extra_usage"; until?: number; onlyModel?: true }
   // Work that can wait should, if it gives a reason: the allowance is nearly used up.
   | { type: "done"; model: string; nearLimit?: Problem }
   // Only this request gets no answer. Others still may.
-  | { type: "problem"; problem: Problem; onlyThis?: true };
+  // `isHeld` if the app itself didn't send it, to be careful with the allowance.
+  | { type: "problem"; problem: Problem; onlyThis?: true; isHeld?: true };
 
 export class ModelError extends Error {
   constructor(
@@ -140,8 +151,12 @@ export async function ask(
       else if (event.type === "text") onText((text += event.text), model);
       else if (event.type === "restart") onText((text = ""), model);
       else if (event.type === "again") onAgain?.(event.problem);
+      else if (event.type === "extra_usage") await noteUsedUp(asker, request, event, true);
       else if (event.type === "done") return { model: event.model, nearLimit: event.nearLimit };
-      else throw new ModelError(event.problem, event.onlyThis);
+      else {
+        if (request.provider === undefined && event.problem.until && !event.isHeld) await noteUsedUp(asker, request, event.problem, false);
+        throw new ModelError(event.problem, event.onlyThis);
+      }
     }
   } catch (error) {
     if (error instanceof ModelError) throw error;
@@ -213,9 +228,14 @@ async function call(init: RequestInit, path = "") {
   return response;
 }
 
+/** Keeps in mind that one of Claude's allowances is used up, and whether the plan goes on with paid extra usage. */
+async function noteUsedUp({ ctx, owner }: Asker, { model }: ModelRequest, { until, onlyModel }: Pick<Problem, "until" | "onlyModel">, hasExtra: boolean) {
+  await ctx.runMutation(internal.extraUsage.note, { owner, model: onlyModel && model, until, hasExtra });
+}
+
 /** What the model's provider sends back. */
 async function eventsOf(asker: Asker, request: ModelRequest, signal: AbortSignal) {
-  if (request.provider === undefined) return claudeEvents(request, signal);
+  if (request.provider === undefined) return claudeEvents(asker, request, signal);
   // Only once it is needed. Each brings the AI SDK, and with that every function that has to do with a model would
   // take 11 ms longer to start, also the one that saves a reply as it grows.
   if (request.provider === "ollama") {
@@ -226,8 +246,13 @@ async function eventsOf(asker: Asker, request: ModelRequest, signal: AbortSignal
   return openRouterEvents(asker, request, signal);
 }
 
-async function* claudeEvents(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
-  const { body } = await call({ method: "POST", body: JSON.stringify(request), signal });
+async function* claudeEvents({ ctx, owner }: Asker, request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  const { problem, extraAllowed }: FunctionReturnType<typeof internal.extraUsage.before> = await ctx.runQuery(internal.extraUsage.before, { owner, model: request.model });
+  if (problem) {
+    yield { type: "problem", problem, isHeld: true };
+    return;
+  }
+  const { body } = await call({ method: "POST", body: JSON.stringify({ ...request, extraAllowed } satisfies ClaudeRequest), signal });
   if (!body) throw new Error("It answered with nothing.");
   const reader = body.getReader();
   const decoder = new TextDecoder();

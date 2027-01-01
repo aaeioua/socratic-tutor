@@ -20,6 +20,8 @@ export type Step =
   | { restart: true }
   | { model: string; nearLimit?: Problem }
   | (Problem & { onlyThis?: true })
+  // The plan goes on with paid extra usage.
+  | { extraUsage: { until?: number; onlyModel?: true } }
   | { breakOff: true }
   | { refuse: true };
 
@@ -57,6 +59,7 @@ export function play(script: Step[], signal?: AbortSignal | null): Response {
         if (typeof step === "string") send({ type: "text", text: step });
         else if (typeof step === "number") await new Promise((go) => void setTimeout(go, step));
         else if ("restart" in step) send({ type: "restart" });
+        else if ("extraUsage" in step) send({ type: "extra_usage", ...step.extraUsage });
         else if (!("refuse" in step)) {
           if ("model" in step) send({ type: "done", ...step });
           else {
@@ -161,7 +164,7 @@ function scriptIn({ job, messages }: ModelRequest): Step[] | undefined {
 /** The same for a message that goes to Ollama. */
 const scriptedOnOllama = ({ model, messages }: OllamaRequest) => scriptedAnswer({ model, messages }) as OllamaAnswer;
 
-/** The same for a message that goes to OpenRouter. */
+/** The same for a message that goes to OpenRouter, without the steps that are only about Claude, so that a message that Claude didn't answer can go on there. */
 function scriptedAnswer({ messages }: Pick<OpenRouterRequest, "model" | "messages">): Answer {
   const turns = messages.slice(1).map(({ role, content }) => ({
     role: role === "user" ? ("learner" as const) : ("tutor" as const),
@@ -169,7 +172,10 @@ function scriptedAnswer({ messages }: Pick<OpenRouterRequest, "model" | "message
   }));
   const isThread = turns.some(({ text }) => text.includes("<learner>"));
   const script = isThread ? scriptIn({ job: "tutoring", model: "", system: "", messages: turns }) : undefined;
-  return (script ?? [judged("other"), "Go on."]) as Answer;
+  const goal = turns.findLast(({ text }) => text.includes("<learner_goal>"));
+  if (goal) return forGoal(goal.text) as Answer;
+  const isOfClaude = (step: Step) => typeof step === "object" && ("extraUsage" in step || "message" in step);
+  return (Array.isArray(script) ? script.filter((step) => !isOfClaude(step)) : (script ?? [judged("other"), "Go on."])) as Answer;
 }
 
 /** What it answers when no script says otherwise. */

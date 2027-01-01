@@ -7,6 +7,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
 import type { Message } from "@/components/own-message";
+import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
 import { useToday } from "@/lib/calendar";
 import { usePanel } from "@/lib/reader";
@@ -93,6 +94,7 @@ export function ReviewNotBegun({ _id, problem }: Message) {
         <ActionButton act={() => sendAgain({ message: _id, text: "" })} otherwise="The review couldn't be begun. Try again.">
           Begin
         </ActionButton>
+        {problem && <ContinueOn job="tutoring" problem={problem} waiting={{ message: _id, text: "" }} />}
       </div>
     </>
   );

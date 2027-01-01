@@ -71,6 +71,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [When the app can't open](cannot-open.md): the pages for missing data and for a version older than the data, and restoring a Backup.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.
 - [Models](models.md): Settings, with the model and the effort of each of the three jobs.
+- [Continue on another model](continue-on-another-model.md): when a model can't answer, go on with one of another provider, change back, and say if paid extra usage may be used.
 - [OpenRouter](openrouter.md): enter a key, have OpenRouter do the three jobs, find another of its models, and remove the key.
 - [Ollama](ollama.md): enter its address, choose a model in it for a job, have none read pages, change the context, and remove the address.
 - [How it's going](how-its-going.md): Settings, with the measures of the tutoring, and the switch and values for the estimate.

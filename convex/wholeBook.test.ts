@@ -267,7 +267,7 @@ describe("finding every Chapter's Concepts", () => {
     await app.findConcepts(source);
     await app.until(() => app.get(source), ({ chapters }) => chapters.progress?.problem !== undefined);
     await app.wait(30 * MINUTE);
-    expect((await app.get(source)).chapters.progress).toEqual({ done: 0, of: 4, canStop: true, problem });
+    expect((await app.get(source)).chapters.progress).toEqual({ done: 0, of: 4, canStop: true, problem, waitsForModelOf: "concept_map" });
     expect(app.asked.chapters).toEqual(["Groups"]);
 
     app.answerWith();

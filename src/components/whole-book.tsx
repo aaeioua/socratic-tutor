@@ -8,6 +8,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
 import { AskDialog } from "@/components/ask-dialog";
+import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
 import { Button } from "@/components/ui/button";
 import { counted } from "@/lib/counted";
@@ -127,7 +128,7 @@ const WORDS = {
 
 /** In a button's place while it is at work. */
 function HowFar(props: Progress & { source: Id<"sources">; what: "pages" | "chapters" }) {
-  const { source, what, done, of, canStop, problem, isHeld } = props;
+  const { source, what, done, of, canStop, problem, waitsForModelOf, isHeld } = props;
   const stop = useMutation(api.wholeBook.stop);
   const { doing, bar, thing } = WORDS[what];
   return (
@@ -144,6 +145,11 @@ function HowFar(props: Progress & { source: Id<"sources">; what: "pages" | "chap
           {done} of {counted(of, thing)}
         </p>
       </div>
+      {problem && waitsForModelOf && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
+          <ContinueOn job={waitsForModelOf} problem={problem} mustReadImages={what === "pages"} />
+        </div>
+      )}
       {canStop && (
         <div className="mt-3">
           <ActionButton

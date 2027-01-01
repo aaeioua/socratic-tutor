@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ChapterAgain, FoundAgain } from "@/components/find-again";
+import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
 import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,11 @@ function NotSorted(props: Pick<Found, "state" | "problem"> & { source: Id<"sourc
       <Button variant="outline" className="mt-3" onClick={() => void look()}>
         {problem ? "Try again now" : "Find the chapters"}
       </Button>
+      {state === "waiting" && problem && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
+          <ContinueOn job="concept_map" problem={problem} />
+        </div>
+      )}
       {refusal && <p className="mt-2 text-sm text-destructive">{refusal}</p>}
     </div>
   );

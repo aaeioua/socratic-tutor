@@ -51,19 +51,23 @@ export const sendAgain = mutation({
   args: { message: v.id("messages"), text: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const owner = await requireOwner(ctx);
-    const message = await requireMessage(ctx, owner, args.message);
-    const text = message.beginsReview ? "" : checkedText(args.text);
-    if (message.status !== "waiting") {
-      throw new ConvexError({
-        code: "NOT_WAITING",
-        message: "This message has already been sent again.",
-      });
-    }
-    await sendWaiting(ctx, await requireThread(ctx, owner, message.thread), message, text);
+    await sendKept(ctx, await requireOwner(ctx), args);
     return null;
   },
 });
+
+/** Sends a message that got no reply, as it now reads, or refuses if it doesn't wait any more. */
+export async function sendKept(ctx: MutationCtx, owner: string, args: { message: Id<"messages">; text: string }) {
+  const message = await requireMessage(ctx, owner, args.message);
+  const text = message.beginsReview ? "" : checkedText(args.text);
+  if (message.status !== "waiting") {
+    throw new ConvexError({
+      code: "NOT_WAITING",
+      message: "This message has already been sent again.",
+    });
+  }
+  await sendWaiting(ctx, await requireThread(ctx, owner, message.thread), message, text);
+}
 
 /**
  * Has the Learner's last message read like this instead, and a new reply take the place

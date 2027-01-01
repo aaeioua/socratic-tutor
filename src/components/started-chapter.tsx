@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
+import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
 import { Button } from "@/components/ui/button";
 import { usePanel } from "@/lib/reader";
@@ -49,6 +50,7 @@ export function StartedChapter({ thread }: { thread: Id<"threads"> }) {
             Try again now
           </ActionButton>
         )}
+        {state === "waiting" && problem && <ContinueOn job="concept_map" problem={problem} />}
         {state === "found" ? (
           <Button variant="outline" size="sm" onClick={() => openConcepts(allDeleted ? undefined : { id: chapter, title })}>
             {allDeleted ? "All concepts" : "See them"}

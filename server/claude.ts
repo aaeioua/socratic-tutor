@@ -1,13 +1,14 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { Options, Query, SDKRateLimitInfo, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { fieldsOf } from "../convex/checks.ts";
-import type { Access, ModelEvent, ModelMessage, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
+import type { Access, ClaudeRequest, ModelEvent, ModelMessage, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
 import { ENGINE } from "./engine.ts";
 import { isAuthorized } from "./isAuthorized.ts";
+import { planWatch } from "./planUsage.ts";
 
 // Claude Code reads the folder it runs in, so it gets an empty one.
 const EMPTY_FOLDER = "/tmp/empty";
@@ -81,7 +82,7 @@ function respond(req: http.IncomingMessage, res: http.ServerResponse) {
 
 async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
-  const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
+  const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ClaudeRequest;
   // Stops Claude Code when Convex goes away.
   const gone = new AbortController();
   res.on("close", () => gone.abort());
@@ -89,8 +90,13 @@ async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
   res.writeHead(200, { "Content-Type": "application/x-ndjson" });
   const send = (event: ModelEvent) => res.write(`${JSON.stringify(event)}\n`);
   try {
-    const { job, ...asked } = request;
-    send(await askClaude({ ...asked, isThread: job === "tutoring" }, gone, send));
+    const { job, extraAllowed, ...asked } = request;
+    const held = IN_BACKGROUND.has(job) ? await planHolds(request.model, extraAllowed) : undefined;
+    if (held) {
+      const { until, onlyModel } = held.problem;
+      if (held.isExtra) send({ type: "extra_usage", until, onlyModel });
+      send({ type: "problem", problem: held.problem, isHeld: true });
+    } else send(await askClaude({ ...asked, isThread: job === "tutoring" }, gone, send));
   } catch (error) {
     if (gone.signal.aborted) return;
     console.error("[claude] failed:", error);
@@ -98,6 +104,22 @@ async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
   }
   res.end();
 }
+
+// The Learner waits for the others, and each of those is asked for by a press.
+const IN_BACKGROUND = new Set<ModelRequest["job"]>(["concept_map", "reading", "careful_reading"]);
+
+const LONGEST_LOOK_MS = 15_000;
+
+/** Why work in the background must wait for the plan, if it must. */
+const planHolds = planWatch(() =>
+  withoutPrompt(new AbortController(), async (claude) => {
+    const usage = claude.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
+    // It would keep the work waiting for ever.
+    const { promise: tooLate, reject } = Promise.withResolvers<never>();
+    const timer = setTimeout(() => reject(new Error("It took too long.")), LONGEST_LOOK_MS);
+    return await Promise.race([usage, tooLate]).finally(() => clearTimeout(timer));
+  }),
+);
 
 async function checkSignIn(res: http.ServerResponse) {
   const { loggedIn, loginExpiresAt } = await signInStatus();
@@ -143,33 +165,39 @@ async function listModels(res: http.ServerResponse) {
 }
 
 /** The models that Claude Code reports, each once. It knows them without using the network or asking one. */
-async function modelsOf(abortController: AbortController): Promise<OfferedModel[]> {
+async function modelsOf(gone: AbortController): Promise<OfferedModel[]> {
+  const reported = await withoutPrompt(gone, (claude) => claude.supportedModels());
+  // Its "default" is one of the others. The exact name stays the same when an update has "sonnet" mean a newer one.
+  const levels = new Map(reported.map(({ resolvedModel, value, supportedEffortLevels = [] }) => [resolvedModel ?? value, supportedEffortLevels]));
+  // It doesn't say which read images, but every Claude model does.
+  return [...levels].map(([model, levels]) => ({ model, levels, readsImages: true }));
+}
+
+/** Asks Claude Code itself for something, and no model. */
+async function withoutPrompt<Answer>(abortController: AbortController, ask: (claude: Query) => Promise<Answer>): Promise<Answer> {
   // A prompt that never comes, and only ends.
   const { promise: end, resolve: stop } = Promise.withResolvers<IteratorReturnResult<undefined>>();
   const prompt: AsyncIterable<never> = { [Symbol.asyncIterator]: () => ({ next: () => end }) };
   const claude = query({ prompt, options: { ...ALONE, abortController } });
   try {
-    const reported = await claude.supportedModels();
+    const answer = await ask(claude);
     // Claude Code still writes to its folder until it has ended.
     stop({ done: true, value: undefined });
     while (!(await claude.next()).done);
-    // Its "default" is one of the others. The exact name stays the same when an update has "sonnet" mean a newer one.
-    const levels = new Map(reported.map(({ resolvedModel, value, supportedEffortLevels = [] }) => [resolvedModel ?? value, supportedEffortLevels]));
-    // It doesn't say which read images, but every Claude model does.
-    return [...levels].map(([model, levels]) => ({ model, levels, readsImages: true }));
+    return answer;
   } finally {
     claude.close();
   }
 }
 
-type ClaudeRequest = Omit<ModelRequest, "job"> & {
+type Asked = Omit<ModelRequest, "job"> & {
   // The messages are turns of one Thread.
   isThread: boolean;
 };
 
 /** Sends each piece of the answer as it comes, and returns how it ended. */
 export async function askClaude(
-  { system, messages, isThread, model: asked, effort }: ClaudeRequest,
+  { system, messages, isThread, model: asked, effort }: Asked,
   abortController: AbortController,
   send: (event: ModelEvent) => void,
 ): Promise<ModelEvent> {
@@ -213,6 +241,10 @@ export async function askClaude(
       const { status, resetsAt, rateLimitType } = message.rate_limit_info;
       const onlyModel = rateLimitType && OF_ONE_MODEL.has(rateLimitType) ? (true as const) : undefined;
       const limit = { until: resetsAt && resetsAt * 1000, onlyModel };
+      if (usesExtra(message.rate_limit_info)) {
+        // The time that extra usage itself starts over isn't when the allowance returns.
+        send({ type: "extra_usage", onlyModel, until: rateLimitType === "overage" ? undefined : limit.until });
+      }
       if (status === "rejected") allowance = limit;
       if (status === "allowed_warning") nearLimit = { message: "Your Claude allowance is nearly used up.", ...limit };
     } else if (message.type === "system" && message.subtype === "model_refusal_no_fallback") {
@@ -244,6 +276,16 @@ export async function askClaude(
     }
   }
   throw new Error("Claude Code ended without a result.");
+}
+
+/**
+ * Whether the plan pays for a request with paid extra usage. This was never seen, and isn't documented, so any of the ways
+ * that the SDK's types have for it counts.
+ */
+function usesExtra({ status, rateLimitType, overageStatus, isUsingOverage, overageInUse }: SDKRateLimitInfo) {
+  if (overageStatus === "rejected") return false;
+  if (isUsingOverage || overageInUse) return true;
+  return status === "rejected" ? overageStatus !== undefined : rateLimitType === "overage";
 }
 
 // What fails because of the request, and would again.

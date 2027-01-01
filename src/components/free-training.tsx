@@ -4,6 +4,10 @@ import { useMutation, useQuery } from "convex/react";
 import { useId } from "react";
 import { api } from "../../convex/_generated/api";
 import { ActionButton } from "@/components/action-button";
+import { plainName as plain } from "@/lib/model-name";
+
+export const WHAT_TRAINING_MEANS =
+  "Your messages and answers, photos of your work, and the pages of your sources could be stored, read by people there, and become part of later models. That can't be taken back.";
 
 /** Asks whether the free models that were chosen may train on what the Learner sends, where a model wants to. Each answer can be changed. */
 export function FreeTraining() {
@@ -23,9 +27,7 @@ export function FreeTraining() {
       {wanting.length > 0 && (
         <>
           <p className="mt-1">
-            These models are free because the companies that run them may train on what they are sent. Your messages and answers, photos of
-            your work, and the pages of your sources could be stored, read by people there, and become part of later models. That can&apos;t be
-            taken back.
+            These models are free because the companies that run them may train on what they are sent. {WHAT_TRAINING_MEANS}
           </p>
           <p className="mt-2">Nothing of yours is sent to a model below until you allow it. If you don&apos;t, the app doesn&apos;t use it.</p>
           <ul className="mt-3 space-y-3">
@@ -69,5 +71,4 @@ export function FreeTraining() {
   );
 }
 
-const plain = (model: string) => model.replace(/:free$/, "");
 const namesOf = (models: { model: string }[]) => models.map(({ model }) => plain(model)).join(", ");

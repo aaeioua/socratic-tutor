@@ -138,7 +138,7 @@ const LEVELS: string[] = effortLevel.members.map(({ value }) => value);
 const isLevel = (level: unknown): level is Infer<typeof effortLevel> => typeof level === "string" && LEVELS.includes(level);
 
 /** What the app needs to know of a model in the list, or nothing if it is none that can do a job. */
-function asOffered({ id, name, pricing, architecture, endpoints, reasoning }: Record<string, unknown>) {
+function asOffered({ id, name, pricing, architecture, endpoints, reasoning, context_length: context }: Record<string, unknown>) {
   const [price, made, thinks] = [recordIn(pricing), recordIn(architecture), recordIn(reasoning)];
   if (typeof id !== "string") return [];
   // One that begins like this only leads to the newest of a family, so what it means changes.
@@ -156,6 +156,7 @@ function asOffered({ id, name, pricing, architecture, endpoints, reasoning }: Re
       // From the least to the most, as Claude Code has them.
       levels: reported.toSorted((a, b) => LEVELS.indexOf(a) - LEVELS.indexOf(b)),
       readsImages: includes(made.input_modalities, "image"),
+      ...(typeof context === "number" && { context }),
     },
   ];
 }

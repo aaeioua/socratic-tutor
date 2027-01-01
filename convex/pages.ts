@@ -38,7 +38,7 @@ import { requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
 import { placeNamer } from "./placeNames";
 import { quoteOf } from "./quote";
-import schema, { problem } from "./schema";
+import schema, { problem, settingJob } from "./schema";
 import { passagesIn } from "./passages";
 import { savePassages } from "./sourceText";
 
@@ -230,6 +230,8 @@ export const reading = query({
       v.object({ read: v.number(), of: v.number(), isAgain: v.optional(v.literal(true)) }),
     ),
     problem: v.optional(problem),
+    // The job in Settings whose model they wait for, if they wait for one.
+    waitsForModelOf: v.optional(settingJob),
     mayHaveErrors: v.array(v.object({ n: v.number(), printed: v.string(), again: v.optional(rereading) })),
   }),
   handler: async (ctx, { source }) => {
@@ -250,11 +252,13 @@ export const reading = query({
       .withIndex("by_status", (q) => q.eq("source", source).eq("status", "may_have_errors"))
       .take(MAX_PAGES);
     const choice = await latestJob(ctx, source, "choose_pages");
-    const problem = (await whyWaiting(ctx, "read_page", current)) ?? problemOf(choice);
+    const waits = await whyWaiting(ctx, "read_page", current);
+    const problem = waits.problem ?? problemOf(choice);
     return {
       // Without a model, there is none to wait for.
       progress: current.length > 0 && problem !== NO_READER ? { read: current.filter(isOver).length, of: current.length, isAgain } : null,
       problem,
+      waitsForModelOf: waits.job,
       mayHaveErrors: marked.map(({ n, printed }) => ({ n, printed, again: rereadingOf(jobOf.get(n)) })),
     };
   },
