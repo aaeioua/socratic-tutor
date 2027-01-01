@@ -11,6 +11,7 @@ import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { counted } from "@/lib/counted";
+import { inFull } from "@/lib/estimate-words";
 import { messageOf } from "@/lib/message-of";
 import { modelName } from "@/lib/model-name";
 import { useOpenProject } from "@/lib/use-open-project";
@@ -88,6 +89,7 @@ export function ReadChapterAgain(props: { _id: Id<"chapters">; title: string; is
   const readers = useReaders();
   const [wantsStronger, setWantsStronger] = useState(false);
   const chosen = readers?.find(({ stronger }) => stronger === wantsStronger) ?? readers?.[0];
+  const estimate = useQuery(api.estimates.readAgain, isOpen && chosen ? { chapter, stronger: chosen.stronger } : "skip");
   return (
     <AskDialog
       isOpen={isOpen}
@@ -110,7 +112,9 @@ export function ReadChapterAgain(props: { _id: Id<"chapters">; title: string; is
             ) : (
               <p>With {chosen.name}</p>
             )}
-            <p className="text-sm text-muted-foreground">{chosen.about}</p>
+            <p className="text-sm text-muted-foreground">
+              {chosen.about} {estimate && inFull(estimate)}
+            </p>
           </div>
         )
       }

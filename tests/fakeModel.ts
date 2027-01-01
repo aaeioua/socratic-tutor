@@ -188,6 +188,11 @@ function scriptedAnswer({ messages }: Pick<OpenRouterRequest, "model" | "message
   if (goal) return forGoal(goal.text) as Answer;
   const known = testedOn(turns);
   if (known) return judgesWell(known.isRight);
+  // Every request without a message of the Learner's is to read a page or for the Concept Map.
+  if (!isThread) {
+    const picture = messages.flatMap(({ content }) => (typeof content === "string" ? [] : content)).find(({ image_url }) => image_url)?.image_url?.url;
+    return (picture ? transcribed(picture.replace(/^data:.*?,/, "")) : mapped(turns.at(-1)!.text)) as Answer;
+  }
   const isOfClaude = (step: Step) => typeof step === "object" && ("extraUsage" in step || "message" in step);
   return (Array.isArray(script) ? script.filter((step) => !isOfClaude(step)) : (script ?? [judged("other"), "Go on."])) as Answer;
 }

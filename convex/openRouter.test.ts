@@ -115,8 +115,8 @@ describe("choosing models", () => {
   test("any other model can be chosen, with the levels that the list reports", async () => {
     const app = await onOpenRouter();
     const offered = await app.learner.action(api.modelSettings.offeredOnOpenRouter);
-    expect(offered.map(({ model }) => model)).toEqual(["anthropic/claude-opus-5.6", SONNET, HAIKU, "z-ai/glm-5.3", "z-ai/glm-5.3:free", "plain/seer"]);
-    expect(offered[3]).toEqual({ provider: "openrouter", model: "z-ai/glm-5.3", name: "Z.ai: GLM 5.3", levels: ["none", "minimal", "high"], readsImages: false });
+    expect(offered.map(({ model }) => model)).toEqual(["anthropic/claude-opus-5.6", SONNET, HAIKU, "z-ai/glm-5.3", "z-ai/glm-5.3:free", "plain/seer", "plain/riddle"]);
+    expect(offered[3]).toEqual({ provider: "openrouter", model: "z-ai/glm-5.3", name: "Z.ai: GLM 5.3", levels: ["none", "minimal", "high"], readsImages: false, price: { input: 0.000002, output: 0.00001 } });
 
     await app.choose("tutoring", "z-ai/glm-5.3");
     expect((await app.settings()).tutoring).toMatchObject({ model: "z-ai/glm-5.3", levels: ["none", "minimal", "high"] });

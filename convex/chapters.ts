@@ -38,7 +38,7 @@ const MAX_PASSAGES = 100;
 const MAX_CHAPTERS = 2000;
 const MAX_THREADS = 1000;
 
-const { title, kind, firstPage, lastPage, first, last, sections } = schema.tables.chapters.validator.fields;
+const { title, kind, firstPage, lastPage, first, last, sections, length } = schema.tables.chapters.validator.fields;
 const { kind: sourceKind } = schema.tables.sources.validator.fields;
 const { outcome } = schema.tables.jobs.validator.fields;
 const state = v.union(
@@ -48,7 +48,7 @@ const state = v.union(
   v.literal("found"),
   v.literal("not_found"),
 );
-const found = v.array(v.object({ title, kind, firstPage, lastPage, first, last, sections }));
+const found = v.array(v.object({ title, kind, firstPage, lastPage, first, last, sections, length }));
 
 /**
  * A Source's Chapters and the other parts of the book, in its order, and how far
@@ -179,11 +179,14 @@ export const toReadAgain = query({
   args: { chapter: v.id("chapters") },
   returns: v.object({ pages: v.number(), isMost: v.boolean() }),
   handler: async (ctx, args) => {
-    const { _id, source, firstPage, lastPage } = await requireChapter(ctx, await requireOwner(ctx), args.chapter);
-    if ((await choiceJob(ctx, _id))?.status !== "done") return { pages: lastPage - firstPage + 1, isMost: true };
-    return { pages: (await pagesWithJob(ctx, source, firstPage, lastPage)).length, isMost: false };
+    return await countToReadAgain(ctx, await requireChapter(ctx, await requireOwner(ctx), args.chapter));
   },
 });
+
+export async function countToReadAgain(ctx: QueryCtx, { _id, source, firstPage, lastPage }: Doc<"chapters">) {
+  if ((await choiceJob(ctx, _id))?.status !== "done") return { pages: lastPage - firstPage + 1, isMost: true };
+  return { pages: (await pagesWithJob(ctx, source, firstPage, lastPage)).length, isMost: false };
+}
 
 /**
  * Has the vision model read a started Chapter's pages again: those that the app chooses, and any others that

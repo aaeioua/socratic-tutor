@@ -185,6 +185,7 @@ function Drawn({ project, sources, concepts, onOpen, width, found }: MapProps & 
                 {/* Over the lines that pass it. */}
                 <ChapterHeading
                   {...chapter}
+                  source={source._id}
                   className="absolute inset-x-0 border-t bg-background [&_h3]:line-clamp-2 [&_h3]:leading-tight"
                   style={{ top: tops.get(chapter._id), height: HEADING }}
                 />

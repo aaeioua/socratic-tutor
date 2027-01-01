@@ -38,6 +38,7 @@ import type * as draftedMap from "../draftedMap.js";
 import type * as edits from "../edits.js";
 import type * as epubFile from "../epubFile.js";
 import type * as epubPages from "../epubPages.js";
+import type * as estimates from "../estimates.js";
 import type * as extraUsage from "../extraUsage.js";
 import type * as figures from "../figures.js";
 import type * as findAgain from "../findAgain.js";
@@ -175,6 +176,7 @@ declare const fullApi: ApiFromModules<{
   edits: typeof edits;
   epubFile: typeof epubFile;
   epubPages: typeof epubPages;
+  estimates: typeof estimates;
   extraUsage: typeof extraUsage;
   figures: typeof figures;
   findAgain: typeof findAgain;

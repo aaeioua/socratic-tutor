@@ -61,6 +61,13 @@ export const isNearlyOut = (day: FreeDay, now: number) => freeLeft(day, now) < F
 /** Whether work in the background may take one more, with so many others under way that may not be counted yet. */
 export const hasFreeRoom = (day: FreeDay, now: number, underWay = 0) => freeLeft(day, now) - underWay > KEPT_REQUESTS;
 
+/** On about how many days work in the background takes so many requests, today included, if it takes as many as it may. */
+export function daysFor(requests: number, day: FreeDay, now: number) {
+  const [today, aDay] = [Math.max(0, freeLeft(day, now) - KEPT_REQUESTS), day.limit - KEPT_REQUESTS];
+  if (requests <= today) return 1;
+  return aDay > 0 ? 1 + Math.ceil((requests - today) / aDay) : undefined;
+}
+
 /** Why work in the background waits for tomorrow. */
 export function whyFreeKept({ left, limit, resetsAt }: FreeDay): Problem {
   if (left <= 0) return freeUsedUp(resetsAt);

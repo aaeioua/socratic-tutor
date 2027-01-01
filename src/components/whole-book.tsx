@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import type { ComponentProps } from "react";
@@ -12,7 +12,9 @@ import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
 import { Button } from "@/components/ui/button";
 import { counted } from "@/lib/counted";
+import { inFull, ofCap } from "@/lib/estimate-words";
 import { nothingToLose } from "@/lib/unsaved";
+import { useLook } from "@/lib/use-look";
 
 type Book = FunctionReturnType<typeof api.wholeBook.get>;
 type Progress = NonNullable<Book["pages"]["progress"]>;
@@ -55,9 +57,9 @@ export function WholeBook({ source }: { source: Id<"sources"> }) {
               act={() => findConcepts({ source })}
             >
               <p>
-                {counted(chapters.left, "chapter")} {chapters.left === 1 ? "is" : "are"} still to do. Each takes about a minute and
-                uses your Claude allowance or your OpenRouter credit.
+                {counted(chapters.left, "chapter")} {chapters.left === 1 ? "is" : "are"} still to do. Each takes about a minute.
               </p>
+              <WhatItTakes source={source} what="chapters" />
               <p>The concepts go on your map. The tutor doesn&apos;t go on to them until you start their chapter.</p>
             </AskFirst>
           ))}
@@ -78,7 +80,7 @@ export function WholeBook({ source }: { source: Id<"sources"> }) {
               }}
               act={() => readPages({ source })}
             >
-              <PagesLeft {...pages} />
+              <PagesLeft {...pages} source={source} />
             </AskFirst>
           ))}
       </div>
@@ -86,18 +88,39 @@ export function WholeBook({ source }: { source: Id<"sources"> }) {
   );
 }
 
-function PagesLeft({ left, problem }: Book["pages"]) {
+function PagesLeft({ left, problem, source }: Book["pages"] & { source: Id<"sources"> }) {
   if (left === undefined) return <p>{problem ? <ProblemText {...problem} /> : "Counting its pages…"}</p>;
   if (left === 0) return <p>No page is left that has to be read closely.</p>;
   return (
     <>
       <p>
-        {counted(left, "page")} {left === 1 ? "is" : "are"} still to do: scans, and those with maths, tables or figures. This uses
-        your Claude allowance or your OpenRouter credit.
+        {counted(left, "page")} {left === 1 ? "is" : "are"} still to do: scans, and those with maths, tables or figures.
       </p>
+      <WhatItTakes source={source} what="pages" />
       <p>Until a page&apos;s new text is ready, the app uses the old text.</p>
     </>
   );
+}
+
+/** What a button's work will roughly cost, and what there is for that. */
+function WhatItTakes({ source, what }: { source: Id<"sources">; what: "pages" | "chapters" }) {
+  const estimate = useQuery(api.estimates.wholeBook, { source })?.[what];
+  if (!estimate) return null;
+  const { cap, willPause } = estimate;
+  const isOnOpenRouter = estimate.costs.some(({ kind }) => kind === "paid" || kind === "free");
+  return (
+    <>
+      <p>{inFull(estimate)}</p>
+      {cap && <p>{ofCap(cap, willPause)}</p>}
+      {isOnOpenRouter && <LookAtKey />}
+    </>
+  );
+}
+
+/** Has what is left of the key's limit and of today's free requests looked up again. If that fails, what was seen last stays. */
+function LookAtKey() {
+  useLook(useAction(api.openRouterKey.refresh), "");
+  return null;
 }
 
 /** A button that does its work only once the Learner has seen how much that is. */

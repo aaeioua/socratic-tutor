@@ -86,6 +86,9 @@ export const which = v.object({
   context: v.optional(v.number()),
 });
 
+/** What a model is listed to cost, in dollars for each token that it gets and for each that it writes. */
+export const price = v.object({ input: v.number(), output: v.number() });
+
 /** A model that can be chosen, with the levels of effort that it has. It may have none. */
 export const offeredModel = v.object({
   provider,
@@ -94,6 +97,8 @@ export const offeredModel = v.object({
   readsImages: v.boolean(),
   // The most that it takes, if that is known. It isn't for Claude Code's.
   context: v.optional(v.number()),
+  // What a paid one on OpenRouter costs, if it is listed with that.
+  price: v.optional(price),
 });
 
 /** The one that the Learner chose for a job, as it was reported then. Without an effort, it goes by its own default. */
@@ -127,6 +132,8 @@ export const spentOn = v.object({
   chapter: v.optional(v.id("chapters")),
   // How many it is to read.
   pages: v.optional(v.number()),
+  // The job in the app's list that it is a part of. That may be gone by now.
+  work: v.optional(v.id("jobs")),
 });
 
 /**
@@ -842,6 +849,8 @@ export default defineSchema({
         }),
       ),
     ),
+    // How many characters its pages have. Not on one found before the app kept it.
+    length: v.optional(v.number()),
     conceptsFound: v.boolean(),
   }).index("by_source", ["source", "n"]),
 
@@ -1072,7 +1081,11 @@ export default defineSchema({
     generation: v.optional(v.string()),
     // The mark of the OpenRouter key that paid.
     keyMark: v.optional(v.string()),
-  }).index("by_generation", ["generation"]),
+  })
+    .index("by_generation", ["generation"])
+    // Finds what one model was charged for one job.
+    .index("by_model", ["owner", "job", "provider", "model", "effort"])
+    .index("by_work", ["work"]),
 
   // What the costs of a month come to, for each Project, job, kind of provider and key.
   spending: ownedTable({

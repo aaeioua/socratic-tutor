@@ -13,7 +13,7 @@ import { EditConcept } from "@/components/edit-concept";
 import { ConceptRecord, NextReview, StatusText } from "@/components/mastery";
 import { WorkOnThis } from "@/components/next-step";
 import { NotTheSameIn, TaughtIn } from "@/components/not-the-same";
-import { ChapterHeading, chaptersToList, whyNoChapters } from "@/components/start-chapter";
+import { ChapterHeading, chaptersToList, StartsOnClaude, whyNoChapters } from "@/components/start-chapter";
 import { TaughtFrom } from "@/components/taught-from";
 import { Button } from "@/components/ui/button";
 import { useToday } from "@/lib/calendar";
@@ -100,6 +100,7 @@ export function Concepts(props: {
           />
         </div>
       )}
+      <StartsOnClaude sources={sources.map(({ _id }) => _id)} className="mb-4" />
       {!narrow && view === "map" && hasMap ? (
         <ConceptMap project={props.project} sources={sources} concepts={concepts} onOpen={onChoose} />
       ) : (
@@ -198,7 +199,7 @@ function ChapterList(props: {
       <ul className="divide-y">
         {chapters.map((chapter) => (
           <li key={chapter._id} className="py-3">
-            <ChapterHeading {...chapter} />
+            <ChapterHeading {...chapter} source={source._id} />
             <ConceptList
               concepts={concepts.filter((concept) => concept.chapter === chapter._id)}
               onChoose={onChoose}

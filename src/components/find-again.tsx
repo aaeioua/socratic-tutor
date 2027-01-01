@@ -14,6 +14,7 @@ import { ReadChapterAgain } from "@/components/read-again";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { counted } from "@/lib/counted";
+import { inFull } from "@/lib/estimate-words";
 import { usePanel } from "@/lib/reader";
 
 type Chapter = FunctionReturnType<typeof api.chapters.list>["chapters"][number];
@@ -67,6 +68,7 @@ function isUnderWay(again?: Again) {
 function FindConceptsAgain(props: { _id: Id<"chapters">; title: string; isOpen: boolean; onClose: () => void; onCloseAutoFocus: () => void }) {
   const { _id: chapter, title, isOpen, onClose, onCloseAutoFocus } = props;
   const counts = useQuery(api.findAgain.counts, isOpen ? { chapter } : "skip");
+  const estimate = useQuery(api.estimates.findAgain, isOpen ? { chapter } : "skip");
   const start = useMutation(api.findAgain.start);
   return (
     <AskDialog
@@ -79,7 +81,8 @@ function FindConceptsAgain(props: { _id: Id<"chapters">; title: string; isOpen: 
       act={() => start({ chapter })}
     >
       {counts ? <WhatStays {...counts} /> : <p>Counting its concepts…</p>}
-      <p>Until it is done, your map stays as it is. It takes about a minute and uses your Claude allowance or your OpenRouter credit.</p>
+      <p>Until it is done, your map stays as it is. It takes about a minute.</p>
+      {estimate && <p>{inFull(estimate)}</p>}
     </AskDialog>
   );
 }

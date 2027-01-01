@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -9,6 +9,7 @@ import { ActionButton } from "@/components/action-button";
 import { WorkOnThis } from "@/components/next-step";
 import type { Message } from "@/components/own-message";
 import { ProblemText } from "@/components/problem";
+import { startsOnClaude, withCost } from "@/lib/estimate-words";
 
 type Shown = NonNullable<Message["offer"]>;
 
@@ -28,6 +29,7 @@ function OfferLine({ reply, state, idea, problem, chapter, concept }: { reply: I
   const undo = useMutation(api.offers.undo);
   const start = useMutation(api.chapters.start);
   const bringBack = useMutation(api.conceptEdits.bringBack);
+  const estimate = useQuery(api.estimates.start, state === "start" && chapter ? { chapter: chapter._id } : "skip");
   const open = async (chapter: Id<"chapters">) => router.push(`/projects/${project}/threads/${await start({ chapter })}`);
 
   switch (state) {
@@ -61,17 +63,19 @@ function OfferLine({ reply, state, idea, problem, chapter, concept }: { reply: I
     case "started": {
       const { _id, title } = sure(chapter);
       const isStarted = state === "started";
+      const onClaude = estimate && startsOnClaude([estimate]);
       return (
         <>
           <p>
             <Name>{idea}</Name> is in the chapter <Name>{title}</Name>, which you {isStarted ? "have started" : "haven't started"}.
+            {onClaude && ` ${onClaude}`}
           </p>
           <ActionButton
-            label={isStarted ? `Open the thread on ${title}` : `Start ${title}`}
+            label={isStarted ? `Open the thread on ${title}` : withCost(`Start ${title}`, estimate)}
             act={() => open(_id)}
             otherwise="The chapter couldn't be started. Try again."
           >
-            {isStarted ? "Open" : "Start it"}
+            {isStarted ? "Open" : withCost("Start it", estimate)}
           </ActionButton>
           {!isStarted && <No reply={reply} idea={idea} />}
         </>

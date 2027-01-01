@@ -8,7 +8,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { ChapterAgain, FoundAgain } from "@/components/find-again";
 import { ContinueOn } from "@/components/continue-on";
 import { ProblemText } from "@/components/problem";
-import { canStart, PageRange, StartChapter } from "@/components/start-chapter";
+import { canStart, PageRange, StartChapter, StartsOnClaude } from "@/components/start-chapter";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 
@@ -33,27 +33,28 @@ export function Chapters({ source, state, problem, chapters }: Found & { source:
       {startable.length > 0 && (
         <section>
           <h2 className="mb-2 font-semibold">Chapters</h2>
-          <EntryList entries={startable} settled={canStart(state)} />
+          {canStart(state) && <StartsOnClaude sources={[source]} className="mb-2" />}
+          <EntryList source={source} entries={startable} settled={canStart(state)} />
         </section>
       )}
       {others.length > 0 && (
         <details className="mt-6 text-muted-foreground">
           <summary className="cursor-pointer font-medium thumb:py-3">Contents, answers, index and {others[0]?.first === undefined ? "the rest" : "other pages"}</summary>
-          <EntryList entries={others} />
+          <EntryList source={source} entries={others} />
         </details>
       )}
     </>
   );
 }
 
-function EntryList({ entries, settled }: { entries: Found["chapters"]; settled?: boolean }) {
+function EntryList({ source, entries, settled }: { source: Id<"sources">; entries: Found["chapters"]; settled?: boolean }) {
   return (
     <ul className="divide-y">
       {entries.map((entry) => (
         <li key={entry._id} className="py-2.5">
           <div className="flex items-center gap-4">
             <span className="min-w-0 flex-1">{entry.title}</span> <PageRange {...entry} />
-            {settled && <StartChapter {...entry} />}
+            {settled && <StartChapter {...entry} source={source} />}
             {settled && <ChapterAgain {...entry} hasPages={entry.first !== undefined} />}
           </div>
           <FoundAgain {...entry} />

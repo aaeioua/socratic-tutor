@@ -39,7 +39,7 @@ export const run = internalAction({
     // Once, so that its Concepts and their Parts come from the same one.
     const which: Which = await ctx.runQuery(internal.jobs.modelOf, attempt);
     const beside = conceptsRequest({ chapter, sections, pages: [], isStretch: true, map, waiting }).text;
-    const { pages, next } = nextStretch(left, sections, longestStretch(which.context, SYSTEM + beside));
+    const { pages, next } = nextStretch(left, sections, longestStretch(which.context, SYSTEM.length + beside.length));
     const isStretch = pages.length < whole.length;
     const request = conceptsRequest({ chapter, sections, pages, isStretch, map, waiting });
     const lastPage = sure(pages.at(-1)).n;

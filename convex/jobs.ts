@@ -393,8 +393,8 @@ export const askerOf = internalQuery({
 });
 
 /** What is kept with the cost of a job's requests. */
-function spentOnBy({ project, task }: Doc<"jobs">): Infer<typeof spentOn> {
-  return { project, chapter: "chapter" in task ? task.chapter : undefined, pages: task.kind === "read_page" ? 1 : undefined };
+function spentOnBy({ _id: work, project, task }: Doc<"jobs">): Infer<typeof spentOn> {
+  return { work, project, chapter: "chapter" in task ? task.chapter : undefined, pages: task.kind === "read_page" ? 1 : undefined };
 }
 
 /** Asks a model for a job that takes one request. */

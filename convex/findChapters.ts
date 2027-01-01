@@ -45,7 +45,7 @@ export const run = internalAction({
     };
 
     const which: Which = await ctx.runQuery(internal.jobs.modelOf, attempt);
-    const request = contentsRequest(outline, pages, kind, longestStretch(which.context, SYSTEM));
+    const request = contentsRequest(outline, pages, kind, longestStretch(which.context, SYSTEM.length));
     if (!request) {
       const chapters = inFull(chaptersFrom([], pages, name, isText), outline, pages);
       await ctx.runMutation(internal.chapters.finish, { ...attempt, chapters });
@@ -117,11 +117,12 @@ async function pdfOutline(bytes: Buffer, pageCount: number): Promise<OutlineEntr
   return isUseful(entries) ? entries : [];
 }
 
-/** What to save of the Chapters: their sections, and the numbers printed on their pages. */
+/** What to save of the Chapters: their sections, the numbers printed on their pages, and how long their text is. */
 function inFull(chapters: ReturnType<typeof chaptersFrom>, outline: OutlineEntry[], pages: BookPage[]) {
   return withSections(chapters, outline, pages).map((chapter) => ({
     ...chapter,
     first: sure(pages[chapter.firstPage - 1]).printed,
     last: sure(pages[chapter.lastPage - 1]).printed,
+    length: pages.slice(chapter.firstPage - 1, chapter.lastPage).reduce((sum, { text }) => sum + text.length, 0),
   }));
 }

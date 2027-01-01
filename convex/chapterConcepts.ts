@@ -64,11 +64,11 @@ const FEWEST_LETTERS = 6;
 const FEWEST_PARTS = 2;
 const MOST_PARTS = 4;
 
-/** How many characters of pages go into one request at most, beside this text, for a model with so much context. */
-export function longestStretch(context: number | undefined, beside: string) {
+/** How many characters of pages go into one request at most, beside a text of this length, for a model with so much context. */
+export function longestStretch(context: number | undefined, beside: number) {
   if (context === undefined) return LONGEST_STRETCH;
   const all = mostTokens(context) * DENSEST;
-  return Math.min(LONGEST_STRETCH, Math.floor(Math.max(all - beside.length, all * LEAST_FOR_PAGES)));
+  return Math.min(LONGEST_STRETCH, Math.floor(Math.max(all - beside, all * LEAST_FOR_PAGES)));
 }
 
 /** The sections of the earlier Chapters and of this one, whose pages these are. */

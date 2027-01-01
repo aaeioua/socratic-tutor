@@ -8,7 +8,9 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { carryOnDeleting } from "./deletion";
 import { carryOnJobs, endTries } from "./jobs";
+import { modelsInUse } from "./modelSettings";
 import { endLostTests, endTests } from "./modelTests";
+import { LEARNER } from "./owner";
 import { carryOnDropping } from "./photos";
 import { carryOnReplies, endWriting } from "./reply";
 import { carryOnLooking } from "./spending";
@@ -26,6 +28,9 @@ export const start = internalMutation({
     await carryOnDropping(ctx);
     await endLostTests(ctx);
     await carryOnLooking(ctx);
+    if ((await modelsInUse(ctx, LEARNER)).some((one) => one.provider === "openrouter")) {
+      await ctx.scheduler.runAfter(0, internal.modelSettings.lookAtPrices, { owner: LEARNER });
+    }
     return null;
   },
 });

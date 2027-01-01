@@ -150,14 +150,16 @@ async function requireBook(ctx: QueryCtx, id: Id<"sources">) {
   return source;
 }
 
-async function pagesLeft(ctx: QueryCtx, { _id, kind, pagesToRead }: Doc<"sources">) {
+/** The pages that the button would have read, or undefined until they are counted. */
+export async function pagesLeft(ctx: QueryCtx, { _id, kind, pagesToRead }: Doc<"sources">) {
   if (!hasPages(kind)) return [];
   if (!pagesToRead) return undefined;
   const given = new Set(await pagesWithJob(ctx, _id, 1, Infinity));
   return pagesToRead.filter((page) => !given.has(page));
 }
 
-async function chaptersLeft(ctx: QueryCtx, source: Id<"sources">) {
+/** The Chapters whose Concepts the button would have found. */
+export async function chaptersLeft(ctx: QueryCtx, source: Id<"sources">) {
   const jobs = (await jobsOf(ctx, source, "find_concepts")).filter(({ task }) => !("again" in task));
   const jobOf = new Map(jobs.map((job) => ["chapter" in job.task ? sure(job.task.chapter) : undefined, job]));
   return (await chaptersOf(ctx, source))

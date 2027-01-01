@@ -82,7 +82,7 @@ export const matched = internalQuery({
   handler: async (ctx, args) => {
     const { concept, chapter, matched } = await requireMatch(ctx, args);
     const which = await modelFor(ctx, concept, "concept_map");
-    const longest = longestStretch(which.context, "");
+    const longest = longestStretch(which.context, 0);
     const pages = [];
     let length = 0;
     for (const n of [...new Set(matched.flatMap(({ pages }) => pages))].toSorted((a, b) => a - b)) {

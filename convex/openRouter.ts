@@ -163,14 +163,15 @@ const isLevel = (level: unknown): level is Infer<typeof effortLevel> => typeof l
 
 /** What the app needs to know of a model in the list, or nothing if it is none that can do a job. */
 function asOffered({ id, name, pricing, architecture, endpoints, reasoning, context_length: context }: Record<string, unknown>) {
-  const [price, made, thinks] = [recordIn(pricing), recordIn(architecture), recordIn(reasoning)];
+  const [listed, made, thinks] = [recordIn(pricing), recordIn(architecture), recordIn(reasoning)];
   if (typeof id !== "string") return [];
   // One that begins like this only leads to the newest of a family, so what it means changes.
   if (id.startsWith("~")) return [];
   // Some are only free for now, and those that choose a model by themselves have a price below 0.
-  if (!isFreeOne(id) && !(Number(price.prompt) > 0 || Number(price.completion) > 0)) return [];
+  if (!isFreeOne(id) && !(Number(listed.prompt) > 0 || Number(listed.completion) > 0)) return [];
   // Some only take work that is done within a day.
   if (!includes(endpoints, "/api/v1/chat/completions") || !includes(made.output_modalities, "text")) return [];
+  const price = { input: Number(listed.prompt), output: Number(listed.completion) };
   const reported = Array.isArray(thinks.supported_efforts) ? thinks.supported_efforts.filter(isLevel) : [];
   return [
     {
@@ -181,6 +182,7 @@ function asOffered({ id, name, pricing, architecture, endpoints, reasoning, cont
       levels: reported.toSorted((a, b) => LEVELS.indexOf(a) - LEVELS.indexOf(b)),
       readsImages: includes(made.input_modalities, "image"),
       ...(typeof context === "number" && { context }),
+      ...(!isFreeOne(id) && price.input >= 0 && price.output >= 0 && { price }),
     },
   ];
 }

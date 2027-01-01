@@ -8,9 +8,19 @@ export type Cap = Infer<typeof cap>;
 // The last of it is kept for tutoring, and only then does a Thread mention it.
 const KEPT_SHARE = 0.1;
 
-/** Whether work that can wait should, as far as is known. What was seen before the limit was reset says nothing any more. */
-export function isNearCap({ limit, left, resetsAt }: Cap, now: number) {
-  return left <= limit * KEPT_SHARE && !(resetsAt !== undefined && resetsAt <= now);
+/** Whether work that can wait should, as far as is known. */
+export function isNearCap(cap: Cap, now: number) {
+  return leftForWaiting(cap, now) <= 0;
+}
+
+/** How much of the limit is left, in dollars. What was seen before it was reset says nothing any more. */
+export function capLeft({ limit, left, resetsAt }: Cap, now: number) {
+  return resetsAt !== undefined && resetsAt <= now ? limit : left;
+}
+
+/** How much of that the work that can wait may use. */
+export function leftForWaiting(cap: Cap, now: number) {
+  return capLeft(cap, now) - cap.limit * KEPT_SHARE;
 }
 
 /** Why work waits, or why no model can answer if nothing is left. */

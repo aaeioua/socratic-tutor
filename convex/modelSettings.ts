@@ -6,7 +6,7 @@ import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { FREE_MODELS, FREE_TUTOR_READS_IMAGES, isFree } from "./freeModels";
 import { DEFAULT_CONTEXT, offeredModels } from "./model";
@@ -14,7 +14,7 @@ import type { ModelRequest, OfferedModel, Which } from "./model";
 import { listedOnOllama, NO_ADDRESS } from "./ollama";
 import { hasCredit, listedOnOpenRouter, NO_KEY, openRouterKey } from "./openRouter";
 import { requireOwner, requireProject } from "./owner";
-import { chosenModel, chosenModels, effortLevel, offeredModel, provider, settingJob, which } from "./schema";
+import { chosenModel, chosenModels, effortLevel, offeredModel, price, provider, settingJob, which } from "./schema";
 import { changeSettings, settingsOf } from "./settings";
 
 export type SettingJob = Infer<typeof settingJob>;
@@ -237,6 +237,34 @@ export const forPhotos = internalQuery({
   },
 });
 
+/** Looks up what the chosen models on OpenRouter cost now. The app does so when it starts, because prices change and a model chosen before the app kept them has none. */
+export const lookAtPrices = internalAction({
+  args: { owner: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { owner }) => {
+    const listed = await listedOnOpenRouter().catch(() => undefined);
+    // What was known stays until the next start.
+    if (listed) await ctx.runMutation(internal.modelSettings.notePrices, { owner, prices: listed.flatMap(({ model, price }) => (price ? [{ model, price }] : [])) });
+    return null;
+  },
+});
+
+export const notePrices = internalMutation({
+  args: { owner: v.string(), prices: v.array(v.object({ model: v.string(), price })) },
+  returns: v.null(),
+  handler: async (ctx, { owner, prices }) => {
+    const priced = <One extends Chosen | null | undefined>(one: One): One =>
+      one?.provider === "openrouter" ? { ...one, price: prices.find(({ model }) => model === one.model)?.price } : one;
+    const pricedAll = ({ tutoring, concept_map, reading }: Infer<typeof chosenModels>) => ({ tutoring: priced(tutoring), concept_map: priced(concept_map), reading: priced(reading) });
+    const settings = await settingsOf(ctx.db, owner);
+    if (settings?.models) await changeSettings(ctx, owner, { models: pricedAll(settings.models) });
+    for await (const { _id, models } of ctx.db.query("projects").withIndex("by_owner", (q) => q.eq("owner", owner))) {
+      if (models) await ctx.db.patch(_id, { models: pricedAll(models) });
+    }
+    return null;
+  },
+});
+
 export async function requirePlace(ctx: QueryCtx, { owner, project }: Place) {
   if (project) await requireProject(ctx, owner, project);
 }
@@ -277,14 +305,23 @@ export async function change(ctx: MutationCtx, place: Place, changed: Infer<type
 export async function modelFor(ctx: QueryCtx, place: Place, job: "tutoring" | "judging" | "concept_map"): Promise<Which>;
 export async function modelFor(ctx: QueryCtx, place: Place, job: ModelRequest["job"]): Promise<Which | null>;
 export async function modelFor(ctx: QueryCtx, place: Place, job: ModelRequest["job"]): Promise<Which | null> {
-  const { tutoring, concept_map, reading } = await inUseBy(ctx, place);
+  return (await pricedModelFor(ctx, place, job))?.which ?? null;
+}
+
+/** The same, with what it is listed to cost if that is known. */
+export async function pricedModelFor(ctx: QueryCtx, place: Place, job: ModelRequest["job"]) {
+  const chosen = chosenFor(await inUseBy(ctx, place), job);
   const own = (await settingsOf(ctx.db, place.owner))?.ollama?.context;
-  if (job === "concept_map") return whichOf(concept_map, own);
-  if (job === "reading") return reading && whichOf(reading, own);
-  if (job === "tutoring" || job === "judging") return whichOf(tutoring, own);
+  return chosen && { which: whichOf(chosen, own), price: chosen.price };
+}
+
+function chosenFor({ tutoring, concept_map, reading }: Infer<typeof inUse>, job: ModelRequest["job"]): Chosen | null {
+  if (job === "concept_map") return concept_map;
+  if (job === "reading") return reading;
+  if (job === "tutoring" || job === "judging") return tutoring;
   // Photos, and pages that the Learner has read again by the model for tutoring. With less, it put a mistake in a photo right and marked fewer of the signs it wasn't sure of.
   const reader = tutoring.readsImages ? tutoring : reading;
-  return reader && whichOf({ ...reader, effort: levelOf(reader, "high") }, own);
+  return reader && { ...reader, effort: levelOf(reader, "high") };
 }
 
 /** Refuses if no model would read a Project's pages. `stronger` asks for the one for tutoring. */

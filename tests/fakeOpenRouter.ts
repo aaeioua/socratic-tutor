@@ -56,6 +56,7 @@ const KEY_FOR_KEYS = "sk-or-v1-planted-key-that-manages-keys-11aa";
 const TEXT = { input_modalities: ["text"], output_modalities: ["text"] };
 const IMAGES = { input_modalities: ["text", "image"], output_modalities: ["text"] };
 const PAID = { prompt: "0.000002", completion: "0.00001" };
+const LITTLE = { prompt: "0.0000001", completion: "0.0000005" };
 const FREE = { prompt: "0", completion: "0" };
 const CHAT = ["/api/v1/chat/completions"];
 const ALL = { supported_efforts: ["max", "xhigh", "high", "medium", "low"] };
@@ -64,11 +65,13 @@ export const LISTED = [
   { id: "anthropic/claude-opus-5.6", canonical_slug: "anthropic/claude-opus-5.6-20261221", name: "Anthropic: Claude Opus 5.6", architecture: IMAGES, pricing: PAID, endpoints: CHAT, reasoning: ALL },
   { id: "anthropic/claude-sonnet-5.6", canonical_slug: "anthropic/claude-sonnet-5.6-20261221", name: "Anthropic: Claude Sonnet 5.6", architecture: IMAGES, pricing: PAID, endpoints: CHAT, reasoning: ALL },
   { id: "anthropic/claude-sonnet-5.6:batch", canonical_slug: "anthropic/claude-sonnet-5.6-20261221", name: "Anthropic: Claude Sonnet 5.6 (batch)", architecture: IMAGES, pricing: PAID, endpoints: ["/api/v1/batches"], reasoning: ALL },
-  { id: "anthropic/claude-haiku-5.5", canonical_slug: "anthropic/claude-haiku-5.5-20261007", name: "Anthropic: Claude Haiku 5.5", architecture: IMAGES, pricing: PAID, endpoints: CHAT, reasoning: { supported_efforts: [...ALL.supported_efforts, "none"] } },
+  { id: "anthropic/claude-haiku-5.5", canonical_slug: "anthropic/claude-haiku-5.5-20261007", name: "Anthropic: Claude Haiku 5.5", architecture: IMAGES, pricing: LITTLE, endpoints: CHAT, reasoning: { supported_efforts: [...ALL.supported_efforts, "none"] } },
   { id: "~anthropic/claude-sonnet-latest", canonical_slug: "~anthropic/claude-sonnet-latest", name: "Anthropic: Claude Sonnet Latest", architecture: IMAGES, pricing: PAID, endpoints: CHAT, reasoning: ALL },
   { id: "z-ai/glm-5.3", canonical_slug: "z-ai/glm-5.3-20260816", name: "Z.ai: GLM 5.3", architecture: TEXT, pricing: PAID, endpoints: CHAT, reasoning: { supported_efforts: ["high", "minimal", "none"] } },
   { id: "z-ai/glm-5.3:free", canonical_slug: "z-ai/glm-5.3-20260816", name: "Z.ai: GLM 5.3 (free)", architecture: TEXT, pricing: FREE, endpoints: CHAT, reasoning: { supported_efforts: ["high", "minimal", "none"] } },
   { id: "plain/seer", canonical_slug: "plain/seer-20260101", name: "Plain: Seer", context_length: 32_768, architecture: IMAGES, pricing: PAID, endpoints: CHAT, reasoning: { mandatory: false } },
+  // It doesn't say what an answer costs.
+  { id: "plain/riddle", canonical_slug: "plain/riddle-20260101", name: "Plain: Riddle", architecture: IMAGES, pricing: { prompt: "0.000002" }, endpoints: CHAT },
   { id: "plain/painter", canonical_slug: "plain/painter-20260101", name: "Plain: Painter", architecture: { input_modalities: ["text"], output_modalities: ["image"] }, pricing: PAID, endpoints: CHAT },
   { id: "openrouter/auto", canonical_slug: "openrouter/auto", name: "Auto Router", architecture: IMAGES, pricing: { prompt: "-1", completion: "-1" }, endpoints: CHAT },
 ];
