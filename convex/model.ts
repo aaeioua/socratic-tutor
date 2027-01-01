@@ -185,11 +185,16 @@ export async function askForWhole(
   signal: AbortSignal,
 ): Promise<WholeReply | NoReply> {
   const { system, ...message } = request;
+  return await wholeReplyTo(asker, { job, ...which, system, messages: [{ role: "learner", ...message }] }, signal);
+}
+
+/** The same for a request that is made already. */
+export async function wholeReplyTo(asker: Asker, request: ModelRequest, signal: AbortSignal): Promise<WholeReply | NoReply> {
   let reply = "";
   try {
     const end = await ask(
       asker,
-      { job, ...which, system, messages: [{ role: "learner", ...message }] },
+      request,
       (soFar) => {
         reply = soFar;
       },

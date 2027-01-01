@@ -8,6 +8,7 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
 import { carryOnDeleting } from "./deletion";
 import { carryOnJobs, endTries } from "./jobs";
+import { endLostTests, endTests } from "./modelTests";
 import { carryOnDropping } from "./photos";
 import { carryOnReplies, endWriting } from "./reply";
 
@@ -22,6 +23,7 @@ export const start = internalMutation({
     await carryOnDeleting(ctx);
     await carryOnJobs(ctx);
     await carryOnDropping(ctx);
+    await endLostTests(ctx);
     return null;
   },
 });
@@ -45,6 +47,7 @@ export const endAll = internalMutation({
   handler: async (ctx) => {
     await endTries(ctx);
     await endWriting(ctx);
+    await endTests(ctx);
     return null;
   },
 });

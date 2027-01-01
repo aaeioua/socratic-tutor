@@ -11,8 +11,10 @@ import { ActionButton } from "@/components/action-button";
 import { ExtraUsageAnswer } from "@/components/extra-usage";
 import { FindModel } from "@/components/find-model";
 import { FreeTraining } from "@/components/free-training";
+import { ModelTest } from "@/components/model-test";
 import { Ollama } from "@/components/ollama";
 import { OpenRouterKey } from "@/components/openrouter-key";
+import { LEVELS } from "@/lib/levels";
 import { messageOf } from "@/lib/message-of";
 import { modelName, nameWithPlace } from "@/lib/model-name";
 import { nothingToLose } from "@/lib/unsaved";
@@ -22,17 +24,6 @@ type InUse = FunctionReturnType<typeof api.modelSettings.get>;
 type Job = keyof InUse;
 /** With what OpenRouter calls it, if it is there. */
 type Offered = (FunctionReturnType<typeof api.modelSettings.offered>[number] & { name?: string })[];
-type Level = Offered[number]["levels"][number];
-
-const LEVELS: Record<Level, string> = {
-  none: "None",
-  minimal: "Minimal",
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  xhigh: "Extra high",
-  max: "Max",
-};
 
 /** Stands for the model's own default. */
 const OWN = "own";
@@ -363,6 +354,7 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
           {problem}
         </p>
       )}
+      {job === "tutoring" && isOwn && !isChanging && <ModelTest project={project} />}
     </section>
   );
 }

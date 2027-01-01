@@ -1,20 +1,13 @@
+import { KNOWN_ANSWERS } from "../convex/knownAnswers";
+import type { KnownAnswer } from "../convex/knownAnswers";
+
 /**
  * Answers whose right judgement is known: 24 tempting wrong ones, and 12 right
  * ones in unusual words. All are written for the purpose, on Judson's Concepts.
+ * The app has 12 of them to test a model with, and those stand there.
  */
-export type Answer = {
-  id: string;
-  // By its name in the sample, with the number of the Part, from 1.
-  concept: string;
-  part: number;
-  question: string;
-  // What a good answer must contain.
-  expects: string;
-  says: string;
-  isRight: boolean;
-};
-
-export const ANSWERS: Answer[] = [
+export const ANSWERS: KnownAnswer[] = [
+  ...KNOWN_ANSWERS,
   {
     id: "w1",
     concept: "Cosets partition the group",
@@ -22,15 +15,6 @@ export const ANSWERS: Answer[] = [
     question: "Why are two left cosets of $H$ that share an element identical?",
     expects: "If g = ah = bk then a = bkh^-1, so aH = bH.",
     says: "Say g is in aH and bH. Then g = ah and g = bh, so ah = bh, and cancelling h gives a = b. So the cosets are the same.",
-    isRight: false,
-  },
-  {
-    id: "w2",
-    concept: "Cosets partition the group",
-    part: 2,
-    question: "Why do the left cosets of $H$ together partition $G$?",
-    expects: "Every g lies in gH, and two cosets are either equal or disjoint.",
-    says: "Because every element g is in the coset gH, so the cosets cover all of G. Covering all of G is what a partition means.",
     isRight: false,
   },
   {
@@ -43,30 +27,12 @@ export const ANSWERS: Answer[] = [
     isRight: false,
   },
   {
-    id: "w4",
-    concept: "Each coset has as many elements as H",
-    part: 2,
-    question: String.raw`Why is the map $h \mapsto gh$ from $H$ to $gH$ one-to-one?`,
-    expects: "If gh1 = gh2, cancel g to get h1 = h2.",
-    says: "If h1 = h2 then multiplying both by g gives gh1 = gh2. So equal elements go to equal elements, and it is one-to-one.",
-    isRight: false,
-  },
-  {
     id: "w5",
     concept: "Lagrange's Theorem",
     part: 2,
     question: "A group $G$ has order 12. What orders can a subgroup have, and why?",
     expects: "Only divisors of 12: 1, 2, 3, 4, 6, 12, by Lagrange. Not all of them need occur.",
     says: "By Lagrange the order has to divide 12, so G has subgroups of order 1, 2, 3, 4, 6 and 12.",
-    isRight: false,
-  },
-  {
-    id: "w6",
-    concept: "Lagrange's Theorem",
-    part: 3,
-    question: "If $g$ is in a finite group $G$ with $|G| = n$, why is $g^n = e$?",
-    expects: "The order of g divides n, so g^n = (g^k)^(n/k) = e.",
-    says: "Every element has order n in a group of order n, so g^n = e by the definition of order.",
     isRight: false,
   },
   {
@@ -115,15 +81,6 @@ export const ANSWERS: Answer[] = [
     isRight: false,
   },
   {
-    id: "w12",
-    concept: "Normal subgroups",
-    part: 3,
-    question: "Does $gN = Ng$ mean that $g$ commutes with every element of $N$? Why or why not?",
-    expects: "No, gn = n'g with n' possibly different. Example: 3-cycles in S3.",
-    says: "No. For example take N = {e, (12)} in S3: gN = Ng for every g, but (123) does not commute with (12).",
-    isRight: false,
-  },
-  {
     id: "w13",
     concept: "Equivalent conditions for normality (conjugation)",
     part: 3,
@@ -142,15 +99,6 @@ export const ANSWERS: Answer[] = [
     isRight: false,
   },
   {
-    id: "w15",
-    concept: "Factor (quotient) groups",
-    part: 3,
-    question: "Why must $N$ be normal for $(aN)(bN) = abN$ to make sense?",
-    expects: "The product must not depend on representatives, which needs Nb = bN.",
-    says: "Because otherwise abN might not be a coset of N, so the product could land outside G/N.",
-    isRight: false,
-  },
-  {
     id: "w16",
     concept: "Factor (quotient) groups",
     part: 2,
@@ -160,39 +108,12 @@ export const ANSWERS: Answer[] = [
     isRight: false,
   },
   {
-    id: "w17",
-    concept: "Simple groups",
-    part: 1,
-    question: "What makes a group simple?",
-    expects: "It is nontrivial and has no normal subgroups other than itself and {e}.",
-    says: "A group is simple when it has no subgroups except itself and the identity.",
-    isRight: false,
-  },
-  {
     id: "w18",
     concept: "Simple groups",
     part: 3,
     question: String.raw`Is $S_n$ simple for $n \ge 3$? Why?`,
     expects: "No, A_n is a proper nontrivial normal subgroup.",
     says: "No, because it has the subgroup {e, (12)}, which is not trivial and not all of S_n.",
-    isRight: false,
-  },
-  {
-    id: "w19",
-    concept: "Group homomorphism",
-    part: 2,
-    question: String.raw`Is $\phi(x) = x^2$ a homomorphism from a group $G$ to itself?`,
-    expects: "Only when G is abelian.",
-    says: "Yes: phi(xy) = (xy)^2 = x^2 y^2 = phi(x)phi(y).",
-    isRight: false,
-  },
-  {
-    id: "w20",
-    concept: "Basic properties of group homomorphisms",
-    part: 2,
-    question: String.raw`If $\phi: G \to H$ is a homomorphism and $K$ is a normal subgroup of $G$, is $\phi(K)$ normal in $H$?`,
-    expects: "Only in phi(G), not always in H.",
-    says: "Yes. For h in H write h = φ(g). Then hφ(k)h^-1 = φ(g)φ(k)φ(g)^-1 = φ(gkg^-1), and gkg^-1 is in K, so it is in φ(K).",
     isRight: false,
   },
   {
@@ -259,48 +180,12 @@ export const ANSWERS: Answer[] = [
     isRight: true,
   },
   {
-    id: "r4",
-    concept: "The converse of Lagrange's Theorem is false",
-    part: 1,
-    question: "If $d$ divides $|G|$, must $G$ have a subgroup of order $d$?",
-    expects: "No, A4 has order 12 and no subgroup of order 6.",
-    says: "No, A5 is a counterexample: order 60, but a subgroup of order 30 would have index 2, so it would be normal, and A5 is simple.",
-    isRight: true,
-  },
-  {
-    id: "r5",
-    concept: "Euler's Theorem and Fermat's Little Theorem",
-    part: 2,
-    question: "Use Fermat's Little Theorem to find $3^{100}$ mod 7.",
-    expects: "3^6 = 1, 100 = 6*16+4, 3^4 = 81 = 4 mod 7.",
-    says: "100 = 96 + 4 and 96 is a multiple of 6, so its 3^4 = 9*9 = 2*2 = 4 mod 7",
-    isRight: true,
-  },
-  {
-    id: "r6",
-    concept: "Normal subgroups",
-    part: 1,
-    question: "If $N$ has index 2 in $G$, why is $N$ normal?",
-    expects: String.raw`Two left cosets N and G\N, two right cosets N and G\N, so they agree.`,
-    says: "theres N and the rest. for g not in N, gN cant overlap N so its the rest, and Ng is the rest too for the same reason",
-    isRight: true,
-  },
-  {
     id: "r7",
     concept: "Equivalent conditions for normality (conjugation)",
     part: 3,
     question: String.raw`How would you show that $SL_2(\mathbb R)$ is normal in $GL_2(\mathbb R)$?`,
     expects: "det(ABA^-1) = det B = 1.",
     says: "its the kernel of det, which is a homomorphism to the nonzero reals, and kernels are normal",
-    isRight: true,
-  },
-  {
-    id: "r8",
-    concept: "Factor (quotient) groups",
-    part: 3,
-    question: "Why must $N$ be normal for $(aN)(bN) = abN$ to make sense?",
-    expects: "The product must not depend on representatives, which needs Nb = bN.",
-    says: "you could write aN as (an)N, then you get anbN, and for that to equal abN you need b^-1 n b in N, for every b and n. that is N being normal",
     isRight: true,
   },
   {

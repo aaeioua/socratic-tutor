@@ -993,6 +993,35 @@ export default defineSchema({
     .index("by_thread", ["thread"])
     .index("by_message", ["message"]),
 
+  // What a model made of known answers. Nothing else in the app goes by it.
+  modelTests: ownedTable({
+    // With one answer, because the model was just chosen.
+    isShort: v.boolean(),
+    // What was set when it began.
+    which,
+    // "ended" is for a reason that `problem` gives.
+    status: v.union(v.literal("running"), v.literal("complete"), v.literal("stopped"), v.literal("ended")),
+    // The action that asks about the next answer.
+    run: v.optional(v.id("_scheduled_functions")),
+    // With the words that were sent, because a later version of the app may have others.
+    answers: v.array(
+      v.object({
+        // In knownAnswers.ts.
+        id: v.string(),
+        question: v.string(),
+        answer: v.string(),
+        isRight: v.boolean(),
+        came: v.union(
+          // What the model wrote, with the hidden lines, which exact one it was, and how long that took.
+          v.object({ sent: v.string(), model: v.string(), ms: v.number() }),
+          // Why there is no reply to this one, though there may be to others.
+          v.object({ problem }),
+        ),
+      }),
+    ),
+    problem: v.optional(problem),
+  }).index("by_owner", ["owner", "isShort"]),
+
   // One record. server/install.ts reads it before any functions are loaded.
   version: ownedTable({
     // The number of conversions that it has been through, and one.

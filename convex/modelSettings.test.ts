@@ -281,7 +281,7 @@ test("a book's Chapters, Concepts and pages are done with their own models, and 
   await choose(app, "tutoring", OPUS);
   await app.learner.mutation(api.pages.readAgain, { source, n: 1, stronger: true });
   await read();
-  expect(requests.map(asked)).toEqual([[OPUS, "high"]]);
+  expect(requests.filter(({ job }) => job !== "tutoring").map(asked)).toEqual([[OPUS, "high"]]);
 });
 
 test("a Chapter's Concepts and their Parts come from one model, though the Learner changes it in between", async () => {

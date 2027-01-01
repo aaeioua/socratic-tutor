@@ -6,7 +6,7 @@ import type { Doc } from "../convex/_generated/dataModel";
 import type { ModelRequest } from "../convex/model";
 import type { Lead } from "../convex/policy";
 import schema from "../convex/schema";
-import { asks, fakeFetch, judged } from "./fakeModel";
+import { asks, fakeFetch, judged, tester } from "./fakeModel";
 import type { Step } from "./fakeModel";
 
 export const seconds = (n: number) => vi.advanceTimersByTimeAsync(n * 1000);
@@ -25,7 +25,10 @@ export async function learnerInThread({
 }: { lead?: Lead; withConcept?: boolean; transactionLimits?: boolean } = {}) {
   const requests: ModelRequest[] = [];
   const scripts: Step[][] = [];
+  const { tested, willJudge, answerIfTested } = tester<ModelRequest, Step[]>(({ messages }) => messages);
   const answer = (request: ModelRequest) => {
+    const ofTest = answerIfTested(request);
+    if (ofTest) return ofTest;
     requests.push(request);
     const script = scripts.shift();
     if (!script) throw new Error("The model was asked once more than the test expects.");
@@ -87,8 +90,10 @@ export async function learnerInThread({
     project,
     source,
     requests,
+    tested,
     /** What the model will answer, one script for each request to come. */
     willAnswer: (...answers: Step[][]) => void scripts.push(...answers),
+    willJudge,
     send: (text: string) => learner.mutation(api.messages.send, { thread: app.thread, text }),
     stop: () => learner.mutation(api.messages.stop, { thread: app.thread }),
     /** Sends a message and waits for the whole reply, for which there may be more than one request. */

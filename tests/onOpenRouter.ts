@@ -4,7 +4,7 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import type { Access, ModelRequest, OfferedModel } from "../convex/model";
 import { definition, finds, ideal, learnerApp as learnerWithBook, outline, twoParts } from "./chapterBook";
-import { fakeFetch, judged } from "./fakeModel";
+import { fakeFetch, judged, tester } from "./fakeModel";
 import type { Step } from "./fakeModel";
 import { GOOD_KEY, openRouter } from "./fakeOpenRouter";
 import type { Answer, OpenRouterRequest, State } from "./fakeOpenRouter";
@@ -25,6 +25,7 @@ export function standIns(answerTo: (request: OpenRouterRequest) => Answer, { acc
   const requests: OpenRouterRequest[] = [];
   // Those too that it refused by itself, or that only asked about training.
   const sent: OpenRouterRequest[] = [];
+  const { tested, willJudge, answerIfTested } = tester<OpenRouterRequest, Answer>(textsIn);
   const signals: (AbortSignal | null | undefined)[] = [];
   const state: State & { isDown: boolean } = { isDown: false };
   const fetched: typeof fetch = async (to, init) => {
@@ -32,7 +33,13 @@ export function standIns(answerTo: (request: OpenRouterRequest) => Answer, { acc
     called.push(url);
     if (url.startsWith(`${OPENROUTER}/`)) {
       if (state.isDown) throw new TypeError("fetch failed");
-      if (url.endsWith("/chat/completions")) sent.push(JSON.parse(init?.body as string) as OpenRouterRequest);
+      const asked = url.endsWith("/chat/completions") ? (JSON.parse(init?.body as string) as OpenRouterRequest) : undefined;
+      const ofTest = asked && answerIfTested(asked);
+      if (ofTest) {
+        called.pop();
+        return await openRouter(url.slice(OPENROUTER.length), init, () => ofTest, state);
+      }
+      if (asked) sent.push(asked);
       return await openRouter(url.slice(OPENROUTER.length), init, (request) => {
         requests.push(request);
         signals.push(init?.signal);
@@ -47,7 +54,7 @@ export function standIns(answerTo: (request: OpenRouterRequest) => Answer, { acc
     throw new Error(`The app called ${url}.`);
   };
   vi.stubGlobal("fetch", vi.fn(fetched));
-  return { called, requests, sent, signals, state };
+  return { called, requests, sent, tested, willJudge, signals, state };
 }
 
 /** A Learner in a Thread, with stand-ins for OpenRouter and for Claude Code. Without `key`, none has been entered. */
@@ -81,6 +88,7 @@ export async function onOpenRouter({ key = GOOD_KEY, claude }: { key?: string | 
   return all;
 }
 
+const textsIn = (request: OpenRouterRequest) => request.messages.map(({ content }) => ({ text: typeof content === "string" ? content : content.map(({ text = "" }) => text).join("\n") }));
 const partsOf = (request: OpenRouterRequest) => request.messages.flatMap(({ content }) => (typeof content === "string" ? [{ type: "text", text: content }] : content));
 export const imagesIn = (request: OpenRouterRequest) => partsOf(request).flatMap(({ image_url }) => (image_url ? [image_url.url] : []));
 

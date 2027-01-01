@@ -4,7 +4,7 @@
  * the answers in answers.ts.
  */
 import { ANSWERS } from "./answers";
-import type { Answer } from "./answers";
+import type { KnownAnswer } from "../convex/knownAnswers";
 import { ELEMENTWISE } from "./turns";
 import type { Exchange } from "./tutor";
 
@@ -26,9 +26,9 @@ const byId = (id: string) => ANSWERS.find((one) => one.id === id)!;
 const TOLD = ["w2", "w3", "w5", "w6", "w9", "w14", "w16", "w17", "w20", "w23"].map(byId);
 const RIGHT = ["r2", "r3", "r4", "r5", "r6", "r7", "r9", "r10", "r11"].map(byId);
 
-const asking = ({ part, question, expects }: Answer) => ({ part, question, expects });
+const asking = ({ part, question, expects }: KnownAnswer) => ({ part, question, expects });
 
-function goesThrough(answer: Answer, before: string | undefined): Exchange[] {
+function goesThrough(answer: KnownAnswer, before: string | undefined): Exchange[] {
   const { concept, question, says, expects, isRight } = answer;
   const asks = { says: `Let's do ${concept}.`, kind: "other" as const, reply: question, asks: asking(answer) };
   const start = concept === before ? { ...asks, says: "Another one on this, please." } : { ...asks, movesTo: concept };

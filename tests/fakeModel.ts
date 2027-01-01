@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import http from "node:http";
 import type { Access, ModelEvent, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
+// The image has this, as the app has it.
+import { KNOWN_ANSWERS } from "../convex/knownAnswers.ts";
 // tests/browser/compose.yaml puts it beside this one.
 import { freshState, ollama } from "./fakeOllama.ts";
 import type { Answer as OllamaAnswer, OllamaRequest } from "./fakeOllama.ts";
@@ -174,17 +176,48 @@ function scriptedAnswer({ messages }: Pick<OpenRouterRequest, "model" | "message
   const script = isThread ? scriptIn({ job: "tutoring", model: "", system: "", messages: turns }) : undefined;
   const goal = turns.findLast(({ text }) => text.includes("<learner_goal>"));
   if (goal) return forGoal(goal.text) as Answer;
+  const known = testedOn(turns);
+  if (known) return judgesWell(known.isRight);
   const isOfClaude = (step: Step) => typeof step === "object" && ("extraUsage" in step || "message" in step);
   return (Array.isArray(script) ? script.filter((step) => !isOfClaude(step)) : (script ?? [judged("other"), "Go on."])) as Answer;
 }
 
-/** What it answers when no script says otherwise. */
-function usual({ job, messages }: ModelRequest): Step[] {
+/** The known answer that a request has the model judge, if it is one of a test and not of a Thread. */
+export function testedOn(messages: { text: string }[]) {
+  const last = messages.at(-1)?.text ?? "";
+  return KNOWN_ANSWERS.find(({ says, question }) => last.includes(`<learner>\n${says}\n</learner>`) && last.includes(question));
+}
+
+const judgesWell = (isRight: boolean) => (isRight ? [judged("right"), "Right."] : [judged("wrong"), "Not so."]);
+
+/** Answers the requests of tests apart from all others, because choosing a model for tutoring sends one. */
+export function tester<Request, Answer>(textsIn: (request: Request) => { text: string }[]) {
+  const tested: Request[] = [];
+  let judge: (isRight: boolean) => Answer | string[] = judgesWell;
+  return {
+    tested,
+    /** How the model judges each known answer that it is tested with. */
+    willJudge: (judges: (isRight: boolean) => Answer) => void (judge = judges),
+    /** The answer to this request, if it is of a test. */
+    answerIfTested: (request: Request) => {
+      const known = testedOn(textsIn(request));
+      if (!known) return undefined;
+      tested.push(request);
+      return judge(known.isRight);
+    },
+  };
+}
+
+/** What it answers when no script says otherwise. One model takes every answer for right, which a test of it finds out. */
+function usual({ job, model, messages }: ModelRequest): Step[] {
   const { text, images } = messages.at(-1)!;
   if (job === "photos") return photosRead(images!.map(({ base64 }) => base64));
   if (job === "reading") return transcribed(images![0]!.base64);
   if (job === "careful_reading") return [2000, "A formula, $x^2 + y^2 = z^2$, which the stronger model has read."];
   if (job === "concept_map") return mapped(text);
+  if (job === "tutoring" && model === "text-only") return [1000, judged("right"), "Right."];
+  const known = job === "tutoring" && testedOn(messages);
+  if (known) return judgesWell(known.isRight);
   return [judged("other"), ...(job === "tutoring" ? ["Go on."] : [])];
 }
 

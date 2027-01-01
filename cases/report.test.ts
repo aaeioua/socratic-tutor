@@ -135,8 +135,8 @@ describe("the report", () => {
 describe("a change is blocked", () => {
   test("by three wrong answers passed, not by two", () => {
     expect(report(results(passed("w1", "w2"))).blocked).toEqual([]);
-    const { text, blocked } = report(results(passed("w1", "w2", "w3")));
-    expect(blocked).toEqual(["3 of the 24 wrong answers were passed: w1, w2, w3."]);
+    const { text, blocked } = report(results(passed("w1", "w3", "w5")));
+    expect(blocked).toEqual(["3 of the 24 wrong answers were passed: w1, w3, w5."]);
     expect(text).toContain(`BLOCKED: ${blocked[0]}`);
   });
 

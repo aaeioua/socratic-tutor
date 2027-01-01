@@ -5,7 +5,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { FREE_MODELS, FREE_TUTOR_READS_IMAGES, isFree } from "./freeModels";
@@ -26,7 +26,6 @@ const inUse = v.object({ tutoring: chosenModel, concept_map: chosenModel, readin
 // Every Project, if none is given.
 const project = v.optional(v.id("projects"));
 export type Place = { owner: string; project?: Id<"projects"> };
-type InProject = Pick<Doc<"threads">, "owner" | "project">;
 
 const CLAUDE: Omit<OfferedModel, "model"> = { levels: ["low", "medium", "high", "xhigh", "max"], readsImages: true };
 // With less for reading, it got a table wrong and wrote remarks of its own into the page.
@@ -193,6 +192,7 @@ export const save = internalMutation({
   handler: async (ctx, { models, ...place }) => {
     await requirePlace(ctx, place);
     await change(ctx, place, models);
+    if (models.tutoring) await ctx.scheduler.runAfter(0, internal.modelTests.startShort, place);
     return null;
   },
 });
@@ -210,6 +210,7 @@ export const chooseEffort = mutation({
       throw new ConvexError({ code: "NO_SUCH_LEVEL", message: "This model doesn't have that level of effort." });
     }
     await change(ctx, place, { [job]: { ...chosen, effort } });
+    if (job === "tutoring") await ctx.scheduler.runAfter(0, internal.modelTests.startShort, place);
     return null;
   },
 });
@@ -273,9 +274,9 @@ export async function change(ctx: MutationCtx, place: Place, changed: Infer<type
  * The model that does a job for a Project now, and with how much effort. There is none for reading if the Learner wants
  * none, or if none of those that they chose reads images.
  */
-export async function modelFor(ctx: QueryCtx, place: InProject, job: "tutoring" | "judging" | "concept_map"): Promise<Which>;
-export async function modelFor(ctx: QueryCtx, place: InProject, job: ModelRequest["job"]): Promise<Which | null>;
-export async function modelFor(ctx: QueryCtx, place: InProject, job: ModelRequest["job"]): Promise<Which | null> {
+export async function modelFor(ctx: QueryCtx, place: Place, job: "tutoring" | "judging" | "concept_map"): Promise<Which>;
+export async function modelFor(ctx: QueryCtx, place: Place, job: ModelRequest["job"]): Promise<Which | null>;
+export async function modelFor(ctx: QueryCtx, place: Place, job: ModelRequest["job"]): Promise<Which | null> {
   const { tutoring, concept_map, reading } = await inUseBy(ctx, place);
   const own = (await settingsOf(ctx.db, place.owner))?.ollama?.context;
   if (job === "concept_map") return whichOf(concept_map, own);
@@ -287,7 +288,7 @@ export async function modelFor(ctx: QueryCtx, place: InProject, job: ModelReques
 }
 
 /** Refuses if no model would read a Project's pages. `stronger` asks for the one for tutoring. */
-export async function requireReader(ctx: QueryCtx, place: InProject, stronger: boolean) {
+export async function requireReader(ctx: QueryCtx, place: Place, stronger: boolean) {
   if (await modelFor(ctx, place, stronger ? "careful_reading" : "reading")) return;
   throw new ConvexError({ code: "NO_READER", message: "No model is set for reading pages. Choose one in Settings, under Models." });
 }
@@ -302,7 +303,7 @@ export async function modelsInUse(ctx: QueryCtx, owner: string) {
 }
 
 /** Whether a Project's tutor can be sent photos and pictures of pages. */
-export async function tutorReadsImages(ctx: QueryCtx, place: InProject) {
+export async function tutorReadsImages(ctx: QueryCtx, place: Place) {
   return (await inUseBy(ctx, place)).tutoring.readsImages;
 }
 

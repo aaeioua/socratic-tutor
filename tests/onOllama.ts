@@ -5,7 +5,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import type { ModelRequest } from "../convex/model";
 import { learnerApp as learnerWithBook } from "./chapterBook";
 import type { Reply } from "./chapterBook";
-import { fakeFetch, judged } from "./fakeModel";
+import { fakeFetch, judged, tester } from "./fakeModel";
 import { freshState, ollama } from "./fakeOllama";
 import type { Answer, OllamaRequest } from "./fakeOllama";
 import { learnerInThread } from "./learnerInThread";
@@ -17,12 +17,15 @@ export function standIns(answerTo: (request: OllamaRequest) => Answer) {
   const claude = fakeFetch(() => []);
   const state = freshState();
   const requests: OllamaRequest[] = [];
+  const { tested, willJudge, answerIfTested } = tester<OllamaRequest, Answer>(({ messages }) => messages.map(({ content }) => ({ text: content })));
   const signals: (AbortSignal | null | undefined)[] = [];
   const fetched: typeof fetch = async (to, init) => {
     const url = to instanceof Request ? to.url : String(to);
     if (url.startsWith(`http://${ADDRESS}/`)) {
       if (state.isDown) throw new TypeError("fetch failed");
       return ollama(url.slice(`http://${ADDRESS}`.length), init, (request) => {
+        const ofTest = answerIfTested(request);
+        if (ofTest) return ofTest;
         requests.push(request);
         signals.push(init?.signal);
         return answerTo(request);
@@ -34,7 +37,7 @@ export function standIns(answerTo: (request: OllamaRequest) => Answer) {
     throw new Error(`The app called ${url}.`);
   };
   vi.stubGlobal("fetch", vi.fn(fetched));
-  return { state, requests, signals };
+  return { state, requests, tested, willJudge, signals };
 }
 
 type App = { learner: Awaited<ReturnType<typeof learnerInThread>>["learner"] };
