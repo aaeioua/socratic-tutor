@@ -5,30 +5,35 @@
 import { ConvexError, v } from "convex/values";
 import { sure } from "./checks";
 import { internal } from "./_generated/api";
-import { action, internalMutation, query } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { resumeOnOpenRouter } from "./jobs";
 import type { Problem } from "./model";
-import { checkKey, NO_KEY, openRouterKey } from "./openRouter";
+import { checkKey, lookAtKey, NO_KEY, openRouterKey } from "./openRouter";
 import { requireOwner } from "./owner";
+import { cap, keyFound } from "./schema";
 import { changeSettings, settingsOf } from "./settings";
+import { isNearCap } from "./spendingLimit";
 
 const LONGEST_SAVE_MS = 30_000;
+// OpenRouter needs a while to count what a reply cost.
+const COUNTED_AFTER_MS = 5000;
 
 /** What the page may know of the key. */
 export const get = query({
   args: {},
   returns: v.object({
     lastFour: v.optional(v.string()),
-    // Whether it had a spending limit when it was entered, if that is known.
+    // Whether it has a spending limit, and how much of it is left, as far as that is known.
     hasCap: v.optional(v.boolean()),
+    cap: v.optional(cap),
     // There was one, but not in this install.
     isMissing: v.boolean(),
   }),
   handler: async (ctx) => {
     const noted = (await settingsOf(ctx.db, await requireOwner(ctx)))?.openRouterKey;
     const key = openRouterKey();
-    return key ? { lastFour: key.slice(-4), hasCap: noted?.hasCap, isMissing: false } : { isMissing: noted !== undefined };
+    return key ? { lastFour: key.slice(-4), hasCap: noted?.hasCap, cap: noted?.cap, isMissing: false } : { isMissing: noted !== undefined };
   },
 });
 
@@ -39,9 +44,9 @@ export const save = action({
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const key = args.key.trim();
-    const { hasCap } = await checkKey(key);
+    const found = await checkKey(key);
     await change({ method: "PUT", body: key });
-    await ctx.runMutation(internal.openRouterKey.note, { owner, noted: { hasCap } });
+    await ctx.runMutation(internal.openRouterKey.note, { owner, noted: found });
     return null;
   },
 });
@@ -57,12 +62,60 @@ export const remove = action({
   },
 });
 
+/** Looks up how much of the key's spending limit is left, for the page that shows it. */
+export const refresh = action({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    await lookAtKey(ctx, await requireOwner(ctx));
+    return null;
+  },
+});
+
+/** The same after a reply, which the Learner doesn't wait for. */
+export const look = internalAction({
+  args: { owner: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { owner }) => {
+    // The next reply looks again.
+    await lookAtKey(ctx, owner).catch(() => undefined);
+    return null;
+  },
+});
+
+/** Has the key looked at once a reply is counted, if it has a spending limit. */
+export async function lookAfterReply(ctx: MutationCtx, owner: string) {
+  if (!(await settingsOf(ctx.db, owner))?.openRouterKey?.hasCap) return;
+  await ctx.scheduler.runAfter(COUNTED_AFTER_MS, internal.openRouterKey.look, { owner });
+}
+
+/** What was last seen of the key. */
+export const noted = internalQuery({
+  args: { owner: v.string() },
+  returns: v.union(v.null(), keyFound.extend({ lookedAt: v.optional(v.number()) })),
+  handler: async (ctx, { owner }) => (await settingsOf(ctx.db, owner))?.openRouterKey ?? null,
+});
+
+/** Notes what was seen of the key, and has the work go on that waited for it if there is room to spend now. */
+export const noteLook = internalMutation({
+  args: { owner: v.string(), ...keyFound.fields },
+  returns: v.null(),
+  handler: async (ctx, { owner, ...found }) => {
+    // The Learner may have removed it meanwhile.
+    if (!(await settingsOf(ctx.db, owner))?.openRouterKey) return null;
+    const now = Date.now();
+    await changeSettings(ctx, owner, { openRouterKey: { ...found, lookedAt: now } });
+    if (!found.cap || !isNearCap(found.cap, now)) await resumeOnOpenRouter(ctx, owner, { onlyForKey: true });
+    return null;
+  },
+});
+
 /** Notes that there is a key now, or that there is none, and has the work go on that waited for it. */
 export const note = internalMutation({
-  args: { owner: v.string(), noted: v.optional(v.object({ hasCap: v.boolean() })) },
+  args: { owner: v.string(), noted: v.optional(keyFound) },
   returns: v.null(),
   handler: async (ctx, { owner, noted }) => {
-    await changeSettings(ctx, owner, { openRouterKey: noted });
+    await changeSettings(ctx, owner, { openRouterKey: noted && { ...noted, lookedAt: Date.now() } });
     if (noted) await resumeOnOpenRouter(ctx, owner);
     return null;
   },

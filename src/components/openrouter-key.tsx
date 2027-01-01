@@ -2,11 +2,13 @@
 
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api } from "../../convex/_generated/api";
+import { capUsed } from "../../convex/spendingLimit";
 import { AskDialog } from "@/components/ask-dialog";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
+import { nothingToLose } from "@/lib/unsaved";
 
 type Key = FunctionReturnType<typeof api.openRouterKey.get>;
 
@@ -14,7 +16,7 @@ type Key = FunctionReturnType<typeof api.openRouterKey.get>;
 const KEYS_PAGE = "https://openrouter.ai/settings/keys";
 
 /** The Learner's key for OpenRouter: entered, replaced or removed. No more than its end is ever shown again. `isUsed` says if it does any job. */
-export function OpenRouterKey({ lastFour, hasCap, isMissing, isUsed }: Key & { isUsed: boolean }) {
+export function OpenRouterKey({ lastFour, hasCap, cap, isMissing, isUsed }: Key & { isUsed: boolean }) {
   const id = useId();
   const [replacing, setReplacing] = useState(false);
   return (
@@ -44,6 +46,7 @@ export function OpenRouterKey({ lastFour, hasCap, isMissing, isUsed }: Key & { i
       ) : (
         <EnterKey onSaved={() => setReplacing(false)} cancel={lastFour ? () => setReplacing(false) : undefined} />
       )}
+      {lastFour && <UseOfKey key={lastFour} cap={cap} />}
       {lastFour && !isUsed && (
         <p role="status" className="mt-3">
           No job uses it yet. Above, choose to use OpenRouter for all three jobs, or find a model for one of them.
@@ -56,6 +59,33 @@ export function OpenRouterKey({ lastFour, hasCap, isMissing, isUsed }: Key & { i
         </p>
       )}
     </section>
+  );
+}
+
+/** How much of the key's spending limit is used, or that the key doesn't work any more. It is looked up when the Learner comes to the page. */
+function UseOfKey({ cap }: Pick<Key, "cap">) {
+  const refresh = useAction(api.openRouterKey.refresh);
+  const [problem, setProblem] = useState<string>();
+  useEffect(() => {
+    const look = () =>
+      void nothingToLose(refresh()).then(
+        () => setProblem(undefined),
+        (error: unknown) => setProblem(messageOf(error, "The app couldn't look up how much is used.")),
+      );
+    look();
+    // The Learner may come back from changing the limit on OpenRouter.
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [refresh]);
+  return (
+    <>
+      {cap && <p className="mt-3">{capUsed(cap)}.</p>}
+      {problem && (
+        <p role="alert" className="mt-3 text-destructive">
+          {problem}
+        </p>
+      )}
+    </>
   );
 }
 

@@ -76,7 +76,7 @@ test("a Backup made on start holds everything and no secret, belongs to who star
   expect(Object.entries(secrets).filter(([, secret]) => isKept(secret))).toEqual([]);
   // The app was made anew since this was entered, as in an update.
   expect(secrets.openRouter).toBe(GOOD_KEY);
-  expect(call(FULL, "openRouterKey:get", {})).toEqual({ lastFour: GOOD_KEY.slice(-4), hasCap: true, isMissing: false });
+  expect(call(FULL, "openRouterKey:get", {})).toEqual({ lastFour: GOOD_KEY.slice(-4), hasCap: true, cap: { limit: 10, left: 6.6, period: "monthly", resetsAt: Date.UTC(2100, 0) }, isMissing: false });
 
   const body = new URLSearchParams({ password: PASSWORD });
   expect((await fetch(`${FULL.url}/sign-in`, { method: "POST", body, redirect: "manual" })).status).toBe(303);

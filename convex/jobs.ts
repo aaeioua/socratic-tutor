@@ -5,8 +5,9 @@ import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { sure } from "./checks";
 import { askForWhole } from "./model";
-import type { NoReply, Problem, Which, WholeRequest } from "./model";
+import type { NoReply, Problem, Which, WholeReply, WholeRequest } from "./model";
 import { modelFor } from "./modelSettings";
+import { keptForTutoring } from "./openRouter";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
@@ -368,8 +369,18 @@ export const modelOf = internalQuery({
   handler: async (ctx, args) => sure((await requireRunning(ctx, args)).asks),
 });
 
+/** Whose job this is, if it is work in the background, which leaves the last of a spending limit to tutoring. */
+export const backgroundOwner = internalQuery({
+  args: attempt,
+  returns: v.union(v.null(), v.string()),
+  handler: async (ctx, args) => {
+    const job = await requireRunning(ctx, args);
+    return canBeHeldUp(job) ? job.owner : null;
+  },
+});
+
 /** Asks a model for a job that takes one request. */
-export async function askForJob(ctx: ActionCtx, attempt: Attempt, job: ModelJob, request: WholeRequest) {
+export async function askForJob(ctx: ActionCtx, attempt: Attempt, job: ModelJob, request: WholeRequest): Promise<WholeReply | NoReply> {
   const which: Which = await ctx.runQuery(internal.jobs.modelOf, attempt);
   return await askWith(ctx, attempt, job, which, request);
 }
@@ -381,7 +392,11 @@ export async function askWith(
   job: ModelJob,
   which: Which,
   request: WholeRequest,
-) {
+): Promise<WholeReply | NoReply> {
+  const owner: string | null = which.provider === "openrouter" ? await ctx.runQuery(internal.jobs.backgroundOwner, attempt) : null;
+  const kept = owner === null ? undefined : await keptForTutoring(ctx, owner);
+  if (kept) return { problem: kept, broken: false };
+
   const stop = new AbortController();
   const answer = askForWhole(job, which, request, stop.signal);
   for (;;) {
@@ -687,14 +702,15 @@ export const resumeSignedIn = internalMutation({
   },
 });
 
-/** Tries the jobs now that waited for OpenRouter, because there is a new key. */
-export async function resumeOnOpenRouter(ctx: MutationCtx, owner: string) {
+/** Tries the jobs now that waited for OpenRouter, because there is a new key. Or only those that waited for something about the key. */
+export async function resumeOnOpenRouter(ctx: MutationCtx, owner: string, { onlyForKey = false } = {}) {
   const paused = await ctx.db
     .query("jobs")
     .withIndex("by_status", (q) => q.eq("status", "paused"))
     .take(MAX_UNFINISHED);
   for (const job of paused) {
-    if (job.owner === owner && job.asks?.provider === "openrouter") await resumeJob(ctx, job);
+    const isMeant = !onlyForKey || job.waitsFor?.ofKey === true;
+    if (job.owner === owner && job.asks?.provider === "openrouter" && isMeant) await resumeJob(ctx, job);
   }
 }
 

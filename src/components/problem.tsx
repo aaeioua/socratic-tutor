@@ -1,8 +1,9 @@
+import Link from "next/link";
 import type { Infer } from "convex/values";
 import type { problem } from "../../convex/schema";
 
 /** Why there is no answer, what to do about it, and when that will change. */
-export function ProblemText({ message, command, until }: Infer<typeof problem>) {
+export function ProblemText({ message, command, until, ofKey }: Infer<typeof problem>) {
   return (
     <>
       {message}
@@ -14,7 +15,15 @@ export function ProblemText({ message, command, until }: Infer<typeof problem>) 
           </code>
         </>
       )}
-      {until && ` It returns ${new Date(until).toLocaleString()}.`}
+      {until && ` It resets ${new Date(until).toLocaleString()}.`}
+      {ofKey && (
+        <>
+          {" "}
+          <Link href="/settings" className="underline">
+            Open Models
+          </Link>
+        </>
+      )}
     </>
   );
 }

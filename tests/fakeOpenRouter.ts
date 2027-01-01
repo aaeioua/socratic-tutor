@@ -2,10 +2,14 @@
 // answers it streams, in the form that the real one gave on 2027-01-01.
 
 /** What it streams: text, a wait in milliseconds, or how it ends if not in the usual way. */
-export type Part = string | number | { finish: string } | { error: { code: number; message: string } } | { breakOff: true };
+export type Part = string | number | { finish: string } | { error: { code: number; message: string; metadata?: object } } | { breakOff: true };
 
 /** The parts of a stream, or a refusal before it begins. */
-export type Answer = Part[] | { status: number; error: { message: string; metadata?: object } };
+export type Answer = Part[] | { status: number; error: { message: string; metadata?: object }; retryAfter?: number };
+
+/** What its key has of the spending limit that it was given. */
+export type Cap = { limit: number; left: number; period: "daily" | "weekly" | "monthly" | null; resetsAt: string | null };
+const CAP: Cap = { limit: 10, left: 6.6, period: "monthly", resetsAt: "2100-01-01T00:00:00.000Z" };
 
 /** What the app asks it to answer. */
 export type OpenRouterRequest = {
@@ -40,8 +44,8 @@ export const LISTED = [
   { id: "openrouter/auto", canonical_slug: "openrouter/auto", name: "Auto Router", architecture: IMAGES, pricing: { prompt: "-1", completion: "-1" }, endpoints: CHAT },
 ];
 
-/** Answers a call to its address, without the address's start. `answerTo` scripts what it streams. */
-export async function openRouter(path: string, init: RequestInit | undefined, answerTo: (request: OpenRouterRequest) => Answer): Promise<Response> {
+/** Answers a call to its address, without the address's start. `answerTo` scripts what it streams, and `cap` is that of `GOOD_KEY`. */
+export async function openRouter(path: string, init: RequestInit | undefined, answerTo: (request: OpenRouterRequest) => Answer, cap = CAP): Promise<Response> {
   const key = new Headers(init?.headers).get("Authorization")?.replace("Bearer ", "");
   const isKnown = key === GOOD_KEY || key === KEY_WITHOUT_CAP || key === KEY_FOR_KEYS;
   if (path === "/models") return Response.json({ data: LISTED });
@@ -51,17 +55,20 @@ export async function openRouter(path: string, init: RequestInit | undefined, an
   }
   if (!isKnown) return refusal(401, { message: "User not found." });
   if (path === "/key") {
-    const limit = key === KEY_WITHOUT_CAP ? null : 10;
-    return Response.json({ data: { label: "sk-or-v1-pla...", limit, limit_reset: limit && "monthly", is_management_key: key === KEY_FOR_KEYS } });
+    const { limit, left, period, resetsAt } = key === KEY_WITHOUT_CAP ? { limit: null, left: null, period: null, resetsAt: null } : cap;
+    const budget = { scope: "key_limit", limit_usd: limit, remaining_usd: left, reset_interval: period, resets_at: resetsAt };
+    const budgets = limit === null ? [] : [budget];
+    return Response.json({ data: { label: "sk-or-v1-pla...", limit, limit_remaining: left, limit_reset: period, budgets, is_management_key: key === KEY_FOR_KEYS } });
   }
   if (path !== "/chat/completions") return refusal(404, { message: "Not Found" });
   const request = JSON.parse(init?.body as string) as OpenRouterRequest;
   const answer = answerTo(request);
-  return Array.isArray(answer) ? stream(request.model, answer, init?.signal) : refusal(answer.status, answer.error);
+  return Array.isArray(answer) ? stream(request.model, answer, init?.signal) : refusal(answer.status, answer.error, answer.retryAfter);
 }
 
-function refusal(status: number, error: { message: string; metadata?: object }) {
-  return Response.json({ error: { ...error, code: status } }, { status });
+function refusal(status: number, error: { message: string; metadata?: object }, retryAfter?: number) {
+  const headers = retryAfter === undefined ? undefined : { "Retry-After": String(retryAfter) };
+  return Response.json({ error: { ...error, code: status } }, { status, headers });
 }
 
 function stream(model: string, parts: Part[], signal?: AbortSignal | null) {

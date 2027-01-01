@@ -4,7 +4,7 @@ import type { Access, ModelRequest, OfferedModel } from "../convex/model";
 import { fakeFetch } from "./fakeModel";
 import type { Step } from "./fakeModel";
 import { openRouter } from "./fakeOpenRouter";
-import type { Answer, OpenRouterRequest } from "./fakeOpenRouter";
+import type { Answer, Cap, OpenRouterRequest } from "./fakeOpenRouter";
 
 const OPENROUTER = "https://openrouter.ai/api/v1";
 
@@ -19,7 +19,7 @@ export function standIns(answerTo: (request: OpenRouterRequest) => Answer, { acc
   const called: string[] = [];
   const requests: OpenRouterRequest[] = [];
   const signals: (AbortSignal | null | undefined)[] = [];
-  const state = { isDown: false };
+  const state: { isDown: boolean; cap?: Cap } = { isDown: false };
   const fetched: typeof fetch = async (to, init) => {
     const url = to instanceof Request ? to.url : String(to);
     called.push(url);
@@ -29,7 +29,7 @@ export function standIns(answerTo: (request: OpenRouterRequest) => Answer, { acc
         requests.push(request);
         signals.push(init?.signal);
         return answerTo(request);
-      });
+      }, state.cap);
     }
     if (url === process.env.KEY_URL) {
       vi.stubEnv("OPENROUTER_API_KEY", init?.method === "DELETE" ? undefined : (init?.body as string));

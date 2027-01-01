@@ -16,6 +16,7 @@ import { makeOffer } from "./missing";
 import type { Problem, Which } from "./model";
 import { modelFor, tutorReadsImages } from "./modelSettings";
 import { lookUp as find } from "./lookups";
+import { lookAfterReply } from "./openRouterKey";
 import { imagesOf } from "./photos";
 import { askedIn, judgeLine, judgementIn, lookupIn, MAX_LOOKUPS, missingIn, untilFind, visibleIn } from "./replyFormat";
 import schema, { effortLevel, lookupKind, pagePicture, problem, which } from "./schema";
@@ -112,7 +113,7 @@ export const drop = internalMutation({
 });
 
 /** What there is of a reply so far: as the model wrote it, and as the Learner sees it. */
-type Written = { text: string; shown: string; citations: Citation[]; model?: string; effort?: Which["effort"] };
+type Written = { text: string; shown: string; citations: Citation[]; model?: string; effort?: Which["effort"]; waitsFor?: Problem };
 const NOTHING: Written = { text: "", shown: "", citations: [] };
 // What a try that came to nothing had looked up goes with it. The next one looks for itself.
 const NO_LOOKUPS = { lookups: undefined, given: undefined, pagesOf: undefined };
@@ -134,7 +135,7 @@ export const write = internalAction({
     for (;;) {
       const end = await Promise.race([ending, sleep(SAVE_EVERY_MS)]);
       if (end === null) return null;
-      const { model, effort, ...reply } = written;
+      const { model, effort, waitsFor, ...reply } = written;
       if (end) {
         await ctx.runMutation(internal.reply.finish, { ...attempt, ...reply, end });
         return null;
@@ -142,7 +143,7 @@ export const write = internalAction({
       if (reply.text === saved && Date.now() - savedAt < LOOK_EVERY_MS) continue;
       saved = reply.text;
       savedAt = Date.now();
-      if (!(await ctx.runMutation(internal.reply.save, { ...attempt, ...reply, model, effort }))) {
+      if (!(await ctx.runMutation(internal.reply.save, { ...attempt, ...reply, model, effort, waitsFor }))) {
         stop.abort();
         return null;
       }
@@ -190,6 +191,7 @@ async function askTutor(
         onText({ text, ...read(lookupIn(text, lookedUp) ? "" : visibleIn(text)), model, effort: which.effort });
       },
       signal,
+      (waitsFor) => onText({ ...NOTHING, waitsFor }),
     );
     if (lookupIn(text, lookedUp)) {
       onText(NOTHING);
@@ -311,17 +313,19 @@ function lookedUpFor({ lookups = [] }: Doc<"messages">) {
 
 /** Returns whether to go on writing. */
 export const save = internalMutation({
-  args: { ...attempt.fields, text: v.string(), shown: v.string(), citations, model: v.optional(v.string()), effort: v.optional(effortLevel) },
+  args: { ...attempt.fields, text: v.string(), shown: v.string(), citations, model: v.optional(v.string()), effort: v.optional(effortLevel), waitsFor: v.optional(problem) },
   returns: v.boolean(),
-  handler: async (ctx, { text, shown, citations, model, effort, ...attempt }) => {
+  handler: async (ctx, { text, shown, citations, model, effort, waitsFor, ...attempt }) => {
     const reply = await beingWritten(ctx, attempt);
     if (reply && text !== "" && (text !== reply.sent || reply.status !== "writing")) {
       await ctx.db.patch(reply._id, {
         sent: text,
-        writing: { ...sure(reply.writing), model, effort },
+        writing: { ...sure(reply.writing), model, effort, waitsFor },
         // Until there is something to see, a cut-off reply stays as it is.
         ...(shown.trim() !== "" && { shown, citations, status: "writing" }),
       });
+    } else if (reply && reply.writing?.waitsFor?.message !== waitsFor?.message) {
+      await ctx.db.patch(reply._id, { writing: { ...sure(reply.writing), waitsFor } });
     }
     return reply !== null;
   },
@@ -340,6 +344,8 @@ export const finish = internalMutation({
   handler: async (ctx, { text, shown, citations, end, ...attempt }) => {
     const reply = await beingWritten(ctx, attempt);
     if (!reply) return null;
+    const thread = await ctx.db.get(reply.thread);
+    if (thread && (await modelFor(ctx, thread, "tutoring")).provider === "openrouter") await lookAfterReply(ctx, reply.owner);
     if ("brokeOff" in end) await cutOff(ctx, reply, { shown, citations });
     else if ("problem" in end) await giveUp(ctx, reply, { shown, citations }, end.problem);
     else if (shown.trim() === "") {

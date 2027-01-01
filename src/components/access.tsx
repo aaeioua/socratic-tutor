@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
+import { isNearCap, whyKept } from "../../convex/spendingLimit";
 import { ProblemText } from "@/components/problem";
 import { nothingToLose } from "@/lib/unsaved";
 import { useOpenProject } from "@/lib/use-open-project";
@@ -62,6 +63,23 @@ export function AccessNotice() {
   return (
     <p role="alert" className="border-b px-4 py-2 text-sm text-destructive">
       <ProblemText {...problem} />
+    </p>
+  );
+}
+
+/** In a Thread, what is left of the OpenRouter key's spending limit, once it is nearly used up. */
+export function NearCap() {
+  const { tutoring } = useContext(AccessContext);
+  // So that it goes once the limit is reset.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const looking = setInterval(() => setNow(Date.now()), LOOK_SOON);
+    return () => clearInterval(looking);
+  }, []);
+  if (!tutoring?.cap || !isNearCap(tutoring.cap, now)) return null;
+  return (
+    <p role="status" className="w-full text-sm text-muted-foreground">
+      <ProblemText {...whyKept(tutoring.cap)} />
     </p>
   );
 }

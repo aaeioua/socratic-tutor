@@ -18,9 +18,21 @@ export const problem = v.object({
   until: v.optional(v.number()),
   // Only the model that was asked has it. Without this, no model with the same sign-in or key can answer.
   onlyModel: v.optional(v.literal(true)),
-  // Every request with the Learner's key has it, until they put that right.
+  // Every request with the Learner's key has it, until they put that right or it passes.
   ofKey: v.optional(v.literal(true)),
 });
+
+/** The spending limit that the Learner's OpenRouter key has there, in dollars, as it was last seen. */
+export const cap = v.object({
+  limit: v.number(),
+  left: v.number(),
+  // How often it starts over. Without one, it never does.
+  period: v.optional(v.union(v.literal("daily"), v.literal("weekly"), v.literal("monthly"))),
+  resetsAt: v.optional(v.number()),
+});
+
+/** What OpenRouter says of the Learner's key: whether it has a spending limit, and how much of it is left if that is known. */
+export const keyFound = v.object({ hasCap: v.boolean(), cap: v.optional(cap) });
 
 /**
  * What the Learner should know before writing anything: why no model can answer, or
@@ -324,9 +336,9 @@ export default defineSchema({
     instructions: v.optional(v.string()),
     // For every Project. modelSettings.ts has those of the other jobs.
     models: v.optional(chosenModels),
-    // There is a key for OpenRouter, and whether it had a spending limit when it was entered. The key itself is only
+    // There is a key for OpenRouter, and whether it had a spending limit when the app last looked. The key itself is only
     // in Convex's environment. So if this is here without it, a Backup was loaded that can't have had it.
-    openRouterKey: v.optional(v.object({ hasCap: v.boolean() })),
+    openRouterKey: v.optional(keyFound.extend({ lookedAt: v.optional(v.number()) })),
     // Those that the Learner changed for every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
@@ -483,6 +495,8 @@ export default defineSchema({
         // The exact model, once it has begun, and its effort.
         model: v.optional(v.string()),
         effort: v.optional(effortLevel),
+        // Why there is nothing of it yet. It is asked for again within seconds.
+        waitsFor: v.optional(problem),
       }),
     ),
     // One for each "(p. N)" in what is shown, in the same order.

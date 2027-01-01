@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { definition, finds, ideal, learnerApp as learnerWithBook, outline, twoParts } from "../tests/chapterBook";
 import { judged } from "../tests/fakeModel";
 import { GOOD_KEY, KEY_WITHOUT_CAP } from "../tests/fakeOpenRouter";
-import type { Answer, OpenRouterRequest } from "../tests/fakeOpenRouter";
+import type { Answer, Cap, OpenRouterRequest } from "../tests/fakeOpenRouter";
 import { learnerInThread, OPENING, seconds } from "../tests/learnerInThread";
 import { standIns } from "../tests/onOpenRouter";
 import { makePdf, numberedWords, prose } from "../tests/pdf";
@@ -68,7 +68,7 @@ describe("the key", () => {
     const app = await onOpenRouter({ key: null });
     expect(await app.key()).toEqual({ isMissing: false });
     await app.save(` ${GOOD_KEY}\n`);
-    expect(await app.key()).toEqual({ lastFour: "7f3a", hasCap: true, isMissing: false });
+    expect(await app.key()).toEqual({ lastFour: "7f3a", hasCap: true, cap: { limit: 10, left: 6.6, period: "monthly", resetsAt: Date.UTC(2100, 0) }, isMissing: false });
   });
 
   test("is refused with the reason if it is wrong, and the earlier one stays", async () => {
@@ -266,16 +266,74 @@ describe("a reply", () => {
     ["no credit", { status: 402, error: { message: "Insufficient credits." } }, "no credit left"],
     ["no service that forbids training", { status: 404, error: { message: "No endpoints found matching your data policy" } }, "train on"],
     ["a model that is gone", { status: 404, error: { message: "No endpoints found for a/b." } }, "doesn't have this model any more"],
-    ["a busy model", { status: 429, error: { message: "Provider returned error" } }, "busy or unavailable"],
+    ["a service that was too slow", { status: 504, error: { message: "Timed out" } }, "busy or unavailable"],
+    ["a busy model that asks for a longer wait", { status: 429, error: { message: "Provider returned error" }, retryAfter: 60 }, "busy or unavailable"],
     ["a request that can't be used", { status: 400, error: { message: "Prompt is too long" } }, "Prompt is too long"],
     ["something unknown", { status: 418, error: { message: "I'm a teapot" } }, "I'm a teapot"],
-    ["a page of HTML", { status: 502, error: { message: "" } }, "busy or unavailable"],
     ["a filter", [{ finish: "content_filter" }], "declined"],
-    ["an error before the first word", [{ error: { code: 502, message: "Provider disconnected" } }], "busy or unavailable"],
+    ["a filter on what was asked", { status: 403, error: { message: "Input flagged", metadata: { reasons: ["violence"], flagged_input: "…", provider_name: "P" } } }, "A content filter"],
+    ["a filter on the answer", [{ error: { code: 403, message: "Blocked", metadata: { error_type: "content_policy_violation" } } }], "A content filter"],
+    ["a refusal of an unknown kind", { status: 403, error: { message: "This model is not available in your region." } }, "not available in your region"],
+    ["a withdrawn model with a paid version", { status: 404, error: { message: "No endpoints found for a/b:free. Use a/b instead." } }, "Choose another one"],
+    ["a cap that resets", { status: 403, error: { message: "Limit", metadata: { limit_source: "openrouter_key_limit", limit_usd: 10, spend_usd: 10.2, resets_at: "2100-01-01T00:00:00.000Z" } } }, "limit of $10 on OpenRouter is used up"],
+    ["a cap that never resets", { status: 403, error: { message: "Limit", metadata: { limit_usd: 2.5, spend_usd: 2.5, resets_at: null } } }, "limit of $2.50 on OpenRouter is used up. It never resets"],
+    ["a cap without amounts", { status: 402, error: { message: "Limit", metadata: { limit_source: "openrouter_key_limit" } } }, "limit on OpenRouter is used up"],
   ])("that doesn't come leaves the message waiting, with the reason: %s", async (_name, answer, reason) => {
     const app = await onOpenRouter();
     expect(await app.hears("Hi", answer)).toMatchObject({ role: "learner", shown: "Hi", status: "waiting", problem: { message: expect.stringContaining(reason) as string } });
     expect(app.requests).toHaveLength(1);
+  });
+
+  const CAP_USED_UP = { limit_source: "openrouter_key_limit", limit_usd: 10, spend_usd: 10.2, resets_at: "2100-01-01T00:00:00.000Z" };
+
+  test("that a cap prevents says when that resets, and the message can be sent again", async () => {
+    const app = await onOpenRouter();
+    const message = await app.hears("Hi", { status: 403, error: { message: "Limit", metadata: CAP_USED_UP } });
+    expect(message.problem).toMatchObject({ until: Date.UTC(2100, 0), ofKey: true });
+    app.answers.push(["Hello."], [judged("other")]);
+    await app.learner.mutation(api.messages.sendAgain, { message: message._id, text: "Hi" });
+    await app.replyEnds();
+    expect((await app.read()).at(-1)).toMatchObject({ shown: "Hello.", status: "complete" });
+  });
+
+  const BUSY: [string, Answer, string][] = [
+    ["a full pool", { status: 429, error: { message: "Provider returned error", metadata: { limit_source: "upstream_provider_shared_pool" } } }, "busy"],
+    ["no service", { status: 503, error: { message: "No provider" } }, "busy"],
+    ["a page of HTML", { status: 502, error: { message: "" } }, "busy"],
+    ["an error before the first word", [{ error: { code: 502, message: "Provider disconnected" } }], "busy"],
+    ["costs that aren't settled", { status: 402, error: { message: "In flight", metadata: { limit_source: "openrouter_in_flight_budget" } }, retryAfter: 5 }, "earlier requests"],
+  ];
+
+  test.each(BUSY)("that is held up is tried twice more within about 10 seconds, and the Thread says so: %s", async (_name, answer, reason) => {
+    const app = await onOpenRouter();
+    app.answers.push(answer, answer, answer);
+    await app.send("Hi");
+    await seconds(2);
+    expect((await app.read()).at(-1)).toMatchObject({ status: "writing", waitsFor: { message: expect.stringContaining(reason) as string } });
+    await seconds(10);
+    expect((await app.read()).at(-1)).toMatchObject({ shown: "Hi", status: "waiting", problem: { message: expect.stringContaining(reason) as string } });
+    expect(app.requests).toHaveLength(3);
+    await seconds(60);
+    expect(app.requests).toHaveLength(3);
+  });
+
+  test.each(BUSY)("comes if another try works: %s", async (_name, answer) => {
+    const app = await onOpenRouter();
+    const reply = await app.hears("Hi", answer, [judged("other"), "Hello."]);
+    expect(reply).toMatchObject({ shown: "Hello.", status: "complete" });
+    expect(reply.waitsFor).toBeUndefined();
+    expect(app.requests.map(({ model }) => model)).toEqual([SONNET, SONNET]);
+  });
+
+  test("isn't asked for again once it is stopped", async () => {
+    const app = await onOpenRouter();
+    app.answers.push({ status: 503, error: { message: "No provider" } });
+    await app.send("Hi");
+    await seconds(1);
+    await app.stop();
+    await seconds(20);
+    expect(app.requests).toHaveLength(1);
+    expect((await app.read()).at(-1)).toMatchObject({ shown: "Hi", status: "waiting" });
   });
 
   test("that is cut short by an error or its length keeps what there is", async () => {
@@ -288,8 +346,57 @@ describe("a reply", () => {
     const app = await onOpenRouter();
     app.called.length = 0;
     await app.hears("Hi", ["Hello."], [judged("other")]);
+    await seconds(10);
     const base = "https://openrouter.ai/api/v1";
-    expect(new Set(app.called)).toEqual(new Set([`${base}/chat/completions`, `${base}/model/${SONNET}`]));
+    expect(new Set(app.called)).toEqual(new Set([`${base}/chat/completions`, `${base}/model/${SONNET}`, `${base}/key`]));
+  });
+});
+
+describe("the cap", () => {
+  const NEXT_MONTH = "2100-01-01T00:00:00.000Z";
+  const capOf = (left: number, period: Cap["period"] = "monthly"): Cap => ({ limit: 10, left, period, resetsAt: period && NEXT_MONTH });
+
+  test("and its use are looked up again when the Learner opens Models", async () => {
+    const app = await onOpenRouter();
+    app.state.cap = capOf(3, "weekly");
+    await app.learner.action(api.openRouterKey.refresh);
+    expect((await app.key()).cap).toEqual({ limit: 10, left: 3, period: "weekly", resetsAt: Date.parse(NEXT_MONTH) });
+    app.state.cap = capOf(2, null);
+    await app.learner.action(api.openRouterKey.refresh);
+    expect((await app.key()).cap).toEqual({ limit: 10, left: 2 });
+  });
+
+  test("is known to be out of reach, or the key not to work any more", async () => {
+    const app = await onOpenRouter();
+    app.state.isDown = true;
+    await expect(app.learner.action(api.openRouterKey.refresh)).rejects.toMatchObject(refusedWith("NOT_REACHED", "couldn't reach OpenRouter"));
+    app.state.isDown = false;
+    vi.stubEnv("OPENROUTER_API_KEY", "sk-or-v1-a-key-that-was-deleted");
+    await expect(app.learner.action(api.openRouterKey.refresh)).rejects.toMatchObject(refusedWith("KEY_REFUSED", "may have been deleted"));
+  });
+
+  test("is mentioned in a Thread only once 10% is left", async () => {
+    const app = await onOpenRouter();
+    app.state.cap = capOf(1.01);
+    await app.hears("Hi", ["Hello."], [judged("other")]);
+    await seconds(10);
+    expect((await app.notice()).cap).toBeUndefined();
+    app.state.cap = capOf(1);
+    await app.hears("Hi", ["Hello."], [judged("other")]);
+    await seconds(10);
+    expect((await app.notice()).cap).toMatchObject({ limit: 10, left: 1 });
+    await app.pick("claude");
+    expect((await app.notice()).cap).toBeUndefined();
+  });
+
+  test("isn't there for a key without one, which isn't looked up after a reply", async () => {
+    const app = await onOpenRouter({ key: KEY_WITHOUT_CAP });
+    app.called.length = 0;
+    await app.hears("Hi", ["Hello."], [judged("other")]);
+    await seconds(10);
+    expect(app.called.filter((url) => url.endsWith("/key"))).toEqual([]);
+    expect((await app.key()).cap).toBeUndefined();
+    expect((await app.notice()).cap).toBeUndefined();
   });
 });
 
@@ -322,12 +429,17 @@ describe("a book", () => {
       if (!text.includes('<page n="')) return twoParts as string[];
       return (found as (request: ModelRequest) => string[])({ messages: [{ role: "learner", text }] } as ModelRequest);
     };
-    const refused = { isOn: false, fromSecondPage: false };
+    const refused = { isOn: false, fromSecondPage: false, firstPage: false };
+    let filtered: string | undefined;
     let pagesAsked = 0;
     const answer = ({ messages }: ModelRequest) => textFor(messages[0]!.text, messages[0]!.images?.length ?? 0);
     const outside = standIns((request): Answer => {
       if (refused.isOn) return { status: 402, error: { message: "Insufficient credits." } };
       const images = imagesIn(request).length;
+      if (refused.firstPage && images > 0) {
+        filtered ??= imagesIn(request)[0];
+        if (filtered === imagesIn(request)[0]) return { status: 403, error: { message: "Input flagged", metadata: { reasons: ["violence"] } } };
+      }
       if (refused.fromSecondPage && images > 0) {
         pagesAsked += 1;
         // The first is still being read when the key's credit runs out.
@@ -370,6 +482,62 @@ describe("a book", () => {
     await app.until(reading(first.source), ({ progress }) => progress === null);
   });
 
+  const HOUR = 60 * 60_000;
+  const near = (resetsAt: number | null): Cap => ({ limit: 10, left: 0.9, period: resetsAt ? "daily" : null, resetsAt: resetsAt && new Date(resetsAt).toISOString() } as Cap);
+  const findAll = async ({ app, first }: Awaited<ReturnType<typeof withBooks>>) => await app.learner.mutation(api.wholeBook.findConcepts, { source: first.source });
+  const wholeBook = ({ app, first }: Awaited<ReturnType<typeof withBooks>>) => () => app.learner.query(api.wholeBook.get, { source: first.source });
+
+  test("waits with 10% of the cap left, without a request, and goes on by itself after the reset", async () => {
+    const all = await withBooks();
+    const until = Date.now() + 2 * HOUR;
+    all.state.cap = near(until);
+    await seconds(61);
+    await findAll(all);
+    const { chapters } = await all.app.until(wholeBook(all), ({ chapters }) => chapters.progress?.problem !== undefined);
+    expect(chapters.progress!.problem).toEqual({ message: "Only $0.90 of your OpenRouter key's $10 limit is left, and the app keeps that for tutoring.", until, ofKey: true });
+    await seconds(60 * 60);
+    expect(all.requests).toEqual([]);
+
+    all.state.cap = { ...near(until + 24 * HOUR), left: 10 };
+    await seconds(60 * 60 + 60);
+    await all.app.until(wholeBook(all), ({ chapters }) => chapters.left === 0 && chapters.progress === null);
+  });
+
+  test("waits for a cap that never resets until it is raised, which opening Models finds out", async () => {
+    const all = await withBooks();
+    all.state.cap = near(null);
+    await seconds(61);
+    await findAll(all);
+    const { chapters } = await all.app.until(wholeBook(all), ({ chapters }) => chapters.progress?.problem !== undefined);
+    expect(chapters.progress!.problem!.message).toContain("It never resets");
+    await seconds(24 * 60 * 60);
+    expect(all.requests).toEqual([]);
+
+    all.state.cap = { ...near(null), limit: 50, left: 40.9 };
+    await all.app.learner.action(api.openRouterKey.refresh);
+    await all.app.until(wholeBook(all), ({ chapters }) => chapters.left === 0 && chapters.progress === null);
+  });
+
+  test("has a Chapter's Concepts found with 10% left if the Learner starts it, while its pages wait", async () => {
+    const all = await withBooks();
+    all.state.cap = near(Date.now() + 200 * HOUR);
+    await seconds(61);
+    await findAll(all);
+    await all.app.until(wholeBook(all), ({ chapters }) => chapters.progress?.problem !== undefined);
+    await all.app.start(all.first.rings);
+    await all.app.until(() => all.app.concepts(all.first.project), (found) => found.length > 0);
+    await all.app.until(all.reading(all.first.source), ({ problem }) => problem !== undefined);
+    expect(all.requests.filter((one) => imagesIn(one).length > 0)).toEqual([]);
+  });
+
+  test("gives up only the page that a content filter stops", async () => {
+    const { app, first, reading, refused } = await withBooks();
+    refused.firstPage = true;
+    await app.start(first.groups);
+    const { mayHaveErrors } = await app.until(reading(first.source), ({ progress, mayHaveErrors }) => progress === null && mayHaveErrors.length > 0);
+    expect(mayHaveErrors).toHaveLength(1);
+  });
+
   test("gives up no page for want of credit, though another was still read", async () => {
     const { app, first, refused, reading } = await withBooks();
     refused.fromSecondPage = true;
@@ -388,5 +556,6 @@ test("none of it is for a caller who isn't signed in", async () => {
   const app = await onOpenRouter();
   await expect(app.t.query(api.openRouterKey.get)).rejects.toMatchObject({ data: { code: "NOT_SIGNED_IN" } });
   await expect(app.t.action(api.openRouterKey.save, { key: GOOD_KEY })).rejects.toMatchObject({ data: { code: "NOT_SIGNED_IN" } });
+  await expect(app.t.action(api.openRouterKey.refresh)).rejects.toMatchObject({ data: { code: "NOT_SIGNED_IN" } });
   await expect(app.t.action(api.openRouterKey.remove, {})).rejects.toMatchObject({ data: { code: "NOT_SIGNED_IN" } });
 });

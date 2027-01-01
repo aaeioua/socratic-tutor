@@ -148,6 +148,8 @@ export const list = query({
       problem,
       // It was cut off, and a new one takes its place by itself.
       startsAgain: v.optional(v.literal(true)),
+      // Why nothing of it has come yet, while it is asked for again.
+      waitsFor: problem,
       // The tutor is looking something up, or reading what it found.
       isLookingUp: v.optional(v.literal(true)),
       // It has no text: the app sent it to have the tutor begin a Review, and it got no reply.
@@ -192,10 +194,11 @@ async function asShown(ctx: QueryCtx, { writing, lookups, ...message }: Doc<"mes
   const citations = message.citations?.length ? message.citations : undefined;
   const startsAgain = status === "cut_off" && writing ? (true as const) : undefined;
   const isLookingUp = status === "writing" && lookups && shown === "" ? (true as const) : undefined;
+  const waitsFor = status === "writing" ? writing?.waitsFor : undefined;
   const result = await resultFrom(ctx, message);
   const photos = await photoUrls(ctx, message);
   const offer = await offerOf(ctx, message);
-  return { _id, role, shown, photos, lead, model, status, problem, startsAgain, isLookingUp, beginsReview, citations, flagged, result, offer };
+  return { _id, role, shown, photos, lead, model, status, problem, startsAgain, waitsFor, isLookingUp, beginsReview, citations, flagged, result, offer };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */

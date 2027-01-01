@@ -52,6 +52,8 @@ export type ModelEvent =
   | { type: "text"; text: string }
   // The text so far doesn't count. It is written again from the start.
   | { type: "restart" }
+  // Nothing has come yet, for this reason, and it is asked for again within seconds.
+  | { type: "again"; problem: Problem }
   // Work that can wait should, if it gives a reason: the allowance is nearly used up.
   | { type: "done"; model: string; nearLimit?: Problem }
   // Only this request gets no answer. Others still may.
@@ -95,12 +97,13 @@ const LONGEST_CHECK_MS = 15_000;
  * Hands over all the text so far each time it changes, with the exact model that
  * is writing it, then returns that model, and why other work should wait if it should. If the reply
  * doesn't reach its end, throws a ModelError when a model said why, and BrokeOff
- * when nothing did.
+ * when nothing did. `onAgain` hears why nothing has come yet, if the model is asked again.
  */
 export async function ask(
   request: ModelRequest,
   onText: (soFar: string, model?: string) => void,
   signal: AbortSignal,
+  onAgain?: (problem: Problem) => void,
 ): Promise<{ model: string; nearLimit?: Problem }> {
   const giveUp = new AbortController();
   signal.addEventListener("abort", () => giveUp.abort());
@@ -117,6 +120,7 @@ export async function ask(
       if (event.type === "start") model = event.model;
       else if (event.type === "text") onText((text += event.text), model);
       else if (event.type === "restart") onText((text = ""), model);
+      else if (event.type === "again") onAgain?.(event.problem);
       else if (event.type === "done") return { model: event.model, nearLimit: event.nearLimit };
       else throw new ModelError(event.problem, event.onlyThis);
     }
@@ -134,7 +138,7 @@ export async function ask(
 export type NoReply = { problem: Problem; broken: boolean };
 
 /** A reply that is all there, the exact model that wrote it, and why other work should wait if it should. */
-type WholeReply = { reply: string; model: string; nearLimit?: Problem };
+export type WholeReply = { reply: string; model: string; nearLimit?: Problem };
 
 export type WholeRequest = { system: string; text: string; images?: Image[] };
 

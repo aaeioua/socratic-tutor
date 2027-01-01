@@ -5,6 +5,7 @@ import { Fragment, memo } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { JUST_TELL_ME } from "../../convex/policy";
+import { NearCap } from "@/components/access";
 import { ActionButton } from "@/components/action-button";
 import { Citations } from "@/components/citation";
 import { Markdown } from "@/components/markdown";
@@ -90,7 +91,9 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
           {thread && !unfinished && <NextStep thread={id} chosen={thread.chosen} offer={thread.offer} />}
           {thread?.review?.isDone && !unfinished && <FiveMore thread={id} />}
           <p role="status" className="mt-2 h-5 text-sm text-muted-foreground">
+            {latest?.waitsFor && `${latest.waitsFor.message} Trying again…`}
             {latest?.status === "writing" &&
+              !latest.waitsFor &&
               (latest.isLookingUp && hasBook ? "Looking in your book…" : "The tutor is writing…")}
             {latest?.startsAgain && "The reply was cut off. A new one starts in a few seconds…"}
           </p>
@@ -101,6 +104,7 @@ export function Thread({ id, project }: { id: Id<"threads">; project: Id<"projec
         onSend={(text, photos) => send({ thread: id, text, photos })}
         onStop={unfinished ? () => stop({ thread: id }) : undefined}
       >
+        <NearCap />
         {thread && !thread.review && <WhoLeads thread={id} lead={thread.lead} />}
         {thread?.isAsking && !unfinished && (
           <ActionButton

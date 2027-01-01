@@ -5,7 +5,9 @@ import { currentAccess } from "./model";
 import { askedFor } from "./modelSettings";
 import { keyProblem } from "./openRouterKey";
 import { requireOwner } from "./owner";
-import { access, problem } from "./schema";
+import { access, cap, problem } from "./schema";
+import { settingsOf } from "./settings";
+import { isNearCap } from "./spendingLimit";
 
 /** Who tutors in a Project, or in every one that has no model of its own, and what keeps OpenRouter from it if it is asked. */
 export const tutoring = query({
@@ -15,12 +17,16 @@ export const tutoring = query({
     // For tutoring or another job, so that the sign-in matters.
     usesClaude: v.boolean(),
     problem: v.optional(problem),
+    // The spending limit of the OpenRouter key that tutors here, once it is nearly used up.
+    cap: v.optional(cap),
   }),
   handler: async (ctx, { project }) => {
     const owner = await requireOwner(ctx);
     const { tutoring, usesClaude } = await askedFor(ctx, { owner, project });
     if (tutoring === undefined) return { isOnClaude: true, usesClaude };
-    return { isOnClaude: false, usesClaude, problem: await keyProblem(ctx, owner) };
+    const problem = await keyProblem(ctx, owner);
+    const cap = problem ? undefined : (await settingsOf(ctx.db, owner))?.openRouterKey?.cap;
+    return { isOnClaude: false, usesClaude, problem, cap: cap && isNearCap(cap, Date.now()) ? cap : undefined };
   },
 });
 

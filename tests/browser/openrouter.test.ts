@@ -1,7 +1,7 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { judged, OPENROUTER_URL } from "../fakeModel";
-import { KEY_WITHOUT_CAP } from "../fakeOpenRouter";
+import { GOOD_KEY, KEY_WITHOUT_CAP } from "../fakeOpenRouter";
 import { call, setVariable } from "../install/installs";
 import { APP_URL, createProject, latestReply, openBrowser, sendMessage, SHARED, waitForText } from "./app";
 
@@ -54,6 +54,9 @@ test("the Learner pastes a key, has OpenRouter do all jobs, finds another model,
   await waitForText(page, "This key has no spending limit.");
   await waitForText(page, "No job uses it yet.");
   expect(await page.content()).not.toContain(KEY_WITHOUT_CAP);
+  await press("button", "Replace key");
+  await paste(GOOD_KEY);
+  await waitForText(page, "$3.40 of $10 used this month.");
 
   await press("button", "Use OpenRouter for all three jobs");
   await expect.poll(chosen).toEqual(["Sonnet 5.6 (OpenRouter)", "Low", "Sonnet 5.6 (OpenRouter)", "Low", "Haiku 5.5 (OpenRouter)", "High"]);
