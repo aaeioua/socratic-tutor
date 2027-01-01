@@ -7,7 +7,7 @@ import { sure } from "./checks";
 import { internal } from "./_generated/api";
 import { action, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { resumeOnOpenRouter } from "./jobs";
+import { resumeOn } from "./jobs";
 import { hasFreeRoom, isFree } from "./freeModels";
 import type { Problem, Which } from "./model";
 import { checkKey, lookAtKey, NO_KEY, openRouterKey } from "./openRouter";
@@ -109,7 +109,7 @@ export const noteLook = internalMutation({
     const now = Date.now();
     await changeSettings(ctx, owner, { openRouterKey: { ...found, lookedAt: now } });
     const hasRoom = { toPay: !found.cap || !isNearCap(found.cap, now), forFree: !found.free || hasFreeRoom(found.free, now) };
-    await resumeOnOpenRouter(ctx, owner, ({ ofKey, onlyFree }) => ofKey === true && (onlyFree ? hasRoom.forFree : hasRoom.toPay));
+    await resumeOn(ctx, owner, "openrouter", ({ ofKey, onlyFree }) => ofKey === true && (onlyFree ? hasRoom.forFree : hasRoom.toPay));
     return null;
   },
 });
@@ -120,7 +120,7 @@ export const note = internalMutation({
   returns: v.null(),
   handler: async (ctx, { owner, noted }) => {
     await changeSettings(ctx, owner, { openRouterKey: noted && { ...noted, lookedAt: Date.now() } });
-    if (noted) await resumeOnOpenRouter(ctx, owner);
+    if (noted) await resumeOn(ctx, owner, "openrouter");
     return null;
   },
 });

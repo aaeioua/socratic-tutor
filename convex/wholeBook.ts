@@ -22,6 +22,7 @@ import {
   stopBook,
 } from "./jobs";
 import { hasPages } from "./kinds";
+import { requireReader } from "./modelSettings";
 import { requireOwner, requireSource } from "./owner";
 import schema, { problem } from "./schema";
 
@@ -34,8 +35,10 @@ const progress = v.union(
     done: v.number(),
     of: v.number(),
     canStop: v.boolean(),
-    // Why it waits, if it does. It goes on by itself.
+    // Why it waits, if it does.
     problem: v.optional(problem),
+    // Only the Learner can have it go on. Otherwise it does so by itself.
+    isHeld: v.optional(v.boolean()),
   }),
 );
 
@@ -102,6 +105,7 @@ export const readPages = mutation({
   handler: async (ctx, args) => {
     const source = await requireBook(ctx, args.source);
     requirePages(source.kind);
+    await requireReader(ctx, source, false);
     const pages = await pagesLeft(ctx, source);
     if (!pages) {
       throw new ConvexError({ code: "NOT_COUNTED", message: "The app hasn't counted this book's pages yet." });

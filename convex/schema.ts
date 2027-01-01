@@ -18,7 +18,7 @@ export const problem = v.object({
   until: v.optional(v.number()),
   // Only the model that was asked has it. Without this, no model with the same sign-in or key can answer.
   onlyModel: v.optional(v.literal(true)),
-  // Every request with the Learner's key has it, until they put that right or it passes.
+  // Every request with the Learner's key or to their Ollama has it, until they put that right or it passes.
   ofKey: v.optional(v.literal(true)),
   // Of those, only the ones to free models.
   onlyFree: v.optional(v.literal(true)),
@@ -55,17 +55,30 @@ export const access = v.union(
   v.null(),
 );
 
-/** How much a model thinks before it answers. Only some on OpenRouter have the first two. */
+/** How much a model thinks before it answers. Only some on OpenRouter have the first two, and some in Ollama the first. */
 export const effortLevel = v.union(v.literal("none"), v.literal("minimal"), v.literal("low"), v.literal("medium"), v.literal("high"), v.literal("xhigh"), v.literal("max"));
 
 /** Who is asked for a model's answers. Without one, it is Claude Code. */
-export const provider = v.optional(v.literal("openrouter"));
+export const provider = v.optional(v.union(v.literal("openrouter"), v.literal("ollama")));
 
 /** A model by the name that its provider knows, and how much effort it puts in. Without one, it goes by its own default. */
-export const which = v.object({ provider, model: v.string(), effort: v.optional(effortLevel) });
+export const which = v.object({
+  provider,
+  model: v.string(),
+  effort: v.optional(effortLevel),
+  // How many tokens the request and its answer may have together. Only for one in Ollama, where the Learner sets it.
+  context: v.optional(v.number()),
+});
 
 /** A model that can be chosen, with the levels of effort that it has. It may have none. */
-export const offeredModel = v.object({ provider, model: v.string(), levels: v.array(effortLevel), readsImages: v.boolean() });
+export const offeredModel = v.object({
+  provider,
+  model: v.string(),
+  levels: v.array(effortLevel),
+  readsImages: v.boolean(),
+  // The most that it takes, if it is in Ollama and that is known.
+  context: v.optional(v.number()),
+});
 
 /** The one that the Learner chose for a job, as it was reported then. Without an effort, it goes by its own default. */
 export const chosenModel = offeredModel.extend({ effort: v.optional(effortLevel) });
@@ -74,7 +87,8 @@ export const chosenModel = offeredModel.extend({ effort: v.optional(effortLevel)
 export const chosenModels = v.object({
   tutoring: v.optional(chosenModel),
   concept_map: v.optional(chosenModel),
-  reading: v.optional(chosenModel),
+  // Null if none reads pages, so that the app goes by the text in the file.
+  reading: v.optional(v.union(chosenModel, v.null())),
 });
 
 /** The Learner's Instructions for every Project and for one. Each is empty if there are none. */
@@ -350,6 +364,8 @@ export default defineSchema({
     // There is a key for OpenRouter, and whether it had a spending limit when the app last looked. The key itself is only
     // in Convex's environment. So if this is here without it, a Backup was loaded that can't have had it.
     openRouterKey: v.optional(keyFound.extend({ lookedAt: v.optional(v.number()) })),
+    // Where the Learner's Ollama is, and how much context its models get if that isn't the app's own number.
+    ollama: v.optional(v.object({ address: v.optional(v.string()), context: v.optional(v.number()) })),
     // What is known of the free models that were to be asked. One that isn't here is found out about first.
     freeTraining: v.optional(v.array(v.object({ model: v.string(), training }))),
     // Those that the Learner changed for every Project.
@@ -464,6 +480,8 @@ export default defineSchema({
         }),
       ),
     ),
+    // On a message that waits: about how many tokens was looked up for it, which leaves less room for the Thread the next time.
+    lookupSize: v.optional(v.number()),
     // How the message it answers was judged, once the reply has ended.
     judged: v.optional(judged),
     // What the Learner asked about and isn't on their map, which the app offers to add under this reply.
@@ -886,6 +904,8 @@ export default defineSchema({
     problem: v.optional(v.string()),
     // The reply to the first of its two requests, so that it isn't paid for twice.
     firstReply: v.optional(v.string()),
+    // And the last page that it was about.
+    firstReplyTo: v.optional(v.number()),
     // In a scan, the first page that OCR is still to read, and how many before it have text that can be read.
     ocr: v.optional(v.object({ nextPage: v.number(), legible: v.number() })),
     // In a Chapter too long for one request, the first page still to do.

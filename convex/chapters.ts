@@ -25,6 +25,7 @@ import {
 import { sure } from "./checks";
 import { hasPages, MOST_BOOK_PAGES } from "./kinds";
 import type { SourceKind } from "./kinds";
+import { requireReader } from "./modelSettings";
 import { requireChapter, requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
 import schema, { problem } from "./schema";
@@ -196,6 +197,7 @@ export const readAgain = mutation({
     const { _id: chapter, source, firstPage, lastPage } = await requireChapter(ctx, owner, args.chapter);
     const { project, kind } = await requireSource(ctx, owner, source);
     requirePages(kind);
+    await requireReader(ctx, { owner, project }, stronger);
     if (!isStarted(await conceptsJob(ctx, chapter))) {
       throw new ConvexError({ code: "NOT_STARTED", message: "This chapter hasn't been started." });
     }

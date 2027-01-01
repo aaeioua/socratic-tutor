@@ -65,7 +65,7 @@ describe("free models", () => {
     const app = await onOpenRouter();
     await app.choose("tutoring", FREE_MODELS);
     const { tutoring, reading } = await app.settings();
-    expect([tutoring.model, tutoring.effort, reading.model]).toEqual([FREE_MODELS, undefined, "anthropic/claude-haiku-5.5"]);
+    expect([tutoring.model, tutoring.effort, reading!.model]).toEqual([FREE_MODELS, undefined, "anthropic/claude-haiku-5.5"]);
     await expect(app.learner.mutation(api.modelSettings.chooseEffort, { job: "tutoring", effort: "low" })).rejects.toMatchObject({ data: { code: "NO_SUCH_LEVEL" } });
     await app.hears("Hi", HELLO);
     expect(app.requests.at(-1)!.reasoning).toBeUndefined();

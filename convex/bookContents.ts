@@ -73,23 +73,22 @@ export function headingOutline(pages: BookPage[]): OutlineEntry[] {
 
 /**
  * Asks about the outline, or about the book's first pages if it has none. A text or an EPUB without headings has nothing to ask
- * about, so there is no request.
+ * about, so there is no request. `longest` is how many characters of them go into it at most.
  */
-export function contentsRequest(outline: OutlineEntry[], pages: BookPage[], kind: SourceKind = "pdf"): Request | undefined {
-  if (outline.length > 0) return outlineRequest(outline, isShortText(kind));
-  return hasPages(kind) ? printedRequest(pages) : undefined;
+export function contentsRequest(outline: OutlineEntry[], pages: BookPage[], kind: SourceKind = "pdf", longest = Infinity): Request | undefined {
+  if (outline.length > 0) return outlineRequest(outline, isShortText(kind), longest);
+  return hasPages(kind) ? printedRequest(pages, longest) : undefined;
 }
 
 // The titles of notes seldom say that they are Chapters.
 const OF_A_TEXT =
   " This one is a text of the learner's own, such as lecture notes. Its chapters are the headings that split it into units to study one at a time, such as its weeks, lectures or topics. If the whole of it is one such unit, return an empty list.";
 
-function outlineRequest(outline: OutlineEntry[], isText: boolean): Request {
+function outlineRequest(outline: OutlineEntry[], isText: boolean, longest: number): Request {
   const numbered = outline.map((entry, n) => ({ ...entry, n }));
-  const lines = shortened(numbered, MAX_OUTLINE).map(
-    ({ level, title, pageIndex, n }) =>
-      `${n}: ${"  ".repeat(Math.max(0, level - 1))}${title} (page ${pageIndex + 1})`,
-  );
+  const line = ({ level, title, pageIndex, n }: (typeof numbered)[number]) => `${n}: ${"  ".repeat(Math.max(0, level - 1))}${title} (page ${pageIndex + 1})`;
+  const each = numbered.reduce((sum, entry) => sum + line(entry).length + 1, 0) / numbered.length;
+  const lines = shortened(numbered, Math.min(MAX_OUTLINE, Math.floor(longest / each))).map(line);
   const text = `The outline of a document, one numbered entry a line:
 
 ${lines.join("\n")}
@@ -120,10 +119,12 @@ export function shortened<Entry extends { level: number }>(entries: Entry[], mos
   return kept;
 }
 
-function printedRequest(pages: BookPage[]): Request {
+function printedRequest(pages: BookPage[], longest: number): Request {
   const front = pages
     .slice(0, FRONT_PAGES)
     .map(({ n, text }) => `<page pdf="${n}">\n${withoutMarkers(text).slice(0, MAX_PAGE_LENGTH)}\n</page>`);
+  // The contents list is near the start, so the last of them can go first.
+  while (front.length > 1 && front.join("\n").length > longest) front.pop();
   const text = `The first pages of a document, as read by a parser. It has no outline of its own.
 
 ${front.join("\n")}

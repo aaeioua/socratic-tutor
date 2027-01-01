@@ -5,7 +5,7 @@ import type { access, offeredModel, problem, which } from "./schema";
 
 /**
  * The one way the app asks a model for anything. Behind it are the address that runs
- * Claude Code, and openRouterModel.ts.
+ * Claude Code, openRouterModel.ts and ollamaModel.ts.
  */
 
 export type Which = Infer<typeof which>;
@@ -83,6 +83,15 @@ export class BrokeOff extends Error {}
  */
 export const MOST_TOKENS = 300_000;
 
+// What a request may take of a model's context. The rest is for the reply, and for a count that is up to 15% too low:
+// two models in Ollama made a token of 2.2 to 2.3 characters of dense maths, and of 4.2 of plain English.
+const FOR_REQUEST = 0.75;
+
+/** The most that a request should hold for a model with so much context, in tokens. Without a number, it is one of those with plenty. */
+export function mostTokens(context?: number) {
+  return context === undefined ? MOST_TOKENS : Math.min(MOST_TOKENS, Math.floor(context * FOR_REQUEST));
+}
+
 // Measured on Sonnet 5.6: 2.5 to 2.6 for whole Threads on maths, and 2.1 for the book's pages alone.
 const CHARACTERS_A_TOKEN = 2.5;
 // Measured on Sonnet 5.6, for one of 1,500 by 1,125 px. The page makes none larger, but a square one takes 2,900.
@@ -94,7 +103,12 @@ export function tokensIn(texts: string[], images: number) {
   return Math.ceil(texts.reduce((sum, { length }) => sum + length, 0) / CHARACTERS_A_TOKEN) + images * TOKENS_AN_IMAGE;
 }
 
+/** How much context a model in Ollama gets, in tokens, until the Learner changes it. Twice as much as a usual request for tutoring takes. */
+export const DEFAULT_CONTEXT = 32_768;
+
 const LONGEST_REPLY_MS = 5 * 60_000;
+// Without a graphics card, a long prompt alone takes that long to read.
+const LONGEST_ON_OLLAMA_MS = 25 * 60_000;
 const LONGEST_CHECK_MS = 15_000;
 
 /**
@@ -116,7 +130,7 @@ export async function ask(
   const timer = setTimeout(() => {
     tookTooLong = true;
     giveUp.abort();
-  }, LONGEST_REPLY_MS);
+  }, request.provider === "ollama" ? LONGEST_ON_OLLAMA_MS : LONGEST_REPLY_MS);
 
   let text = "";
   let model: string | undefined;
@@ -201,9 +215,13 @@ async function call(init: RequestInit, path = "") {
 
 /** What the model's provider sends back. */
 async function eventsOf(asker: Asker, request: ModelRequest, signal: AbortSignal) {
-  if (request.provider !== "openrouter") return claudeEvents(request, signal);
-  // Only once it is needed. It brings the AI SDK, and with that every function that has to do with a model would
+  if (request.provider === undefined) return claudeEvents(request, signal);
+  // Only once it is needed. Each brings the AI SDK, and with that every function that has to do with a model would
   // take 11 ms longer to start, also the one that saves a reply as it grows.
+  if (request.provider === "ollama") {
+    const { ollamaEvents } = await import("./ollamaModel");
+    return ollamaEvents(asker, request, signal);
+  }
   const { openRouterEvents } = await import("./openRouterModel");
   return openRouterEvents(asker, request, signal);
 }

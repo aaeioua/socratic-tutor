@@ -33,6 +33,8 @@ services:
     stop_signal: SIGINT
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # For an Ollama on this computer, which Podman and Docker Desktop name like this by themselves, and Docker on Linux doesn't.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     # Writes the admin key where the app can read it, then starts as usual.
     entrypoint: ["bash", "-ec"]
     command:
@@ -50,6 +52,10 @@ services:
       CONVEX_CLOUD_ORIGIN: http://127.0.0.1:3210
       CONVEX_SITE_ORIGIN: http://127.0.0.1:3211
       RUST_LOG: warn,common::errors=info
+      # How long one action may take, in seconds. Convex's own are 30 and 25 minutes. Without a graphics card, a model in
+      # Ollama can need that long for one request, and finding a Chapter's Concepts makes two.
+      V8_ACTION_USER_TIMEOUT_SECS: "3600"
+      NODE_ACTION_USER_TIMEOUT_SECS: "3600"
     volumes:
       - data:/convex/data
       # What reading a scan needs for each language. Those that the Learner chooses are downloaded here.

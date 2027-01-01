@@ -40,8 +40,13 @@ const RESUMED_AT_ONCE = 100;
 const MAX_UNFINISHED = 1000;
 // A page takes a model about 10 seconds. Each runs a Claude Code of its own.
 const PAGES_AT_ONCE = 5;
+// Ollama does one thing after the other unless it is set up otherwise, and the tutor would have to wait for all of them.
+const PAGES_AT_ONCE_ON_OLLAMA = 1;
 // Of one Source.
 export const MAX_PAGES = 5000;
+
+/** Why pages aren't read if the Learner wants no model to do that. */
+export const NO_READER: Problem = { message: "No model is set for reading pages, so the app goes by the text in the file itself.", ofKey: true };
 
 // Once another model is asked.
 const NOTHING_AGAINST_IT = { misread: undefined, broken: undefined, othersAnswered: undefined };
@@ -162,7 +167,7 @@ export async function bookProgress(ctx: QueryCtx, source: Id<"sources">, kind: B
   const current = notOver(Map.groupBy(jobs, ({ forBook }) => forBook));
   if (current.length === 0) return null;
   const problem = await whyWaiting(ctx, kind, current);
-  return { done: current.filter(isOver).length, of: current.length, canStop: current.some(canDrop), problem };
+  return { done: current.filter(isOver).length, of: current.length, canStop: current.some(canDrop), problem, isHeld: problem === NO_READER || undefined };
 }
 
 /** Drops what a button is still to do for a book and hasn't begun. */
@@ -223,7 +228,7 @@ export async function readPagesAgain(
     if (job.task.kind !== "read_page" || job.task.stronger === by.stronger) continue;
     if (job.status === "running" && job.run) await cancelRun(ctx, job.run);
     // Unless this one can't answer either.
-    const goesOn = job.status !== "paused" || !holdsUp(job, asks);
+    const goesOn = job.status !== "paused" || !asks || !holdsUp(job, asks);
     await ctx.db.patch(job._id, {
       task: { ...job.task, ...by },
       ...(goesOn ? { status: "waiting", waitsFor: undefined } : { asks }),
@@ -357,10 +362,15 @@ function modelJobOf(task: Task): ModelJob | undefined {
   }
 }
 
-/** The model that a job would ask if it began now, if it asks one. */
+/** The model that a job would ask if it began now, if it asks one and there is one for it. */
 async function modelNow(ctx: QueryCtx, job: Doc<"jobs">) {
   const its = modelJobOf(job.task);
-  return its && (await modelFor(ctx, job, its));
+  return (its && (await modelFor(ctx, job, its))) ?? undefined;
+}
+
+/** Whether a page's job is still to be done, now or later, and there is a model that does it. */
+export async function isToBeRead(ctx: QueryCtx, job: Doc<"jobs"> | null) {
+  return job !== null && !isOver(job) && (job.status === "running" || (await modelNow(ctx, job)) !== undefined);
 }
 
 /** The model that this try is to ask. */
@@ -569,7 +579,8 @@ export async function whyWaiting(ctx: QueryCtx, kind: BookKind, jobs: Doc<"jobs"
   const heldUp = jobs.filter((job) => job.status === "waiting" && canBeHeldUp(job));
   // They are of one Project, so those that ask for the same have the same model.
   for (const job of new Map(heldUp.map((job) => [modelJobOf(job.task), job])).values()) {
-    const which = sure(await modelNow(ctx, job));
+    const which = await modelNow(ctx, job);
+    if (!which) return NO_READER;
     const holder = paused.find((one) => holdsUp(one, which));
     if (holder) return problemOf(holder);
   }
@@ -632,10 +643,9 @@ async function resumeJob(ctx: MutationCtx, job: Doc<"jobs">) {
   await startNext(ctx, job.task.kind);
 }
 
-/** Whether the Learner has given a job another model since it asked one, or was paused for one. */
+/** Whether the Learner has given a job another model, or none, since it asked one or was paused for one. */
 async function hasNewModel(ctx: QueryCtx, job: Doc<"jobs">) {
-  const now = await modelNow(ctx, job);
-  return now !== undefined && !isSameModel(now, job.asks);
+  return !isSameModel(await modelNow(ctx, job), job.asks);
 }
 
 /** Notes the model that a job is to ask or wait for. What counted against the job with another one doesn't any more. */
@@ -706,14 +716,14 @@ export const resumeSignedIn = internalMutation({
   },
 });
 
-/** Tries the jobs now that waited for OpenRouter, because there is a new key. Or only those that waited for a reason that is meant. */
-export async function resumeOnOpenRouter(ctx: MutationCtx, owner: string, isMeant = (_waitsFor: Problem) => true) {
+/** Tries the jobs now that waited for a provider, because there is a new key or address. Or only those that waited for a reason that is meant. */
+export async function resumeOn(ctx: MutationCtx, owner: string, provider: "openrouter" | "ollama", isMeant = (_waitsFor: Problem) => true) {
   const paused = await ctx.db
     .query("jobs")
     .withIndex("by_status", (q) => q.eq("status", "paused"))
     .take(MAX_UNFINISHED);
   for (const job of paused) {
-    if (job.owner === owner && job.asks?.provider === "openrouter" && isMeant(sure(job.waitsFor))) await resumeJob(ctx, job);
+    if (job.owner === owner && job.asks?.provider === provider && isMeant(sure(job.waitsFor))) await resumeJob(ctx, job);
   }
 }
 
@@ -768,7 +778,14 @@ export const startPages = internalMutation({
       .query("jobs")
       .withIndex("by_status", (q) => q.eq("status", "running").eq("task.kind", "read_page"))
       .take(PAGES_AT_ONCE);
-    for (const job of await nextPages(ctx, PAGES_AT_ONCE - running.length)) await startJob(ctx, job);
+    let onOllama = running.filter(({ asks }) => asks?.provider === "ollama").length;
+    for (let free = PAGES_AT_ONCE - running.length; free > 0; free--) {
+      const mayAsk = ({ provider }: Which) => provider !== "ollama" || onOllama < PAGES_AT_ONCE_ON_OLLAMA;
+      const [next] = await nextPages(ctx, 1, mayAsk);
+      if (!next) break;
+      if ((await modelNow(ctx, next))?.provider === "ollama") onOllama += 1;
+      await startJob(ctx, next);
+    }
     return null;
   },
 });
@@ -907,7 +924,7 @@ async function nextPages(ctx: QueryCtx, count: number, isMeant = (_which: Which)
   for (const { owner, project } of await firstPages(ctx)) {
     for (const stronger of [undefined, true] as const) {
       const which = await modelFor(ctx, { owner, project }, readingBy(stronger));
-      if (!isMeant(which) || paused.some((one) => holdsUp(one, which))) continue;
+      if (!which || !isMeant(which) || paused.some((one) => holdsUp(one, which))) continue;
       const waiting = (q: ReaderIndex) => q.eq("status", "waiting").eq("task.kind", "read_page").eq("project", project).eq("task.stronger", stronger);
       opened.push(...(await ctx.db.query("jobs").withIndex("by_reader", (q) => waiting(q).gt("openedAt", undefined)).order("desc").take(count)));
       others.push(...(await ctx.db.query("jobs").withIndex("by_reader", (q) => waiting(q).eq("openedAt", undefined)).take(count)));

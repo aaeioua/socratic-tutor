@@ -11,7 +11,8 @@ import { asSent, historyOf, sizeOf } from "./history";
 import type { History } from "./history";
 import { instructionsHad } from "./instructions";
 import { questionsWithdrawn, resultOf } from "./learnerModel";
-import { MOST_TOKENS } from "./model";
+import { mostTokens } from "./model";
+import { modelFor, tutorReadsImages } from "./modelSettings";
 import { askedIn } from "./replyFormat";
 import { inWords, pagesHad, turnFor } from "./turn";
 import { restartText } from "./tutorPrompt";
@@ -23,39 +24,49 @@ const LONG = 60_000;
 // What there is at least for the lists of what was written and asked, and for the Thread to
 // grow, however long the Concept's pages and the last exchanges are.
 const ROOM = 30_000;
-// How much of that a restart leaves free, so that the next one isn't due at once.
+// How much of that a restart leaves free, so that the next one isn't due at once, and the most of all there is room for.
 const GROWTH = 10_000;
+const MOST_GROWTH = 1 / 6;
 // How many of the last exchanges stay as they were, and how many if that is still too long.
 const KEPT = 6;
 const KEPT_AT_LEAST = 3;
+// If the model has so little context that not even those fit.
+const FEWER = [2, 1];
 // Of each of the Learner's older messages, in characters.
 const MAX_LENGTH = 600;
 
-/** What to save with the Learner's message when it is sent. Starts the model again first if it has to. */
-export async function turnWithRoom(ctx: MutationCtx, thread: Doc<"threads">, said: Said) {
+/**
+ * What to save with the Learner's message when it is sent. Starts the model again first if it has to,
+ * also to leave room for what was looked up when the message came to nothing before.
+ */
+export async function turnWithRoom(ctx: MutationCtx, thread: Doc<"threads">, said: Said, lookupSize = 0) {
   const history = await historyOf(ctx, thread._id);
   const turn = await turnFor(ctx, thread, said, history);
+  const readsImages = await tutorReadsImages(ctx, thread);
   const sizeWith = (start: Parameters<typeof asSent>[0]) =>
-    sizeOf([...asSent(start), { role: "learner", text: turn.sent, pictures: turn.pictures, photos: said.photos }]);
+    sizeOf([...asSent(start), { role: "learner", text: turn.sent, pictures: turn.pictures, photos: said.photos }], readsImages);
   const size = sizeWith(history);
-  if (size <= LONG) return turn;
+  const most = mostTokens((await modelFor(ctx, thread, "tutoring")).context) - lookupSize;
+  const long = Math.min(LONG, most);
+  if (size <= long) return turn;
 
   const shorterWith = await shortener(ctx, thread, history);
-  const least = sizeWith(shorterWith(KEPT_AT_LEAST, { wrote: [], questions: [] }));
-  const limit = Math.min(MOST_TOKENS, Math.max(LONG, least + ROOM));
+  const without = (count: number) => shorterWith(count, { wrote: [], questions: [] });
+  const limit = Math.min(most, Math.max(long, sizeWith(without(KEPT_AT_LEAST)) + ROOM));
   if (size <= limit) return turn;
 
-  const fits = (start: Parameters<typeof sizeWith>[0]) => sizeWith(start) <= limit - GROWTH;
+  const fits = (start: Parameters<typeof sizeWith>[0]) => sizeWith(start) <= limit - Math.min(GROWTH, most * MOST_GROWTH);
   let shorter = shorterWith(KEPT);
   if (!fits(shorter)) {
-    const { wrote, questions } = shorterWith(KEPT_AT_LEAST).restart;
+    const count = [KEPT_AT_LEAST, ...FEWER].find((count) => fits(without(count))) ?? 1;
+    const { wrote, questions } = shorterWith(count).restart;
     // The Learner's oldest messages go first, and the questions only once all of those have.
-    const without = (gone: number) =>
-      shorterWith(KEPT_AT_LEAST, {
+    const withFewer = (gone: number) =>
+      shorterWith(count, {
         wrote: wrote.slice(gone),
         questions: questions.slice(Math.max(0, gone - wrote.length)),
       });
-    shorter = without(fewest(wrote.length + questions.length, (gone) => fits(without(gone))));
+    shorter = withFewer(fewest(wrote.length + questions.length, (gone) => fits(withFewer(gone))));
   }
   // The last exchanges may be all there is.
   if (sizeWith(shorter) >= size) return turn;

@@ -8,7 +8,7 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { candidatesFor, isFree } from "./freeModels";
-import { resumeOnOpenRouter } from "./jobs";
+import { resumeOn } from "./jobs";
 import type { Asker, ModelRequest, Problem } from "./model";
 import { modelsInUse } from "./modelSettings";
 import { refusesBan } from "./openRouter";
@@ -48,7 +48,7 @@ export const answer = mutation({
       throw new ConvexError({ code: "NOT_ASKED", message: "There is nothing to answer about this model. Reload the page." });
     }
     await keep(ctx, owner, [{ model, training: mayTrain ? "allowed" : "refused" }]);
-    if (mayTrain) await resumeOnOpenRouter(ctx, owner, ({ ofKey, onlyFree }) => ofKey === true && !onlyFree);
+    if (mayTrain) await resumeOn(ctx, owner, "openrouter", ({ ofKey, onlyFree }) => ofKey === true && !onlyFree);
     return null;
   },
 });

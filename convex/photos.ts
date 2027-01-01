@@ -12,13 +12,15 @@ import { action, internalMutation, mutation } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { sure } from "./checks";
 import { askForWhole, MOST_IMAGE_BYTES } from "./model";
-import type { Which } from "./model";
+import type { Problem, Which } from "./model";
 import { requireOwner } from "./owner";
 import { MAX_PHOTOS, promptFor, SYSTEM, textsIn } from "./photoReading";
 import { problem } from "./schema";
 
 // How long one that was added can still be sent.
 const KEPT_MS = 24 * 60 * 60_000;
+
+const NO_READER: Problem = { message: "None of the models that you chose can read images, so photos can't be read.", ofKey: true };
 
 const readPhoto = v.object({ photo: v.id("unsentPhotos"), text: v.string() });
 
@@ -37,7 +39,8 @@ export const read = action({
       throw new ConvexError({ code: "NOT_A_PHOTO", message: "This isn't a photo that can be read. Add another one." });
     }
     const request = { system: SYSTEM, text: promptFor(photos.length), images: photos.map(asImage) };
-    const which: Which = await ctx.runQuery(internal.modelSettings.forPhotos, { owner, project });
+    const which: Which | null = await ctx.runQuery(internal.modelSettings.forPhotos, { owner, project });
+    if (!which) return { problem: NO_READER };
     const answer = await askForWhole({ ctx, owner }, "photos", which, request, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const texts = textsIn(answer.reply, photos.length);

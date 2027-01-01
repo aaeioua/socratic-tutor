@@ -5,13 +5,14 @@ import { isFree, isNearlyOut } from "./freeModels";
 import { trainingProblem } from "./freeTraining";
 import { currentAccess } from "./model";
 import { askedFor } from "./modelSettings";
+import { NO_ADDRESS } from "./ollama";
 import { keyProblem } from "./openRouterKey";
 import { requireOwner } from "./owner";
 import { access, cap, freeDay, problem } from "./schema";
 import { settingsOf } from "./settings";
 import { isNearCap } from "./spendingLimit";
 
-/** Who tutors in a Project, or in every one that has no model of its own, and what keeps OpenRouter from it if it is asked. */
+/** Who tutors in a Project, or in every one that has no model of its own, and what keeps OpenRouter or Ollama from it if one is asked. */
 export const tutoring = query({
   args: { project: v.optional(v.id("projects")) },
   returns: v.object({
@@ -28,6 +29,10 @@ export const tutoring = query({
     const owner = await requireOwner(ctx);
     const { tutoring, usesClaude } = await askedFor(ctx, { owner, project });
     if (tutoring.provider === undefined) return { isOnClaude: true, usesClaude };
+    if (tutoring.provider === "ollama") {
+      const isKnown = (await settingsOf(ctx.db, owner))?.ollama?.address !== undefined;
+      return { isOnClaude: false, usesClaude, problem: isKnown ? undefined : NO_ADDRESS };
+    }
     const now = Date.now();
     const { cap, free } = (await settingsOf(ctx.db, owner))?.openRouterKey ?? {};
     const problem = await keyProblem(ctx, owner);

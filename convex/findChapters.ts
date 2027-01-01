@@ -17,12 +17,13 @@ import {
   withSections,
 } from "./bookContents";
 import type { BookPage, OutlineEntry } from "./bookContents";
+import { longestStretch } from "./chapterConcepts";
 import { sure } from "./checks";
-import { askForJob, attempt } from "./jobs";
+import { askWith, attempt } from "./jobs";
 import type { Attempt } from "./jobs";
 import { hasPages } from "./kinds";
 import type { SourceKind } from "./kinds";
-import type { NoReply } from "./model";
+import type { NoReply, Which } from "./model";
 
 // A page has a few passages, or some dozens at most.
 const CLEARED_AT_ONCE = 50;
@@ -43,13 +44,14 @@ export const run = internalAction({
       return null;
     };
 
-    const request = contentsRequest(outline, pages, kind);
+    const which: Which = await ctx.runQuery(internal.jobs.modelOf, attempt);
+    const request = contentsRequest(outline, pages, kind, longestStretch(which.context, SYSTEM));
     if (!request) {
       const chapters = inFull(chaptersFrom([], pages, name, isText), outline, pages);
       await ctx.runMutation(internal.chapters.finish, { ...attempt, chapters });
       return null;
     }
-    const answer = await askForJob(ctx, attempt, "concept_map", { system: SYSTEM, text: request.text });
+    const answer = await askWith(ctx, attempt, "concept_map", which, { system: SYSTEM, text: request.text });
     if ("problem" in answer) return await makeDo(answer);
 
     const starts = request.read(answer.reply);

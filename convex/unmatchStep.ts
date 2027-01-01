@@ -9,7 +9,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, internalQuery, query } from "./_generated/server";
 import { fieldsIn } from "./bookContents";
-import { isText, LONGEST_STRETCH, partsIn } from "./chapterConcepts";
+import { isText, longestStretch, partsIn } from "./chapterConcepts";
 import { sure } from "./checks";
 import { requireMatch, toUnmatch } from "./conceptEdits";
 import { CONCEPT_IS, PART_RULES, SYSTEM } from "./conceptPrompt";
@@ -80,6 +80,8 @@ export const matched = internalQuery({
   returns: asked,
   handler: async (ctx, args) => {
     const { concept, chapter, matched } = await requireMatch(ctx, args);
+    const which = await modelFor(ctx, concept, "concept_map");
+    const longest = longestStretch(which.context, "");
     const pages = [];
     let length = 0;
     for (const n of [...new Set(matched.flatMap(({ pages }) => pages))].toSorted((a, b) => a - b)) {
@@ -87,14 +89,14 @@ export const matched = internalQuery({
       if (!page) continue;
       const { text } = bestText(page);
       length += text.length;
-      if (pages.length > 0 && length > LONGEST_STRETCH) break;
+      if (pages.length > 0 && length > longest) break;
       pages.push({ n, text });
     }
     const others = (await conceptsOf(ctx, concept.project)).filter(
       ({ _id, quotes }) => _id !== concept._id && quotes.some((quote) => quote.chapter === chapter._id),
     );
     return {
-      which: await modelFor(ctx, concept, "concept_map"),
+      which,
       chapter: chapter.title,
       words: matched.map(({ words }) => words).filter(isText),
       pages,

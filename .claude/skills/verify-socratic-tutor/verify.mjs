@@ -27,7 +27,7 @@ const FAKE = "tests/browser/compose.yaml";
 // What decides how the app behaves: the image's contents and how it is started.
 const INPUTS = `convex server src convex.json next.config.ts package.json package-lock.json
   postcss.config.mjs tsconfig.json Dockerfile .dockerignore compose.yaml compose.override.yaml
-  tests/browser/compose.yaml tests/fakeModel.ts tests/fakeOpenRouter.ts`.split(/\s+/);
+  tests/browser/compose.yaml tests/fakeModel.ts tests/fakeOpenRouter.ts tests/fakeOllama.ts`.split(/\s+/);
 
 const commands = {
   up,

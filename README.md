@@ -18,6 +18,12 @@ podman compose exec app claude-login
 
 Or use [OpenRouter](https://openrouter.ai) by entering a key from it in Settings under Models.
 
+Or use [Ollama](https://ollama.com):
+
+```sh
+OLLAMA_HOST=0.0.0.0 ollama serve
+```
+
 Load a sample for a quick demonstration:
 
 ```sh

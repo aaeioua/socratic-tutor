@@ -10,6 +10,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
 import { FindModel } from "@/components/find-model";
 import { FreeTraining } from "@/components/free-training";
+import { Ollama } from "@/components/ollama";
 import { OpenRouterKey } from "@/components/openrouter-key";
 import { messageOf } from "@/lib/message-of";
 import { modelName } from "@/lib/model-name";
@@ -36,6 +37,8 @@ const LEVELS: Record<Level, string> = {
 const OWN = "own";
 /** Stands for the model that is set for every Project. */
 const FOLLOWS = "same";
+/** Stands for no model, which only reading pages can do without. */
+const NONE = "none";
 /** Opens the search among OpenRouter's. */
 const FIND = "find";
 
@@ -46,7 +49,7 @@ const JOBS: { job: Job; title: string; about: (inUse: InUse) => string }[] = [
     about: ({ tutoring, reading }) =>
       tutoring.readsImages
         ? "Replies, judging your answers, reading photos of your work, and reading a page again if you pick this model for it. Photos and pages are always read at high effort if the model has it, whatever you set here."
-        : `Replies and judging your answers. ${tutoring.model === FREE_MODELS ? "Not all of these models can" : "This model can't"} read images, so the one for reading pages reads photos of your work: ${modelName(reading.model)}.`,
+        : `Replies and judging your answers. ${tutoring.model === FREE_MODELS ? "Not all of these models can" : "This model can't"} read images, so ${reading ? `the one for reading pages reads photos of your work: ${modelName(reading.model)}` : "without one for reading pages, none can read photos of your work"}.`,
   },
   {
     job: "concept_map",
@@ -56,7 +59,8 @@ const JOBS: { job: Job; title: string; about: (inUse: InUse) => string }[] = [
   {
     job: "reading",
     title: "Reading pages",
-    about: () => "Reading pages with maths, tables or figures from a picture of the page. Only models that can read images are listed.",
+    about: ({ reading }) =>
+      `Reading pages with maths, tables or figures from a picture of the page. Only models that can read images are listed.${reading ? "" : " With none, the app goes by the text in the file itself, in which formulas and tables may be wrong."}`,
   },
 ];
 
@@ -65,12 +69,13 @@ const NO_MODELS = "There are no models to choose from yet.";
 /** The model and effort of each job, for every Project. Each is saved when it is changed. */
 export function Models() {
   const inUse = useQuery(api.modelSettings.get);
-  const { openRouterKey, offered, problem } = useOffered();
+  const { openRouterKey, ollama, offered, problem, hasNoneOnOllama } = useOffered();
+  const isUsed = (provider: Offered[number]["provider"]) => Object.values(inUse ?? {}).some((one) => one?.provider === provider);
 
   return (
     <>
       {offered?.length === 0 ? (
-        <p className="text-muted-foreground">{NO_MODELS} Enter an OpenRouter key to get some.</p>
+        <p className="text-muted-foreground">{NO_MODELS} Enter an OpenRouter key or the address of your own Ollama to get some.</p>
       ) : (
         <>
           <p className="text-muted-foreground">
@@ -81,7 +86,8 @@ export function Models() {
         </>
       )}
       <FreeTraining />
-      {openRouterKey && inUse && <OpenRouterKey {...openRouterKey} isUsed={Object.values(inUse).some(({ provider }) => provider === "openrouter")} />}
+      {openRouterKey && inUse && <OpenRouterKey {...openRouterKey} isUsed={isUsed("openrouter")} />}
+      {ollama && inUse && <Ollama {...ollama} isUsed={isUsed("ollama")} hasNone={hasNoneOnOllama} />}
     </>
   );
 }
@@ -98,7 +104,7 @@ export function ProjectModels({ project }: { project: Id<"projects"> }) {
         Models
       </h2>
       {offered?.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">{NO_MODELS} Enter an OpenRouter key in Settings, under Models.</p>
+        <p className="mt-2 text-sm text-muted-foreground">{NO_MODELS} Enter an OpenRouter key or the address of your own Ollama in Settings, under Models.</p>
       ) : (
         <>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -122,18 +128,20 @@ export function ProjectModels({ project }: { project: Id<"projects"> }) {
 function useOffered() {
   const openRouterKey = useQuery(api.openRouterKey.get);
   const hasKey = openRouterKey?.lastFour !== undefined;
+  const ollama = useQuery(api.ollamaAddress.get);
   const claude = useList(useAction(api.modelSettings.offered), true);
   const openRouter = useList(useAction(api.modelSettings.offeredOnOpenRouter), hasKey);
+  const onOllama = useList(useAction(api.modelSettings.offeredOnOllama), ollama?.address !== undefined, ollama?.address);
 
-  const offered = [...(claude.list ?? []), ...(openRouter.list ?? [])];
+  const offered = [...(claude.list ?? []), ...(openRouter.list ?? []), ...(onOllama.list ?? [])];
   // Claude's don't wait for the others. But that there are none is only said once it is sure.
-  const isLooking = claude.isLooking || openRouterKey === undefined || (claude.list?.length === 0 && openRouter.isLooking);
-  const problem = claude.problem ?? openRouter.problem;
-  return { openRouterKey, offered: isLooking || (problem && offered.length === 0) ? undefined : offered, problem };
+  const isLooking = claude.isLooking || openRouterKey === undefined || ollama === undefined || (claude.list?.length === 0 && (openRouter.isLooking || onOllama.isLooking));
+  const problem = claude.problem ?? openRouter.problem ?? onOllama.problem;
+  return { openRouterKey, ollama, hasNoneOnOllama: onOllama.list?.length === 0, offered: isLooking || (problem && offered.length === 0) ? undefined : offered, problem };
 }
 
-/** What one provider offers, once the page wants to know. */
-function useList(look: () => Promise<Offered>, isWanted: boolean) {
+/** What one provider offers, once the page wants to know, and again if it is at another address. */
+function useList(look: () => Promise<Offered>, isWanted: boolean, address?: string) {
   const [found, setFound] = useState<{ list?: Offered; problem?: string }>();
 
   useEffect(() => {
@@ -142,7 +150,7 @@ function useList(look: () => Promise<Offered>, isWanted: boolean) {
       (list) => setFound({ list }),
       (error: unknown) => setFound({ problem: messageOf(error, "The app couldn't get the list of models. Reload the page to try again.") }),
     );
-  }, [look, isWanted]);
+  }, [look, isWanted, address]);
 
   return { ...(isWanted && found), isLooking: isWanted && !found };
 }
@@ -180,7 +188,7 @@ function Jobs(props: { inUse?: InUse; offered?: Offered; problem?: string; ofPro
 /** Has Claude or OpenRouter do all three jobs, where there is a choice. */
 function OneForAll({ inUse, offered, project }: { inUse: InUse; offered: Offered; project?: Id<"projects"> }) {
   const choose = useAction(api.modelSettings.chooseProvider);
-  const used = new Set(Object.values(inUse).map(({ provider }) => provider));
+  const used = new Set(Object.values(inUse).map((one) => one && one.provider));
   const others = ([undefined, "openrouter"] as const).filter(
     (one) => offered.some(({ provider }) => provider === one) && !(used.size === 1 && used.has(one)),
   );
@@ -200,8 +208,14 @@ function OneForAll({ inUse, offered, project }: { inUse: InUse; offered: Offered
   );
 }
 
-/** What stands for a model in a list. Claude's go by their names alone. */
-const valueOf = ({ provider, model }: Pick<Offered[number], "provider" | "model">) => (provider ? `${provider}:${model}` : model);
+/** What stands for a model in a list, or for none. Claude's go by their names alone. */
+function valueOf(one: Pick<Offered[number], "provider" | "model"> | null) {
+  if (!one) return NONE;
+  return one.provider ? `${one.provider}:${one.model}` : one.model;
+}
+
+const nameOf = (one: Pick<Offered[number], "provider" | "model"> | null) =>
+  one ? `${modelName(one.model)}${one.provider === "ollama" ? " (Ollama)" : ""}` : "None";
 
 function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered; ofProject?: OfProject }) {
   const { job, title, about, inUse, offered, ofProject } = props;
@@ -209,17 +223,18 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
   const now = inUse[job];
   const project = ofProject?.project;
   const chooseModel = useAction(api.modelSettings.chooseModel);
+  const readNoPages = useMutation(api.modelSettings.readNoPages);
   const follow = useMutation(api.modelSettings.follow);
   const chooseEffort = useMutation(api.modelSettings.chooseEffort).withOptimisticUpdate((store, { project, job, effort }) => {
     if (project) {
       const before = store.getQuery(api.modelSettings.getForProject, { project });
       if (!before) return;
       const its = before.project[job] ?? before.everyProject[job];
-      store.setQuery(api.modelSettings.getForProject, { project }, { ...before, project: { ...before.project, [job]: { ...its, effort } } });
+      store.setQuery(api.modelSettings.getForProject, { project }, { ...before, project: { ...before.project, [job]: its && { ...its, effort } } });
       return;
     }
     const before = store.getQuery(api.modelSettings.get);
-    if (before) store.setQuery(api.modelSettings.get, {}, { ...before, [job]: { ...before[job], effort } });
+    if (before) store.setQuery(api.modelSettings.get, {}, { ...before, [job]: before[job] && { ...before[job], effort } });
   });
   const isOwn = !ofProject || ofProject.own[job] !== undefined;
   const chosen = isOwn ? valueOf(now) : FOLLOWS;
@@ -235,13 +250,14 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
 
   const fit = offered.filter(({ readsImages }) => job !== "reading" || readsImages);
   const onOpenRouter = fit.filter(({ provider }) => provider === "openrouter");
-  const claudes = fit.filter(({ provider }) => provider === undefined);
-  // OpenRouter has hundreds, so of those only the chosen one is in the list. One of Claude's that was chosen before an update may be gone from it.
-  const isListed = claudes.some((one) => valueOf(one) === value);
-  const other = isListed ? undefined : [...fit, now].find((one) => value !== FOLLOWS && valueOf(one) === value);
+  // Claude's and Ollama's, of which there are few.
+  const few = fit.filter(({ provider }) => provider !== "openrouter");
+  // OpenRouter has hundreds, so of those only the chosen one is in the list. One of the others that was chosen before may be gone from it.
+  const isListed = few.some((one) => valueOf(one) === value);
+  const other = isListed ? undefined : [...fit, ...(now ? [now] : [])].find((one) => value !== FOLLOWS && valueOf(one) === value);
   // Free ones are offered with the others, and stand for several.
   const free = { provider: "openrouter" as const, model: FREE_MODELS };
-  const models = [...(onOpenRouter.length > 0 || now.model === FREE_MODELS ? [free] : []), ...(other && other.model !== FREE_MODELS ? [other] : []), ...claudes];
+  const models = [...(onOpenRouter.length > 0 || now?.model === FREE_MODELS ? [free] : []), ...(other && other.model !== FREE_MODELS ? [other] : []), ...few];
 
   function choose(value: string, { provider, model }: Pick<Offered[number], "provider" | "model">) {
     setPicked({ value, inPlaceOf: chosen });
@@ -275,7 +291,11 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
           onChoose={(value) => {
             const model = models.find((one) => valueOf(one) === value);
             if (value === FIND) setIsFinding(true);
-            else if (model) choose(value, model);
+            else if (value === NONE) {
+              setPicked({ value, inPlaceOf: chosen });
+              setIsFinding(false);
+              void save(() => readNoPages({ project }));
+            } else if (model) choose(value, model);
             else if (project) {
               setPicked({ value, inPlaceOf: chosen });
               setIsFinding(false);
@@ -283,15 +303,16 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
             }
           }}
         >
-          {ofProject && <option value={FOLLOWS}>Same as every project: {modelName(ofProject.everyProject[job].model)}</option>}
+          {ofProject && <option value={FOLLOWS}>Same as every project: {nameOf(ofProject.everyProject[job])}</option>}
           {models.map((one) => (
             <option key={valueOf(one)} value={valueOf(one)}>
-              {modelName(one.model)}
+              {nameOf(one)}
             </option>
           ))}
+          {job === "reading" && <option value={NONE}>None, use the text in the file</option>}
           {onOpenRouter.length > 0 && <option value={FIND}>Find one on OpenRouter…</option>}
         </Select>
-        {now.levels.length > 0 && (
+        {now && now.levels.length > 0 && (
           <Select
             label="Effort"
             job={title}

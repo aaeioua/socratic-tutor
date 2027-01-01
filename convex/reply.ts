@@ -11,7 +11,7 @@ import { sure } from "./checks";
 import { filesToDraw, pageDrawer } from "./figures";
 import { asSent, historyOf, lookupsOf, messageFor, sizeOf } from "./history";
 import { cancelRun, goOnWithPages, isAlive } from "./jobs";
-import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
+import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS, tokensIn } from "./model";
 import { makeOffer } from "./missing";
 import type { Asker, Problem, Which } from "./model";
 import { modelFor, tutorReadsImages } from "./modelSettings";
@@ -172,8 +172,9 @@ async function askTutor(
     const thread: Infer<typeof soFar> | null = await ctx.runQuery(internal.reply.threadSoFar, attempt);
     if (!thread) return null;
     const { messages, lookedUp, given, files } = thread;
-    const size = sizeOf(messages);
-    if (size > MOST_TOKENS) throw new ModelError(tooLong(size), true);
+    const size = sizeOf(messages, readsImages);
+    // Ollama counts for itself, and says how much is needed.
+    if (which.provider !== "ollama" && size > MOST_TOKENS) throw new ModelError(tooLong(size), true);
     const read = citationReader(given);
     const drawn = await drawPages(messages.flatMap(({ pictures = [] }) => pictures), files);
     const withImages = await Promise.all(
@@ -347,7 +348,10 @@ export const finish = internalMutation({
     const reply = await beingWritten(ctx, attempt);
     if (!reply) return null;
     const thread = await ctx.db.get(reply.thread);
-    if (thread) await lookAfterReply(ctx, reply.owner, await modelFor(ctx, thread, "tutoring"));
+    const which = thread && (await modelFor(ctx, thread, "tutoring"));
+    if (which) await lookAfterReply(ctx, reply.owner, which);
+    // What waits for Ollama can go on, because it has just answered.
+    if (which?.provider === "ollama" && "model" in end) await ctx.scheduler.runAfter(0, internal.ollamaAddress.isThere, { owner: reply.owner });
     if ("brokeOff" in end) await cutOff(ctx, reply, { shown, citations });
     else if ("problem" in end) await giveUp(ctx, reply, { shown, citations }, end.problem);
     else if (shown.trim() === "") {
@@ -482,7 +486,8 @@ async function giveUp(ctx: MutationCtx, reply: Doc<"messages">, seen: Seen, prob
 async function leaveWaiting(ctx: MutationCtx, reply: Doc<"messages">, problem?: Problem) {
   const message = await messageFor(ctx, reply);
   await ctx.db.delete(reply._id);
-  await ctx.db.patch(message._id, { status: "waiting", problem });
+  const lookupSize = reply.lookups && tokensIn(reply.lookups.flatMap(({ asked, answer }) => [asked, answer]), reply.lookups.flatMap(({ pictures = [] }) => pictures).length);
+  await ctx.db.patch(message._id, { status: "waiting", problem, lookupSize });
 }
 
 function endingFrom(error: unknown): Infer<typeof ending> {

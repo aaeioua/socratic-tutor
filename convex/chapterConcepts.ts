@@ -10,6 +10,7 @@ import { conceptsPrompt, PART_RULES } from "./conceptPrompt";
 import type { Asked, OnMap, Section } from "./conceptPrompt";
 import { withoutMarkers } from "./markers";
 import { isRecord, sure } from "./checks";
+import { mostTokens } from "./model";
 
 /** Where a Chapter teaches a Concept. */
 type Taught = {
@@ -54,11 +55,21 @@ const MAX_EARLIER = 400;
 // A longer Chapter is read in stretches of so many characters at most. Maths came to 2.1 characters
 // a token, so this is about 120,000 tokens, which leaves room for the outline, the map and the
 // reply in the 200,000 that a model takes.
-export const LONGEST_STRETCH = 250_000;
+const LONGEST_STRETCH = 250_000;
+// The fewest characters that a token has been, and the least of a small context that goes to the pages, however long the map is.
+const DENSEST = 2.1;
+const LEAST_FOR_PAGES = 0.25;
 // A shorter quote could stand anywhere.
 const FEWEST_LETTERS = 6;
 const FEWEST_PARTS = 2;
 const MOST_PARTS = 4;
+
+/** How many characters of pages go into one request at most, beside this text, for a model with so much context. */
+export function longestStretch(context: number | undefined, beside: string) {
+  if (context === undefined) return LONGEST_STRETCH;
+  const all = mostTokens(context) * DENSEST;
+  return Math.min(LONGEST_STRETCH, Math.floor(Math.max(all - beside.length, all * LEAST_FOR_PAGES)));
+}
 
 /** The sections of the earlier Chapters and of this one, whose pages these are. */
 export function sectionsUpTo<Chapter extends Entry>(
@@ -88,15 +99,15 @@ export function sectionsUpTo<Chapter extends Entry>(
  * to go on from after it, if they don't all fit. They are split where a section
  * begins. That page may hold the end of the one before, so it goes into both.
  */
-export function nextStretch(pages: BookPage[], sections: Section[]): { pages: BookPage[]; next?: number } {
+export function nextStretch(pages: BookPage[], sections: Section[], longest = LONGEST_STRETCH): { pages: BookPage[]; next?: number } {
   // How much text comes before each page, and then how much there is in all.
   const before = [0];
   for (const page of pages) before.push(sure(before.at(-1)) + asParsed(page).text.length);
   const total = sure(before.at(-1));
-  if (total <= LONGEST_STRETCH || pages.length === 1) return { pages };
+  if (total <= longest || pages.length === 1) return { pages };
 
-  const fits = (i: number) => sure(before[i + 1]) <= LONGEST_STRETCH;
-  const even = total / Math.ceil(total / LONGEST_STRETCH);
+  const fits = (i: number) => sure(before[i + 1]) <= longest;
+  const even = total / Math.ceil(total / longest);
   const [best] = pages
     .map((_, i) => i)
     // Not too soon, because each stretch costs a request and is asked for several Concepts.

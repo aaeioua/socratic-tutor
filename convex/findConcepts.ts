@@ -3,7 +3,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
-import { conceptsRequest, nextStretch, partsRequest, sectionsUpTo } from "./chapterConcepts";
+import { conceptsRequest, longestStretch, nextStretch, partsRequest, sectionsUpTo } from "./chapterConcepts";
 import { SYSTEM } from "./conceptPrompt";
 import { sure } from "./checks";
 import { outlineOf, pagesOf } from "./findChapters";
@@ -36,13 +36,15 @@ export const run = internalAction({
 
     const sections = sectionsUpTo(chapter, book, outline, whole);
     const left = whole.filter(({ n }) => n >= (work.fromPage ?? 0));
-    const { pages, next } = nextStretch(left, sections);
     // Once, so that its Concepts and their Parts come from the same one.
     const which: Which = await ctx.runQuery(internal.jobs.modelOf, attempt);
+    const beside = conceptsRequest({ chapter, sections, pages: [], isStretch: true, map, waiting }).text;
+    const { pages, next } = nextStretch(left, sections, longestStretch(which.context, SYSTEM + beside));
     const isStretch = pages.length < whole.length;
     const request = conceptsRequest({ chapter, sections, pages, isStretch, map, waiting });
-    // One from before an update of the app may no longer make sense.
-    const isKept = work.firstReply && request.read(work.firstReply);
+    const lastPage = sure(pages.at(-1)).n;
+    // One from before an update of the app may no longer make sense. With another context, it may have been about fewer pages or more.
+    const isKept = work.firstReply && work.firstReplyTo === lastPage && request.read(work.firstReply);
     const first = isKept
       ? { reply: sure(work.firstReply), nearLimit: undefined }
       : await askWith(ctx, attempt, "concept_map", which, { system: SYSTEM, text: request.text });
@@ -53,7 +55,7 @@ export const run = internalAction({
     let { nearLimit } = first;
     let parts: string[][] = [];
     if (found.concepts.length > 0) {
-      await ctx.runMutation(internal.foundConcepts.keepFirstReply, { ...attempt, firstReply: first.reply });
+      await ctx.runMutation(internal.foundConcepts.keepFirstReply, { ...attempt, firstReply: first.reply, lastPage });
       const split = partsRequest(found.concepts);
       const second = await askWith(ctx, attempt, "concept_map", which, { system: SYSTEM, text: split.text });
       if ("problem" in second) return await putOff(second);

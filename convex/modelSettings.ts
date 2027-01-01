@@ -7,10 +7,11 @@ import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { FREE_MODELS, FREE_TUTOR_READS_IMAGES, isFree } from "./freeModels";
-import { offeredModels } from "./model";
+import { DEFAULT_CONTEXT, offeredModels } from "./model";
 import type { ModelRequest, OfferedModel, Which } from "./model";
+import { listedOnOllama, NO_ADDRESS } from "./ollama";
 import { hasCredit, listedOnOpenRouter, NO_KEY, openRouterKey } from "./openRouter";
 import { requireOwner, requireProject } from "./owner";
 import { chosenModel, chosenModels, effortLevel, offeredModel, provider, which } from "./schema";
@@ -20,7 +21,8 @@ const settingJob = v.union(v.literal("tutoring"), v.literal("concept_map"), v.li
 type SettingJob = Infer<typeof settingJob>;
 type Chosen = Infer<typeof chosenModel>;
 
-const inUse = v.object({ tutoring: chosenModel, concept_map: chosenModel, reading: chosenModel });
+// Without one for reading, the app goes by the text in the file.
+const inUse = v.object({ tutoring: chosenModel, concept_map: chosenModel, reading: v.union(chosenModel, v.null()) });
 
 // Every Project, if none is given.
 const project = v.optional(v.id("projects"));
@@ -28,12 +30,13 @@ type Place = { owner: string; project?: Id<"projects"> };
 type InProject = Pick<Doc<"threads">, "owner" | "project">;
 
 const CLAUDE: Omit<OfferedModel, "model"> = { levels: ["low", "medium", "high", "xhigh", "max"], readsImages: true };
-const DEFAULTS: Infer<typeof inUse> = {
-  tutoring: { model: "claude-sonnet-5-6", effort: "low", ...CLAUDE },
-  concept_map: { model: "claude-sonnet-5-6", effort: "low", ...CLAUDE },
-  // With less, it got a table wrong and wrote remarks of its own into the page.
-  reading: { model: "claude-haiku-5-5", effort: "high", ...CLAUDE },
-};
+// With less for reading, it got a table wrong and wrote remarks of its own into the page.
+const STARTS_AT = { tutoring: "low", concept_map: "low", reading: "high" } as const;
+const DEFAULTS = {
+  tutoring: { model: "claude-sonnet-5-6", effort: STARTS_AT.tutoring, ...CLAUDE },
+  concept_map: { model: "claude-sonnet-5-6", effort: STARTS_AT.concept_map, ...CLAUDE },
+  reading: { model: "claude-haiku-5-5", effort: STARTS_AT.reading, ...CLAUDE },
+} satisfies Infer<typeof inUse>;
 
 /** The model and effort of each job for every Project, with what the model can do. */
 export const get = query({
@@ -73,6 +76,18 @@ export const offeredOnOpenRouter = action({
   },
 });
 
+/** The models that are installed in the Learner's Ollama. Whatever waited for it goes on, because it is there. */
+export const offeredOnOllama = action({
+  args: {},
+  returns: v.array(offeredModel),
+  handler: async (ctx) => {
+    const owner = await requireOwner(ctx);
+    const listed = await listedOnOllama(await requireAddress(ctx, owner));
+    await ctx.runMutation(internal.ollamaAddress.isThere, { owner });
+    return listed;
+  },
+});
+
 /** Has another model do a job, with the effort that the job starts at. It is an action, because only the provider knows its models. */
 export const chooseModel = action({
   args: { project, job: settingJob, provider, model: v.string() },
@@ -84,7 +99,7 @@ export const chooseModel = action({
       await ctx.runMutation(internal.modelSettings.save, { owner, project, models: { [job]: freeFor(job) } });
       return null;
     }
-    const found = (await offeredBy(provider)).find((one) => one.model === model);
+    const found = (await offeredBy(ctx, owner, provider)).find((one) => one.model === model);
     if (!found) throw new ConvexError({ code: "NOT_OFFERED", message: "This model isn't there to choose any more. Reload the page." });
     if (job === "reading" && !found.readsImages) {
       throw new ConvexError({ code: "NO_IMAGES", message: "This model can't read images, so it can't read pages." });
@@ -100,7 +115,7 @@ export const chooseProvider = action({
   returns: v.null(),
   handler: async (ctx, { project, provider }) => {
     const owner = await requireOwner(ctx);
-    const models = provider === "claude" ? await onClaude() : await onOpenRouter();
+    const models = provider === "claude" ? await onClaude() : await onOpenRouter(ctx, owner);
     await ctx.runMutation(internal.modelSettings.save, { owner, project, models });
     return null;
   },
@@ -112,10 +127,10 @@ async function onClaude() {
 }
 
 /** The models that the app starts with, as OpenRouter has them. */
-async function onOpenRouter(): Promise<Infer<typeof inUse>> {
+async function onOpenRouter(ctx: ActionCtx, owner: string): Promise<Infer<typeof inUse>> {
   requireKey();
   if (!(await hasCredit())) return { tutoring: freeFor("tutoring"), concept_map: freeFor("concept_map"), reading: freeFor("reading") };
-  const listed = await offeredBy("openrouter");
+  const listed = await offeredBy(ctx, owner, "openrouter");
   const same = (job: SettingJob) => {
     // It writes claude-sonnet-5-6 as anthropic/claude-sonnet-5.6.
     const model = `anthropic/${DEFAULTS[job].model.replace(/-(\d+)-(\d+)$/, "-$1.$2")}`;
@@ -126,14 +141,21 @@ async function onOpenRouter(): Promise<Infer<typeof inUse>> {
   return { tutoring: same("tutoring"), concept_map: same("concept_map"), reading: same("reading") };
 }
 
-async function offeredBy(provider: OfferedModel["provider"]): Promise<OfferedModel[]> {
+async function offeredBy(ctx: ActionCtx, owner: string, provider: OfferedModel["provider"]): Promise<OfferedModel[]> {
   if (provider === undefined) return await offeredModels();
+  if (provider === "ollama") return await listedOnOllama(await requireAddress(ctx, owner));
   requireKey();
   return (await listedOnOpenRouter()).map(({ name: _, ...model }) => model);
 }
 
 function requireKey() {
   if (!openRouterKey()) throw new ConvexError({ code: "NO_KEY", ...NO_KEY });
+}
+
+async function requireAddress(ctx: ActionCtx, owner: string): Promise<string> {
+  const address: string | null = await ctx.runQuery(internal.ollamaAddress.current, { owner });
+  if (!address) throw new ConvexError({ code: "NO_ADDRESS", ...NO_ADDRESS });
+  return address;
 }
 
 /** The free models for a job. They have no levels, because up to three with different ones may answer. */
@@ -143,8 +165,20 @@ function freeFor(job: SettingJob): Chosen {
 
 /** A model that is newly chosen for a job. */
 function startingAt(job: SettingJob, model: OfferedModel): Chosen {
-  return { ...model, effort: levelOf(model, DEFAULTS[job].effort) };
+  return { ...model, effort: levelOf(model, STARTS_AT[job]) };
 }
+
+/** Has no model read pages, so that the app goes by the text in the file. */
+export const readNoPages = mutation({
+  args: { project },
+  returns: v.null(),
+  handler: async (ctx, { project }) => {
+    const place = { owner: await requireOwner(ctx), project };
+    await requirePlace(ctx, place);
+    await change(ctx, place, { reading: null });
+    return null;
+  },
+});
 
 export const save = internalMutation({
   // Those that change.
@@ -165,10 +199,11 @@ export const chooseEffort = mutation({
     const place = { owner: await requireOwner(ctx), project };
     await requirePlace(ctx, place);
     const now = await inUseBy(ctx, place);
-    if (!now[job].levels.includes(effort)) {
+    const chosen = now[job];
+    if (!chosen?.levels.includes(effort)) {
       throw new ConvexError({ code: "NO_SUCH_LEVEL", message: "This model doesn't have that level of effort." });
     }
-    await change(ctx, place, { [job]: { ...now[job], effort } });
+    await change(ctx, place, { [job]: { ...chosen, effort } });
     return null;
   },
 });
@@ -185,10 +220,10 @@ export const follow = mutation({
   },
 });
 
-/** The model that reads the photos of a Project. */
+/** The model that reads the photos of a Project, or null if none that was chosen can. */
 export const forPhotos = internalQuery({
   args: { owner: v.string(), project: v.id("projects") },
-  returns: which,
+  returns: v.union(which, v.null()),
   handler: async (ctx, place) => {
     await requirePlace(ctx, place);
     return await modelFor(ctx, place, "photos");
@@ -217,20 +252,32 @@ async function change(ctx: MutationCtx, place: Place, changed: Infer<typeof chos
   else await changeSettings(ctx, place.owner, { models });
   const now = await inUseBy(ctx, place);
   if (Object.values(changed).some((one) => one && isFree(one))) await ctx.scheduler.runAfter(0, internal.freeTraining.check, { owner: place.owner });
-  const isSame = (job: SettingJob) => now[job].model === before[job].model && now[job].provider === before[job].provider;
+  const isSame = (job: SettingJob) => now[job]?.model === before[job]?.model && now[job]?.provider === before[job]?.provider;
   if (isSame("tutoring") && isSame("concept_map") && isSame("reading")) return;
   await ctx.scheduler.runAfter(0, internal.jobs.retryWithNewModels, { owner: place.owner });
 }
 
-/** The model that does a job for a Project now, and with how much effort. */
-export async function modelFor(ctx: QueryCtx, place: InProject, job: ModelRequest["job"]): Promise<Which> {
+/**
+ * The model that does a job for a Project now, and with how much effort. There is none for reading if the Learner wants
+ * none, or if none of those that they chose reads images.
+ */
+export async function modelFor(ctx: QueryCtx, place: InProject, job: "tutoring" | "judging" | "concept_map"): Promise<Which>;
+export async function modelFor(ctx: QueryCtx, place: InProject, job: ModelRequest["job"]): Promise<Which | null>;
+export async function modelFor(ctx: QueryCtx, place: InProject, job: ModelRequest["job"]): Promise<Which | null> {
   const { tutoring, concept_map, reading } = await inUseBy(ctx, place);
-  if (job === "concept_map") return whichOf(concept_map);
-  if (job === "reading") return whichOf(reading);
-  if (job === "tutoring" || job === "judging") return whichOf(tutoring);
+  const own = (await settingsOf(ctx.db, place.owner))?.ollama?.context;
+  if (job === "concept_map") return whichOf(concept_map, own);
+  if (job === "reading") return reading && whichOf(reading, own);
+  if (job === "tutoring" || job === "judging") return whichOf(tutoring, own);
   // Photos, and pages that the Learner has read again by the model for tutoring. With less, it put a mistake in a photo right and marked fewer of the signs it wasn't sure of.
   const reader = tutoring.readsImages ? tutoring : reading;
-  return { provider: reader.provider, model: reader.model, effort: levelOf(reader, "high") };
+  return reader && whichOf({ ...reader, effort: levelOf(reader, "high") }, own);
+}
+
+/** Refuses if no model would read a Project's pages. `stronger` asks for the one for tutoring. */
+export async function requireReader(ctx: QueryCtx, place: InProject, stronger: boolean) {
+  if (await modelFor(ctx, place, stronger ? "careful_reading" : "reading")) return;
+  throw new ConvexError({ code: "NO_READER", message: "No model is set for reading pages. Choose one in Settings, under Models." });
 }
 
 /** The model that is set for each job, for every Project and in each that has its own. */
@@ -239,7 +286,7 @@ export async function modelsInUse(ctx: QueryCtx, owner: string) {
   const found = Object.entries(await inUseBy(ctx, { owner }));
   for await (const { models = {} } of projects) found.push(...Object.entries(models));
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- These are the keys of `inUse`.
-  return found.map(([job, { provider, model }]) => ({ job: job as SettingJob, provider, model }));
+  return found.flatMap(([job, one]) => (one ? [{ job: job as SettingJob, provider: one.provider, model: one.model }] : []));
 }
 
 /** Whether a Project's tutor can be sent photos and pictures of pages. */
@@ -251,11 +298,12 @@ export async function tutorReadsImages(ctx: QueryCtx, place: InProject) {
 export async function askedFor(ctx: QueryCtx, { owner, project }: Place) {
   const isThere = project && (await ctx.db.get(project))?.owner === owner;
   const { tutoring, concept_map, reading } = await inUseBy(ctx, { owner, project: isThere ? project : undefined });
-  return { tutoring: whichOf(tutoring), usesClaude: [tutoring, concept_map, reading].some((one) => one.provider === undefined) };
+  return { tutoring: { provider: tutoring.provider, model: tutoring.model }, usesClaude: [tutoring, concept_map, reading].some((one) => one && one.provider === undefined) };
 }
 
-function whichOf({ provider, model, effort }: Chosen): Which {
-  return { provider, model, effort };
+/** What to ask for. A model in Ollama gets as much context as the Learner set, if it takes that much. */
+function whichOf({ provider, model, effort, context: most = Infinity }: Chosen, own = DEFAULT_CONTEXT): Which {
+  return { provider, model, effort, ...(provider === "ollama" && { context: Math.min(own, most) }) };
 }
 
 /** This level if the model has it. Otherwise none is asked for, and the model goes by its own default. */

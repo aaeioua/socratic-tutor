@@ -79,8 +79,8 @@ export function lookupsOf({ lookups = [] }: Doc<"messages">): SentMessage[] {
   ]);
 }
 
-/** About how many tokens a request with these messages takes. */
-export function sizeOf(messages: SentMessage[]) {
-  const images = messages.reduce((sum, { photos = [], pictures = [] }) => sum + photos.length + pictures.length, 0);
+/** About how many tokens a request with these messages takes. A model that reads no images isn't sent any. */
+export function sizeOf(messages: SentMessage[], readsImages: boolean) {
+  const images = !readsImages ? 0 : messages.reduce((sum, { photos = [], pictures = [] }) => sum + photos.length + pictures.length, 0);
   return tokensIn([SYSTEM, ...messages.map(({ text }) => text)], images);
 }

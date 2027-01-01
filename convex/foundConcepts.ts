@@ -45,10 +45,11 @@ export const work = internalQuery({
     map: v.array(v.object({ _id: v.union(v.id("concepts"), staged), name, can, parts: v.array(v.string()) })),
     waiting: v.array(v.object({ ...ahead.fields, links: v.array(v.id("links")) })),
     firstReply: v.optional(v.string()),
+    firstReplyTo: v.optional(v.number()),
     fromPage: v.optional(v.number()),
   }),
   handler: async (ctx, args) => {
-    const { project, source: id, chapter, firstReply, fromPage, found } = await requireWork(ctx, args);
+    const { project, source: id, chapter, firstReply, firstReplyTo, fromPage, found } = await requireWork(ctx, args);
     const { file, kind, pageCount } = sure(await ctx.db.get(id));
     const book = await chaptersOf(ctx, id);
     const map = await allConceptsOf(ctx, project);
@@ -71,6 +72,7 @@ export const work = internalQuery({
       ],
       waiting: ideasIn(await waitingFor(ctx, chapter)),
       firstReply,
+      firstReplyTo,
       fromPage,
     };
   },
@@ -78,11 +80,11 @@ export const work = internalQuery({
 
 /** Keeps the reply to the first request, in case the second one fails. */
 export const keepFirstReply = internalMutation({
-  args: { ...attempt.fields, firstReply: v.string() },
+  args: { ...attempt.fields, firstReply: v.string(), lastPage: v.number() },
   returns: v.null(),
-  handler: async (ctx, { firstReply, ...args }) => {
+  handler: async (ctx, { firstReply, lastPage, ...args }) => {
     const { _id } = await requireAttempt(ctx, args);
-    await ctx.db.patch(_id, { firstReply });
+    await ctx.db.patch(_id, { firstReply, firstReplyTo: lastPage });
     return null;
   },
 });

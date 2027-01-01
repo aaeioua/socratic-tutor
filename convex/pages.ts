@@ -8,10 +8,12 @@ import {
   endJob,
   endMisread,
   isOver,
+  isToBeRead,
   isWaiting,
   latestJob,
   notOver,
   MAX_PAGES,
+  NO_READER,
   pageAnswered,
   pageJob,
   pagesWithJob,
@@ -31,6 +33,7 @@ import { findQuotesAgain } from "./concepts";
 import { piecesWith } from "./highlight";
 import type { Attempt } from "./jobs";
 import { hasPages } from "./kinds";
+import { requireReader } from "./modelSettings";
 import { requireOwner, requireSource } from "./owner";
 import { bestText } from "./pageReading";
 import { placeNamer } from "./placeNames";
@@ -100,7 +103,8 @@ export const state = query({
     const owner = await requireOwner(ctx);
     await requireSource(ctx, owner, source);
     if ((await pageOf(ctx, source, n))?.status === "may_have_errors") return "may_have_errors";
-    return isWaiting(await pageJob(ctx, source, n)) ? "waiting" : null;
+    const job = await pageJob(ctx, source, n);
+    return isWaiting(job) && (await isToBeRead(ctx, job)) ? "waiting" : null;
   },
 });
 
@@ -149,8 +153,7 @@ export const text = query({
     if (!page) return null;
     const { printed, status } = page;
     const job = await pageJob(ctx, source, n);
-    const isToBeRead = job !== null && !isOver(job);
-    const state = status !== "waiting" ? status : isToBeRead ? ("waiting" as const) : ("unread" as const);
+    const state = status !== "waiting" ? status : (await isToBeRead(ctx, job)) ? ("waiting" as const) : ("unread" as const);
     const cited = words === undefined ? null : quoteOf(words, page);
     const place = await placeNamer(ctx)(page);
     const heading = place && headingAt(page.text, place, words ?? "");
@@ -192,7 +195,7 @@ export const again = query({
     const { status, kind } = await requireSource(ctx, owner, source);
     if (status !== "ready" || !hasPages(kind) || !(await pageOf(ctx, source, n))) return null;
     const job = await pageJob(ctx, source, n);
-    return rereadingOf(job) ?? (job && !isOver(job) ? null : "can");
+    return rereadingOf(job) ?? ((await isToBeRead(ctx, job)) ? null : "can");
   },
 });
 
@@ -204,6 +207,7 @@ export const readAgain = mutation({
     const owner = await requireOwner(ctx);
     const { project, status, kind } = await requireSource(ctx, owner, source);
     requirePages(kind);
+    await requireReader(ctx, { owner, project }, stronger);
     if (status !== "ready" || !(await pageOf(ctx, source, n))) {
       throw new ConvexError({ code: "NOT_READ", message: "This page's text hasn't been read yet." });
     }
@@ -246,9 +250,11 @@ export const reading = query({
       .withIndex("by_status", (q) => q.eq("source", source).eq("status", "may_have_errors"))
       .take(MAX_PAGES);
     const choice = await latestJob(ctx, source, "choose_pages");
+    const problem = (await whyWaiting(ctx, "read_page", current)) ?? problemOf(choice);
     return {
-      progress: current.length > 0 ? { read: current.filter(isOver).length, of: current.length, isAgain } : null,
-      problem: (await whyWaiting(ctx, "read_page", current)) ?? problemOf(choice),
+      // Without a model, there is none to wait for.
+      progress: current.length > 0 && problem !== NO_READER ? { read: current.filter(isOver).length, of: current.length, isAgain } : null,
+      problem,
       mayHaveErrors: marked.map(({ n, printed }) => ({ n, printed, again: rereadingOf(jobOf.get(n)) })),
     };
   },

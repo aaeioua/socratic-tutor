@@ -4,6 +4,8 @@ import fs from "node:fs";
 import http from "node:http";
 import type { Access, ModelEvent, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
 // tests/browser/compose.yaml puts it beside this one.
+import { freshState, ollama } from "./fakeOllama.ts";
+import type { Answer as OllamaAnswer, OllamaRequest } from "./fakeOllama.ts";
 import { openRouter } from "./fakeOpenRouter.ts";
 import type { Answer, OpenRouterRequest } from "./fakeOpenRouter.ts";
 
@@ -92,6 +94,9 @@ const isForModels = (url: unknown) => typeof url === "string" && url.endsWith("/
 /** Where the stand-in for OpenRouter is, for Convex's variable OPENROUTER_URL. It is at the same address as the fake. */
 export const OPENROUTER_URL = "http://app:3002/openrouter";
 
+/** Where the stand-in for Ollama is, for the Learner to enter. */
+export const OLLAMA_ADDRESS = "app:11434";
+
 /** In the app's container. A test writes an Access here, and without it all is well. */
 export const ACCESS_FILE = "/tmp/access.json";
 
@@ -119,7 +124,23 @@ export function openModelAddress(port: number, secret: string) {
       return res.end();
     })();
   });
+  openOllama();
   return server.listen(port);
+}
+
+/** Ollama has an address of its own, as the real one does. */
+function openOllama() {
+  const state = freshState();
+  const server = http.createServer((req, res) => {
+    void (async () => {
+      const body = Buffer.concat(await req.toArray()).toString();
+      const answer = ollama(req.url ?? "", { body }, scriptedOnOllama, state);
+      res.writeHead(answer.status, { "Content-Type": "application/json" });
+      for await (const piece of answer.body!) res.write(piece);
+      res.end();
+    })();
+  });
+  server.listen(Number(OLLAMA_ADDRESS.split(":")[1]));
 }
 
 /**
@@ -137,8 +158,11 @@ function scriptIn({ job, messages }: ModelRequest): Step[] | undefined {
   return script === undefined ? undefined : (JSON.parse(script) as Step[]);
 }
 
+/** The same for a message that goes to Ollama. */
+const scriptedOnOllama = ({ model, messages }: OllamaRequest) => scriptedAnswer({ model, messages }) as OllamaAnswer;
+
 /** The same for a message that goes to OpenRouter. */
-function scriptedAnswer({ messages }: OpenRouterRequest): Answer {
+function scriptedAnswer({ messages }: Pick<OpenRouterRequest, "model" | "messages">): Answer {
   const turns = messages.slice(1).map(({ role, content }) => ({
     role: role === "user" ? ("learner" as const) : ("tutor" as const),
     text: typeof content === "string" ? content : content.map(({ text = "" }) => text).join("\n"),

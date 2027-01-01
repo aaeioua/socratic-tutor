@@ -18,16 +18,16 @@ import { useOpenProject } from "@/lib/use-open-project";
 /** How a page's reading stands that the Learner may ask for, or has. */
 export type Again = FunctionReturnType<typeof api.pages.again>;
 
-/** The open Project's models that can read a page again: the one that is set for pages, and the one for tutoring if it is another and reads images. */
+/** The open Project's models that can read a page again: the one that is set for pages, and the one for tutoring if it is another and reads images. There may be none. */
 function useReaders() {
   const project = useOpenProject()?._id;
   const models = useQuery(api.modelSettings.getForProject, project ? { project } : "skip");
   if (!models) return undefined;
   const { reading, tutoring } = { ...models.everyProject, ...models.project };
-  const usual = { name: modelName(reading.model), about: "The model that is set for reading pages.", stronger: false };
-  if (!tutoring.readsImages || tutoring.model === reading.model) return [usual];
+  const usual = reading ? [{ name: modelName(reading.model), about: "The model that is set for reading pages.", stronger: false }] : [];
+  if (!tutoring.readsImages || tutoring.model === reading?.model) return usual;
   const other = { name: modelName(tutoring.model), about: "The model that is set for tutoring.", stronger: true };
-  return [usual, other];
+  return [...usual, other];
 }
 
 /** Has one page read again, by the model that the Learner picks. On a phone, it can be only a sign. */
@@ -36,6 +36,7 @@ export function ReadPageAgain(props: { source: Id<"sources">; n: number; printed
   const readAgain = useMutation(api.pages.readAgain);
   const readers = useReaders();
   const [problem, setProblem] = useState<string>();
+  if (readers?.length === 0) return null;
   const label = printed === undefined ? "Read it again" : `Read p. ${printed} again`;
 
   async function read(stronger: boolean) {
@@ -114,7 +115,7 @@ export function ReadChapterAgain(props: { _id: Id<"chapters">; title: string; is
         )
       }
     >
-      {asked ? <WhatIsRead {...asked} /> : <p>Counting its pages…</p>}
+      {readers?.length === 0 ? <p>No model is set for reading pages. Choose one in Settings, under Models.</p> : asked ? <WhatIsRead {...asked} /> : <p>Counting its pages…</p>}
     </AskDialog>
   );
 }

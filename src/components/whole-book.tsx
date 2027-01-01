@@ -127,7 +127,7 @@ const WORDS = {
 
 /** In a button's place while it is at work. */
 function HowFar(props: Progress & { source: Id<"sources">; what: "pages" | "chapters" }) {
-  const { source, what, done, of, canStop, problem } = props;
+  const { source, what, done, of, canStop, problem, isHeld } = props;
   const stop = useMutation(api.wholeBook.stop);
   const { doing, bar, thing } = WORDS[what];
   return (
@@ -136,7 +136,7 @@ function HowFar(props: Progress & { source: Id<"sources">; what: "pages" | "chap
         <p>{canStop ? doing : "Finishing what was begun…"}</p>
         {problem && (
           <p className="mt-2">
-            <ProblemText {...problem} /> The app goes on by itself.
+            <ProblemText {...problem} /> {!isHeld && "The app goes on by itself."}
           </p>
         )}
         <progress aria-label={bar} value={done} max={of} className="mt-3 block h-1.5 w-full accent-primary" />

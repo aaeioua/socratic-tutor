@@ -98,7 +98,7 @@ describe("choosing models", () => {
     });
     await app.pick("claude");
     const { tutoring, reading } = await app.settings();
-    expect([tutoring.model, tutoring.provider, reading.model]).toEqual(["claude-sonnet-5-6", undefined, "claude-haiku-5-5"]);
+    expect([tutoring.model, tutoring.provider, reading!.model]).toEqual(["claude-sonnet-5-6", undefined, "claude-haiku-5-5"]);
   });
 
   test("a key changes no model by itself, also if Claude can't answer, and a Learner without Claude can pick OpenRouter", async () => {
