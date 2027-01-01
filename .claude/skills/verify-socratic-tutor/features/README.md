@@ -71,6 +71,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [When the app can't open](cannot-open.md): the pages for missing data and for a version older than the data, and restoring a Backup.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.
 - [Models](models.md): Settings, with the model and the effort of each of the three jobs.
+- [OpenRouter](openrouter.md): enter a key, have OpenRouter do the three jobs, find another of its models, and remove the key.
 - [How it's going](how-its-going.md): Settings, with the measures of the tutoring, and the switch and values for the estimate.
 - [On your phone](on-your-phone.md): the page that explains how to reach the app from a phone, and opening it to the network.
 - [Theme](theme.md): light, dark, or as the system is set.

@@ -55,7 +55,7 @@ export function WholeBook({ source }: { source: Id<"sources"> }) {
             >
               <p>
                 {counted(chapters.left, "chapter")} {chapters.left === 1 ? "is" : "are"} still to do. Each takes about a minute and
-                uses your Claude allowance.
+                uses your Claude allowance or your OpenRouter credit.
               </p>
               <p>The concepts go on your map. The tutor doesn&apos;t go on to them until you start their chapter.</p>
             </AskFirst>
@@ -92,7 +92,7 @@ function PagesLeft({ left, problem }: Book["pages"]) {
     <>
       <p>
         {counted(left, "page")} {left === 1 ? "is" : "are"} still to do: scans, and those with maths, tables or figures. This uses
-        your Claude allowance.
+        your Claude allowance or your OpenRouter credit.
       </p>
       <p>Until a page&apos;s new text is ready, the app uses the old text.</p>
     </>

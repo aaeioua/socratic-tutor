@@ -35,7 +35,7 @@ You need `npm ci` done, Firefox at `/usr/bin/firefox`, and Podman with `podman-c
 
 For a Project whose Chapters are ready to be taught, run `$V compose exec -T app load-sample` once it is up.
 
-- `$V up` puts the scripted model in place of `server/claude.ts`. Every feature but two uses this.
+- `$V up` puts the scripted model in place of `server/claude.ts`, and a stand-in in place of OpenRouter. Every feature but two uses this.
 - `$V up --model claude` runs the real `server/claude.ts`, signed out. See [sign-in-ends](features/sign-in-ends.md) and [claude-sign-in](features/claude-sign-in.md).
 
 A change to the code needs `$V down` and `$V up` again. If `up` fails, read what it printed, run `$V compose logs`, then `$V down`.

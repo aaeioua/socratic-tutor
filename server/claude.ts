@@ -1,13 +1,13 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { execFile } from "node:child_process";
-import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { fieldsOf } from "../convex/checks.ts";
 import type { Access, ModelEvent, ModelMessage, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
 import { ENGINE } from "./engine.ts";
+import { isAuthorized } from "./isAuthorized.ts";
 
 // Claude Code reads the folder it runs in, so it gets an empty one.
 const EMPTY_FOLDER = "/tmp/empty";
@@ -62,7 +62,7 @@ const THREAD_FORMAT = `The Thread so far comes in one message: each turn you wer
  */
 export function openModelAddress(port: number, secret: string) {
   const server = http.createServer((req, res) => {
-    if (!sameText(req.headers.authorization ?? "", `Bearer ${secret}`)) {
+    if (!isAuthorized(req, secret)) {
       res.writeHead(401).end();
       return;
     }
@@ -169,14 +169,16 @@ type ClaudeRequest = Omit<ModelRequest, "job"> & {
 
 /** Sends each piece of the answer as it comes, and returns how it ended. */
 export async function askClaude(
-  { system, messages, isThread, ...which }: ClaudeRequest,
+  { system, messages, isThread, model: asked, effort }: ClaudeRequest,
   abortController: AbortController,
   send: (event: ModelEvent) => void,
 ): Promise<ModelEvent> {
   const output = query({
     prompt: once(toClaude(messages, isThread)),
     options: {
-      ...which,
+      model: asked,
+      // No Claude model reports these two here.
+      effort: effort === "none" || effort === "minimal" ? undefined : effort,
       systemPrompt: isThread ? `${system}\n\n${THREAD_FORMAT}` : system,
       ...ALONE,
       verbatimPrompts: true,
@@ -290,10 +292,4 @@ function inTags(role: ModelMessage["role"], text: string) {
 
 async function* once<Item>(item: Item) {
   yield item;
-}
-
-/** Compares without giving away how much of a guess was right. */
-function sameText(a: string, b: string) {
-  const digest = (text: string) => createHash("sha256").update(text).digest();
-  return timingSafeEqual(digest(a), digest(b));
 }

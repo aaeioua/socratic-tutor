@@ -1,11 +1,30 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action } from "./_generated/server";
+import { action, query } from "./_generated/server";
 import { currentAccess } from "./model";
+import { askedFor } from "./modelSettings";
+import { keyProblem } from "./openRouterKey";
 import { requireOwner } from "./owner";
-import { access } from "./schema";
+import { access, problem } from "./schema";
 
-/** Says before the Learner writes anything why it couldn't be answered, or that it soon can't be. */
+/** Who tutors in a Project, or in every one that has no model of its own, and what keeps OpenRouter from it if it is asked. */
+export const tutoring = query({
+  args: { project: v.optional(v.id("projects")) },
+  returns: v.object({
+    isOnClaude: v.boolean(),
+    // For tutoring or another job, so that the sign-in matters.
+    usesClaude: v.boolean(),
+    problem: v.optional(problem),
+  }),
+  handler: async (ctx, { project }) => {
+    const owner = await requireOwner(ctx);
+    const { tutoring, usesClaude } = await askedFor(ctx, { owner, project });
+    if (tutoring === undefined) return { isOnClaude: true, usesClaude };
+    return { isOnClaude: false, usesClaude, problem: await keyProblem(ctx, owner) };
+  },
+});
+
+/** Says before the Learner writes anything why Claude couldn't answer it, or that it soon can't. */
 export const check = action({
   args: {
     // Whether jobs that waited for the Learner to sign in go on if they can. A sign-in can be refused

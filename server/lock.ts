@@ -91,7 +91,7 @@ function keyFor(password: string, file: string) {
 }
 
 /** Takes the same time wherever the two differ. */
-function isSame(a: string, b: string) {
+export function isSame(a: string, b: string) {
   const hash = (text: string) => createHash("sha256").update(text).digest();
   return timingSafeEqual(hash(a), hash(b));
 }

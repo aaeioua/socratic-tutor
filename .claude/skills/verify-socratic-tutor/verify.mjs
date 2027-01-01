@@ -9,7 +9,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import puppeteer from "puppeteer-core";
 import { makeEpub, PNG } from "../../../tests/epub.ts";
-import { asks, finds, judged } from "../../../tests/fakeModel.ts";
+import { asks, finds, judged, OPENROUTER_URL } from "../../../tests/fakeModel.ts";
 import { COPY_PROTECTED, makePdf, NEEDS_PASSWORD, numberedWords, prose } from "../../../tests/pdf.ts";
 import { groupPages, makeScan } from "../../../tests/scan.ts";
 import { misprint, readFeature } from "./feature.ts";
@@ -27,7 +27,7 @@ const FAKE = "tests/browser/compose.yaml";
 // What decides how the app behaves: the image's contents and how it is started.
 const INPUTS = `convex server src convex.json next.config.ts package.json package-lock.json
   postcss.config.mjs tsconfig.json Dockerfile .dockerignore compose.yaml compose.override.yaml
-  tests/browser/compose.yaml tests/fakeModel.ts`.split(/\s+/);
+  tests/browser/compose.yaml tests/fakeModel.ts tests/fakeOpenRouter.ts`.split(/\s+/);
 
 const commands = {
   up,
@@ -177,6 +177,8 @@ async function up(flag, model = "fake") {
   const app = `http://localhost:${state.port}`;
   // Until the functions are loaded and Next.js answers, this is a 503.
   await until("The app", 180, async () => (await fetch(app)).ok);
+  // So that nothing goes to the real one.
+  if (model === "fake") convex("env", "set", "OPENROUTER_URL", OPENROUTER_URL);
 
   const log = path.join(TEMP, "firefox.log");
   const output = fs.openSync(log, "w");
@@ -319,10 +321,15 @@ function rows(table) {
 }
 
 function readTable(table) {
-  const read = `CI=1 HOME=/tmp CONVEX_SELF_HOSTED_URL=http://convex:3210 \
+  return convex("data", table, "--limit", "100", "--format", "jsonl");
+}
+
+/** Runs Convex's own tool in the app's container. */
+function convex(...args) {
+  const command = `CI=1 HOME=/tmp CONVEX_SELF_HOSTED_URL=http://convex:3210 \
     CONVEX_SELF_HOSTED_ADMIN_KEY=$(cat /keys/admin_key) \
-    node_modules/.bin/convex data "$1" --limit 100 --format jsonl`;
-  return engine(["exec", appContainer(), "sh", "-c", read, "sh", table]);
+    node_modules/.bin/convex "$@"`;
+  return engine(["exec", appContainer(), "sh", "-c", command, "sh", ...args]);
 }
 
 // The page
@@ -390,8 +397,9 @@ function aria(role, name) {
 
 /** As if pasted over what is there. Typed out, a new line would be Enter, which sends. */
 async function fill(page, name, text) {
-  // Browsers give the field for a password no role.
-  const selector = name === "Password" ? "input[type=password]" : aria("textbox", name);
+  // Browsers give a field that hides its text no role.
+  const isHidden = name === "Password" || name === "OpenRouter key";
+  const selector = isHidden ? "input[type=password]" : aria("textbox", name);
   const box = await page.locator(selector).waitHandle();
   await box.focus();
   await box.evaluate((element) => element.select());

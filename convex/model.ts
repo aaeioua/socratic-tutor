@@ -3,8 +3,8 @@ import { sure } from "./checks";
 import type { access, offeredModel, problem, which } from "./schema";
 
 /**
- * The one way the app asks a model for anything. Nothing outside this file and
- * the address it calls knows which provider answers.
+ * The one way the app asks a model for anything. Behind it are the address that runs
+ * Claude Code, and openRouterModel.ts.
  */
 
 export type Which = Infer<typeof which>;
@@ -113,7 +113,7 @@ export async function ask(
   let text = "";
   let model: string | undefined;
   try {
-    for await (const event of events(request, giveUp.signal)) {
+    for await (const event of await eventsOf(request, giveUp.signal)) {
       if (event.type === "start") model = event.model;
       else if (event.type === "text") onText((text += event.text), model);
       else if (event.type === "restart") onText((text = ""), model);
@@ -165,14 +165,14 @@ export async function askForWhole(
   }
 }
 
-/** Asks no model. Fails if the address can't be reached, which says nothing about the access. */
+/** How the sign-in to Claude stands. Asks no model. Fails if the address can't be reached, which says nothing about the access. */
 export async function currentAccess() {
   const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) });
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
   return (await response.json()) as Access;
 }
 
-/** The models that the Learner can choose from. This asks no model either. */
+/** The models that Claude Code has. This asks no model either. */
 export async function offeredModels() {
   const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) }, "/models");
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
@@ -188,7 +188,16 @@ async function call(init: RequestInit, path = "") {
   return response;
 }
 
-async function* events(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+/** What the model's provider sends back. */
+async function eventsOf(request: ModelRequest, signal: AbortSignal) {
+  if (request.provider !== "openrouter") return claudeEvents(request, signal);
+  // Only once it is needed. It brings the AI SDK, and with that every function that has to do with a model would
+  // take 11 ms longer to start, also the one that saves a reply as it grows.
+  const { openRouterEvents } = await import("./openRouterModel");
+  return openRouterEvents(request, signal);
+}
+
+async function* claudeEvents(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
   const { body } = await call({ method: "POST", body: JSON.stringify(request), signal });
   if (!body) throw new Error("It answered with nothing.");
   const reader = body.getReader();

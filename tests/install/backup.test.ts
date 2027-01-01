@@ -5,8 +5,9 @@ import path from "node:path";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { SHARED as FULL } from "../browser/app";
 import { composeOn, newApp, remove } from "../browser/compose";
-import { asks, judged } from "../fakeModel";
-import { answers, copiesOf, everythingIn, replies, run, script, send, threadsOf, unzipped } from "./installs";
+import { asks, judged, OPENROUTER_URL } from "../fakeModel";
+import { GOOD_KEY } from "../fakeOpenRouter";
+import { answers, call, copiesOf, everythingIn, replies, run, script, send, setVariable, threadsOf, unzipped } from "./installs";
 
 const EMPTY = await newApp("empty");
 
@@ -19,6 +20,8 @@ beforeAll(async () => {
   composeOn(EMPTY, ["up", "-d"]);
   run(FULL, "app", "load-sample");
   run(FULL, "app", "sh", "-c", `echo ${SIGN_IN} > /claude/.credentials.json`);
+  setVariable(FULL, "OPENROUTER_URL", OPENROUTER_URL);
+  call(FULL, "openRouterKey:save", { key: GOOD_KEY });
   const thread = threadsOf(FULL).threads[0]!;
   send(FULL, thread, "Hello", [judged("other"), "What is a coset?", asks(1, "What is a coset?")]);
   await replies(FULL, thread, { status: "complete" });
@@ -30,6 +33,8 @@ beforeAll(async () => {
 afterAll(async () => {
   remove(EMPTY);
   // The tests in the browsers share it.
+  call(FULL, "openRouterKey:remove", {});
+  setVariable(FULL, "OPENROUTER_URL");
   composeOn(FULL, ["up", "-d", "--force-recreate"]);
   await answers(FULL);
 }, 200_000);
@@ -46,6 +51,7 @@ test("a Backup made on start holds everything and no secret, belongs to who star
 
   // The keys, the sign-in and the app's own secrets, each as it is where it is kept.
   const secrets = {
+    openRouter: script(FULL, `import { convex } from "./server/convex.ts"; console.log(await convex(["env", "get", "OPENROUTER_API_KEY"]));`),
     password: PASSWORD,
     signInKey: (JSON.parse(run(FULL, "app", "cat", "/state/sign-in.json")) as { key: string }).key,
     signIn: run(FULL, "app", "cat", "/claude/.credentials.json"),
@@ -68,6 +74,9 @@ test("a Backup made on start holds everything and no secret, belongs to who star
   expect(isKept("Not quite.")).toBe(true);
   expect(Object.entries(secrets).filter(([, secret]) => secret.length < 16)).toEqual([]);
   expect(Object.entries(secrets).filter(([, secret]) => isKept(secret))).toEqual([]);
+  // The app was made anew since this was entered, as in an update.
+  expect(secrets.openRouter).toBe(GOOD_KEY);
+  expect(call(FULL, "openRouterKey:get", {})).toEqual({ lastFour: GOOD_KEY.slice(-4), hasCap: true, isMissing: false });
 
   const body = new URLSearchParams({ password: PASSWORD });
   expect((await fetch(`${FULL.url}/sign-in`, { method: "POST", body, redirect: "manual" })).status).toBe(303);
@@ -78,6 +87,7 @@ test("a Backup made on start holds everything and no secret, belongs to who star
   const log = composeOn(FULL, ["logs"], ["ignore", "pipe", "pipe"]);
   expect(log).toContain("serving");
   expect(log).not.toContain(PASSWORD);
+  expect(log).not.toContain(GOOD_KEY);
 
   const before = everythingIn(FULL);
   const filled = Object.keys(before.tables).filter((table) => before.tables[table]!.length > 0);
@@ -94,4 +104,6 @@ test("a Backup made on start holds everything and no secret, belongs to who star
     Object.fromEntries(Object.entries(tables).map(([table, records]) => [table, records.length]));
   expect(counts(after.tables)).toEqual(counts(before.tables));
   expect(after).toEqual(before);
+  // So that the Learner hears that it has to be entered again.
+  expect(call(EMPTY, "openRouterKey:get", {})).toEqual({ isMissing: true });
 });

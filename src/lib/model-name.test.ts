@@ -8,6 +8,9 @@ test.each([
   ["claude-opus-5-20260401", "Opus 5 (20260401)"],
   ["claude-opus-5-6[1m]", "Opus 5.6 ([1m])"],
   ["qwen3:8b", "qwen3:8b"],
+  ["anthropic/claude-sonnet-5.6", "Sonnet 5.6 (OpenRouter)"],
+  ["anthropic/claude-opus-5", "Opus 5 (OpenRouter)"],
+  ["z-ai/glm-5.3", "z-ai/glm-5.3"],
 ])("%s is shown as %s", (model, name) => {
   expect(modelName(model)).toBe(name);
 });

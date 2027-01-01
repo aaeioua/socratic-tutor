@@ -78,7 +78,7 @@ function FindConceptsAgain(props: { _id: Id<"chapters">; title: string; isOpen: 
       act={() => start({ chapter })}
     >
       {counts ? <WhatStays {...counts} /> : <p>Counting its concepts…</p>}
-      <p>Until it is done, your map stays as it is. It takes about a minute and uses your Claude allowance.</p>
+      <p>Until it is done, your map stays as it is. It takes about a minute and uses your Claude allowance or your OpenRouter credit.</p>
     </AskDialog>
   );
 }

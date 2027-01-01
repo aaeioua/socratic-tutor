@@ -40,3 +40,9 @@ export async function convex(args: string[], variables: Record<string, string> =
   running.child.stdin?.end(lines.join(""));
   return (await running).stdout;
 }
+
+/** Sets one variable of the functions' environment, or takes it away. It holds from the next call, through restarts and updates. */
+export async function setVariable(name: string, value: string | undefined) {
+  if (value === undefined) await convex(["env", "remove", name]);
+  else await convex(["env", "set", "--force"], { [name]: value });
+}

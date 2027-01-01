@@ -6,6 +6,7 @@ services:
     image: ${TEST_IMAGE:-localhost/socratic-tutor:test}
     volumes:
       - ./tests/fakeModel.ts:/app/server/claude.ts:ro,z
+      - ./tests/fakeOpenRouter.ts:/app/server/fakeOpenRouter.ts:ro,z
       # A folder that tests/browser/compose.ts names, or a volume.
       - ${TEST_BACKUPS:-backups}:/backups:z
 

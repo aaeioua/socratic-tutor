@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
+import { FindModel } from "@/components/find-model";
+import { OpenRouterKey } from "@/components/openrouter-key";
 import { messageOf } from "@/lib/message-of";
 import { modelName } from "@/lib/model-name";
 import { nothingToLose } from "@/lib/unsaved";
@@ -14,15 +16,26 @@ import { cn } from "@/lib/utils";
 
 type InUse = FunctionReturnType<typeof api.modelSettings.get>;
 type Job = keyof InUse;
-type Offered = FunctionReturnType<typeof api.modelSettings.offered>;
+/** With what OpenRouter calls it, if it is there. */
+type Offered = (FunctionReturnType<typeof api.modelSettings.offered>[number] & { name?: string })[];
 type Level = Offered[number]["levels"][number];
 
-const LEVELS: Record<Level, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+const LEVELS: Record<Level, string> = {
+  none: "None",
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+  max: "Max",
+};
 
 /** Stands for the model's own default. */
 const OWN = "own";
 /** Stands for the model that is set for every Project. */
 const FOLLOWS = "same";
+/** Opens the search among OpenRouter's. */
+const FIND = "find";
 
 const JOBS: { job: Job; title: string; about: (inUse: InUse) => string }[] = [
   {
@@ -45,21 +58,27 @@ const JOBS: { job: Job; title: string; about: (inUse: InUse) => string }[] = [
   },
 ];
 
-const NO_MODELS = "Claude Code isn't part of this install, so there are no models to choose from.";
+const NO_MODELS = "There are no models to choose from yet.";
 
 /** The model and effort of each job, for every Project. Each is saved when it is changed. */
 export function Models() {
   const inUse = useQuery(api.modelSettings.get);
-  const { offered, problem } = useOffered();
+  const { openRouterKey, offered, problem } = useOffered();
 
-  if (offered?.length === 0) return <p className="text-muted-foreground">{NO_MODELS}</p>;
   return (
     <>
-      <p className="text-muted-foreground">
-        Which Claude model does each job, in every project that doesn&apos;t have its own. More effort takes longer and uses more of your
-        Claude allowance. A change holds from your next message, in every thread, and for work that hasn&apos;t begun.
-      </p>
-      <Jobs inUse={inUse} offered={offered} problem={problem} />
+      {offered?.length === 0 ? (
+        <p className="text-muted-foreground">{NO_MODELS} Enter an OpenRouter key to get some.</p>
+      ) : (
+        <>
+          <p className="text-muted-foreground">
+            Which model does each job, in every project that doesn&apos;t have its own. More effort takes longer and uses more of your
+            allowance or credit. A change holds from your next message, in every thread, and for work that hasn&apos;t begun.
+          </p>
+          <Jobs inUse={inUse} offered={offered} problem={problem} />
+        </>
+      )}
+      {openRouterKey && inUse && <OpenRouterKey {...openRouterKey} isUsed={Object.values(inUse).some(({ provider }) => provider === "openrouter")} />}
     </>
   );
 }
@@ -76,7 +95,7 @@ export function ProjectModels({ project }: { project: Id<"projects"> }) {
         Models
       </h2>
       {offered?.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">{NO_MODELS}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{NO_MODELS} Enter an OpenRouter key in Settings, under Models.</p>
       ) : (
         <>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -97,17 +116,31 @@ export function ProjectModels({ project }: { project: Id<"projects"> }) {
 
 /** The models that there are to choose from, or why they aren't known. */
 function useOffered() {
-  const look = useAction(api.modelSettings.offered);
-  const [offered, setOffered] = useState<Offered>();
-  const [problem, setProblem] = useState<string>();
+  const openRouterKey = useQuery(api.openRouterKey.get);
+  const hasKey = openRouterKey?.lastFour !== undefined;
+  const claude = useList(useAction(api.modelSettings.offered), true);
+  const openRouter = useList(useAction(api.modelSettings.offeredOnOpenRouter), hasKey);
+
+  const offered = [...(claude.list ?? []), ...(openRouter.list ?? [])];
+  // Claude's don't wait for the others. But that there are none is only said once it is sure.
+  const isLooking = claude.isLooking || openRouterKey === undefined || (claude.list?.length === 0 && openRouter.isLooking);
+  const problem = claude.problem ?? openRouter.problem;
+  return { openRouterKey, offered: isLooking || (problem && offered.length === 0) ? undefined : offered, problem };
+}
+
+/** What one provider offers, once the page wants to know. */
+function useList(look: () => Promise<Offered>, isWanted: boolean) {
+  const [found, setFound] = useState<{ list?: Offered; problem?: string }>();
 
   useEffect(() => {
-    nothingToLose(look()).then(setOffered, (error: unknown) =>
-      setProblem(messageOf(error, "The app couldn't get the list of models. Reload the page to try again.")),
+    if (!isWanted) return;
+    nothingToLose(look()).then(
+      (list) => setFound({ list }),
+      (error: unknown) => setFound({ problem: messageOf(error, "The app couldn't get the list of models. Reload the page to try again.") }),
     );
-  }, [look]);
+  }, [look, isWanted]);
 
-  return { offered, problem };
+  return { ...(isWanted && found), isLooking: isWanted && !found };
 }
 
 /** One Project, with the models for every Project and those of its own. */
@@ -129,11 +162,42 @@ function Jobs(props: { inUse?: InUse; offered?: Offered; problem?: string; ofPro
           </p>
         )
       ) : (
-        JOBS.map((one) => <OneJob key={one.job} {...one} inUse={inUse} offered={offered ?? []} ofProject={ofProject} />)
+        <>
+          <OneForAll inUse={inUse} offered={offered ?? []} project={ofProject?.project} />
+          {JOBS.map((one) => (
+            <OneJob key={one.job} {...one} inUse={inUse} offered={offered ?? []} ofProject={ofProject} />
+          ))}
+        </>
       )}
     </>
   );
 }
+
+/** Has Claude or OpenRouter do all three jobs, where there is a choice. */
+function OneForAll({ inUse, offered, project }: { inUse: InUse; offered: Offered; project?: Id<"projects"> }) {
+  const choose = useAction(api.modelSettings.chooseProvider);
+  const used = new Set(Object.values(inUse).map(({ provider }) => provider));
+  const others = ([undefined, "openrouter"] as const).filter(
+    (one) => offered.some(({ provider }) => provider === one) && !(used.size === 1 && used.has(one)),
+  );
+  if (others.length === 0) return null;
+  return (
+    <div className="mt-6 flex flex-wrap items-center gap-2">
+      {others.map((provider) => (
+        <ActionButton
+          key={provider ?? "claude"}
+          act={() => choose({ project, provider: provider ?? "claude" })}
+          otherwise="That couldn't be changed. Try again."
+        >
+          Use {provider ? "OpenRouter" : "Claude Pro"} for all three jobs
+        </ActionButton>
+      ))}
+    </div>
+  );
+}
+
+/** What stands for a model in a list. Claude's go by their names alone. */
+const valueOf = ({ provider, model }: Pick<Offered[number], "provider" | "model">) => (provider ? `${provider}:${model}` : model);
 
 function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered; ofProject?: OfProject }) {
   const { job, title, about, inUse, offered, ofProject } = props;
@@ -154,7 +218,7 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
     if (before) store.setQuery(api.modelSettings.get, {}, { ...before, [job]: { ...before[job], effort } });
   });
   const isOwn = !ofProject || ofProject.own[job] !== undefined;
-  const chosen = isOwn ? now.model : FOLLOWS;
+  const chosen = isOwn ? valueOf(now) : FOLLOWS;
   // What was just chosen, until what it takes the place of is gone.
   const [picked, setPicked] = useState<{ value: string; inPlaceOf: string }>();
   // One after the other, so that the last one chosen is the one that stays.
@@ -163,9 +227,21 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
   const isChanging = picked !== undefined && picked.inPlaceOf === chosen && picked.value !== chosen;
   const value = isChanging ? picked.value : chosen;
 
-  const names = offered.filter(({ readsImages }) => job !== "reading" || readsImages).map((one) => one.model);
-  // One that was chosen before an update may not be listed any more.
-  const models = value === FOLLOWS || names.includes(value) ? names : [value, ...names];
+  const [isFinding, setIsFinding] = useState(false);
+
+  const fit = offered.filter(({ readsImages }) => job !== "reading" || readsImages);
+  const onOpenRouter = fit.filter(({ provider }) => provider === "openrouter");
+  const claudes = fit.filter(({ provider }) => provider === undefined);
+  // OpenRouter has hundreds, so of those only the chosen one is in the list. One of Claude's that was chosen before an update may be gone from it.
+  const isListed = claudes.some((one) => valueOf(one) === value);
+  const other = isListed ? undefined : [...fit, now].find((one) => value !== FOLLOWS && valueOf(one) === value);
+  const models = other ? [other, ...claudes] : claudes;
+
+  function choose(value: string, { provider, model }: Pick<Offered[number], "provider" | "model">) {
+    setPicked({ value, inPlaceOf: chosen });
+    setIsFinding(false);
+    void save(() => chooseModel({ project, job, provider, model }));
+  }
 
   function save(change: () => Promise<unknown>) {
     setProblem(undefined);
@@ -191,16 +267,23 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
           job={title}
           value={value}
           onChoose={(value) => {
-            setPicked({ value, inPlaceOf: chosen });
-            void save(() => (project && value === FOLLOWS ? follow({ project, job }) : chooseModel({ project, job, model: value })));
+            const model = models.find((one) => valueOf(one) === value);
+            if (value === FIND) setIsFinding(true);
+            else if (model) choose(value, model);
+            else if (project) {
+              setPicked({ value, inPlaceOf: chosen });
+              setIsFinding(false);
+              void save(() => follow({ project, job }));
+            }
           }}
         >
           {ofProject && <option value={FOLLOWS}>Same as every project: {modelName(ofProject.everyProject[job].model)}</option>}
-          {models.map((model) => (
-            <option key={model} value={model}>
-              {modelName(model)}
+          {models.map((one) => (
+            <option key={valueOf(one)} value={valueOf(one)}>
+              {modelName(one.model)}
             </option>
           ))}
+          {onOpenRouter.length > 0 && <option value={FIND}>Find one on OpenRouter…</option>}
         </Select>
         {now.levels.length > 0 && (
           <Select
@@ -223,6 +306,14 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
           </Select>
         )}
       </div>
+      {isFinding && (
+        <FindModel
+          label={`A model on OpenRouter for ${inSentence(title)}`}
+          models={onOpenRouter}
+          pick={(model) => choose(valueOf({ provider: "openrouter", model }), { provider: "openrouter", model })}
+          close={() => setIsFinding(false)}
+        />
+      )}
       {project && isOwn && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <p>Only for this project.</p>

@@ -41,7 +41,7 @@ export const read = action({
     const answer = await askForWhole("photos", which, request, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const texts = textsIn(answer.reply, photos.length);
-    if (!texts) return { problem: { message: "Claude didn't read the photos as it was asked to." } };
+    if (!texts) return { problem: { message: "The model didn't read the photos as it was asked to." } };
 
     const found: (Infer<typeof readPhoto> | null)[] = [];
     // One after the other, so that if this is cut short, those that are stored are also kept count of.

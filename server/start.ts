@@ -8,17 +8,21 @@ import { DATA_VERSION } from "../convex/conversions.ts";
 import { loadAuthKey } from "./authKey.ts";
 import { keepBackingUp } from "./backup.ts";
 import { openModelAddress } from "./claude.ts";
-import { CONVEX } from "./convex.ts";
+import { CONVEX, setVariable } from "./convex.ts";
 import { openDoor } from "./door.ts";
 import { answers, openable, until } from "./install.ts";
+import { openKeyAddress } from "./keyAddress.ts";
 import { lockWith } from "./lock.ts";
 import { messageOf, openData, restoreData } from "./opening.ts";
 import type { Problem } from "./status.ts";
 
 const APP = { host: "127.0.0.1", port: 3001 };
 const APP_URL = `http://${APP.host}:${APP.port}`;
-// Where Convex reaches the model. compose.yaml doesn't open this port.
-const MODEL = { url: "http://app:3002", port: 3002, secret: randomBytes(32).toString("hex") };
+// Where Convex reaches the model, and has the OpenRouter key set. compose.yaml doesn't open these ports.
+const MODEL = { url: "http://app:3002", port: 3002 };
+const KEY = { url: "http://app:3003", port: 3003 };
+// For both of them.
+const SECRET = randomBytes(32).toString("hex");
 
 const began = Date.now();
 const log = (message: string) =>
@@ -34,13 +38,21 @@ const door = openDoor(3000, CONVEX, (copy) => void openWith(() => restoreData(in
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
 
 const authKey = () => loadAuthKey("/state/auth-key.json");
+// The OpenRouter key isn't among these, so that it stays as it is.
 const install = () =>
-  openable({ AUTH_JWKS: authKey().publicKeys, MODEL_URL: MODEL.url, MODEL_SECRET: MODEL.secret, LANGUAGES_FOLDER: "/languages" });
+  openable({
+    AUTH_JWKS: authKey().publicKeys,
+    MODEL_URL: MODEL.url,
+    KEY_URL: KEY.url,
+    MODEL_SECRET: SECRET,
+    LANGUAGES_FOLDER: "/languages",
+  });
 const place = { folder: "/backups", hadData: "/state/had-data", version: DATA_VERSION };
 
 if (isOpenToNetwork && !lock) show({ kind: "no_password" });
 else {
-  openModelAddress(MODEL.port, MODEL.secret);
+  openModelAddress(MODEL.port, SECRET);
+  openKeyAddress(KEY.port, SECRET, setVariable);
   await openWith(() => openData(install(), place));
 }
 

@@ -3,6 +3,9 @@
 import fs from "node:fs";
 import http from "node:http";
 import type { Access, ModelEvent, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
+// tests/browser/compose.yaml puts it beside this one.
+import { openRouter } from "./fakeOpenRouter.ts";
+import type { Answer, OpenRouterRequest } from "./fakeOpenRouter.ts";
 
 /**
  * Text to write, a wait in milliseconds, or starting the text over. Or how it
@@ -86,6 +89,9 @@ export function fakeFetch(
 
 const isForModels = (url: unknown) => typeof url === "string" && url.endsWith("/models");
 
+/** Where the stand-in for OpenRouter is, for Convex's variable OPENROUTER_URL. It is at the same address as the fake. */
+export const OPENROUTER_URL = "http://app:3002/openrouter";
+
 /** In the app's container. A test writes an Access here, and without it all is well. */
 export const ACCESS_FILE = "/tmp/access.json";
 
@@ -93,6 +99,15 @@ export const ACCESS_FILE = "/tmp/access.json";
 export function openModelAddress(port: number, secret: string) {
   const server = http.createServer((req, res) => {
     void (async () => {
+      const path = /^\/openrouter(\/.*)$/.exec(req.url ?? "")?.[1];
+      if (path) {
+        const body = Buffer.concat(await req.toArray()).toString();
+        const headers = { Authorization: req.headers.authorization ?? "" };
+        const answer = await openRouter(path, { headers, body }, scriptedAnswer);
+        res.writeHead(answer.status, { "Content-Type": answer.headers.get("Content-Type") ?? "application/json" });
+        for await (const piece of answer.body!) res.write(piece);
+        return res.end();
+      }
       if (req.headers.authorization !== `Bearer ${secret}`) return res.writeHead(401).end();
       if (req.method !== "POST") {
         if (isForModels(req.url)) return res.end(JSON.stringify(OFFERED));
@@ -120,6 +135,17 @@ function scriptIn({ job, messages }: ModelRequest): Step[] | undefined {
   const lookups = messages.slice(last + 1).filter(({ role }) => role === "learner").length;
   const script = scripts[lookups]?.[1];
   return script === undefined ? undefined : (JSON.parse(script) as Step[]);
+}
+
+/** The same for a message that goes to OpenRouter. */
+function scriptedAnswer({ messages }: OpenRouterRequest): Answer {
+  const turns = messages.slice(1).map(({ role, content }) => ({
+    role: role === "user" ? ("learner" as const) : ("tutor" as const),
+    text: typeof content === "string" ? content : content.map(({ text = "" }) => text).join("\n"),
+  }));
+  const isThread = turns.some(({ text }) => text.includes("<learner>"));
+  const script = isThread ? scriptIn({ job: "tutoring", model: "", system: "", messages: turns }) : undefined;
+  return (script ?? [judged("other"), "Go on."]) as Answer;
 }
 
 /** What it answers when no script says otherwise. */

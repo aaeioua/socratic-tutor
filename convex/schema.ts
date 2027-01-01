@@ -18,6 +18,8 @@ export const problem = v.object({
   until: v.optional(v.number()),
   // Only the model that was asked has it. Without this, no model with the same sign-in or key can answer.
   onlyModel: v.optional(v.literal(true)),
+  // Every request with the Learner's key has it, until they put that right.
+  ofKey: v.optional(v.literal(true)),
 });
 
 /**
@@ -30,14 +32,17 @@ export const access = v.union(
   v.null(),
 );
 
-/** How much a model thinks before it answers. */
-export const effortLevel = v.union(v.literal("low"), v.literal("medium"), v.literal("high"), v.literal("xhigh"), v.literal("max"));
+/** How much a model thinks before it answers. Only some on OpenRouter have the first two. */
+export const effortLevel = v.union(v.literal("none"), v.literal("minimal"), v.literal("low"), v.literal("medium"), v.literal("high"), v.literal("xhigh"), v.literal("max"));
+
+/** Who is asked for a model's answers. Without one, it is Claude Code. */
+export const provider = v.optional(v.literal("openrouter"));
 
 /** A model by the name that its provider knows, and how much effort it puts in. Without one, it goes by its own default. */
-export const which = v.object({ model: v.string(), effort: v.optional(effortLevel) });
+export const which = v.object({ provider, model: v.string(), effort: v.optional(effortLevel) });
 
 /** A model that can be chosen, with the levels of effort that it has. It may have none. */
-export const offeredModel = v.object({ model: v.string(), levels: v.array(effortLevel), readsImages: v.boolean() });
+export const offeredModel = v.object({ provider, model: v.string(), levels: v.array(effortLevel), readsImages: v.boolean() });
 
 /** The one that the Learner chose for a job, as it was reported then. Without an effort, it goes by its own default. */
 export const chosenModel = offeredModel.extend({ effort: v.optional(effortLevel) });
@@ -319,6 +324,9 @@ export default defineSchema({
     instructions: v.optional(v.string()),
     // For every Project. modelSettings.ts has those of the other jobs.
     models: v.optional(chosenModels),
+    // There is a key for OpenRouter, and whether it had a spending limit when it was entered. The key itself is only
+    // in Convex's environment. So if this is here without it, a Backup was loaded that can't have had it.
+    openRouterKey: v.optional(v.object({ hasCap: v.boolean() })),
     // Those that the Learner changed for every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
