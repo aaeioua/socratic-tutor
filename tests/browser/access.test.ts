@@ -35,7 +35,7 @@ test("a page left open warns that the sign-in ends, until it has ended or the Le
   });
   await page.emulateTimezone("Asia/Tokyo");
   await page.goto(`${APP_URL}/settings`);
-  await waitForText(page, "Results withdrawn");
+  await waitForText(page, "Building the concept map");
   expect(await text()).not.toContain(warning);
 
   letAccessBe(ending);

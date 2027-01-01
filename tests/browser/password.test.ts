@@ -33,7 +33,7 @@ test("the password opens the app, and a page that is open when the password chan
   await give("wrong");
   await waitForText(page, "That isn't the password. It's in the .env file beside compose.yaml.");
   await give(PASSWORD);
-  await waitForText(page, "Results withdrawn");
+  await waitForText(page, "Building the concept map");
   expect(new URL(page.url()).pathname).toBe("/settings");
 
   // The whole device is signed in, also for an upload, a file and the live connection.
