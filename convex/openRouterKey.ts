@@ -8,16 +8,17 @@ import { internal } from "./_generated/api";
 import { action, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { resumeOnOpenRouter } from "./jobs";
-import type { Problem } from "./model";
+import { hasFreeRoom, isFree } from "./freeModels";
+import type { Problem, Which } from "./model";
 import { checkKey, lookAtKey, NO_KEY, openRouterKey } from "./openRouter";
 import { requireOwner } from "./owner";
-import { cap, keyFound } from "./schema";
+import { cap, freeDay, keyFound } from "./schema";
 import { changeSettings, settingsOf } from "./settings";
 import { isNearCap } from "./spendingLimit";
 
 const LONGEST_SAVE_MS = 30_000;
 // OpenRouter needs a while to count what a reply cost.
-const COUNTED_AFTER_MS = 5000;
+export const COUNTED_AFTER_MS = 5000;
 
 /** What the page may know of the key. */
 export const get = query({
@@ -27,13 +28,15 @@ export const get = query({
     // Whether it has a spending limit, and how much of it is left, as far as that is known.
     hasCap: v.optional(v.boolean()),
     cap: v.optional(cap),
+    // How many requests to free models it has left today.
+    free: v.optional(freeDay),
     // There was one, but not in this install.
     isMissing: v.boolean(),
   }),
   handler: async (ctx) => {
     const noted = (await settingsOf(ctx.db, await requireOwner(ctx)))?.openRouterKey;
     const key = openRouterKey();
-    return key ? { lastFour: key.slice(-4), hasCap: noted?.hasCap, cap: noted?.cap, isMissing: false } : { isMissing: noted !== undefined };
+    return key ? { lastFour: key.slice(-4), hasCap: noted?.hasCap, cap: noted?.cap, free: noted?.free, isMissing: false } : { isMissing: noted !== undefined };
   },
 });
 
@@ -62,7 +65,7 @@ export const remove = action({
   },
 });
 
-/** Looks up how much of the key's spending limit is left, for the page that shows it. */
+/** Looks up how much of the key's spending limit and of today's free requests is left, for the page that shows it. */
 export const refresh = action({
   args: {},
   returns: v.null(),
@@ -83,9 +86,9 @@ export const look = internalAction({
   },
 });
 
-/** Has the key looked at once a reply is counted, if it has a spending limit. */
-export async function lookAfterReply(ctx: MutationCtx, owner: string) {
-  if (!(await settingsOf(ctx.db, owner))?.openRouterKey?.hasCap) return;
+/** Has the key looked at once a reply is counted, if it was paid for and there is a spending limit. After a free one it is looked at anyway. */
+export async function lookAfterReply(ctx: MutationCtx, owner: string, which: Which) {
+  if (which.provider !== "openrouter" || isFree(which) || !(await settingsOf(ctx.db, owner))?.openRouterKey?.hasCap) return;
   await ctx.scheduler.runAfter(COUNTED_AFTER_MS, internal.openRouterKey.look, { owner });
 }
 
@@ -96,7 +99,7 @@ export const noted = internalQuery({
   handler: async (ctx, { owner }) => (await settingsOf(ctx.db, owner))?.openRouterKey ?? null,
 });
 
-/** Notes what was seen of the key, and has the work go on that waited for it if there is room to spend now. */
+/** Notes what was seen of the key, and has the work go on that waited for it if there is room now. */
 export const noteLook = internalMutation({
   args: { owner: v.string(), ...keyFound.fields },
   returns: v.null(),
@@ -105,7 +108,8 @@ export const noteLook = internalMutation({
     if (!(await settingsOf(ctx.db, owner))?.openRouterKey) return null;
     const now = Date.now();
     await changeSettings(ctx, owner, { openRouterKey: { ...found, lookedAt: now } });
-    if (!found.cap || !isNearCap(found.cap, now)) await resumeOnOpenRouter(ctx, owner, { onlyForKey: true });
+    const hasRoom = { toPay: !found.cap || !isNearCap(found.cap, now), forFree: !found.free || hasFreeRoom(found.free, now) };
+    await resumeOnOpenRouter(ctx, owner, ({ ofKey, onlyFree }) => ofKey === true && (onlyFree ? hasRoom.forFree : hasRoom.toPay));
     return null;
   },
 });

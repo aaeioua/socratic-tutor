@@ -1,7 +1,7 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { judged, OPENROUTER_URL } from "../fakeModel";
-import { GOOD_KEY, KEY_WITHOUT_CAP } from "../fakeOpenRouter";
+import { GOOD_KEY, KEY_WITHOUT_CAP, KEY_WITHOUT_CREDIT } from "../fakeOpenRouter";
 import { call, setVariable } from "../install/installs";
 import { APP_URL, createProject, latestReply, openBrowser, sendMessage, SHARED, waitForText } from "./app";
 
@@ -67,7 +67,7 @@ test("the Learner pastes a key, has OpenRouter do all jobs, finds another model,
   await page.locator("::-p-aria(A model on OpenRouter for tutoring)").wait();
   await page.keyboard.type("glm z.ai");
   const found = () => page.$$eval("ul[aria-label='Models found'] button", (all) => all.map((one) => one.innerText));
-  await expect.poll(found).toEqual(["Z.ai: GLM 5.3 z-ai/glm-5.3"]);
+  await expect.poll(found).toEqual(["Z.ai: GLM 5.3 z-ai/glm-5.3", "Z.ai: GLM 5.3 (free) z-ai/glm-5.3:free"]);
   const wide = await page.$$eval("main, main *", (all) => all.filter((one) => one.clientWidth > 0 && one.scrollWidth > one.clientWidth + 1).length);
   expect(wide).toBe(0);
   await page.locator("ul[aria-label='Models found'] button").click();
@@ -86,4 +86,30 @@ test("the Learner pastes a key, has OpenRouter do all jobs, finds another model,
   await press("button", "Remove key…");
   await press("button", "Remove key");
   await waitForText(page, "The app has no OpenRouter key.");
+});
+
+test("a Learner without credit gets free models, says which may train on what they send, and sees how many requests are left", async () => {
+  await createProject(page, "For nothing");
+  const thread = page.url();
+  await page.goto(`${APP_URL}/settings`);
+  await waitForText(page, "Make a key on OpenRouter");
+  // From the test before.
+  await press("button", "Use Claude Pro for all three jobs");
+  await paste(KEY_WITHOUT_CREDIT);
+  await waitForText(page, "9 of 50 free requests left today.");
+  await press("button", "Use OpenRouter for all three jobs");
+  await expect.poll(chosen).toEqual(Array(3).fill("Free models (OpenRouter)"));
+
+  await waitForText(page, "These models are free because the companies that run them may train on what they are sent.");
+  await waitForText(page, "Not allowed to train, which they accept: z-ai/glm-5.3.");
+  // The no comes first, because the other browser's yes may still be there.
+  await press("button", "Don't use particle-ai/particle-1");
+  await waitForText(page, "particle-ai/particle-1: not used");
+  await press("button", "Allow particle-ai/particle-1 to train");
+  await waitForText(page, "particle-ai/particle-1: may train");
+
+  await page.goto(thread);
+  await waitForText(page, "9 free requests left today.");
+  await sendMessage(page, "Hi", [judged("other"), "Hello for nothing."]);
+  await vi.waitFor(async () => expect(await latestReply(page)).toBe("Hello for nothing."), 10_000);
 });

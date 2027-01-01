@@ -1,16 +1,12 @@
 // @vitest-environment node
 // LiteParse is a Node program, and Convex runs it in Node too.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { definition, finds, ideal, learnerApp as learnerWithBook, outline, twoParts } from "../tests/chapterBook";
 import { judged } from "../tests/fakeModel";
 import { GOOD_KEY, KEY_WITHOUT_CAP } from "../tests/fakeOpenRouter";
 import type { Answer, Cap, OpenRouterRequest } from "../tests/fakeOpenRouter";
-import { learnerInThread, OPENING, seconds } from "../tests/learnerInThread";
-import { standIns } from "../tests/onOpenRouter";
-import { makePdf, numberedWords, prose } from "../tests/pdf";
+import { OPENING, seconds } from "../tests/learnerInThread";
+import { imagesIn, onOpenRouter, withBooks } from "../tests/onOpenRouter";
 import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import type { ModelRequest } from "./model";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -28,47 +24,13 @@ const HAIKU = "anthropic/claude-haiku-5.5";
 const DATED_SONNET = "anthropic/claude-sonnet-5.6-20261221";
 const SIGNED_OUT = { problem: { message: "The app isn't signed in to Claude. Run:", command: "claude-login" } };
 
-/** A Learner in a Thread, with stand-ins for OpenRouter and for Claude Code. Without `key`, none has been entered. */
-async function onOpenRouter({ key = GOOD_KEY, claude }: { key?: string | null; claude?: Parameters<typeof standIns>[1] } = {}) {
-  const app = await learnerInThread();
-  const answers: Answer[] = [];
-  const outside = standIns(() => answers.shift() ?? [judged("other"), "Go on."], claude);
-  const all = {
-    ...app,
-    ...outside,
-    answers,
-    save: (key: string) => app.learner.action(api.openRouterKey.save, { key }),
-    remove: () => app.learner.action(api.openRouterKey.remove, {}),
-    key: () => app.learner.query(api.openRouterKey.get),
-    pick: (provider: "claude" | "openrouter", project?: typeof app.project) => app.learner.action(api.modelSettings.chooseProvider, { provider, project }),
-    choose: (job: "tutoring" | "concept_map" | "reading", model: string) =>
-      app.learner.action(api.modelSettings.chooseModel, { job, provider: "openrouter", model }),
-    settings: () => app.learner.query(api.modelSettings.get),
-    notice: () => app.learner.query(api.access.tutoring, {}),
-    async hears(text: string, ...replies: Answer[]) {
-      answers.push(...replies);
-      await app.send(text);
-      await app.replyEnds();
-      return (await app.read()).at(-1)!;
-    },
-  };
-  if (key) {
-    await all.save(key);
-    await all.pick("openrouter");
-  }
-  return all;
-}
-
 const refusedWith = (code: string, message: string) => ({ data: { code, message: expect.stringContaining(message) as string } });
-const partsOf = (request: OpenRouterRequest) => request.messages.flatMap(({ content }) => (typeof content === "string" ? [{ type: "text", text: content }] : content));
-const imagesIn = (request: OpenRouterRequest) => partsOf(request).flatMap(({ image_url }) => (image_url ? [image_url.url] : []));
-
 describe("the key", () => {
   test("is checked when it is pasted, and only its last four characters are shown", async () => {
     const app = await onOpenRouter({ key: null });
     expect(await app.key()).toEqual({ isMissing: false });
     await app.save(` ${GOOD_KEY}\n`);
-    expect(await app.key()).toEqual({ lastFour: "7f3a", hasCap: true, cap: { limit: 10, left: 6.6, period: "monthly", resetsAt: Date.UTC(2100, 0) }, isMissing: false });
+    expect(await app.key()).toMatchObject({ lastFour: "7f3a", hasCap: true, cap: { limit: 10, left: 6.6, period: "monthly", resetsAt: Date.UTC(2100, 0) }, isMissing: false });
   });
 
   test("is refused with the reason if it is wrong, and the earlier one stays", async () => {
@@ -86,7 +48,8 @@ describe("the key", () => {
   test("can be replaced, also by one without a cap, and removed", async () => {
     const app = await onOpenRouter();
     await app.save(KEY_WITHOUT_CAP);
-    expect(await app.key()).toEqual({ lastFour: "9b2c", hasCap: false, isMissing: false });
+    expect(await app.key()).toMatchObject({ lastFour: "9b2c", hasCap: false, isMissing: false });
+    expect((await app.key()).cap).toBeUndefined();
     expect(await app.hears("Hi", ["Hello."])).toMatchObject({ shown: "Hello." });
     await app.remove();
     expect(await app.key()).toEqual({ isMissing: false });
@@ -149,10 +112,10 @@ describe("choosing models", () => {
     }
   });
 
-  test("any other paid model can be chosen, with the levels that the list reports", async () => {
+  test("any other model can be chosen, with the levels that the list reports", async () => {
     const app = await onOpenRouter();
     const offered = await app.learner.action(api.modelSettings.offeredOnOpenRouter);
-    expect(offered.map(({ model }) => model)).toEqual(["anthropic/claude-opus-5.6", SONNET, HAIKU, "z-ai/glm-5.3", "plain/seer"]);
+    expect(offered.map(({ model }) => model)).toEqual(["anthropic/claude-opus-5.6", SONNET, HAIKU, "z-ai/glm-5.3", "z-ai/glm-5.3:free", "plain/seer"]);
     expect(offered[3]).toEqual({ provider: "openrouter", model: "z-ai/glm-5.3", name: "Z.ai: GLM 5.3", levels: ["none", "minimal", "high"], readsImages: false });
 
     await app.choose("tutoring", "z-ai/glm-5.3");
@@ -167,7 +130,7 @@ describe("choosing models", () => {
     await app.choose("tutoring", "plain/seer");
     expect((await app.settings()).tutoring.levels).toEqual([]);
     await expect(app.choose("reading", "z-ai/glm-5.3")).rejects.toMatchObject({ data: { code: "NO_IMAGES" } });
-    await expect(app.choose("tutoring", "z-ai/glm-5.3:free")).rejects.toMatchObject({ data: { code: "NOT_OFFERED" } });
+    await expect(app.choose("tutoring", "openrouter/auto")).rejects.toMatchObject({ data: { code: "NOT_OFFERED" } });
   });
 
   test("one job can be on Claude and another on OpenRouter", async () => {
@@ -416,43 +379,6 @@ describe("the notice", () => {
 });
 
 describe("a book", () => {
-  const PAGE_READ = "A formula, $x^2 + y^2 = z^2$, and some words around it.";
-
-  /** Two Projects with a book that has a formula on each page, so that they all have to be read. */
-  async function withBooks() {
-    const app = learnerWithBook();
-    const pages = Array.from({ length: 12 }, (_, i) => [...prose(numberedWords(40, `p${i + 1}w`)), { text: "$x^2$ and $y^2$ make $z^2$", x: 72, y: 300 }]);
-    const [first, second] = [await app.withBook(makePdf(pages, { outline })), await app.withBook(makePdf(pages, { outline }))];
-    const found = finds([definition, ideal]);
-    const textFor = (text: string, images: number) => {
-      if (images > 0) return [PAGE_READ];
-      if (!text.includes('<page n="')) return twoParts as string[];
-      return (found as (request: ModelRequest) => string[])({ messages: [{ role: "learner", text }] } as ModelRequest);
-    };
-    const refused = { isOn: false, fromSecondPage: false, firstPage: false };
-    let filtered: string | undefined;
-    let pagesAsked = 0;
-    const answer = ({ messages }: ModelRequest) => textFor(messages[0]!.text, messages[0]!.images?.length ?? 0);
-    const outside = standIns((request): Answer => {
-      if (refused.isOn) return { status: 402, error: { message: "Insufficient credits." } };
-      const images = imagesIn(request).length;
-      if (refused.firstPage && images > 0) {
-        filtered ??= imagesIn(request)[0];
-        if (filtered === imagesIn(request)[0]) return { status: 403, error: { message: "Input flagged", metadata: { reasons: ["violence"] } } };
-      }
-      if (refused.fromSecondPage && images > 0) {
-        pagesAsked += 1;
-        // The first is still being read when the key's credit runs out.
-        return pagesAsked === 1 ? [5000, PAGE_READ] : { status: 402, error: { message: "Insufficient credits." } };
-      }
-      return textFor(partsOf(request).map(({ text }) => text ?? "").join("\n"), images);
-    }, { answer });
-    await app.learner.action(api.openRouterKey.save, { key: GOOD_KEY });
-    await app.learner.action(api.modelSettings.chooseProvider, { provider: "openrouter", project: first.project });
-    const reading = (source: Id<"sources">) => () => app.learner.query(api.pages.reading, { source });
-    return { app, first, second, ...outside, refused, reading };
-  }
-
   test("has its Concepts found and its pages read, each forbidding training", async () => {
     const { app, first, requests, reading } = await withBooks();
     await app.start(first.rings);

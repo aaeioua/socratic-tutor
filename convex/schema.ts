@@ -20,6 +20,8 @@ export const problem = v.object({
   onlyModel: v.optional(v.literal(true)),
   // Every request with the Learner's key has it, until they put that right or it passes.
   ofKey: v.optional(v.literal(true)),
+  // Of those, only the ones to free models.
+  onlyFree: v.optional(v.literal(true)),
 });
 
 /** The spending limit that the Learner's OpenRouter key has there, in dollars, as it was last seen. */
@@ -31,8 +33,17 @@ export const cap = v.object({
   resetsAt: v.optional(v.number()),
 });
 
-/** What OpenRouter says of the Learner's key: whether it has a spending limit, and how much of it is left if that is known. */
-export const keyFound = v.object({ hasCap: v.boolean(), cap: v.optional(cap) });
+/** How many requests to free models OpenRouter still takes today, as it was last seen, of how many a day. */
+export const freeDay = v.object({ left: v.number(), limit: v.number(), resetsAt: v.number() });
+
+/** What OpenRouter says of the Learner's key: whether it has a spending limit, and how much of it and of today's free requests is left if that is known. */
+export const keyFound = v.object({ hasCap: v.boolean(), cap: v.optional(cap), free: v.optional(freeDay) });
+
+/**
+ * Whether a free model may train on what the Learner sends. Either it takes a request that forbids that, or it
+ * refused one. Then the Learner is still to be asked, or has allowed or refused it.
+ */
+export const training = v.union(v.literal("forbidden"), v.literal("asks"), v.literal("allowed"), v.literal("refused"));
 
 /**
  * What the Learner should know before writing anything: why no model can answer, or
@@ -339,6 +350,8 @@ export default defineSchema({
     // There is a key for OpenRouter, and whether it had a spending limit when the app last looked. The key itself is only
     // in Convex's environment. So if this is here without it, a Backup was loaded that can't have had it.
     openRouterKey: v.optional(keyFound.extend({ lookedAt: v.optional(v.number()) })),
+    // What is known of the free models that were to be asked. One that isn't here is found out about first.
+    freeTraining: v.optional(v.array(v.object({ model: v.string(), training }))),
     // Those that the Learner changed for every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),

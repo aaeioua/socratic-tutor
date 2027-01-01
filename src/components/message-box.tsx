@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 import type { Id } from "../../convex/_generated/dataModel";
+import { NearLimit } from "@/components/access";
 import { AddedPhotos } from "@/components/added-photos";
 import { PhotoPicker } from "@/components/photo-picker";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export function MessageBox(props: {
   return (
     <form onSubmit={(event) => void send(event)} className="border-t px-4 py-3">
       <div className="mx-auto max-w-2xl">
+        <NearLimit />
         {props.children && <div className="mb-2 flex min-h-8 flex-wrap items-center gap-2">{props.children}</div>}
         <AddedPhotos project={props.project} photos={photos} onChange={setPhotos} disabled={sending} />
         {problem && (

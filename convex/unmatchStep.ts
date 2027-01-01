@@ -50,7 +50,7 @@ export const notTheSame = action({
   returns: v.union(v.object({ problem }), v.object({ concept: v.id("concepts") })),
   handler: async (ctx, args): Promise<{ problem: Problem } | { concept: Id<"concepts"> }> => {
     const asked: FunctionReturnType<typeof internal.unmatchStep.matched> = await ctx.runQuery(internal.unmatchStep.matched, args);
-    const answer = await askForWhole("concept_map", asked.which, { system: SYSTEM, text: versionPrompt(asked) }, new AbortController().signal);
+    const answer = await askForWhole({ ctx, owner: await requireOwner(ctx) }, "concept_map", asked.which, { system: SYSTEM, text: versionPrompt(asked) }, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const version = versionIn(answer.reply);
     if (!version) {

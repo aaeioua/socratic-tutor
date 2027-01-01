@@ -4,11 +4,13 @@ import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import { fieldsOf, isRecord, timeIn } from "./checks";
-import type { OfferedModel, Problem } from "./model";
+import type { ModelRequest, OfferedModel, Problem, Which } from "./model";
+import { refusalIn } from "./openRouterProblems";
+import type { Refusal } from "./openRouterProblems";
 import { cap, effortLevel } from "./schema";
-import type { keyFound } from "./schema";
+import type { freeDay, keyFound } from "./schema";
+import { candidatesFor, hasFreeRoom, isFree, isFreeOne, nextDay, whyFreeKept } from "./freeModels";
 import { isNearCap, whyKept } from "./spendingLimit";
-import type { Cap } from "./spendingLimit";
 
 const LONGEST_LOOK_MS = 15_000;
 // The reply waits for it, so it isn't waited for long.
@@ -38,42 +40,93 @@ export async function checkKey(key: string): Promise<Found> {
   const data = dataIn(await response.json());
   const { limit, limit_remaining: left, limit_reset: period, budgets, is_management_key: managesKeys } = data;
   if (managesKeys === true) throw refused("This key only manages other keys. Make one for asking models.");
-  if (typeof limit !== "number") return { hasCap: false };
+  const free = freeIn(data.free_model_daily_requests);
+  if (typeof limit !== "number") return { hasCap: false, free };
   // OpenRouter has other limits too, such as that of a whole workspace.
   const ofKey = Array.isArray(budgets) ? budgets.filter(isRecord).find(({ scope }) => scope === "key_limit") : undefined;
   return {
     hasCap: true,
+    free,
     cap: typeof left === "number" ? { limit, left, period: PERIODS.find((one) => one === period), resetsAt: timeIn(ofKey?.resets_at) } : undefined,
   };
 }
 
+function freeIn(said: unknown): Infer<typeof freeDay> | undefined {
+  const { remaining: left, limit } = recordIn(said);
+  return typeof left === "number" && typeof limit === "number" ? { left, limit, resetsAt: nextDay(Date.now()) } : undefined;
+}
+
 const PERIODS = cap.fields.period.members.map(({ value }) => value);
 
-/** Looks up how much of the key's spending limit is left, and notes it. Fails like `checkKey`. */
-export async function lookAtKey(ctx: ActionCtx, owner: string): Promise<Cap | undefined> {
+/** Looks up how much of the key's spending limit and of today's free requests is left, and notes it. Fails like `checkKey`. */
+export async function lookAtKey(ctx: ActionCtx, owner: string): Promise<Found | undefined> {
   const key = openRouterKey();
   if (!key) return undefined;
   const found = await checkKey(key);
   await ctx.runMutation(internal.openRouterKey.noteLook, { owner, ...found });
-  return found.cap;
+  return found;
 }
 
-/** Why work in the background should leave what is left of the key's spending limit to tutoring, if it should. */
-export async function keptForTutoring(ctx: ActionCtx, owner: string): Promise<Problem | undefined> {
+/**
+ * Why work in the background should leave what is left to tutoring, if it should: of the key's spending limit, or of
+ * today's free requests if it asks a free model. `underWay` is how many others ask one now.
+ */
+export async function keptForTutoring(ctx: ActionCtx, owner: string, { job, ...which }: Which & Pick<ModelRequest, "job">, underWay: number): Promise<Problem | undefined> {
   const noted: (Found & { lookedAt?: number }) | null = await ctx.runQuery(internal.openRouterKey.noted, { owner });
+  if (isFree(which)) {
+    // Each time, because there are so few that a minute's work could take the last of them.
+    const { free } = (await lookAtKey(ctx, owner).catch(() => noted)) ?? {};
+    // A model of which it isn't known whether it trains is asked that first, which takes a request too.
+    const known = await ctx.runQuery(internal.freeTraining.listed, { owner });
+    const unknown = candidatesFor(which.model, job).filter((one) => !known.some(({ model }) => model === one)).length;
+    return free && !hasFreeRoom(free, Date.now(), unknown + underWay * (1 + unknown)) ? whyFreeKept(free) : undefined;
+  }
   if (!noted?.hasCap) return undefined;
   const { cap: before, lookedAt = 0 } = noted;
   const now = Date.now();
   if (before && !isNearCap(before, now) && now - lookedAt < LOOK_AGAIN_MS) return undefined;
   // If OpenRouter can't say, what was seen last counts. If the key is at fault, the request itself will tell.
-  const cap = await lookAtKey(ctx, owner).catch(() => before);
+  const { cap } = (await lookAtKey(ctx, owner).catch(() => noted)) ?? {};
   return cap && isNearCap(cap, now) ? whyKept(cap) : undefined;
 }
 
 const refused = (message: string) => new ConvexError({ code: "KEY_REFUSED", message });
 const notReached = () => new ConvexError({ code: "NOT_REACHED", message: "The app couldn't reach OpenRouter. Try again." });
 
-/** The paid models that can be chosen, with what OpenRouter calls each. */
+/** Whether the key's account can pay for a model. If OpenRouter doesn't tell this key, it is taken to. */
+export async function hasCredit() {
+  const headers = { Authorization: `Bearer ${openRouterKey()}` };
+  const response = await look("/key", { headers });
+  if (!response.ok) throw notReached();
+  // Nothing was ever bought.
+  if (dataIn(await response.json()).is_free_tier === true) return false;
+  const credits = await look("/credits", { headers });
+  if (!credits.ok) return true;
+  const { total_credits: bought, total_usage: used } = dataIn(await credits.json());
+  return !(typeof bought === "number" && typeof used === "number" && bought <= used);
+}
+
+/** Sends a model a request that forbids training and has nothing of the Learner's in it. Returns why it isn't taken, if it isn't. */
+export async function refusesBan(model: string): Promise<Refusal | undefined> {
+  const apiKey = openRouterKey();
+  if (!apiKey) return { problem: NO_KEY };
+  const body = { model, provider: { data_collection: "deny" }, stream: true, max_tokens: 16, messages: [{ role: "user", content: "Say hello." }] };
+  const headers = { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
+  try {
+    const response = await look("/chat/completions", { method: "POST", headers, body: JSON.stringify(body) });
+    if (response.ok) {
+      // That it answers is enough.
+      await response.body?.cancel();
+      return undefined;
+    }
+    const { error } = fieldsOf(await response.json());
+    return refusalIn({ statusCode: response.status, message: recordIn(error).message, data: error, responseHeaders: Object.fromEntries(response.headers) }, apiKey);
+  } catch {
+    return { problem: { message: "The app couldn't reach OpenRouter.", onlyModel: true } };
+  }
+}
+
+/** The models that can be chosen, with what OpenRouter calls each. */
 export async function listedOnOpenRouter(): Promise<(OfferedModel & { name: string })[]> {
   const response = await look("/models");
   if (!response.ok) throw notReached();
@@ -90,8 +143,8 @@ function asOffered({ id, name, pricing, architecture, endpoints, reasoning }: Re
   if (typeof id !== "string") return [];
   // One that begins like this only leads to the newest of a family, so what it means changes.
   if (id.startsWith("~")) return [];
-  // Free ones cost nothing, and those that choose a model by themselves have a price below 0.
-  if (!(Number(price.prompt) > 0 || Number(price.completion) > 0)) return [];
+  // Some are only free for now, and those that choose a model by themselves have a price below 0.
+  if (!isFreeOne(id) && !(Number(price.prompt) > 0 || Number(price.completion) > 0)) return [];
   // Some only take work that is done within a day.
   if (!includes(endpoints, "/api/v1/chat/completions") || !includes(made.output_modalities, "text")) return [];
   const reported = Array.isArray(thinks.supported_efforts) ? thinks.supported_efforts.filter(isLevel) : [];
@@ -114,15 +167,15 @@ const includes = (list: unknown, one: string) => Array.isArray(list) && list.inc
  * have it. The free and the paid version of a model have the same, so they count as one judge.
  */
 export async function datedName(model: string) {
-  const plain = model.replace(/:[^:/]*$/, "");
   try {
-    const response = await look(`/model/${plain}`, { signal: AbortSignal.timeout(LONGEST_NAME_MS) });
+    // With what comes after the colon, because some are there only as free ones.
+    const response = await look(`/model/${model}`, { signal: AbortSignal.timeout(LONGEST_NAME_MS) });
     const { canonical_slug: dated } = dataIn(await response.json());
     if (typeof dated === "string") return dated;
   } catch {
     // The reply matters more than its exact name.
   }
-  return plain;
+  return model.replace(/:[^:/]*$/, "");
 }
 
 async function look(path: string, init?: RequestInit) {

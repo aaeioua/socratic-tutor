@@ -11,6 +11,7 @@ test.each([
   ["anthropic/claude-sonnet-5.6", "Sonnet 5.6 (OpenRouter)"],
   ["anthropic/claude-opus-5", "Opus 5 (OpenRouter)"],
   ["z-ai/glm-5.3", "z-ai/glm-5.3"],
+  ["free", "Free models (OpenRouter)"],
 ])("%s is shown as %s", (model, name) => {
   expect(modelName(model)).toBe(name);
 });

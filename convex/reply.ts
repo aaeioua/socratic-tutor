@@ -13,7 +13,7 @@ import { asSent, historyOf, lookupsOf, messageFor, sizeOf } from "./history";
 import { cancelRun, goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS } from "./model";
 import { makeOffer } from "./missing";
-import type { Problem, Which } from "./model";
+import type { Asker, Problem, Which } from "./model";
 import { modelFor, tutorReadsImages } from "./modelSettings";
 import { lookUp as find } from "./lookups";
 import { lookAfterReply } from "./openRouterKey";
@@ -166,7 +166,8 @@ async function askTutor(
   // Once, so that a change while it writes holds from the next message, or from the next try if this one breaks off.
   const tutor: Infer<typeof asked> | null = await ctx.runQuery(internal.reply.tutorFor, attempt);
   if (!tutor) return null;
-  const { readsImages, ...which } = tutor;
+  const { owner, readsImages, ...which } = tutor;
+  const asker = { ctx, owner };
   for (;;) {
     const thread: Infer<typeof soFar> | null = await ctx.runQuery(internal.reply.threadSoFar, attempt);
     if (!thread) return null;
@@ -185,6 +186,7 @@ async function askTutor(
 
     let text = "";
     const { model } = await ask(
+      asker,
       { job: "tutoring", ...which, system: SYSTEM, messages: withImages },
       (soFar, model) => {
         text = soFar;
@@ -199,12 +201,12 @@ async function askTutor(
     } else if (visibleIn(text).trim() === "" || judgementIn(text)) {
       return { model, effort: which.effort };
     } else {
-      return { model, effort: which.effort, judged: await judgeApart(ctx, attempt, which, signal) };
+      return { model, effort: which.effort, judged: await judgeApart(asker, attempt, which, signal) };
     }
   }
 }
 
-const asked = which.extend({ readsImages: v.boolean() });
+const asked = which.extend({ owner: v.string(), readsImages: v.boolean() });
 
 /** The model that writes this reply, and judges the message if the reply doesn't. */
 export const tutorFor = internalQuery({
@@ -214,7 +216,7 @@ export const tutorFor = internalQuery({
     const reply = await beingWritten(ctx, attempt);
     if (!reply) return null;
     const thread = sure(await ctx.db.get(reply.thread));
-    return { ...(await modelFor(ctx, thread, "tutoring")), readsImages: await tutorReadsImages(ctx, thread) };
+    return { ...(await modelFor(ctx, thread, "tutoring")), owner: reply.owner, readsImages: await tutorReadsImages(ctx, thread) };
   },
 });
 
@@ -251,10 +253,10 @@ export const lookUp = internalMutation({
 });
 
 /** Has a message judged by a request of its own, because the reply doesn't say how it was. */
-async function judgeApart(ctx: ActionCtx, attempt: Attempt, which: Which, signal: AbortSignal) {
-  const text: string | null = await ctx.runQuery(internal.reply.judgeRequest, attempt);
+async function judgeApart(asker: Asker, attempt: Attempt, which: Which, signal: AbortSignal) {
+  const text: string | null = await asker.ctx.runQuery(internal.reply.judgeRequest, attempt);
   if (text === null) return undefined;
-  const answer = await askForWhole("judging", which, { system: JUDGE_SYSTEM, text }, signal);
+  const answer = await askForWhole(asker, "judging", which, { system: JUDGE_SYSTEM, text }, signal);
   // Without an answer, the reply stands and the message counts for nothing.
   const judgement = "reply" in answer ? judgementIn(answer.reply) : undefined;
   return judgement && "model" in answer ? { ...judgement, model: answer.model, effort: which.effort } : undefined;
@@ -345,7 +347,7 @@ export const finish = internalMutation({
     const reply = await beingWritten(ctx, attempt);
     if (!reply) return null;
     const thread = await ctx.db.get(reply.thread);
-    if (thread && (await modelFor(ctx, thread, "tutoring")).provider === "openrouter") await lookAfterReply(ctx, reply.owner);
+    if (thread) await lookAfterReply(ctx, reply.owner, await modelFor(ctx, thread, "tutoring"));
     if ("brokeOff" in end) await cutOff(ctx, reply, { shown, citations });
     else if ("problem" in end) await giveUp(ctx, reply, { shown, citations }, end.problem);
     else if (shown.trim() === "") {

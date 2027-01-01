@@ -5,9 +5,11 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
+import { FREE_MODELS } from "../../convex/freeModels";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ActionButton } from "@/components/action-button";
 import { FindModel } from "@/components/find-model";
+import { FreeTraining } from "@/components/free-training";
 import { OpenRouterKey } from "@/components/openrouter-key";
 import { messageOf } from "@/lib/message-of";
 import { modelName } from "@/lib/model-name";
@@ -44,7 +46,7 @@ const JOBS: { job: Job; title: string; about: (inUse: InUse) => string }[] = [
     about: ({ tutoring, reading }) =>
       tutoring.readsImages
         ? "Replies, judging your answers, reading photos of your work, and reading a page again if you pick this model for it. Photos and pages are always read at high effort if the model has it, whatever you set here."
-        : `Replies and judging your answers. This model can't read images, so ${modelName(reading.model)} reads photos of your work.`,
+        : `Replies and judging your answers. ${tutoring.model === FREE_MODELS ? "Not all of these models can" : "This model can't"} read images, so the one for reading pages reads photos of your work: ${modelName(reading.model)}.`,
   },
   {
     job: "concept_map",
@@ -78,6 +80,7 @@ export function Models() {
           <Jobs inUse={inUse} offered={offered} problem={problem} />
         </>
       )}
+      <FreeTraining />
       {openRouterKey && inUse && <OpenRouterKey {...openRouterKey} isUsed={Object.values(inUse).some(({ provider }) => provider === "openrouter")} />}
     </>
   );
@@ -108,6 +111,7 @@ export function ProjectModels({ project }: { project: Id<"projects"> }) {
             problem={problem}
             ofProject={models && { project, everyProject: models.everyProject, own: models.project }}
           />
+          <FreeTraining />
         </>
       )}
     </section>
@@ -235,7 +239,9 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
   // OpenRouter has hundreds, so of those only the chosen one is in the list. One of Claude's that was chosen before an update may be gone from it.
   const isListed = claudes.some((one) => valueOf(one) === value);
   const other = isListed ? undefined : [...fit, now].find((one) => value !== FOLLOWS && valueOf(one) === value);
-  const models = other ? [other, ...claudes] : claudes;
+  // Free ones are offered with the others, and stand for several.
+  const free = { provider: "openrouter" as const, model: FREE_MODELS };
+  const models = [...(onOpenRouter.length > 0 || now.model === FREE_MODELS ? [free] : []), ...(other && other.model !== FREE_MODELS ? [other] : []), ...claudes];
 
   function choose(value: string, { provider, model }: Pick<Offered[number], "provider" | "model">) {
     setPicked({ value, inPlaceOf: chosen });

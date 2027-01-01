@@ -8,9 +8,10 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { FREE_MODELS, FREE_TUTOR_READS_IMAGES, isFree } from "./freeModels";
 import { offeredModels } from "./model";
 import type { ModelRequest, OfferedModel, Which } from "./model";
-import { listedOnOpenRouter, NO_KEY, openRouterKey } from "./openRouter";
+import { hasCredit, listedOnOpenRouter, NO_KEY, openRouterKey } from "./openRouter";
 import { requireOwner, requireProject } from "./owner";
 import { chosenModel, chosenModels, effortLevel, offeredModel, provider, which } from "./schema";
 import { changeSettings, settingsOf } from "./settings";
@@ -62,7 +63,7 @@ export const offered = action({
   },
 });
 
-/** The paid models that OpenRouter lists, with what it calls each. */
+/** The models that OpenRouter lists, with what it calls each. */
 export const offeredOnOpenRouter = action({
   args: {},
   returns: v.array(offeredModel.extend({ name: v.string() })),
@@ -78,6 +79,11 @@ export const chooseModel = action({
   returns: v.null(),
   handler: async (ctx, { project, job, provider, model }) => {
     const owner = await requireOwner(ctx);
+    if (provider === "openrouter" && model === FREE_MODELS) {
+      requireKey();
+      await ctx.runMutation(internal.modelSettings.save, { owner, project, models: { [job]: freeFor(job) } });
+      return null;
+    }
     const found = (await offeredBy(provider)).find((one) => one.model === model);
     if (!found) throw new ConvexError({ code: "NOT_OFFERED", message: "This model isn't there to choose any more. Reload the page." });
     if (job === "reading" && !found.readsImages) {
@@ -88,7 +94,7 @@ export const chooseModel = action({
   },
 });
 
-/** Has one provider do all three jobs, with the same Claude models whichever it is. */
+/** Has one provider do all three jobs, with the same Claude models whichever it is, or with free ones if the OpenRouter key can't pay. */
 export const chooseProvider = action({
   args: { project, provider: v.union(v.literal("claude"), v.literal("openrouter")) },
   returns: v.null(),
@@ -107,6 +113,8 @@ async function onClaude() {
 
 /** The models that the app starts with, as OpenRouter has them. */
 async function onOpenRouter(): Promise<Infer<typeof inUse>> {
+  requireKey();
+  if (!(await hasCredit())) return { tutoring: freeFor("tutoring"), concept_map: freeFor("concept_map"), reading: freeFor("reading") };
   const listed = await offeredBy("openrouter");
   const same = (job: SettingJob) => {
     // It writes claude-sonnet-5-6 as anthropic/claude-sonnet-5.6.
@@ -120,8 +128,17 @@ async function onOpenRouter(): Promise<Infer<typeof inUse>> {
 
 async function offeredBy(provider: OfferedModel["provider"]): Promise<OfferedModel[]> {
   if (provider === undefined) return await offeredModels();
-  if (!openRouterKey()) throw new ConvexError({ code: "NO_KEY", ...NO_KEY });
+  requireKey();
   return (await listedOnOpenRouter()).map(({ name: _, ...model }) => model);
+}
+
+function requireKey() {
+  if (!openRouterKey()) throw new ConvexError({ code: "NO_KEY", ...NO_KEY });
+}
+
+/** The free models for a job. They have no levels, because up to three with different ones may answer. */
+function freeFor(job: SettingJob): Chosen {
+  return { provider: "openrouter", model: FREE_MODELS, levels: [], readsImages: job === "reading" || FREE_TUTOR_READS_IMAGES };
 }
 
 /** A model that is newly chosen for a job. */
@@ -199,6 +216,7 @@ async function change(ctx: MutationCtx, place: Place, changed: Infer<typeof chos
   if (place.project) await ctx.db.patch(place.project, { models });
   else await changeSettings(ctx, place.owner, { models });
   const now = await inUseBy(ctx, place);
+  if (Object.values(changed).some((one) => one && isFree(one))) await ctx.scheduler.runAfter(0, internal.freeTraining.check, { owner: place.owner });
   const isSame = (job: SettingJob) => now[job].model === before[job].model && now[job].provider === before[job].provider;
   if (isSame("tutoring") && isSame("concept_map") && isSame("reading")) return;
   await ctx.scheduler.runAfter(0, internal.jobs.retryWithNewModels, { owner: place.owner });
@@ -215,6 +233,15 @@ export async function modelFor(ctx: QueryCtx, place: InProject, job: ModelReques
   return { provider: reader.provider, model: reader.model, effort: levelOf(reader, "high") };
 }
 
+/** The model that is set for each job, for every Project and in each that has its own. */
+export async function modelsInUse(ctx: QueryCtx, owner: string) {
+  const projects = ctx.db.query("projects").withIndex("by_owner", (q) => q.eq("owner", owner));
+  const found = Object.entries(await inUseBy(ctx, { owner }));
+  for await (const { models = {} } of projects) found.push(...Object.entries(models));
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- These are the keys of `inUse`.
+  return found.map(([job, { provider, model }]) => ({ job: job as SettingJob, provider, model }));
+}
+
 /** Whether a Project's tutor can be sent photos and pictures of pages. */
 export async function tutorReadsImages(ctx: QueryCtx, place: InProject) {
   return (await inUseBy(ctx, place)).tutoring.readsImages;
@@ -224,7 +251,7 @@ export async function tutorReadsImages(ctx: QueryCtx, place: InProject) {
 export async function askedFor(ctx: QueryCtx, { owner, project }: Place) {
   const isThere = project && (await ctx.db.get(project))?.owner === owner;
   const { tutoring, concept_map, reading } = await inUseBy(ctx, { owner, project: isThere ? project : undefined });
-  return { tutoring: tutoring.provider, usesClaude: [tutoring, concept_map, reading].some((one) => one.provider === undefined) };
+  return { tutoring: whichOf(tutoring), usesClaude: [tutoring, concept_map, reading].some((one) => one.provider === undefined) };
 }
 
 function whichOf({ provider, model, effort }: Chosen): Which {

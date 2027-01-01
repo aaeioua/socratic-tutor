@@ -1,9 +1,10 @@
-import type { IndexRangeBuilder } from "convex/server";
+import type { FunctionReturnType, IndexRangeBuilder } from "convex/server";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { DataModel, Doc, Id } from "./_generated/dataModel";
 import { sure } from "./checks";
+import { isFree } from "./freeModels";
 import { askForWhole } from "./model";
 import type { NoReply, Problem, Which, WholeReply, WholeRequest } from "./model";
 import { modelFor } from "./modelSettings";
@@ -369,13 +370,14 @@ export const modelOf = internalQuery({
   handler: async (ctx, args) => sure((await requireRunning(ctx, args)).asks),
 });
 
-/** Whose job this is, if it is work in the background, which leaves the last of a spending limit to tutoring. */
-export const backgroundOwner = internalQuery({
+/** Whose job this is, and whether it is work in the background, which leaves the last of what there is to tutoring. */
+export const askerOf = internalQuery({
   args: attempt,
-  returns: v.union(v.null(), v.string()),
+  returns: v.object({ owner: v.string(), isBackground: v.boolean(), othersOnFree: v.number() }),
   handler: async (ctx, args) => {
     const job = await requireRunning(ctx, args);
-    return canBeHeldUp(job) ? job.owner : null;
+    const others = (await runningJobs(ctx)).filter(({ _id, asks }) => _id !== job._id && asks && isFree(asks));
+    return { owner: job.owner, isBackground: canBeHeldUp(job), othersOnFree: others.length };
   },
 });
 
@@ -393,12 +395,13 @@ export async function askWith(
   which: Which,
   request: WholeRequest,
 ): Promise<WholeReply | NoReply> {
-  const owner: string | null = which.provider === "openrouter" ? await ctx.runQuery(internal.jobs.backgroundOwner, attempt) : null;
-  const kept = owner === null ? undefined : await keptForTutoring(ctx, owner);
+  const asker: FunctionReturnType<typeof internal.jobs.askerOf> = await ctx.runQuery(internal.jobs.askerOf, attempt);
+  const { owner, isBackground, othersOnFree } = asker;
+  const kept = which.provider === "openrouter" && isBackground ? await keptForTutoring(ctx, owner, { ...which, job }, othersOnFree) : undefined;
   if (kept) return { problem: kept, broken: false };
 
   const stop = new AbortController();
-  const answer = askForWhole(job, which, request, stop.signal);
+  const answer = askForWhole({ ctx, owner }, job, which, request, stop.signal);
   for (;;) {
     const end = await Promise.race([answer, sleep(LOOK_EVERY_MS)]);
     if (end) return end;
@@ -537,7 +540,8 @@ async function pauseJob(ctx: MutationCtx, job: Doc<"jobs">, problem: Problem) {
  * share one sign-in and one allowance, or one key.
  */
 function holdsUp({ waitsFor, asks }: Pick<Doc<"jobs">, "waitsFor" | "asks">, which: Which) {
-  return asks?.provider === which.provider && (waitsFor?.onlyModel === undefined || asks?.model === which.model);
+  if (asks?.provider !== which.provider || (waitsFor?.onlyFree && !isFree(which))) return false;
+  return waitsFor?.onlyModel === undefined || asks?.model === which.model;
 }
 
 /** Whether two requests go to the same model, with whatever effort. */
@@ -702,15 +706,14 @@ export const resumeSignedIn = internalMutation({
   },
 });
 
-/** Tries the jobs now that waited for OpenRouter, because there is a new key. Or only those that waited for something about the key. */
-export async function resumeOnOpenRouter(ctx: MutationCtx, owner: string, { onlyForKey = false } = {}) {
+/** Tries the jobs now that waited for OpenRouter, because there is a new key. Or only those that waited for a reason that is meant. */
+export async function resumeOnOpenRouter(ctx: MutationCtx, owner: string, isMeant = (_waitsFor: Problem) => true) {
   const paused = await ctx.db
     .query("jobs")
     .withIndex("by_status", (q) => q.eq("status", "paused"))
     .take(MAX_UNFINISHED);
   for (const job of paused) {
-    const isMeant = !onlyForKey || job.waitsFor?.ofKey === true;
-    if (job.owner === owner && job.asks?.provider === "openrouter" && isMeant) await resumeJob(ctx, job);
+    if (job.owner === owner && job.asks?.provider === "openrouter" && isMeant(sure(job.waitsFor))) await resumeJob(ctx, job);
   }
 }
 

@@ -1,5 +1,6 @@
 /** Why OpenRouter gave no answer, told apart by the status and by what its errors say besides. */
 import { isRecord, timeIn } from "./checks";
+import { freeUsedUp, nextDay } from "./freeModels";
 import type { Problem } from "./model";
 import { capReached } from "./spendingLimit";
 
@@ -9,7 +10,17 @@ export type Refusal = {
   onlyThis?: true;
   // Another try soon may work, but not before this many milliseconds.
   againAfter?: number;
+  // Some of the answer had come already.
+  hasBegun?: true;
+  // Nobody who runs the model keeps to what the request says about training, so it went to none of them.
+  isOfTraining?: true;
 };
+
+/** What OpenRouter says if nobody who runs a model keeps to what a request says about training. */
+const isOfTraining = (status: number, said: string) => status === 404 && /data policy/i.test(said);
+
+// A little more, because two clocks differ.
+const LONGEST_MINUTE_MS = 90_000;
 
 /** Reads an error of the AI SDK. Without a status there was no answer from OpenRouter either, so the connection is at fault. */
 export function refusalIn(error: unknown, apiKey: string): Refusal {
@@ -22,7 +33,14 @@ export function refusalIn(error: unknown, apiKey: string): Refusal {
   // A refusal has it a level deeper than an error in the stream.
   const answer = recordIn(data);
   const metadata = recordIn(answer.metadata ?? recordIn(answer.error).metadata);
-  const wait = Number(recordIn(responseHeaders)["retry-after"]);
+  const headers = recordIn(responseHeaders);
+  const wait = Number(headers["retry-after"]);
+  if (status === 429) {
+    const isOver = /free-models-per-day/.test(said);
+    // Of the limits that have a reset, this is the only one that takes longer than a minute.
+    const resetsAt = Number(headers["x-ratelimit-reset"]);
+    if (isOver || resetsAt > Date.now() + LONGEST_MINUTE_MS) return { problem: freeUsedUp(nextDay(Date.now())) };
+  }
   return refusalFor(status, said, metadata, wait > 0 ? wait * 1000 : 0);
 }
 
@@ -34,8 +52,8 @@ function refusalFor(status: number, said: string, metadata: Record<string, unkno
   }
   if (status === 402) return { problem: { message: "Your OpenRouter account has no credit left for this.", ofKey: true } };
   if (status === 403 && isOfFilter(said, metadata)) return { problem: { message: "A content filter stopped this request." }, onlyThis: true };
-  if (status === 404 && /data policy/i.test(said)) {
-    return { problem: { message: "On OpenRouter, this model is only run by services that may train on what they are sent, so nothing was sent. Choose another one under Models.", onlyModel: true } };
+  if (isOfTraining(status, said)) {
+    return { isOfTraining: true, problem: { message: "On OpenRouter, this model is only run by services that may train on what they are sent, so nothing was sent. Choose another one under Models.", onlyModel: true } };
   }
   // It may name a paid version to use instead. The Learner decides on that.
   if (status === 404) return { problem: { message: "OpenRouter doesn't have this model any more. Choose another one under Models.", onlyModel: true } };

@@ -45,6 +45,8 @@ import type * as fit from "../fit.js";
 import type * as fitting from "../fitting.js";
 import type * as flags from "../flags.js";
 import type * as foundConcepts from "../foundConcepts.js";
+import type * as freeModels from "../freeModels.js";
+import type * as freeTraining from "../freeTraining.js";
 import type * as goalPrompt from "../goalPrompt.js";
 import type * as goals from "../goals.js";
 import type * as headings from "../headings.js";
@@ -171,6 +173,8 @@ declare const fullApi: ApiFromModules<{
   fitting: typeof fitting;
   flags: typeof flags;
   foundConcepts: typeof foundConcepts;
+  freeModels: typeof freeModels;
+  freeTraining: typeof freeTraining;
   goalPrompt: typeof goalPrompt;
   goals: typeof goals;
   headings: typeof headings;

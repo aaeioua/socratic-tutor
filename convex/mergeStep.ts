@@ -18,6 +18,7 @@ import { withoutMarkers } from "./markers";
 import { askForWhole } from "./model";
 import type { Problem } from "./model";
 import { modelFor } from "./modelSettings";
+import { requireOwner } from "./owner";
 import schema, { problem, which } from "./schema";
 
 const { status, estimate, name, can, merged } = schema.tables.concepts.validator.fields;
@@ -51,7 +52,7 @@ export const suggest = action({
     const asked: FunctionReturnType<typeof internal.mergeStep.compared> = await ctx.runQuery(internal.mergeStep.compared, args);
     const { which, own, others } = asked;
     const text = pairsPrompt(own, others);
-    const answer = await askForWhole("concept_map", which, { system: SYSTEM, text }, new AbortController().signal);
+    const answer = await askForWhole({ ctx, owner: await requireOwner(ctx) }, "concept_map", which, { system: SYSTEM, text }, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const found = pairsIn(answer.reply, own.parts, others.parts);
     return found ? { pairs: found } : { problem: { message: "The model's answer made no sense." } };

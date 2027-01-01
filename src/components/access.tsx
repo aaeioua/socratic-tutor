@@ -5,9 +5,12 @@ import type { FunctionReturnType } from "convex/server";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
+import { freeLeft, freeUsedUp, isNearlyOut } from "../../convex/freeModels";
 import { isNearCap, whyKept } from "../../convex/spendingLimit";
+import { sure } from "../../convex/checks";
 import { ProblemText } from "@/components/problem";
 import { nothingToLose } from "@/lib/unsaved";
+import { useNow } from "@/lib/use-now";
 import { useOpenProject } from "@/lib/use-open-project";
 
 /** How the sign-in to Claude stands. */
@@ -67,19 +70,18 @@ export function AccessNotice() {
   );
 }
 
-/** In a Thread, what is left of the OpenRouter key's spending limit, once it is nearly used up. */
-export function NearCap() {
+/** Above the message box, what is left of the OpenRouter key's spending limit or of today's free requests, once that is little. */
+export function NearLimit() {
   const { tutoring } = useContext(AccessContext);
   // So that it goes once the limit is reset.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const looking = setInterval(() => setNow(Date.now()), LOOK_SOON);
-    return () => clearInterval(looking);
-  }, []);
-  if (!tutoring?.cap || !isNearCap(tutoring.cap, now)) return null;
+  const now = useNow();
+  const { cap, free } = tutoring ?? {};
+  const isLow = free && isNearlyOut(free, now);
+  if (!isLow && !(cap && isNearCap(cap, now))) return null;
+  const left = free && freeLeft(free, now);
   return (
-    <p role="status" className="w-full text-sm text-muted-foreground">
-      <ProblemText {...whyKept(tutoring.cap)} />
+    <p role="status" className="mb-2 text-sm text-muted-foreground">
+      {isLow && left ? `${left} free ${left === 1 ? "request" : "requests"} left today.` : <ProblemText {...(free ? freeUsedUp(free.resetsAt) : whyKept(sure(cap)))} />}
     </p>
   );
 }

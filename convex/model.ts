@@ -1,4 +1,5 @@
 import type { Infer } from "convex/values";
+import type { ActionCtx } from "./_generated/server";
 import { sure } from "./checks";
 import type { access, offeredModel, problem, which } from "./schema";
 
@@ -20,6 +21,9 @@ export type ModelRequest = Which & {
   // The Thread so far, ending with the message to answer. Other jobs have one message.
   messages: ModelMessage[];
 };
+
+/** On whose behalf a model is asked. */
+export type Asker = { ctx: ActionCtx; owner: string };
 
 export type ModelMessage = {
   role: "learner" | "tutor";
@@ -100,6 +104,7 @@ const LONGEST_CHECK_MS = 15_000;
  * when nothing did. `onAgain` hears why nothing has come yet, if the model is asked again.
  */
 export async function ask(
+  asker: Asker,
   request: ModelRequest,
   onText: (soFar: string, model?: string) => void,
   signal: AbortSignal,
@@ -116,7 +121,7 @@ export async function ask(
   let text = "";
   let model: string | undefined;
   try {
-    for await (const event of await eventsOf(request, giveUp.signal)) {
+    for await (const event of await eventsOf(asker, request, giveUp.signal)) {
       if (event.type === "start") model = event.model;
       else if (event.type === "text") onText((text += event.text), model);
       else if (event.type === "restart") onText((text = ""), model);
@@ -144,6 +149,7 @@ export type WholeRequest = { system: string; text: string; images?: Image[] };
 
 /** Asks for a reply that is only of use when it is whole. */
 export async function askForWhole(
+  asker: Asker,
   job: Exclude<ModelRequest["job"], "tutoring">,
   which: Which,
   request: WholeRequest,
@@ -153,6 +159,7 @@ export async function askForWhole(
   let reply = "";
   try {
     const end = await ask(
+      asker,
       { job, ...which, system, messages: [{ role: "learner", ...message }] },
       (soFar) => {
         reply = soFar;
@@ -193,12 +200,12 @@ async function call(init: RequestInit, path = "") {
 }
 
 /** What the model's provider sends back. */
-async function eventsOf(request: ModelRequest, signal: AbortSignal) {
+async function eventsOf(asker: Asker, request: ModelRequest, signal: AbortSignal) {
   if (request.provider !== "openrouter") return claudeEvents(request, signal);
   // Only once it is needed. It brings the AI SDK, and with that every function that has to do with a model would
   // take 11 ms longer to start, also the one that saves a reply as it grows.
   const { openRouterEvents } = await import("./openRouterModel");
-  return openRouterEvents(request, signal);
+  return openRouterEvents(asker, request, signal);
 }
 
 async function* claudeEvents(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {

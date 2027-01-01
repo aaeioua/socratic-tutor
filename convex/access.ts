@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, query } from "./_generated/server";
+import { isFree, isNearlyOut } from "./freeModels";
+import { trainingProblem } from "./freeTraining";
 import { currentAccess } from "./model";
 import { askedFor } from "./modelSettings";
 import { keyProblem } from "./openRouterKey";
 import { requireOwner } from "./owner";
-import { access, cap, problem } from "./schema";
+import { access, cap, freeDay, problem } from "./schema";
 import { settingsOf } from "./settings";
 import { isNearCap } from "./spendingLimit";
 
@@ -19,14 +21,21 @@ export const tutoring = query({
     problem: v.optional(problem),
     // The spending limit of the OpenRouter key that tutors here, once it is nearly used up.
     cap: v.optional(cap),
+    // Today's free requests, once few are left, if a free model tutors here.
+    free: v.optional(freeDay),
   }),
   handler: async (ctx, { project }) => {
     const owner = await requireOwner(ctx);
     const { tutoring, usesClaude } = await askedFor(ctx, { owner, project });
-    if (tutoring === undefined) return { isOnClaude: true, usesClaude };
+    if (tutoring.provider === undefined) return { isOnClaude: true, usesClaude };
+    const now = Date.now();
+    const { cap, free } = (await settingsOf(ctx.db, owner))?.openRouterKey ?? {};
     const problem = await keyProblem(ctx, owner);
-    const cap = problem ? undefined : (await settingsOf(ctx.db, owner))?.openRouterKey?.cap;
-    return { isOnClaude: false, usesClaude, problem, cap: cap && isNearCap(cap, Date.now()) ? cap : undefined };
+    if (isFree(tutoring)) {
+      const ofTraining = await trainingProblem(ctx, owner, { model: tutoring.model, job: "tutoring" });
+      return { isOnClaude: false, usesClaude, problem: problem ?? ofTraining, free: !problem && free && isNearlyOut(free, now) ? free : undefined };
+    }
+    return { isOnClaude: false, usesClaude, problem, cap: !problem && cap && isNearCap(cap, now) ? cap : undefined };
   },
 });
 
