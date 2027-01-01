@@ -39,6 +39,22 @@ export const freeDay = v.object({ left: v.number(), limit: v.number(), resetsAt:
 /** What OpenRouter says of the Learner's key: whether it has a spending limit, and how much of it and of today's free requests is left if that is known. */
 export const keyFound = v.object({ hasCap: v.boolean(), cap: v.optional(cap), free: v.optional(freeDay) });
 
+/** The same as it is kept. */
+export const keyKept = keyFound.extend({
+  lookedAt: v.optional(v.number()),
+  // What the key was used for outside the app in a month, in dollars.
+  outside: v.optional(v.object({ month: v.string(), charge: v.number() })),
+});
+
+/** What a key was used for this month, in the app and outside it, in dollars. Its mark tells it from others, and can't be turned back into it. */
+export const keyUse = v.object({ keyMark: v.string(), thisMonth: v.number() });
+
+/** How much of an allowance is used, in percent, and when it returns. */
+const allowanceUse = v.optional(v.object({ used: v.number(), returnsAt: v.optional(v.number()) }));
+
+/** How much of the allowances of the Learner's Claude plan was used when the app last saw it. */
+export const claudePlan = v.object({ fiveHours: allowanceUse, week: allowanceUse, seenAt: v.number() });
+
 /**
  * Whether a free model may train on what the Learner sends. Either it takes a request that forbids that, or it
  * refused one. Then the Learner is still to be asked, or has allowed or refused it.
@@ -93,6 +109,25 @@ export const chosenModels = v.object({
 
 /** The three jobs that have a model each. */
 export const settingJob = v.union(v.literal("tutoring"), v.literal("concept_map"), v.literal("reading"));
+
+/** All that a model is asked for. model.ts says what each is, and spending.ts to which of those three it belongs. */
+export const requestJob = v.union(
+  v.literal("tutoring"),
+  v.literal("judging"),
+  v.literal("concept_map"),
+  v.literal("reading"),
+  v.literal("careful_reading"),
+  v.literal("photos"),
+);
+
+/** What a request is for. Without a Project, it is a test of a model. */
+export const spentOn = v.object({
+  project: v.optional(v.id("projects")),
+  // If it is to find the Chapter's Concepts, or to read a page that was chosen for it.
+  chapter: v.optional(v.id("chapters")),
+  // How many it is to read.
+  pages: v.optional(v.number()),
+});
 
 /**
  * The jobs that the Learner had go on with another model when theirs couldn't answer, and what was chosen before. Nothing
@@ -385,11 +420,12 @@ export default defineSchema({
     usedAllowances: v.optional(v.array(usedAllowance)),
     // There is a key for OpenRouter, and whether it had a spending limit when the app last looked. The key itself is only
     // in Convex's environment. So if this is here without it, a Backup was loaded that can't have had it.
-    openRouterKey: v.optional(keyFound.extend({ lookedAt: v.optional(v.number()) })),
+    openRouterKey: v.optional(keyKept),
     // Where the Learner's Ollama is, and how much context its models get if that isn't the app's own number.
     ollama: v.optional(v.object({ address: v.optional(v.string()), context: v.optional(v.number()) })),
     // What is known of the free models that were to be asked. One that isn't here is found out about first.
     freeTraining: v.optional(v.array(v.object({ model: v.string(), training }))),
+    claudePlan: v.optional(claudePlan),
     // Those that the Learner changed for every Project.
     ...teachingSettings.partial().fields,
   }).index("by_owner", ["owner"]),
@@ -1021,6 +1057,38 @@ export default defineSchema({
     ),
     problem: v.optional(problem),
   }).index("by_owner", ["owner", "isShort"]),
+
+  // One for each request that a model took. They stay when what they were for is deleted.
+  costs: ownedTable({
+    ...spentOn.fields,
+    job: requestJob,
+    // What was asked for.
+    provider,
+    model: v.string(),
+    effort: v.optional(effortLevel),
+    // In dollars, if it was charged and that is known.
+    charge: v.optional(v.number()),
+    // OpenRouter's ID of the answer, while the app is still to find out what that was charged.
+    generation: v.optional(v.string()),
+    // The mark of the OpenRouter key that paid.
+    keyMark: v.optional(v.string()),
+  }).index("by_generation", ["generation"]),
+
+  // What the costs of a month come to, for each Project, job, kind of provider and key.
+  spending: ownedTable({
+    // In UTC, such as "2027-01".
+    month: v.string(),
+    project: v.optional(v.id("projects")),
+    // What the Project was called, once it is deleted.
+    lastName: v.optional(v.string()),
+    job: settingJob,
+    kind: v.union(v.literal("paid"), v.literal("free"), v.literal("ollama"), v.literal("claude")),
+    keyMark: v.optional(v.string()),
+    requests: v.number(),
+    charge: v.number(),
+  })
+    .index("by_month", ["owner", "month", "project", "job", "kind", "keyMark"])
+    .index("by_project", ["project"]),
 
   // One record. server/install.ts reads it before any functions are loaded.
   version: ownedTable({

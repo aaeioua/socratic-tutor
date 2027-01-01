@@ -3,6 +3,7 @@
  * tables, and never has it. Only the app's container can set a variable, so it is asked to.
  */
 import { ConvexError, v } from "convex/values";
+import type { Infer } from "convex/values";
 import { sure } from "./checks";
 import { internal } from "./_generated/api";
 import { action, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
@@ -10,15 +11,14 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { resumeOn } from "./jobs";
 import { hasFreeRoom, isFree } from "./freeModels";
 import type { Problem, Which } from "./model";
-import { checkKey, lookAtKey, NO_KEY, openRouterKey } from "./openRouter";
+import { checkKey, COUNTED_AFTER_MS, lookAtKey, NO_KEY, openRouterKey } from "./openRouter";
 import { requireOwner } from "./owner";
-import { cap, freeDay, keyFound } from "./schema";
+import { cap, freeDay, keyFound, keyKept, keyUse } from "./schema";
 import { changeSettings, settingsOf } from "./settings";
+import { monthOf, spentWith } from "./spending";
 import { isNearCap } from "./spendingLimit";
 
 const LONGEST_SAVE_MS = 30_000;
-// OpenRouter needs a while to count what a reply cost.
-export const COUNTED_AFTER_MS = 5000;
 
 /** What the page may know of the key. */
 export const get = query({
@@ -47,9 +47,9 @@ export const save = action({
   handler: async (ctx, args) => {
     const owner = await requireOwner(ctx);
     const key = args.key.trim();
-    const found = await checkKey(key);
+    const { found, use } = await checkKey(key);
     await change({ method: "PUT", body: key });
-    await ctx.runMutation(internal.openRouterKey.note, { owner, noted: found });
+    await ctx.runMutation(internal.openRouterKey.note, { owner, found, use });
     return null;
   },
 });
@@ -95,19 +95,19 @@ export async function lookAfterReply(ctx: MutationCtx, owner: string, which: Whi
 /** What was last seen of the key. */
 export const noted = internalQuery({
   args: { owner: v.string() },
-  returns: v.union(v.null(), keyFound.extend({ lookedAt: v.optional(v.number()) })),
+  returns: v.union(v.null(), keyKept),
   handler: async (ctx, { owner }) => (await settingsOf(ctx.db, owner))?.openRouterKey ?? null,
 });
 
 /** Notes what was seen of the key, and has the work go on that waited for it if there is room now. */
 export const noteLook = internalMutation({
-  args: { owner: v.string(), ...keyFound.fields },
+  args: { owner: v.string(), found: keyFound, use: v.optional(keyUse) },
   returns: v.null(),
-  handler: async (ctx, { owner, ...found }) => {
+  handler: async (ctx, { owner, found, use }) => {
     // The Learner may have removed it meanwhile.
     if (!(await settingsOf(ctx.db, owner))?.openRouterKey) return null;
     const now = Date.now();
-    await changeSettings(ctx, owner, { openRouterKey: { ...found, lookedAt: now } });
+    await changeSettings(ctx, owner, { openRouterKey: { ...found, lookedAt: now, outside: await outsideOf(ctx, owner, use) } });
     const hasRoom = { toPay: !found.cap || !isNearCap(found.cap, now), forFree: !found.free || hasFreeRoom(found.free, now) };
     await resumeOn(ctx, owner, "openrouter", ({ ofKey, onlyFree }) => ofKey === true && (onlyFree ? hasRoom.forFree : hasRoom.toPay));
     return null;
@@ -116,14 +116,21 @@ export const noteLook = internalMutation({
 
 /** Notes that there is a key now, or that there is none, and has the work go on that waited for it. */
 export const note = internalMutation({
-  args: { owner: v.string(), noted: v.optional(keyFound) },
+  args: { owner: v.string(), found: v.optional(keyFound), use: v.optional(keyUse) },
   returns: v.null(),
-  handler: async (ctx, { owner, noted }) => {
-    await changeSettings(ctx, owner, { openRouterKey: noted && { ...noted, lookedAt: Date.now() } });
-    if (noted) await resumeOn(ctx, owner, "openrouter");
+  handler: async (ctx, { owner, found, use }) => {
+    await changeSettings(ctx, owner, { openRouterKey: found && { ...found, lookedAt: Date.now(), outside: await outsideOf(ctx, owner, use) } });
+    if (found) await resumeOn(ctx, owner, "openrouter");
     return null;
   },
 });
+
+/** What a key was used for this month that the app didn't ask for. It is worked out when the key is looked at, because OpenRouter's number is of that time. */
+async function outsideOf(ctx: QueryCtx, owner: string, use?: Infer<typeof keyUse>) {
+  if (!use) return undefined;
+  // OpenRouter may not have counted the latest yet.
+  return { month: monthOf(Date.now()), charge: Math.max(0, use.thisMonth - (await spentWith(ctx, owner, use.keyMark))) };
+}
 
 /** Why OpenRouter can't be asked, as far as that is known without asking it. */
 export async function keyProblem(ctx: QueryCtx, owner: string): Promise<Problem | undefined> {

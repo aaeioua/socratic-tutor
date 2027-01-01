@@ -13,7 +13,7 @@ import { asSent, historyOf, lookupsOf, messageFor, sizeOf } from "./history";
 import { cancelRun, goOnWithPages, isAlive } from "./jobs";
 import { ask, askForWhole, BrokeOff, ModelError, MOST_TOKENS, tokensIn } from "./model";
 import { makeOffer } from "./missing";
-import type { Asker, Problem, Which } from "./model";
+import type { Payer, Problem, Which } from "./model";
 import { modelFor, tutorReadsImages } from "./modelSettings";
 import { lookUp as find } from "./lookups";
 import { lookAfterReply } from "./openRouterKey";
@@ -145,6 +145,8 @@ export const write = internalAction({
       savedAt = Date.now();
       if (!(await ctx.runMutation(internal.reply.save, { ...attempt, ...reply, model, effort, waitsFor }))) {
         stop.abort();
+        // Until what it was charged has been seen to.
+        await ending;
         return null;
       }
     }
@@ -166,8 +168,8 @@ async function askTutor(
   // Once, so that a change while it writes holds from the next message, or from the next try if this one breaks off.
   const tutor: Infer<typeof asked> | null = await ctx.runQuery(internal.reply.tutorFor, attempt);
   if (!tutor) return null;
-  const { owner, readsImages, ...which } = tutor;
-  const asker = { ctx, owner };
+  const { owner, project, readsImages, ...which } = tutor;
+  const asker = { ctx, owner, spentOn: { project } };
   for (;;) {
     const thread: Infer<typeof soFar> | null = await ctx.runQuery(internal.reply.threadSoFar, attempt);
     if (!thread) return null;
@@ -207,7 +209,7 @@ async function askTutor(
   }
 }
 
-const asked = which.extend({ owner: v.string(), readsImages: v.boolean() });
+const asked = which.extend({ owner: v.string(), project: v.id("projects"), readsImages: v.boolean() });
 
 /** The model that writes this reply, and judges the message if the reply doesn't. */
 export const tutorFor = internalQuery({
@@ -217,7 +219,7 @@ export const tutorFor = internalQuery({
     const reply = await beingWritten(ctx, attempt);
     if (!reply) return null;
     const thread = sure(await ctx.db.get(reply.thread));
-    return { ...(await modelFor(ctx, thread, "tutoring")), owner: reply.owner, readsImages: await tutorReadsImages(ctx, thread) };
+    return { ...(await modelFor(ctx, thread, "tutoring")), owner: reply.owner, project: thread.project, readsImages: await tutorReadsImages(ctx, thread) };
   },
 });
 
@@ -254,7 +256,7 @@ export const lookUp = internalMutation({
 });
 
 /** Has a message judged by a request of its own, because the reply doesn't say how it was. */
-async function judgeApart(asker: Asker, attempt: Attempt, which: Which, signal: AbortSignal) {
+async function judgeApart(asker: Payer, attempt: Attempt, which: Which, signal: AbortSignal) {
   const text: string | null = await asker.ctx.runQuery(internal.reply.judgeRequest, attempt);
   if (text === null) return undefined;
   const answer = await askForWhole(asker, "judging", which, { system: JUDGE_SYSTEM, text }, signal);

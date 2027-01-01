@@ -3,7 +3,8 @@ import type { Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import { sure } from "./checks";
-import type { access, offeredModel, problem, which } from "./schema";
+import type { Id } from "./_generated/dataModel";
+import type { access, claudePlan, offeredModel, problem, requestJob, spentOn, which } from "./schema";
 
 /**
  * The one way the app asks a model for anything. Behind it are the address that runs
@@ -18,7 +19,7 @@ export type ModelRequest = Which & {
   // "reading" is for pictures of pages, and "careful_reading" for those that the Learner has read by the model for tutoring.
   // "photos" is for reading those of the Learner's handwriting. With "tutoring", they go with their messages.
   // "judging" is for a message whose reply doesn't say how it was judged.
-  job: "tutoring" | "judging" | "concept_map" | "reading" | "careful_reading" | "photos";
+  job: Infer<typeof requestJob>;
   system: string;
   // The Thread so far, ending with the message to answer. Other jobs have one message.
   messages: ModelMessage[];
@@ -32,6 +33,9 @@ export type ClaudeRequest = ModelRequest & { extraAllowed: ExtraAllowed[] };
 
 /** On whose behalf a model is asked. */
 export type Asker = { ctx: ActionCtx; owner: string };
+
+/** The same with what the request is for, so that its cost can be listed there. */
+export type Payer = Asker & { spentOn: Infer<typeof spentOn> };
 
 export type ModelMessage = {
   role: "learner" | "tutor";
@@ -53,6 +57,9 @@ export type Problem = Infer<typeof problem>;
 
 /** What the address answers when it is asked for nothing else. */
 export type Access = Infer<typeof access>;
+
+/** What it answers at "/usage": how much of the Claude plan's allowances is used. */
+export type PlanUse = Omit<Infer<typeof claudePlan>, "seenAt">;
 
 /** What it answers a list of at "/models". */
 export type OfferedModel = Infer<typeof offeredModel>;
@@ -121,6 +128,8 @@ const LONGEST_REPLY_MS = 5 * 60_000;
 // Without a graphics card, a long prompt alone takes that long to read.
 const LONGEST_ON_OLLAMA_MS = 25 * 60_000;
 const LONGEST_CHECK_MS = 15_000;
+// The address gives Claude Code 15 seconds, besides the time to start it.
+const LONGEST_USAGE_MS = 30_000;
 
 /**
  * Hands over all the text so far each time it changes, with the exact model that
@@ -129,7 +138,7 @@ const LONGEST_CHECK_MS = 15_000;
  * when nothing did. `onAgain` hears why nothing has come yet, if the model is asked again.
  */
 export async function ask(
-  asker: Asker,
+  asker: Payer,
   request: ModelRequest,
   onText: (soFar: string, model?: string) => void,
   signal: AbortSignal,
@@ -145,10 +154,15 @@ export async function ask(
 
   let text = "";
   let model: string | undefined;
+  // openRouterModel.ts counts its own, because one call here can take several.
+  let isCounted = request.provider === "openrouter";
   try {
     for await (const event of await eventsOf(asker, request, giveUp.signal)) {
-      if (event.type === "start") model = event.model;
-      else if (event.type === "text") onText((text += event.text), model);
+      if (event.type === "start") {
+        model = event.model;
+        if (!isCounted) await countRequest(asker, request);
+        isCounted = true;
+      } else if (event.type === "text") onText((text += event.text), model);
       else if (event.type === "restart") onText((text = ""), model);
       else if (event.type === "again") onAgain?.(event.problem);
       else if (event.type === "extra_usage") await noteUsedUp(asker, request, event, true);
@@ -178,7 +192,7 @@ export type WholeRequest = { system: string; text: string; images?: Image[] };
 
 /** Asks for a reply that is only of use when it is whole. */
 export async function askForWhole(
-  asker: Asker,
+  asker: Payer,
   job: Exclude<ModelRequest["job"], "tutoring">,
   which: Which,
   request: WholeRequest,
@@ -189,7 +203,7 @@ export async function askForWhole(
 }
 
 /** The same for a request that is made already. */
-export async function wholeReplyTo(asker: Asker, request: ModelRequest, signal: AbortSignal): Promise<WholeReply | NoReply> {
+export async function wholeReplyTo(asker: Payer, request: ModelRequest, signal: AbortSignal): Promise<WholeReply | NoReply> {
   let reply = "";
   try {
     const end = await ask(
@@ -210,6 +224,14 @@ export async function wholeReplyTo(asker: Asker, request: ModelRequest, signal: 
   }
 }
 
+/**
+ * Keeps count of a request that a model has taken, and returns the record of its cost. One that is paid for has the
+ * mark of the key, and OpenRouter's ID of the answer.
+ */
+export async function countRequest({ ctx, owner, spentOn }: Payer, { job, provider, model, effort }: Which & Pick<ModelRequest, "job">, paid?: { keyMark: string; generation?: string }): Promise<Id<"costs">> {
+  return await ctx.runMutation(internal.spending.begin, { owner, ...spentOn, job, provider, model, effort, ...paid });
+}
+
 /** How the sign-in to Claude stands. Asks no model. Fails if the address can't be reached, which says nothing about the access. */
 export async function currentAccess() {
   const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) });
@@ -222,6 +244,13 @@ export async function offeredModels() {
   const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) }, "/models");
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
   return (await response.json()) as OfferedModel[];
+}
+
+/** How much of the Claude plan's allowances is used. This asks no model either. */
+export async function planUse() {
+  const response = await call({ signal: AbortSignal.timeout(LONGEST_USAGE_MS) }, "/usage");
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
+  return (await response.json()) as PlanUse;
 }
 
 async function call(init: RequestInit, path = "") {
@@ -239,7 +268,7 @@ async function noteUsedUp({ ctx, owner }: Asker, { model }: ModelRequest, { unti
 }
 
 /** What the model's provider sends back. */
-async function eventsOf(asker: Asker, request: ModelRequest, signal: AbortSignal) {
+async function eventsOf(asker: Payer, request: ModelRequest, signal: AbortSignal) {
   if (request.provider === undefined) return claudeEvents(asker, request, signal);
   // Only once it is needed. Each brings the AI SDK, and with that every function that has to do with a model would
   // take 11 ms longer to start, also the one that saves a reply as it grows.

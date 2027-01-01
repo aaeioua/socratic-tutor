@@ -2,7 +2,7 @@
 // the same form. It isn't in the app's image, so an install can't choose it.
 import fs from "node:fs";
 import http from "node:http";
-import type { Access, ModelEvent, ModelRequest, OfferedModel, Problem } from "../convex/model.ts";
+import type { Access, ModelEvent, ModelRequest, OfferedModel, PlanUse, Problem } from "../convex/model.ts";
 // The image has this, as the app has it.
 import { KNOWN_ANSWERS } from "../convex/knownAnswers.ts";
 // tests/browser/compose.yaml puts it beside this one.
@@ -38,6 +38,9 @@ export const OFFERED: OfferedModel[] = [
   { model: "no-levels", levels: [], readsImages: true },
   { model: "text-only", levels: ["low", "high"], readsImages: false },
 ];
+
+/** How much of the plan's allowances is used. */
+export const PLAN: PlanUse = { fiveHours: { used: 11, returnsAt: Date.UTC(2100, 0, 1, 17) }, week: { used: 76, returnsAt: Date.UTC(2100, 0, 4, 6) } };
 
 /** Plays the steps. A script that doesn't say how it ends is a complete reply. */
 export function play(script: Step[], signal?: AbortSignal | null): Response {
@@ -81,20 +84,26 @@ export function play(script: Step[], signal?: AbortSignal | null): Response {
 
 /**
  * A stand-in for `fetch` that answers each request with the script made for it,
- * and says how the app's sign-in stands and which models there are.
+ * and says how the app's sign-in stands, which models there are, and how much of the plan is used if it knows that.
  */
 export function fakeFetch(
   scriptFor: (request: ModelRequest) => Step[],
   access: Access = null,
   offered = OFFERED,
+  planUse: () => PlanUse | undefined = () => PLAN,
 ): typeof fetch {
   return async (url, init) => {
+    if (isForUse(url)) {
+      const use = planUse();
+      return use ? Response.json(use) : new Response(null, { status: 503 });
+    }
     if (init?.method !== "POST") return Response.json(isForModels(url) ? offered : access);
     return play(scriptFor(JSON.parse(init.body as string) as ModelRequest), init.signal);
   };
 }
 
 const isForModels = (url: unknown) => typeof url === "string" && url.endsWith("/models");
+const isForUse = (url: unknown) => typeof url === "string" && url.endsWith("/usage");
 
 /** Where the stand-in for OpenRouter is, for Convex's variable OPENROUTER_URL. It is at the same address as the fake. */
 export const OPENROUTER_URL = "http://app:3002/openrouter";
@@ -114,13 +123,14 @@ export function openModelAddress(port: number, secret: string) {
         const body = Buffer.concat(await req.toArray()).toString();
         const headers = { Authorization: req.headers.authorization ?? "" };
         const answer = await openRouter(path, { headers, body }, scriptedAnswer);
-        res.writeHead(answer.status, { "Content-Type": answer.headers.get("Content-Type") ?? "application/json" });
+        res.writeHead(answer.status, Object.fromEntries(answer.headers));
         for await (const piece of answer.body!) res.write(piece);
         return res.end();
       }
       if (req.headers.authorization !== `Bearer ${secret}`) return res.writeHead(401).end();
       if (req.method !== "POST") {
         if (isForModels(req.url)) return res.end(JSON.stringify(OFFERED));
+        if (isForUse(req.url)) return res.end(JSON.stringify(PLAN));
         return res.end(fs.existsSync(ACCESS_FILE) ? fs.readFileSync(ACCESS_FILE) : "null");
       }
       const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;

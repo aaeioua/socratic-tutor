@@ -50,7 +50,7 @@ export const notTheSame = action({
   returns: v.union(v.object({ problem }), v.object({ concept: v.id("concepts") })),
   handler: async (ctx, args): Promise<{ problem: Problem } | { concept: Id<"concepts"> }> => {
     const asked: FunctionReturnType<typeof internal.unmatchStep.matched> = await ctx.runQuery(internal.unmatchStep.matched, args);
-    const answer = await askForWhole({ ctx, owner: await requireOwner(ctx) }, "concept_map", asked.which, { system: SYSTEM, text: versionPrompt(asked) }, new AbortController().signal);
+    const answer = await askForWhole({ ctx, owner: await requireOwner(ctx), spentOn: { project: asked.project } }, "concept_map", asked.which, { system: SYSTEM, text: versionPrompt(asked) }, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const version = versionIn(answer.reply);
     if (!version) {
@@ -62,6 +62,7 @@ export const notTheSame = action({
 });
 
 const asked = v.object({
+  project: v.id("projects"),
   // The model to ask.
   which,
   chapter: title,
@@ -96,6 +97,7 @@ export const matched = internalQuery({
       ({ _id, quotes }) => _id !== concept._id && quotes.some((quote) => quote.chapter === chapter._id),
     );
     return {
+      project: concept.project,
       which,
       chapter: chapter.title,
       words: matched.map(({ words }) => words).filter(isText),

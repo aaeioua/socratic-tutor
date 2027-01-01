@@ -2,14 +2,14 @@
 
 import { useAction } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { freeLeft } from "../../convex/freeModels";
 import { capUsed } from "../../convex/spendingLimit";
 import { AskDialog } from "@/components/ask-dialog";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
-import { nothingToLose } from "@/lib/unsaved";
+import { useLook } from "@/lib/use-look";
 import { useNow } from "@/lib/use-now";
 
 type Key = FunctionReturnType<typeof api.openRouterKey.get>;
@@ -68,19 +68,8 @@ export function OpenRouterKey({ lastFour, hasCap, cap, free, isMissing, isUsed }
 /** How much of the key's spending limit is used and how many free requests are left today, or that the key doesn't work any more. It is looked up when the Learner comes to the page. */
 function UseOfKey({ cap, free }: Pick<Key, "cap" | "free">) {
   const now = useNow();
-  const refresh = useAction(api.openRouterKey.refresh);
-  const [problem, setProblem] = useState<string>();
-  useEffect(() => {
-    const look = () =>
-      void nothingToLose(refresh()).then(
-        () => setProblem(undefined),
-        (error: unknown) => setProblem(messageOf(error, "The app couldn't look up how much is used.")),
-      );
-    look();
-    // The Learner may come back from changing the limit on OpenRouter.
-    window.addEventListener("focus", look);
-    return () => window.removeEventListener("focus", look);
-  }, [refresh]);
+  // The Learner may come back from changing the limit on OpenRouter.
+  const { problem } = useLook(useAction(api.openRouterKey.refresh), "The app couldn't look up how much is used.");
   return (
     <>
       {cap && <p className="mt-3">{capUsed(cap)}.</p>}

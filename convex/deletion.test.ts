@@ -27,8 +27,8 @@ type Test = TestConvex<typeof schema>;
 const owner = "learner";
 const as = (t: Test, subject = owner) => t.withIdentity({ subject });
 
-// These belong to the whole install.
-const NOT_IN_A_PROJECT = new Set(["settings", "version", "unsentPhotos", "modelTests"]);
+// These belong to the whole install, or stay with the name of the Project.
+const NOT_IN_A_PROJECT = new Set(["settings", "version", "unsentPhotos", "modelTests", "costs", "spending"]);
 const TABLES = (Object.keys(schema.tables) as TableNames[]).filter((table) => !NOT_IN_A_PROJECT.has(table));
 
 /** A Project with something in every table, and what it was made of. */

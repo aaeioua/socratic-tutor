@@ -11,6 +11,7 @@ import { carryOnJobs, endTries } from "./jobs";
 import { endLostTests, endTests } from "./modelTests";
 import { carryOnDropping } from "./photos";
 import { carryOnReplies, endWriting } from "./reply";
+import { carryOnLooking } from "./spending";
 
 const LOOKED_AT_ONCE = 500;
 
@@ -24,6 +25,7 @@ export const start = internalMutation({
     await carryOnJobs(ctx);
     await carryOnDropping(ctx);
     await endLostTests(ctx);
+    await carryOnLooking(ctx);
     return null;
   },
 });

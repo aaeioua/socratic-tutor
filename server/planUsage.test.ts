@@ -28,7 +28,7 @@ const plan = ({ session = 11, week = 76, isOn = true, ...more }: { session?: num
     ...more,
   },
 });
-const held = (usage: unknown, model = "claude-sonnet-5-6", allowed: ExtraAllowed[] = []) => planWatch(async () => usage)(model, allowed);
+const held = (usage: unknown, model = "claude-sonnet-5-6", allowed: ExtraAllowed[] = []) => planWatch(async () => usage).holds(model, allowed);
 
 test("work in the background goes on while there is room, without extra usage, or without a plan", async () => {
   expect(await held(plan())).toBeUndefined();
@@ -73,7 +73,7 @@ test.each([["nothing", undefined], ["no limits", { rate_limits_available: true, 
 
 test("Claude Code is asked once a minute, and again at once if that failed", async () => {
   const look = vi.fn<() => Promise<unknown>>(async () => plan());
-  const watch = planWatch(look);
+  const { holds: watch } = planWatch(look);
   await Promise.all([watch("claude-haiku-5-5", []), watch("claude-haiku-5-5", [])]);
   await watch("claude-sonnet-5-6", []);
   expect(look).toHaveBeenCalledTimes(1);
@@ -82,4 +82,11 @@ test("Claude Code is asked once a minute, and again at once if that failed", asy
   expect(await watch("claude-haiku-5-5", [])).toBeDefined();
   expect(await watch("claude-haiku-5-5", [])).toBeUndefined();
   expect(look).toHaveBeenCalledTimes(3);
+});
+
+test("how much is used is told for both allowances, or that it isn't known", async () => {
+  const use = (usage: unknown) => planWatch(async () => usage).use();
+  expect(await use(plan())).toEqual({ fiveHours: { used: 11, returnsAt: Date.parse(SOON) }, week: { used: 76, returnsAt: Date.parse(LATER) } });
+  expect(await use(plan({ seven_day: null, extra_usage: null }))).toEqual({ fiveHours: { used: 11, returnsAt: Date.parse(SOON) } });
+  await expect(use({ rate_limits_available: false, rate_limits: null })).rejects.toThrow("how much is used");
 });

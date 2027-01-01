@@ -3,7 +3,7 @@
  * only says that a request uses paid extra usage once Claude has taken it, and no option forbids that.
  */
 import { isCovered, isRecord } from "../convex/checks.ts";
-import type { ExtraAllowed, Problem } from "../convex/model.ts";
+import type { ExtraAllowed, PlanUse, Problem } from "../convex/model.ts";
 
 /** Why work in the background isn't sent, and whether it would have used paid extra usage. */
 export type Held = { problem: Problem; isExtra?: true };
@@ -19,17 +19,38 @@ const UNKNOWN: Problem = { message: "The app couldn't find out if this would use
 /** Remembers for a minute what the plan said. `look` asks Claude Code, without asking a model. */
 export function planWatch(look: () => Promise<unknown>) {
   let last: { at: number; usage: Promise<unknown> } | undefined;
-  return async (model: string, allowed: ExtraAllowed[]): Promise<Held | undefined> => {
+  async function read<Answer>(from: (usage: unknown) => Answer) {
     if (!last || Date.now() - last.at >= LOOK_AGAIN_MS) last = { at: Date.now(), usage: look() };
     const asked = last;
     try {
-      return heldBy(await asked.usage, model, allowed);
+      return from(await asked.usage);
     } catch (error) {
-      console.error("[claude] the plan's usage isn't known:", error);
       if (last === asked) last = undefined;
-      return { problem: UNKNOWN };
+      throw error;
     }
+  }
+  return {
+    /** Why work in the background must wait, if it must. */
+    async holds(model: string, allowed: ExtraAllowed[]): Promise<Held | undefined> {
+      try {
+        return await read((usage) => heldBy(usage, model, allowed));
+      } catch (error) {
+        console.error("[claude] the plan's usage isn't known:", error);
+        return { problem: UNKNOWN };
+      }
+    },
+    /** How much of the two allowances that all models share is used. Fails if that isn't known. */
+    use: () => read(useIn),
   };
+}
+
+function useIn(usage: unknown): PlanUse {
+  const limits = isRecord(usage) && isRecord(usage.rate_limits) ? usage.rate_limits : {};
+  const [fiveHours, week] = [limits.five_hour, limits.seven_day].map((one) =>
+    isRecord(one) && typeof one.utilization === "number" ? { used: one.utilization, returnsAt: timeOf(one.resets_at) } : undefined,
+  );
+  if (!fiveHours && !week) throw new Error("It didn't say how much is used.");
+  return { fiveHours, week };
 }
 
 /** Reads what Claude Code says of the plan. Its form may change, so anything unknown counts as no answer. */

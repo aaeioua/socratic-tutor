@@ -50,9 +50,9 @@ export const suggest = action({
   returns: v.union(v.object({ problem }), v.object({ pairs })),
   handler: async (ctx, args): Promise<{ problem: Problem } | { pairs: Pairs }> => {
     const asked: FunctionReturnType<typeof internal.mergeStep.compared> = await ctx.runQuery(internal.mergeStep.compared, args);
-    const { which, own, others } = asked;
+    const { project, which, own, others } = asked;
     const text = pairsPrompt(own, others);
-    const answer = await askForWhole({ ctx, owner: await requireOwner(ctx) }, "concept_map", which, { system: SYSTEM, text }, new AbortController().signal);
+    const answer = await askForWhole({ ctx, owner: await requireOwner(ctx), spentOn: { project } }, "concept_map", which, { system: SYSTEM, text }, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const found = pairsIn(answer.reply, own.parts, others.parts);
     return found ? { pairs: found } : { problem: { message: "The model's answer made no sense." } };
@@ -65,11 +65,11 @@ const described = v.object({ name, can, parts });
 /** The two Concepts as the model is told of them, and the model to ask. */
 export const compared = internalQuery({
   args: { concept, other },
-  returns: v.object({ which, own: described, others: described }),
+  returns: v.object({ project: v.id("projects"), which, own: described, others: described }),
   handler: async (ctx, args) => {
     const { concept, other } = await requireMerge(ctx, { ...args, pairs: [] });
     const asDescribed = ({ name, can, parts }: Doc<"concepts">) => ({ name, can, parts });
-    return { which: await modelFor(ctx, concept, "concept_map"), own: asDescribed(concept), others: asDescribed(other) };
+    return { project: concept.project, which: await modelFor(ctx, concept, "concept_map"), own: asDescribed(concept), others: asDescribed(other) };
   },
 });
 

@@ -2,7 +2,7 @@
 import { vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
-import type { Access, ModelRequest, OfferedModel } from "../convex/model";
+import type { Access, ModelRequest, OfferedModel, PlanUse } from "../convex/model";
 import { definition, finds, ideal, learnerApp as learnerWithBook, outline, twoParts } from "./chapterBook";
 import { fakeFetch, judged, tester } from "./fakeModel";
 import type { Step } from "./fakeModel";
@@ -13,14 +13,14 @@ import { makePdf, numberedWords, prose } from "./pdf";
 
 const OPENROUTER = "https://openrouter.ai/api/v1";
 
-type Claude = { access?: Access; offered?: OfferedModel[]; answer?: (request: ModelRequest) => Step[] };
+type Claude = { access?: Access; offered?: OfferedModel[]; answer?: (request: ModelRequest) => Step[]; planUse?: () => PlanUse | undefined };
 
 /** Puts all of them in place of the network. Anything else that the app calls fails the test. */
-export function standIns(answerTo: (request: OpenRouterRequest) => Answer, { access = null, offered, answer = () => [] }: Claude = {}) {
+export function standIns(answerTo: (request: OpenRouterRequest) => Answer, { access = null, offered, answer = () => [], planUse }: Claude = {}) {
   // Whatever the computer that runs the tests has set.
   vi.stubEnv("OPENROUTER_API_KEY", undefined);
   vi.stubEnv("OPENROUTER_URL", undefined);
-  const claude = fakeFetch(answer, access, offered);
+  const claude = fakeFetch(answer, access, offered, planUse);
   const called: string[] = [];
   const requests: OpenRouterRequest[] = [];
   // Those too that it refused by itself, or that only asked about training.

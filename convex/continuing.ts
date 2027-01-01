@@ -85,7 +85,7 @@ const LOOKS: Record<"claude" | "openrouter" | "ollama", Look> = {
   openrouter: async (ctx, owner, need, { inUse, refusesFree }) => {
     const key = openRouterKey();
     if (!key) return undefined;
-    const [{ cap, free }, isPaid, listed] = await Promise.all([checkKey(key), hasCredit(), offeredBy(ctx, owner, "openrouter")]);
+    const [{ found: { cap, free } }, isPaid, listed] = await Promise.all([checkKey(key), hasCredit(), offeredBy(ctx, owner, "openrouter")]);
     const now = Date.now();
     const canPay = isPaid && !(cap && cap.left <= 0 && !(cap.resetsAt !== undefined && cap.resetsAt <= now));
     const hasFree = !free || freeLeft(free, now) > 0;

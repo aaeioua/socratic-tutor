@@ -9,6 +9,7 @@ import { internalAction, internalMutation, internalQuery, mutation, query } from
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { candidatesFor, isFree } from "./freeModels";
 import { resumeOn } from "./jobs";
+import { countRequest } from "./model";
 import type { Asker, ModelRequest, Problem } from "./model";
 import { modelsInUse } from "./modelSettings";
 import { refusesBan } from "./openRouter";
@@ -161,6 +162,10 @@ async function findOut({ ctx, owner }: Asker, models: string[]): Promise<{ found
   const unknown = models.filter((model) => trainingOf(before, model) === undefined);
   if (unknown.length === 0) return { found: before, unsaid: [] };
   const answers = await Promise.all(unknown.map(async (model) => ({ model, refusal: await refusesBan(model) })));
+  // OpenRouter counts them too. They are for no Project, like the tests of a model.
+  for (const { model, refusal } of answers) {
+    if (!refusal) await countRequest({ ctx, owner, spentOn: {} }, { job: "tutoring", provider: "openrouter", model });
+  }
   const said = answers.flatMap(({ model, refusal }): Known => {
     if (!refusal) return [{ model, training: "forbidden" }];
     return refusal.isOfTraining ? [{ model, training: "asks" }] : [];

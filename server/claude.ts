@@ -77,7 +77,8 @@ export function openModelAddress(port: number, secret: string) {
 
 function respond(req: http.IncomingMessage, res: http.ServerResponse) {
   if (req.method === "POST") return answer(req, res);
-  return req.url === "/models" ? listModels(res) : checkSignIn(res);
+  if (req.url === "/models") return listModels(res);
+  return req.url === "/usage" ? tellUse(res) : checkSignIn(res);
 }
 
 async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -91,7 +92,7 @@ async function answer(req: http.IncomingMessage, res: http.ServerResponse) {
   const send = (event: ModelEvent) => res.write(`${JSON.stringify(event)}\n`);
   try {
     const { job, extraAllowed, ...asked } = request;
-    const held = IN_BACKGROUND.has(job) ? await planHolds(request.model, extraAllowed) : undefined;
+    const held = IN_BACKGROUND.has(job) ? await plan.holds(request.model, extraAllowed) : undefined;
     if (held) {
       const { until, onlyModel } = held.problem;
       if (held.isExtra) send({ type: "extra_usage", until, onlyModel });
@@ -110,8 +111,8 @@ const IN_BACKGROUND = new Set<ModelRequest["job"]>(["concept_map", "reading", "c
 
 const LONGEST_LOOK_MS = 15_000;
 
-/** Why work in the background must wait for the plan, if it must. */
-const planHolds = planWatch(() =>
+/** What Claude Code says of the plan. */
+const plan = planWatch(() =>
   withoutPrompt(new AbortController(), async (claude) => {
     const usage = claude.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
     // It would keep the work waiting for ever.
@@ -120,6 +121,11 @@ const planHolds = planWatch(() =>
     return await Promise.race([usage, tooLate]).finally(() => clearTimeout(timer));
   }),
 );
+
+async function tellUse(res: http.ServerResponse) {
+  const use = await plan.use();
+  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(use));
+}
 
 async function checkSignIn(res: http.ServerResponse) {
   const { loggedIn, loginExpiresAt } = await signInStatus();

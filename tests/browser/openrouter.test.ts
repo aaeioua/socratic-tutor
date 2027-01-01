@@ -81,6 +81,18 @@ test("the Learner pastes a key, has OpenRouter do all jobs, finds another model,
   await vi.waitFor(async () => expect(await latestReply(page)).toBe("Hello from OpenRouter."), 10_000);
   expect(outside).toEqual([]);
 
+  // No price is in the Thread. What it cost is in Settings, also at a phone's width.
+  expect(await page.$eval("main", (main) => main.innerText)).not.toContain("$");
+  await page.goto(`${APP_URL}/settings`);
+  // Not in the Thread, where a narrow window changes the history for the open panel.
+  await page.setViewport({ width: 390, height: 844 });
+  await press("tab", "Spending");
+  await waitForText(page, "On OpenRouter");
+  await waitForText(page, "Other use of your key this month");
+  const tooWide = await page.$$eval("main, main *", (all) => all.filter((one) => one.clientWidth > 0 && one.scrollWidth > one.clientWidth + 1).length);
+  expect(tooWide).toBe(0);
+  await page.setViewport({ width: 1400, height: 900 });
+
   // Without the key, the notice says so at once.
   await page.goto(`${APP_URL}/settings`);
   await press("button", "Remove key…");

@@ -75,6 +75,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Continue on another model](continue-on-another-model.md): when a model can't answer, go on with one of another provider, change back, and say if paid extra usage may be used.
 - [OpenRouter](openrouter.md): enter a key, have OpenRouter do the three jobs, find another of its models, and remove the key.
 - [Ollama](ollama.md): enter its address, choose a model in it for a job, have none read pages, change the context, and remove the address.
+- [Spending](spending.md): Settings, with what this month cost by Project and by job, the Claude allowance used, and the number of other requests.
 - [How it's going](how-its-going.md): Settings, with the measures of the tutoring, and the switch and values for the estimate.
 - [On your phone](on-your-phone.md): the page that explains how to reach the app from a phone, and opening it to the network.
 - [Theme](theme.md): light, dark, or as the system is set.

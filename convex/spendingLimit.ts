@@ -36,7 +36,7 @@ export function capUsed({ limit, left, period }: Cap) {
   return `${dollars(limit - left)} of ${dollars(limit)} used ${period ? PERIODS[period] : "in total"}`;
 }
 
-function dollars(amount: number) {
+export function dollars(amount: number) {
   const cents = Math.round(amount * 100);
   const minimumFractionDigits = cents % 100 === 0 ? 0 : 2;
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits });

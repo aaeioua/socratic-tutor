@@ -4,12 +4,13 @@ import { streamText } from "ai";
 import type { ModelMessage as SdkMessage, UserContent } from "ai";
 import { isRecord, sure } from "./checks";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { FREE_MODELS, isFree } from "./freeModels";
 import { routesFor, stillIn } from "./freeTraining";
 import type { Route } from "./freeTraining";
-import type { Asker, ModelEvent, ModelMessage, ModelRequest, Problem } from "./model";
-import { COUNTED_AFTER_MS } from "./openRouterKey";
-import { datedName, NO_KEY, openRouterKey, openRouterUrl } from "./openRouter";
+import { countRequest } from "./model";
+import type { ModelEvent, ModelMessage, ModelRequest, Payer, Problem } from "./model";
+import { COUNTED_AFTER_MS, datedName, markOf, NO_KEY, openRouterKey, openRouterUrl } from "./openRouter";
 import { refusalIn } from "./openRouterProblems";
 import type { Refusal } from "./openRouterProblems";
 import { sleep } from "./sleep";
@@ -29,7 +30,7 @@ const WAITS_MS = [3000, 5000];
 const LONGEST_WAIT_MS = 10_000;
 
 /** Asks, and asks again if the model is busy and nothing has come yet. OpenRouter takes nothing for a request that it refuses. */
-export async function* openRouterEvents(asker: Asker, request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent, void> {
+export async function* openRouterEvents(asker: Payer, request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent, void> {
   const apiKey = openRouterKey();
   if (!apiKey) {
     yield { type: "problem", problem: NO_KEY };
@@ -44,7 +45,7 @@ export async function* openRouterEvents(asker: Asker, request: ModelRequest, sig
   }
 }
 
-async function* rounds(asker: Asker, request: ModelRequest, apiKey: string, signal: AbortSignal): AsyncGenerator<ModelEvent, void> {
+async function* rounds(asker: Payer, request: ModelRequest, apiKey: string, signal: AbortSignal): AsyncGenerator<ModelEvent, void> {
   let waited = 0;
   for (const atLeast of [...WAITS_MS, Infinity]) {
     // Only a free model is ever let train, and only if the Learner allowed it. They may change that between two rounds.
@@ -69,7 +70,7 @@ async function* rounds(asker: Asker, request: ModelRequest, apiKey: string, sign
 }
 
 /** Asks along each route until there is an answer. Returns why there is none, if there is none: what may pass soon, if that is one of the reasons. */
-async function* oneRound(asker: Asker, request: ModelRequest, routes: Route[], apiKey: string, signal: AbortSignal): AsyncGenerator<ModelEvent, Refusal | undefined> {
+async function* oneRound(asker: Payer, request: ModelRequest, routes: Route[], apiKey: string, signal: AbortSignal): AsyncGenerator<ModelEvent, Refusal | undefined> {
   let why: Refusal | undefined;
   for (const { models, mayTrain } of routes) {
     const route = { models: isFree(request) ? await stillIn(asker, { models, mayTrain }) : models, mayTrain };
@@ -77,7 +78,7 @@ async function* oneRound(asker: Asker, request: ModelRequest, routes: Route[], a
       why ??= { problem: { message: "You didn't let this free model train on what you send, so the app doesn't ask it.", ofKey: true, onlyModel: true } };
       continue;
     }
-    const refusal = yield* oneTry(request, route, apiKey, signal);
+    const refusal = yield* oneTry(asker, request, route, apiKey, signal);
     if (!refusal) return undefined;
     if (!isFree(request)) return refusal;
     if (refusal.isOfTraining && !route.mayTrain) {
@@ -101,13 +102,21 @@ function inFreeWords({ problem, isOfTraining, againAfter }: Refusal, { model }: 
   return { ...problem, message: againAfter === undefined ? "None of the free models could answer on OpenRouter. Try again later, or choose another one under Models." : "The free models are busy or unavailable on OpenRouter." };
 }
 
-/** Asks once. Returns why there is no answer, if there is none. */
-async function* oneTry(request: ModelRequest, route: Route, apiKey: string, signal: AbortSignal): AsyncGenerator<ModelEvent, Refusal | undefined> {
+/** Asks once, and keeps what that is charged. Returns why there is no answer, if there is none. */
+async function* oneTry(asker: Payer, request: ModelRequest, route: Route, apiKey: string, signal: AbortSignal): AsyncGenerator<ModelEvent, Refusal | undefined> {
   const { job, effort, system, messages } = request;
   const { models, mayTrain } = route;
   const model = sure(models[0]);
   const isThread = job === "tutoring";
-  const openRouter = createOpenRouter({ apiKey, baseURL: openRouterUrl() });
+  let cost: Id<"costs"> | undefined;
+  const fetchCounted: typeof fetch = async (to, init) => {
+    const response = await fetch(to, init);
+    // It takes nothing for a request that it refuses. The ID comes before the first word, so that one that is stopped has it too.
+    const paid = isFree(request) ? undefined : { keyMark: markOf(apiKey), generation: response.headers.get("X-Generation-Id") ?? undefined };
+    if (response.ok) cost = await countRequest(asker, request, paid);
+    return response;
+  };
+  const openRouter = createOpenRouter({ apiKey, baseURL: openRouterUrl(), fetch: fetchCounted });
   const { fullStream } = streamText({
     model: openRouter(model, { provider: { data_collection: mayTrain ? "allow" : "deny" }, ...(models.length > 1 && { models }) }),
     instructions: { role: "system", content: system, ...(isThread && { providerOptions: KEPT }) },
@@ -116,7 +125,7 @@ async function* oneTry(request: ModelRequest, route: Route, apiKey: string, sign
     // Each try costs the Learner something, so the app itself decides on another.
     maxRetries: 0,
     abortSignal: signal,
-    // For the model's name, which should be there before the text.
+    // For the model's name, which should be there before the text, and for the charge.
     includeRawChunks: true,
     // It would write the whole request to the log.
     onError: () => undefined,
@@ -124,23 +133,37 @@ async function* oneTry(request: ModelRequest, route: Route, apiKey: string, sign
 
   let answering: string | undefined;
   let hasText = false;
-  for await (const part of fullStream) {
-    if (part.type === "raw" && answering === undefined) {
-      const named = isRecord(part.rawValue) ? part.rawValue.model : undefined;
-      if (typeof named !== "string") continue;
-      answering = await datedName(named);
-      yield { type: "start", model: answering };
-    } else if (part.type === "text-delta") {
-      hasText ||= part.text !== "";
-      yield { type: "text", text: part.text };
-    } else if (part.type === "error") {
-      const refusal = refusalIn(part.error, apiKey);
-      // What there is of the answer was paid for, and the Learner has seen it.
-      return hasText ? { ...refusal, againAfter: undefined, hasBegun: true } : refusal;
-    } else if (part.type === "finish") {
-      // The stream ended, but the model hadn't.
-      if (part.rawFinishReason === undefined) throw new Error("OpenRouter's answer broke off.");
-      yield endingFor(part.finishReason, answering ?? model);
+  let charge: number | undefined;
+  try {
+    for await (const part of fullStream) {
+      if (part.type === "raw") {
+        const { model: named, usage } = isRecord(part.rawValue) ? part.rawValue : {};
+        if (isRecord(usage) && typeof usage.cost === "number") charge = usage.cost;
+        if (answering !== undefined || typeof named !== "string") continue;
+        answering = await datedName(named);
+        yield { type: "start", model: answering };
+      } else if (part.type === "text-delta") {
+        hasText ||= part.text !== "";
+        yield { type: "text", text: part.text };
+      } else if (part.type === "error") {
+        const refusal = refusalIn(part.error, apiKey);
+        // What there is of the answer was paid for, and the Learner has seen it.
+        return hasText ? { ...refusal, againAfter: undefined, hasBegun: true } : refusal;
+      } else if (part.type === "finish") {
+        // The stream ended, but the model hadn't.
+        if (part.rawFinishReason === undefined) throw new Error("OpenRouter's answer broke off.");
+        yield endingFor(part.finishReason, answering ?? model);
+      }
+    }
+  } finally {
+    // Also of one that was stopped or broke off, which ends before its charge comes.
+    if (cost && !isFree(request)) {
+      if (charge !== undefined) await asker.ctx.runMutation(internal.spending.settle, { cost, charge });
+      else if (signal.aborted) {
+        // What it was for may be deleted, and this action called off with it. Then no appointment that it makes is kept.
+        await sleep(COUNTED_AFTER_MS);
+        await asker.ctx.runAction(internal.spending.look, { cost });
+      } else await asker.ctx.runMutation(internal.spending.lookSoon, { cost });
     }
   }
   return undefined;

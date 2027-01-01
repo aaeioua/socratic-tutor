@@ -13,7 +13,7 @@ import { keptForTutoring } from "./openRouter";
 import { internalMutation, internalQuery } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { clearSomeText } from "./clearText";
-import schema, { which } from "./schema";
+import schema, { spentOn, which } from "./schema";
 import { sleep } from "./sleep";
 
 /**
@@ -384,13 +384,18 @@ export const modelOf = internalQuery({
 /** Whose job this is, and whether it is work in the background, which leaves the last of what there is to tutoring. */
 export const askerOf = internalQuery({
   args: attempt,
-  returns: v.object({ owner: v.string(), isBackground: v.boolean(), othersOnFree: v.number() }),
+  returns: v.object({ owner: v.string(), spentOn, isBackground: v.boolean(), othersOnFree: v.number() }),
   handler: async (ctx, args) => {
     const job = await requireRunning(ctx, args);
     const others = (await runningJobs(ctx)).filter(({ _id, asks }) => _id !== job._id && asks && isFree(asks));
-    return { owner: job.owner, isBackground: canBeHeldUp(job), othersOnFree: others.length };
+    return { owner: job.owner, spentOn: spentOnBy(job), isBackground: canBeHeldUp(job), othersOnFree: others.length };
   },
 });
+
+/** What is kept with the cost of a job's requests. */
+function spentOnBy({ project, task }: Doc<"jobs">): Infer<typeof spentOn> {
+  return { project, chapter: "chapter" in task ? task.chapter : undefined, pages: task.kind === "read_page" ? 1 : undefined };
+}
 
 /** Asks a model for a job that takes one request. */
 export async function askForJob(ctx: ActionCtx, attempt: Attempt, job: ModelJob, request: WholeRequest): Promise<WholeReply | NoReply> {
@@ -407,12 +412,12 @@ export async function askWith(
   request: WholeRequest,
 ): Promise<WholeReply | NoReply> {
   const asker: FunctionReturnType<typeof internal.jobs.askerOf> = await ctx.runQuery(internal.jobs.askerOf, attempt);
-  const { owner, isBackground, othersOnFree } = asker;
+  const { owner, spentOn, isBackground, othersOnFree } = asker;
   const kept = which.provider === "openrouter" && isBackground ? await keptForTutoring(ctx, owner, { ...which, job }, othersOnFree) : undefined;
   if (kept) return { problem: kept, broken: false };
 
   const stop = new AbortController();
-  const answer = askForWhole({ ctx, owner }, job, which, request, stop.signal);
+  const answer = askForWhole({ ctx, owner, spentOn }, job, which, request, stop.signal);
   for (;;) {
     const end = await Promise.race([answer, sleep(LOOK_EVERY_MS)]);
     if (end) return end;

@@ -9,14 +9,17 @@ import { internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { sure } from "./checks";
 import { goOnWithPages, startOthers, stopJobs } from "./jobs";
 import { isHalfUsed } from "./limits";
+import { keepName } from "./spending";
 
 // Each takes a few calls to the database, and a function has a second for its own work.
 const MOST_AT_ONCE = 500;
 
-/** Deletes a Project, and ends all work for it at once. */
+/** Deletes a Project, and ends all work for it at once. What was spent on it stays, under its last name. */
 export async function deleteProject(ctx: MutationCtx, project: Id<"projects">) {
+  await keepName(ctx, sure(await ctx.db.get(project)));
   await ctx.db.delete(project);
   await stopJobs(ctx, { project });
   await clear(ctx, project);

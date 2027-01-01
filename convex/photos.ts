@@ -41,7 +41,7 @@ export const read = action({
     const request = { system: SYSTEM, text: promptFor(photos.length), images: photos.map(asImage) };
     const which: Which | null = await ctx.runQuery(internal.modelSettings.forPhotos, { owner, project });
     if (!which) return { problem: NO_READER };
-    const answer = await askForWhole({ ctx, owner }, "photos", which, request, new AbortController().signal);
+    const answer = await askForWhole({ ctx, owner, spentOn: { project } }, "photos", which, request, new AbortController().signal);
     if ("problem" in answer) return { problem: answer.problem };
     const texts = textsIn(answer.reply, photos.length);
     if (!texts) return { problem: { message: "The model didn't read the photos as it was asked to." } };

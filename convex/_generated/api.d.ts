@@ -117,6 +117,7 @@ import type * as sleep from "../sleep.js";
 import type * as sourceRemoval from "../sourceRemoval.js";
 import type * as sourceText from "../sourceText.js";
 import type * as sources from "../sources.js";
+import type * as spending from "../spending.js";
 import type * as spendingLimit from "../spendingLimit.js";
 import type * as splitStep from "../splitStep.js";
 import type * as tableCheck from "../tableCheck.js";
@@ -253,6 +254,7 @@ declare const fullApi: ApiFromModules<{
   sourceRemoval: typeof sourceRemoval;
   sourceText: typeof sourceText;
   sources: typeof sources;
+  spending: typeof spending;
   spendingLimit: typeof spendingLimit;
   splitStep: typeof splitStep;
   tableCheck: typeof tableCheck;

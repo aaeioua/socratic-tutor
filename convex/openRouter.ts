@@ -8,11 +8,13 @@ import type { ModelRequest, OfferedModel, Problem, Which } from "./model";
 import { refusalIn } from "./openRouterProblems";
 import type { Refusal } from "./openRouterProblems";
 import { cap, effortLevel } from "./schema";
-import type { freeDay, keyFound } from "./schema";
+import type { freeDay, keyFound, keyUse } from "./schema";
 import { candidatesFor, hasFreeRoom, isFree, isFreeOne, nextDay, whyFreeKept } from "./freeModels";
 import { isNearCap, whyKept } from "./spendingLimit";
 
 const LONGEST_LOOK_MS = 15_000;
+// OpenRouter needs a while to count what a reply cost.
+export const COUNTED_AFTER_MS = 5000;
 // The reply waits for it, so it isn't waited for long.
 const LONGEST_NAME_MS = 5000;
 // While more than enough is left, work in the background goes by what was seen this long ago.
@@ -27,9 +29,10 @@ export const openRouterUrl = () => process.env.OPENROUTER_URL ?? "https://openro
 export const openRouterKey = () => process.env.OPENROUTER_API_KEY;
 
 type Found = Infer<typeof keyFound>;
+type Checked = { found: Found; use?: Infer<typeof keyUse> };
 
-/** Asks OpenRouter about a key. Returns what its spending limit is, or refuses it with the reason. */
-export async function checkKey(key: string): Promise<Found> {
+/** Asks OpenRouter about a key. Returns what its spending limit is and how much it was used, or refuses it with the reason. */
+export async function checkKey(key: string): Promise<Checked> {
   // So it can't break out of the header that it goes in, or the file that sets it.
   if (!/^sk-or-[\w-]{10,200}$/.test(key)) throw refused("This isn't an OpenRouter key. One begins with “sk-or-”.");
   const response = await look("/key", { headers: { Authorization: `Bearer ${key}` } });
@@ -41,14 +44,35 @@ export async function checkKey(key: string): Promise<Found> {
   const { limit, limit_remaining: left, limit_reset: period, budgets, is_management_key: managesKeys } = data;
   if (managesKeys === true) throw refused("This key only manages other keys. Make one for asking models.");
   const free = freeIn(data.free_model_daily_requests);
-  if (typeof limit !== "number") return { hasCap: false, free };
+  const use = typeof data.usage_monthly === "number" ? { keyMark: markOf(key), thisMonth: data.usage_monthly } : undefined;
+  if (typeof limit !== "number") return { found: { hasCap: false, free }, use };
   // OpenRouter has other limits too, such as that of a whole workspace.
   const ofKey = Array.isArray(budgets) ? budgets.filter(isRecord).find(({ scope }) => scope === "key_limit") : undefined;
-  return {
-    hasCap: true,
-    free,
-    cap: typeof left === "number" ? { limit, left, period: PERIODS.find((one) => one === period), resetsAt: timeIn(ofKey?.resets_at) } : undefined,
-  };
+  const cap = typeof left === "number" ? { limit, left, period: PERIODS.find((one) => one === period), resetsAt: timeIn(ofKey?.resets_at) } : undefined;
+  return { found: { hasCap: true, free, cap }, use };
+}
+
+/**
+ * What tells one of the Learner's few keys from another, where the key itself mustn't be kept. These 32 bits are far too
+ * few to find a key from.
+ */
+export function markOf(key: string) {
+  let mark = 0x81_1c_9d_c5;
+  for (let i = 0; i < key.length; i++) mark = Math.imul(mark ^ key.charCodeAt(i), 0x01_00_01_93);
+  return (mark >>> 0).toString(16);
+}
+
+/** What an answer was charged, in dollars, if OpenRouter can say. `generation` is its ID there. */
+export async function chargeOf(generation: string): Promise<number | undefined> {
+  const key = openRouterKey();
+  if (!key) return undefined;
+  try {
+    const response = await look(`/generation?id=${encodeURIComponent(generation)}`, { headers: { Authorization: `Bearer ${key}` } });
+    const { usage } = response.ok ? dataIn(await response.json()) : {};
+    return typeof usage === "number" ? usage : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function freeIn(said: unknown): Infer<typeof freeDay> | undefined {
@@ -62,8 +86,8 @@ const PERIODS = cap.fields.period.members.map(({ value }) => value);
 export async function lookAtKey(ctx: ActionCtx, owner: string): Promise<Found | undefined> {
   const key = openRouterKey();
   if (!key) return undefined;
-  const found = await checkKey(key);
-  await ctx.runMutation(internal.openRouterKey.noteLook, { owner, ...found });
+  const { found, use } = await checkKey(key);
+  await ctx.runMutation(internal.openRouterKey.noteLook, { owner, found, use });
   return found;
 }
 

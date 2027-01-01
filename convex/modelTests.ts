@@ -17,7 +17,7 @@ import { cancelRun, isAlive } from "./jobs";
 import { KNOWN_ANSWERS } from "./knownAnswers";
 import type { KnownAnswer } from "./knownAnswers";
 import { wholeReplyTo } from "./model";
-import type { Asker, Problem, Which } from "./model";
+import type { Payer, Problem, Which } from "./model";
 import { modelFor, requirePlace } from "./modelSettings";
 import type { Place } from "./modelSettings";
 import { readyOnOllama } from "./ollama";
@@ -234,7 +234,7 @@ export const askAbout = internalAction({
     if (!asks) return null;
     const known = sure(KNOWN_ANSWERS[step.n]);
     const stop = new AbortController();
-    const answer = judgementOf({ ctx, owner: asks.owner }, asks.which, known, stop.signal).catch(failed);
+    const answer = judgementOf({ ctx, owner: asks.owner, spentOn: {} }, asks.which, known, stop.signal).catch(failed);
     for (;;) {
       const got = await Promise.race([answer, sleep(LOOK_EVERY_MS)]);
       if (got) {
@@ -243,6 +243,8 @@ export const askAbout = internalAction({
       }
       if (!(await ctx.runQuery(internal.modelTests.underWay, step))) {
         stop.abort();
+        // Until what it was charged has been seen to.
+        await answer;
         return null;
       }
     }
@@ -252,7 +254,7 @@ export const askAbout = internalAction({
 /** What came for an answer, and whether the next one is worth asking about. */
 type Got = { judged?: Judged; problem?: Problem };
 
-async function judgementOf(asker: Asker, which: Which, known: KnownAnswer, signal: AbortSignal): Promise<Got> {
+async function judgementOf(asker: Payer, which: Which, known: KnownAnswer, signal: AbortSignal): Promise<Got> {
   // It brings the sample's pages, which nothing else here needs.
   const { requestFor } = await import("./testRequest");
   const began = Date.now();

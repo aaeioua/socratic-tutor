@@ -23,7 +23,16 @@ export type State = {
   gone?: Set<string>;
   // Those that only run where what they are sent may be used for training.
   trains?: Pick<Set<string>, "has">;
+  // What it charges for each answer of a paid model, in dollars.
+  charge?: number;
+  // What the key was used for this month, by whomever.
+  usedThisMonth?: number;
+  // It can't say yet what an answer was charged.
+  isBehind?: boolean;
 };
+
+/** What each answer was charged, by its ID. */
+const charges = new Map<string, number>();
 
 const WITHOUT_CREDIT: State = { credit: { bought: 0, used: 0 }, free: { left: 9, limit: 50 }, trains: { has: (model: string) => model !== "z-ai/glm-5.3:free" } };
 
@@ -80,13 +89,17 @@ export async function openRouter(path: string, init: RequestInit | undefined, an
     return found ? Response.json({ data: found }) : refusal(404, { message: "Model not found" });
   }
   if (!isKnown) return refusal(401, { message: "User not found." });
-  const { cap = CAP, credit = { bought: 20, used: 5 }, free = { left: 50, limit: 50 }, busy, gone, trains } = key === KEY_WITHOUT_CREDIT ? WITHOUT_CREDIT : state;
+  const { cap = CAP, credit = { bought: 20, used: 5 }, free = { left: 50, limit: 50 }, busy, gone, trains, charge = 0.01, usedThisMonth = 3.4, isBehind } = key === KEY_WITHOUT_CREDIT ? WITHOUT_CREDIT : state;
   if (path === "/credits") return Response.json({ data: { total_credits: credit.bought, total_usage: credit.used } });
   if (path === "/key") {
     const { limit, left, period, resetsAt } = key === KEY_WITHOUT_CAP || key === KEY_WITHOUT_CREDIT ? { limit: null, left: null, period: null, resetsAt: null } : cap;
     const budget = { scope: "key_limit", limit_usd: limit, remaining_usd: left, reset_interval: period, resets_at: resetsAt };
     const budgets = limit === null ? [] : [budget];
-    return Response.json({ data: { label: "sk-or-v1-pla...", limit, limit_remaining: left, limit_reset: period, budgets, is_management_key: key === KEY_FOR_KEYS, is_free_tier: credit.bought === 0, free_model_daily_requests: { used: free.limit - free.left, limit: free.limit, remaining: free.left } } });
+    return Response.json({ data: { label: "sk-or-v1-pla...", limit, limit_remaining: left, limit_reset: period, budgets, is_management_key: key === KEY_FOR_KEYS, is_free_tier: credit.bought === 0, usage_monthly: usedThisMonth, free_model_daily_requests: { used: free.limit - free.left, limit: free.limit, remaining: free.left } } });
+  }
+  if (path.startsWith("/generation?id=")) {
+    const charged = isBehind ? undefined : charges.get(path.slice("/generation?id=".length));
+    return charged === undefined ? refusal(404, { message: "Generation not found" }) : Response.json({ data: { total_cost: charged, usage: charged } });
   }
   if (path !== "/chat/completions") return refusal(404, { message: "Not Found" });
   const request = JSON.parse(init?.body as string) as OpenRouterRequest;
@@ -104,7 +117,7 @@ export async function openRouter(path: string, init: RequestInit | undefined, an
   if (!model) return refusal(429, { message: "Provider returned error", metadata: { limit_source: "upstream_provider_shared_pool" } });
   const answer = onlyAsksForBan(request) ? ["Hello."] : answerTo(request);
   if (Array.isArray(answer) && isFree(model) && state.free) state.free.left -= 1;
-  return Array.isArray(answer) ? stream(model, answer, init?.signal) : refusal(answer.status, answer.error, answer.retryAfter);
+  return Array.isArray(answer) ? stream(model, answer, isFree(model) ? 0 : charge, init?.signal) : refusal(answer.status, answer.error, answer.retryAfter);
 }
 
 /** Nothing else that the app sends goes without instructions. */
@@ -115,7 +128,9 @@ function refusal(status: number, error: { message: string; metadata?: object }, 
   return Response.json({ error: { ...error, code: status } }, { status, headers });
 }
 
-function stream(model: string, parts: Part[], signal?: AbortSignal | null) {
+function stream(model: string, parts: Part[], charge: number, signal?: AbortSignal | null) {
+  const id = `gen-${crypto.randomUUID()}`;
+  charges.set(id, charge);
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -130,7 +145,7 @@ function stream(model: string, parts: Part[], signal?: AbortSignal | null) {
       const chunk = (content: string, finish_reason: string | null = null, more: object = {}) =>
         send(
           `data: ${JSON.stringify({
-            id: "gen-1",
+            id,
             object: "chat.completion.chunk",
             created: 1,
             // Without the date, as the real one does.
@@ -140,6 +155,14 @@ function stream(model: string, parts: Part[], signal?: AbortSignal | null) {
             choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason }],
           })}`,
         );
+      // The reason comes again with what the answer was charged.
+      const end = (reason: string) => {
+        chunk("", reason);
+        const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2, cost: charge };
+        chunk("", reason, { usage });
+        send("data: [DONE]");
+        controller.close();
+      };
       send(": OPENROUTER PROCESSING");
       chunk("");
       for (const part of parts) {
@@ -151,16 +174,12 @@ function stream(model: string, parts: Part[], signal?: AbortSignal | null) {
           chunk("", "error", { error: part.error });
           return controller.close();
         } else {
-          chunk("", part.finish);
-          send("data: [DONE]");
-          return controller.close();
+          return end(part.finish);
         }
       }
       if (aborted) return;
-      chunk("", "stop");
-      send("data: [DONE]");
-      controller.close();
+      end("stop");
     },
   });
-  return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+  return new Response(body, { headers: { "Content-Type": "text/event-stream", "X-Generation-Id": id } });
 }
