@@ -428,7 +428,7 @@ export default defineSchema({
     // There is a key for OpenRouter, and whether it had a spending limit when the app last looked. The key itself is only
     // in Convex's environment. So if this is here without it, a Backup was loaded that can't have had it.
     openRouterKey: v.optional(keyKept),
-    // Where the Learner's Ollama is, and how much context its models get if that isn't the app's own number.
+    // Where the Learner's Ollama is if they entered that, and how much context its models get if that isn't the app's own number.
     ollama: v.optional(v.object({ address: v.optional(v.string()), context: v.optional(v.number()) })),
     // What is known of the free models that were to be asked. One that isn't here is found out about first.
     freeTraining: v.optional(v.array(v.object({ model: v.string(), training }))),

@@ -11,7 +11,7 @@ import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { FREE_MODELS, FREE_TUTOR_READS_IMAGES, isFree } from "./freeModels";
 import { DEFAULT_CONTEXT, offeredModels } from "./model";
 import type { ModelRequest, OfferedModel, Which } from "./model";
-import { listedOnOllama, NO_ADDRESS } from "./ollama";
+import { listedOnOllama, NO_OLLAMA } from "./ollama";
 import { hasCredit, listedOnOpenRouter, NO_KEY, openRouterKey } from "./openRouter";
 import { requireOwner, requireProject } from "./owner";
 import { chosenModel, chosenModels, effortLevel, offeredModel, price, provider, settingJob, which } from "./schema";
@@ -159,7 +159,7 @@ function requireKey() {
 
 async function requireAddress(ctx: ActionCtx, owner: string): Promise<string> {
   const address: string | null = await ctx.runQuery(internal.ollamaAddress.current, { owner });
-  if (!address) throw new ConvexError({ code: "NO_ADDRESS", ...NO_ADDRESS });
+  if (!address) throw new ConvexError({ code: "NO_ADDRESS", ...NO_OLLAMA });
   return address;
 }
 

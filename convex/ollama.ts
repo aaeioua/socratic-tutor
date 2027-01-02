@@ -1,6 +1,7 @@
 /** What the app asks Ollama besides its models' answers, which are in ollamaModel.ts. */
 import { ConvexError } from "convex/values";
 import { fieldsOf, isRecord, sure } from "./checks";
+import type { Doc } from "./_generated/dataModel";
 import type { OfferedModel, Problem } from "./model";
 
 // It answers these at once, also while a model is at work.
@@ -10,7 +11,18 @@ const OLDEST = [0, 12, 6];
 /** As many characters of the fingerprint as Ollama itself shows. */
 const SHOWN_DIGEST = 12;
 
-export const NO_ADDRESS: Problem = { message: "The app doesn't know where Ollama is. Enter its address in Settings, under Models.", ofKey: true };
+// Either the Learner removed the address, or Compose doesn't start one beside the app any more.
+export const NO_OLLAMA: Problem = {
+  message: "The app has no Ollama any more. In Settings, under Models, you can see how to run one beside the app, or enter the address of another.",
+  ofKey: true,
+};
+
+/** Where the Ollama is that Compose runs beside the app, if it does. server/start.ts sets it on every start. */
+const besideTheApp = () => process.env.OLLAMA_BESIDE || undefined;
+export const isBesideTheApp = () => besideTheApp() !== undefined;
+
+/** Where to ask: at the address that the Learner entered, or else beside the app. */
+export const ollamaAddressFor = (settings: Pick<Doc<"settings">, "ollama"> | null) => settings?.ollama?.address ?? besideTheApp();
 
 /** Takes an address as the Learner types it, such as `host.docker.internal:11434`, and returns its host and port. Null if it is none. */
 export function addressIn(typed: string) {
@@ -31,6 +43,9 @@ export const ollamaUrl = (address: string) => (address.startsWith("https://") ? 
 
 /** Why Ollama can't be asked, and what to do about it. */
 export function notReached(address: string): Problem {
+  if (address === besideTheApp()) {
+    return { message: "The app can't reach the Ollama that runs beside it. It may still be starting, so try again in a moment. If that doesn't help, start the app again with Compose.", ofKey: true };
+  }
   if (/^(https:\/\/)?(localhost|127\.|0\.0\.0\.0|\[::1?\])/.test(address)) {
     return { message: "The app runs in a container, where localhost is the app itself. For an Ollama on this computer, enter host.docker.internal:11434 in Settings, under Models.", ofKey: true };
   }

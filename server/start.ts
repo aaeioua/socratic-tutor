@@ -26,6 +26,9 @@ const MODEL = { url: "http://app:3002", port: 3002 };
 const KEY = { url: "http://app:3003", port: 3003 };
 // For both of them.
 const SECRET = randomBytes(32).toString("hex");
+// Where Convex reaches the Ollama in compose.yaml, which Compose only starts if the Learner has it on.
+const isOllamaOn = (process.env.COMPOSE_PROFILES ?? "").split(",").some((name) => name.trim() === "ollama");
+const OLLAMA_BESIDE = isOllamaOn ? "ollama:11434" : "";
 
 let isAppRunning = false;
 
@@ -67,6 +70,8 @@ const install = () =>
     KEY_URL: KEY.url,
     MODEL_SECRET: SECRET,
     LANGUAGES_FOLDER: "/languages",
+    // Also if it is off, or the address from before would stay.
+    OLLAMA_BESIDE,
   });
 
 if (isOpenToNetwork && !lock) show({ kind: "no_password" });

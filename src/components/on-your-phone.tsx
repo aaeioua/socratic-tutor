@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Block, Code } from "@/components/code";
 
 /** How to use the app from another device. `engine` is what the Learner runs Compose with, and `port` the one that the app has on this computer. */
 export function OnYourPhone({ engine, port }: { engine: string; port: string }) {
@@ -113,15 +114,4 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 const Steps = ({ children }: { children: ReactNode }) => (
   <ol className="mt-2 list-decimal space-y-4 pl-5">{children}</ol>
-);
-
-const Code = ({ children }: { children: ReactNode }) => (
-  <code className="rounded bg-muted px-1 py-0.5 font-mono text-sm wrap-anywhere">{children}</code>
-);
-
-/** Something to copy whole. A long line breaks, so that nothing scrolls sideways. */
-const Block = ({ children }: { children: string }) => (
-  <pre className="my-2 rounded-md border bg-muted p-3 font-mono text-sm wrap-anywhere whitespace-pre-wrap select-all">
-    {children}
-  </pre>
 );

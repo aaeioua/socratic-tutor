@@ -5,7 +5,7 @@ import { isFree, isNearlyOut } from "./freeModels";
 import { trainingProblem } from "./freeTraining";
 import { currentAccess } from "./model";
 import { askedFor } from "./modelSettings";
-import { NO_ADDRESS } from "./ollama";
+import { NO_OLLAMA, ollamaAddressFor } from "./ollama";
 import { keyProblem } from "./openRouterKey";
 import { requireOwner } from "./owner";
 import { access, cap, freeDay, problem } from "./schema";
@@ -30,8 +30,8 @@ export const tutoring = query({
     const { tutoring, usesClaude } = await askedFor(ctx, { owner, project });
     if (tutoring.provider === undefined) return { isOnClaude: true, usesClaude };
     if (tutoring.provider === "ollama") {
-      const isKnown = (await settingsOf(ctx.db, owner))?.ollama?.address !== undefined;
-      return { isOnClaude: false, usesClaude, problem: isKnown ? undefined : NO_ADDRESS };
+      const isKnown = ollamaAddressFor(await settingsOf(ctx.db, owner)) !== undefined;
+      return { isOnClaude: false, usesClaude, problem: isKnown ? undefined : NO_OLLAMA };
     }
     const now = Date.now();
     const { cap, free } = (await settingsOf(ctx.db, owner))?.openRouterKey ?? {};

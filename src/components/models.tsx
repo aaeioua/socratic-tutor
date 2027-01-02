@@ -58,8 +58,8 @@ const JOBS: { job: Job; title: string; about: (inUse: InUse) => string }[] = [
 
 const NO_MODELS = "There are no models to choose from yet.";
 
-/** The model and effort of each job, for every Project. Each is saved when it is changed. */
-export function Models() {
+/** The model and effort of each job, for every Project. Each is saved when it is changed. `engine` is what the Learner runs Compose with. */
+export function Models({ engine }: { engine: string }) {
   const inUse = useQuery(api.modelSettings.get);
   const { openRouterKey, ollama, offered, problem, hasNoneOnOllama } = useOffered();
   const isUsed = (provider: Offered[number]["provider"]) => Object.values(inUse ?? {}).some((one) => one?.provider === provider);
@@ -67,7 +67,7 @@ export function Models() {
   return (
     <>
       {offered?.length === 0 ? (
-        <p className="text-muted-foreground">{NO_MODELS} Enter an OpenRouter key or the address of your own Ollama to get some.</p>
+        <p className="text-muted-foreground">{NO_MODELS} Enter an OpenRouter key or set up Ollama below to get some.</p>
       ) : (
         <>
           <p className="text-muted-foreground">
@@ -80,7 +80,7 @@ export function Models() {
       <ExtraUsageAnswer />
       <FreeTraining />
       {openRouterKey && inUse && <OpenRouterKey {...openRouterKey} isUsed={isUsed("openrouter")} />}
-      {ollama && inUse && <Ollama {...ollama} isUsed={isUsed("ollama")} hasNone={hasNoneOnOllama} />}
+      {ollama && inUse && <Ollama {...ollama} engine={engine} isUsed={isUsed("ollama")} hasNone={hasNoneOnOllama} />}
     </>
   );
 }
@@ -97,7 +97,7 @@ export function ProjectModels({ project }: { project: Id<"projects"> }) {
         Models
       </h2>
       {offered?.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">{NO_MODELS} Enter an OpenRouter key or the address of your own Ollama in Settings, under Models.</p>
+        <p className="mt-2 text-sm text-muted-foreground">{NO_MODELS} Enter an OpenRouter key or set up Ollama in Settings, under Models.</p>
       ) : (
         <>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -124,7 +124,7 @@ function useOffered() {
   const ollama = useQuery(api.ollamaAddress.get);
   const claude = useList(useAction(api.modelSettings.offered), true);
   const openRouter = useList(useAction(api.modelSettings.offeredOnOpenRouter), hasKey);
-  const onOllama = useList(useAction(api.modelSettings.offeredOnOllama), ollama?.address !== undefined, ollama?.address);
+  const onOllama = useList(useAction(api.modelSettings.offeredOnOllama), ollama !== undefined && (ollama.address !== undefined || ollama.isBeside), ollama?.address);
 
   const offered = [...(claude.list ?? []), ...(openRouter.list ?? []), ...(onOllama.list ?? [])];
   // Claude's don't wait for the others. But that there are none is only said once it is sure.
@@ -139,10 +139,19 @@ function useList(look: () => Promise<Offered>, isWanted: boolean, address?: stri
 
   useEffect(() => {
     if (!isWanted) return;
+    let isOver = false;
+    const keep = (now: typeof found) => {
+      if (!isOver) setFound(now);
+    };
     nothingToLose(look()).then(
-      (list) => setFound({ list }),
-      (error: unknown) => setFound({ problem: messageOf(error, "The app couldn't get the list of models. Reload the page to try again.") }),
+      (list) => keep({ list }),
+      (error: unknown) => keep({ problem: messageOf(error, "The app couldn't get the list of models. Reload the page to try again.") }),
     );
+    // What comes from the address before can come last.
+    return () => {
+      isOver = true;
+      setFound(undefined);
+    };
   }, [look, isWanted, address]);
 
   return { ...(isWanted && found), isLooking: isWanted && !found };

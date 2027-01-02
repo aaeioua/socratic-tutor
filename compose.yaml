@@ -13,6 +13,8 @@ services:
       # The address and port above, which the app can't see from inside.
       LISTEN: ${LISTEN:-127.0.0.1}
       OUTER_PORT: ${PORT:-3000}
+      # Compose goes by it itself. Here it says whether Ollama runs beside the app.
+      COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
     # Only for server/enter.sh, which gives them all up before the app starts.
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETPCAP, SETUID]
@@ -62,9 +64,23 @@ services:
       - languages:/languages
       - keys:/keys
 
+  # Only with COMPOSE_PROFILES=ollama in .env. It has no password, so no port of it is open.
+  ollama:
+    image: docker.io/ollama/ollama:0.40.25
+    profiles: [ollama]
+    restart: always
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # It writes nothing but its models and what it unpacks for a moment.
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ollama:/root/.ollama
+
 volumes:
   claude:
   data:
   keys:
   languages:
+  ollama:
   state:

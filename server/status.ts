@@ -105,7 +105,7 @@ ${buttonFor(status.copy)}`
     : `<p>${status.newer ? "The backups in the <code>backups</code> folder need a newer version of the app." : "There is no backup in the <code>backups</code> folder. If you have one somewhere else, copy all of it there. Unpack one that you downloaded, and copy what is in it."}</p>
 ${TRY_AGAIN}`
 }
-<p>To start with an empty app instead, run this in the app's folder. It deletes all of the app's data and the Claude sign-in:</p>
+<p>To start with an empty app instead, run this in the app's folder. It deletes all of the app's data, the Claude sign-in and the models of an Ollama beside the app:</p>
 <pre>${ENGINE} compose down -v</pre>
 <p>Then move the <code>backups</code> folder somewhere else, and run:</p>
 <pre>${ENGINE} compose up -d</pre>`,

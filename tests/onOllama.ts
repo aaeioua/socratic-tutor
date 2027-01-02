@@ -6,30 +6,35 @@ import type { ModelRequest } from "../convex/model";
 import { learnerApp as learnerWithBook } from "./chapterBook";
 import type { Reply } from "./chapterBook";
 import { fakeFetch, judged, tester } from "./fakeModel";
-import { freshState, ollama } from "./fakeOllama";
-import type { Answer, OllamaRequest } from "./fakeOllama";
+import { freshState, ollama, SEER } from "./fakeOllama";
+import type { Answer, OllamaRequest, State } from "./fakeOllama";
 import { learnerInThread } from "./learnerInThread";
 
 export const ADDRESS = "host.docker.internal:11434";
+/** Where the one is that Compose starts beside the app. */
+export const BESIDE = "ollama:11434";
 
 /** Puts both in place of the network. Anything else that the app calls fails the test. */
 export function standIns(answerTo: (request: OllamaRequest) => Answer) {
   const claude = fakeFetch(() => []);
   const state = freshState();
+  // Has one model, so that a test can tell the two apart.
+  const beside: State = { ...freshState(), models: [SEER] };
   const requests: OllamaRequest[] = [];
   const { tested, willJudge, answerIfTested } = tester<OllamaRequest, Answer>(({ messages }) => messages.map(({ content }) => ({ text: content })));
   const signals: (AbortSignal | null | undefined)[] = [];
   const fetched: typeof fetch = async (to, init) => {
     const url = to instanceof Request ? to.url : String(to);
-    if (url.startsWith(`http://${ADDRESS}/`)) {
-      if (state.isDown) throw new TypeError("fetch failed");
-      return ollama(url.slice(`http://${ADDRESS}`.length), init, (request) => {
+    const [address, its] = url.startsWith(`http://${BESIDE}/`) ? [BESIDE, beside] : [ADDRESS, state];
+    if (url.startsWith(`http://${address}/`)) {
+      if (its.isDown) throw new TypeError("fetch failed");
+      return ollama(url.slice(`http://${address}`.length), init, (request) => {
         const ofTest = answerIfTested(request);
         if (ofTest) return ofTest;
         requests.push(request);
         signals.push(init?.signal);
         return answerTo(request);
-      }, state);
+      }, its);
     }
     if (url.includes("localhost") || url.includes("nobody")) throw new TypeError("fetch failed");
     if (url.startsWith("http://elsewhere")) return new Response("<h1>A router</h1>");
@@ -37,7 +42,7 @@ export function standIns(answerTo: (request: OllamaRequest) => Answer) {
     throw new Error(`The app called ${url}.`);
   };
   vi.stubGlobal("fetch", vi.fn(fetched));
-  return { state, requests, tested, willJudge, signals };
+  return { state, beside, requests, tested, willJudge, signals };
 }
 
 type App = { learner: Awaited<ReturnType<typeof learnerInThread>>["learner"] };

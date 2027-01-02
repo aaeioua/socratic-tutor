@@ -68,6 +68,8 @@ const commands = {
   signin: madeUpSignIn,
   password: (text = "") => restart({ password: text }),
   listen: (address = "") => restart({ listen: address }),
+  // As server/start.ts does when Compose runs one beside the app. It sets its own again on each start.
+  beside: (address = "") => convex("env", "set", "--force", `OLLAMA_BESIDE=${address}`),
   // Straight to the terminal, because Compose can fail and still exit 0.
   compose: (...args) => void compose(args, load(), { stdio: "inherit" }),
 };
@@ -283,8 +285,8 @@ function compose(args, state, options) {
   files.push(path.relative(ROOT, path.join(HERE, "compose.yaml")));
   const chosen = files.flatMap((file) => ["-f", file]);
   return engine(["compose", "-p", PROJECT, ...chosen, ...args], {
-    // PASSWORD and LISTEN also without one, or those in this folder's .env would count.
-    env: { ...process.env, PORT: String(state.port), PASSWORD: state.password ?? "", LISTEN: state.listen ?? "", VERIFY_IMAGE: IMAGE },
+    // These also without one, or those in this folder's .env would count.
+    env: { ...process.env, PORT: String(state.port), PASSWORD: state.password ?? "", LISTEN: state.listen ?? "", COMPOSE_PROFILES: "", VERIFY_IMAGE: IMAGE },
     ...options,
   });
 }

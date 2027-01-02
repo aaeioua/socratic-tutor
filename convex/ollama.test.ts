@@ -3,7 +3,7 @@ import { asks, judged } from "../tests/fakeModel";
 import { seconds } from "../tests/learnerInThread";
 import { SEER } from "../tests/fakeOllama";
 import type { Answer } from "../tests/fakeOllama";
-import { ADDRESS, onOllama } from "../tests/onOllama";
+import { ADDRESS, BESIDE, onOllama } from "../tests/onOllama";
 import { api } from "./_generated/api";
 
 beforeEach(() => {
@@ -14,15 +14,16 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 test("the Learner enters Ollama's address, and is tutored by a model that is installed there", async () => {
   const app = await onOllama({ tutor: null });
-  expect(await app.learner.query(api.ollamaAddress.get)).toEqual({ context: 32_768 });
+  expect(await app.learner.query(api.ollamaAddress.get)).toEqual({ isBeside: false, context: 32_768 });
 
   await app.save(ADDRESS);
 
-  expect(await app.learner.query(api.ollamaAddress.get)).toEqual({ address: ADDRESS, context: 32_768 });
+  expect(await app.learner.query(api.ollamaAddress.get)).toEqual({ address: ADDRESS, isBeside: false, context: 32_768 });
   // Only what can answer, and only what runs on the computer itself.
   expect((await app.offered()).map(({ model, levels, readsImages }) => [model, levels, readsImages])).toEqual([
     ["seer:4b", ["none", "high"], true],
@@ -172,13 +173,13 @@ test.each([
   expect(whyOf(await app.hears("Hi", answer))).toEqual(["waiting", why]);
 });
 
-test("without an address, the app says on every page where to enter it", async () => {
+test("once the address is removed, the app says on every page what to do", async () => {
   const app = await onOllama();
   const notice = () => app.learner.query(api.access.tutoring, {});
   expect(await notice()).toMatchObject({ isOnClaude: false });
   expect((await notice()).problem).toBeUndefined();
   await app.learner.mutation(api.ollamaAddress.remove, {});
-  expect((await notice()).problem).toMatchObject({ message: "The app doesn't know where Ollama is. Enter its address in Settings, under Models." });
+  expect((await notice()).problem).toMatchObject({ message: expect.stringMatching(/no Ollama any more.*Settings.*address of another/) as string });
   expect(whyOf(await app.hears("Hi"))).toEqual(["waiting", (await notice()).problem!.message]);
 });
 
@@ -197,4 +198,56 @@ test("only a model that reads images is taken for pages and photos, and the Lear
   expect((await app.inUse()).reading).toBeNull();
   expect(await read()).toMatchObject({ problem: { message: "None of the models that you chose can read images, so photos can't be read." } });
   await expect(app.learner.mutation(api.pages.readAgain, { source: app.source, n: 138, stronger: false })).rejects.toMatchObject({ data: { code: "NO_READER" } });
+});
+
+/** What server/start.ts sets, which Compose tells whether Ollama runs beside the app. */
+const runBeside = (isOn: boolean) => vi.stubEnv("OLLAMA_BESIDE", isOn ? BESIDE : "");
+
+test("an Ollama beside the app is found without an address", async () => {
+  runBeside(true);
+  const app = await onOllama({ tutor: null });
+  expect(await app.learner.query(api.ollamaAddress.get)).toEqual({ isBeside: true, context: 32_768 });
+  expect((await app.offered()).map(({ model }) => model)).toEqual(["seer:4b"]);
+
+  await app.choose("tutoring", "seer:4b");
+  expect((await app.learner.query(api.access.tutoring, {})).problem).toBeUndefined();
+  expect(await app.hears("Hi", [judged("other"), "Hello."])).toMatchObject({ status: "complete", shown: "Hello." });
+});
+
+test("an address that the Learner entered goes before the Ollama beside the app, until it is removed", async () => {
+  runBeside(true);
+  const app = await onOllama({ tutor: null });
+  await app.save();
+  expect(await app.learner.query(api.ollamaAddress.get)).toMatchObject({ address: ADDRESS, isBeside: true });
+  expect((await app.offered()).map(({ model }) => model)).toContain("thinker:20b");
+
+  await app.learner.mutation(api.ollamaAddress.remove, {});
+  expect((await app.offered()).map(({ model }) => model)).toEqual(["seer:4b"]);
+});
+
+test("once Ollama doesn't run beside the app any more, the app says so on every page, and the message is kept until it is back", async () => {
+  runBeside(true);
+  const app = await onOllama({ tutor: null });
+  await app.choose("tutoring", "seer:4b");
+
+  runBeside(false);
+  const why = "The app has no Ollama any more. In Settings, under Models, you can see how to run one beside the app, or enter the address of another.";
+  expect((await app.learner.query(api.access.tutoring, {})).problem).toMatchObject({ message: why });
+  expect(whyOf(await app.hears("Hi"))).toEqual(["waiting", why]);
+
+  runBeside(true);
+  app.answers.push([judged("other"), "Hello."]);
+  await app.sendAgain();
+  expect((await app.read()).map(({ shown }) => shown)).toEqual(["Hi", "Hello."]);
+});
+
+test("an Ollama beside the app that doesn't answer isn't to be opened to the network", async () => {
+  runBeside(true);
+  const app = await onOllama({ tutor: null });
+  await app.choose("tutoring", "seer:4b");
+  app.beside.isDown = true;
+  const [status, why] = whyOf(await app.hears("Hi"));
+  expect(status).toBe("waiting");
+  expect(why).toMatch(/^The app can't reach the Ollama that runs beside it\./);
+  expect(why).not.toContain("OLLAMA_HOST");
 });

@@ -15,6 +15,7 @@ import { sendKept } from "./messages";
 import { currentAccess } from "./model";
 import { change, chosenIn, DEFAULTS, freeFor, inUseBy, modelsInUse, offeredBy, requireOffered, requirePlace, sameOnOpenRouter, switchedIn } from "./modelSettings";
 import type { Chosen, Place, SettingJob } from "./modelSettings";
+import { ollamaAddressFor } from "./ollama";
 import { checkKey, hasCredit, openRouterKey } from "./openRouter";
 import { requireOwner } from "./owner";
 import { chosenModel, provider, settingJob, usedAllowance } from "./schema";
@@ -123,7 +124,7 @@ export const known = internalQuery({
       now: now && nameOnly(now),
       inUse,
       usedUp: await usedUpNow(ctx, owner),
-      ollamaIsKnown: (await settingsOf(ctx.db, owner))?.ollama?.address !== undefined,
+      ollamaIsKnown: ollamaAddressFor(await settingsOf(ctx.db, owner)) !== undefined,
       refusesFree: freeOnes.filter((_, i) => refuses[i]),
     };
   },

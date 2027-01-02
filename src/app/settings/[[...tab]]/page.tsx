@@ -14,7 +14,7 @@ export default function SettingsPage() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SettingsTabs
           tabs={[
-            { value: "models", name: "Models", content: <Models /> },
+            { value: "models", name: "Models", content: <Models engine={ENGINE} /> },
             { value: "spending", name: "Spending", content: <Spending /> },
             { value: "backups", name: "Backups", content: <Backups /> },
             { value: "going", name: "How it's going", content: <HowItsGoing /> },

@@ -7,7 +7,7 @@ import { internal } from "./_generated/api";
 import { fieldsOf } from "./checks";
 import { tokensIn } from "./model";
 import type { Asker, ModelEvent, ModelMessage, ModelRequest, Problem } from "./model";
-import { NO_ADDRESS, ollamaUrl, readyOnOllama } from "./ollama";
+import { NO_OLLAMA, ollamaUrl, readyOnOllama } from "./ollama";
 
 // It would write what it thinks of a request to the log.
 globalThis.AI_SDK_LOG_WARNINGS = false;
@@ -19,7 +19,7 @@ export async function* ollamaEvents(asker: Asker, request: ModelRequest, signal:
   const { model, context, system, messages } = request;
   const address: string | null = await asker.ctx.runQuery(internal.ollamaAddress.current, { owner: asker.owner });
   if (!address) {
-    yield { type: "problem", problem: NO_ADDRESS };
+    yield { type: "problem", problem: NO_OLLAMA };
     return;
   }
   const ready = await readyOnOllama(address, model);

@@ -1,11 +1,11 @@
-/** Where the Learner's own Ollama is, and how much context its models get. */
+/** Where the Learner's Ollama is, and how much context its models get. */
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { resumeOn } from "./jobs";
 import { DEFAULT_CONTEXT } from "./model";
-import { addressIn, checkOllama } from "./ollama";
+import { addressIn, checkOllama, isBesideTheApp, ollamaAddressFor } from "./ollama";
 import { requireOwner } from "./owner";
 import { changeSettings, settingsOf } from "./settings";
 
@@ -15,10 +15,11 @@ const MOST_CONTEXT = 1_048_576;
 
 export const get = query({
   args: {},
-  returns: v.object({ address: v.optional(v.string()), context: v.number() }),
+  // The address is the one that the Learner entered. It goes before an Ollama that runs beside the app.
+  returns: v.object({ address: v.optional(v.string()), isBeside: v.boolean(), context: v.number() }),
   handler: async (ctx) => {
     const { address, context = DEFAULT_CONTEXT } = (await settingsOf(ctx.db, await requireOwner(ctx)))?.ollama ?? {};
-    return { address, context };
+    return { address, isBeside: isBesideTheApp(), context };
   },
 });
 
@@ -50,13 +51,15 @@ async function change(ctx: MutationCtx, owner: string, changed: { address?: stri
   await changeSettings(ctx, owner, { ollama: { ...(await settingsOf(ctx.db, owner))?.ollama, ...changed } });
 }
 
-/** Forgets the address. Jobs that a model there does wait from then on. */
+/** Forgets the address. Unless an Ollama runs beside the app, jobs that a model there does wait from then on. */
 export const remove = mutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
     const owner = await requireOwner(ctx);
     await change(ctx, owner, { address: undefined });
+    // That one may have what this one didn't.
+    if (isBesideTheApp()) await resumeOn(ctx, owner, "ollama");
     return null;
   },
 });
@@ -82,7 +85,7 @@ export const setContext = mutation({
 export const current = internalQuery({
   args: { owner: v.string() },
   returns: v.union(v.null(), v.string()),
-  handler: async (ctx, { owner }) => (await settingsOf(ctx.db, owner))?.ollama?.address ?? null,
+  handler: async (ctx, { owner }) => ollamaAddressFor(await settingsOf(ctx.db, owner)) ?? null,
 });
 
 /** Has the work go on that waited for Ollama to be there, because it is. */

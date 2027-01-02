@@ -5,7 +5,7 @@ import { finds as looksFor, judged } from "../tests/fakeModel";
 import { SMALL } from "../tests/fakeOllama";
 import type { OllamaRequest } from "../tests/fakeOllama";
 import { PAGES } from "../tests/learnerInThread";
-import { bookOnOllama, onOllama } from "../tests/onOllama";
+import { BESIDE, bookOnOllama, onOllama } from "../tests/onOllama";
 import { makePdf, numberedWords, prose } from "../tests/pdf";
 import { api } from "./_generated/api";
 
@@ -17,6 +17,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 const textOf = ({ messages }: OllamaRequest) => messages.map(({ content }) => content).join("\n");
@@ -184,4 +185,17 @@ test("a Chapter that waits for Ollama goes on once the tutor has answered", asyn
   });
   await app.learner.mutation(api.messages.send, { thread, text: "Hi" });
   expect(await app.reaches(thread, "found")).toMatchObject({ added: 2 });
+});
+
+test("a Chapter whose model is gone goes on with the Ollama beside the app once the Learner removes the address of their own", async () => {
+  const app = await bookOnOllama();
+  app.state.models = [];
+  const thread = await app.start(app.rings);
+  expect(await app.reaches(thread, "waiting")).toMatchObject({ problem: { message: expect.stringContaining("doesn't have seer:4b any more") as string } });
+
+  vi.stubEnv("OLLAMA_BESIDE", BESIDE);
+  app.answerWith(finds([definition, ideal]), partsFor(2));
+  await app.learner.mutation(api.ollamaAddress.remove, {});
+  expect(["queued", "finding"]).toContain((await app.progress(thread))!.state);
+  await app.reaches(thread, "found");
 });

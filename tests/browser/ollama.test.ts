@@ -1,8 +1,9 @@
 import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { judged, OLLAMA_ADDRESS } from "../fakeModel";
-import { call } from "../install/installs";
+import { call, setVariable } from "../install/installs";
 import { APP_URL, createProject, latestReply, openBrowser, sendMessage, SHARED, waitForText } from "./app";
+import { ENGINE } from "./compose";
 
 let browser: Browser;
 let page: Page;
@@ -16,6 +17,7 @@ afterAll(async () => {
   // The other tests go by Claude.
   call(SHARED, "modelSettings:chooseProvider", { provider: "claude" });
   call(SHARED, "ollamaAddress:remove", {});
+  setVariable(SHARED, "OLLAMA_BESIDE", "");
 });
 
 const press = (name: string) => page.locator(`::-p-aria([role='button'][name='${name}'])`).click();
@@ -31,7 +33,7 @@ test("the Learner enters Ollama's address, picks a model for tutoring and none f
   await createProject(page, "On Ollama");
   const thread = page.url();
   await page.goto(`${APP_URL}/settings`);
-  await waitForText(page, "This is where the app finds an Ollama on this computer.");
+  await waitForText(page, "This is where the app finds an Ollama that runs on this computer itself.");
   expect(await page.$$eval("main input[type=text]", (all) => all.map(({ value }) => value))).toContain("host.docker.internal:11434");
 
   await fill("Ollama's address", "nobody:11434");
@@ -59,4 +61,22 @@ test("the Learner enters Ollama's address, picks a model for tutoring and none f
   await page.goto(thread);
   await sendMessage(page, "Hi", [judged("other"), "Hello from ", 500, "Ollama."]);
   await expect.poll(() => latestReply(page)).toBe("Hello from Ollama.");
+});
+
+test("the Learner sees how to run Ollama beside the app, and then uses it without an address", async () => {
+  call(SHARED, "ollamaAddress:remove", {});
+  await page.goto(`${APP_URL}/settings`);
+  await waitForText(page, "Beside the app (recommended)");
+  const commands = () => page.$$eval("main pre", (all) => all.map((one) => one.innerText));
+  expect(await commands()).toEqual(["COMPOSE_PROFILES=ollama", `${ENGINE} compose up -d --force-recreate`]);
+
+  // As the start-up script does when Compose runs one.
+  setVariable(SHARED, "OLLAMA_BESIDE", OLLAMA_ADDRESS);
+  await waitForText(page, "Ollama runs beside the app.");
+  expect(await commands()).toEqual([`${ENGINE} compose exec ollama ollama pull MODEL`]);
+  await pick("tutoring", "ollama:seer:4b");
+  await expect.poll(chosen).toContain("seer:4b (Ollama)");
+
+  setVariable(SHARED, "OLLAMA_BESIDE", "");
+  await waitForText(page, "The app has no Ollama any more.");
 });

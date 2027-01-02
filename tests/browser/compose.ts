@@ -81,6 +81,7 @@ export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, 
       // Also without them, or those in this folder's .env would count.
       PASSWORD: app.password ?? "",
       LISTEN: app.listen ?? "",
+      COMPOSE_PROFILES: "",
       TEST_IMAGE: IMAGE,
       TEST_BACKUPS: app.backups,
       TEST_VERSION: app.version,

@@ -10,27 +10,57 @@ podman compose up -d
 
 Then open <http://localhost:3000>. 
 
-Sign in with Claude:
-
-```sh
-podman compose exec app claude-login
-```
-
-Or use [OpenRouter](https://openrouter.ai) by entering a key from it in Settings under Models.
-
-Or use [Ollama](https://ollama.com):
-
-```sh
-OLLAMA_HOST=0.0.0.0 ollama serve
-```
-
 Load a sample for a quick demonstration:
 
 ```sh
 podman compose exec app load-sample
 ```
 
-Other commands:
+### Models
+
+Choose where they come from:
+
+<details>
+<summary>Claude</summary>
+
+```sh
+podman compose exec app claude-login
+```
+
+</details>
+
+<details>
+<summary>OpenRouter</summary>
+
+Enter a key from [OpenRouter](https://openrouter.ai) in Settings under Models.
+
+</details>
+
+<details>
+<summary>Ollama</summary>
+
+Put this line in the file `.env` beside `compose.yaml`:
+
+```sh
+COMPOSE_PROFILES=ollama
+```
+
+Then start the app again and get a model from [Ollama's library](https://ollama.com/library) by its name:
+
+```sh
+podman compose up -d --force-recreate
+podman compose exec ollama ollama pull MODEL
+```
+
+Alternatively, you can run Ollama on the computer itself. In that case, enter its address in Settings under Models:
+
+```sh
+OLLAMA_HOST=0.0.0.0 ollama serve
+```
+
+</details>
+
+### Other commands
 
 ```sh
 # Stop

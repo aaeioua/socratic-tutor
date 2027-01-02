@@ -9,7 +9,7 @@ Convex holds all the data and runs the server code: database, file storage, text
 
 ## Consequences
 
-- A self-hosted install runs two containers. The browser talks only to the app, which passes the live connection on to Convex.
+- A self-hosted install runs two containers, and a third if the Learner has Compose run Ollama beside the app. The browser talks only to the app, which passes the live connection on to Convex.
 - The app must load its functions into Convex when it starts or is upgraded.
 - Convex installs packages that can't be bundled, such as LiteParse, from npm the first time, so a first start needs the internet.
 - An older Convex can't use data a newer one has opened, so going back to an older release starts Convex empty and restores a backup.
