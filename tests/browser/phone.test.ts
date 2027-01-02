@@ -175,6 +175,8 @@ test("Back closes a panel that covers the Thread only since the phone was turned
 test("deleting the Project from its confirmation opens the first page", async () => {
   await press("button", "Open the menu");
   await press("link", "Project settings");
+  // It comes in above the button, and would push it away while the press scrolls there.
+  await waitForText(page, "Reading pages");
   await press("button", "Delete project…");
   await press("button", "Delete project");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/");

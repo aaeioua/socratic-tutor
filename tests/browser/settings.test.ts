@@ -47,6 +47,8 @@ test("a Project is deleted while a reply is being written, also for another tab 
   await page.bringToFront();
 
   await press("link", "Project settings");
+  // It comes in above the button, and would push it away while the press scrolls there.
+  await waitForText(page, "Reading pages");
   await press("button", "Delete project…");
   await waitForText(page, "This deletes 1 thread, 1 source, 0 concepts and 0 results");
   await press("button", "Delete project");
