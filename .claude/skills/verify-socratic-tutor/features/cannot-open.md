@@ -6,6 +6,7 @@ If the app can't open the Learner's data, it shows a page that says what happene
 
 - `missing-data` shows when there was data and now there is none.
 - `older-version` shows when a newer version has converted the data.
+- `older-convex` shows when a version with an older Convex is put in place, which sets the data aside.
 - `restore` puts a Backup back, and the app opens by itself.
 - `update-failed` shows when a conversion breaks, and `not-backed-up` when the Backup before it does.
 - `restore-failed` shows when a Backup can't be put back.
@@ -26,5 +27,6 @@ If the app can't open the Learner's data, it shows a page that says what happene
 ## Gotchas
 
 - No step here reaches `not-backed-up` and `restore-failed`. `server/door.test.ts` and `server/opening.test.ts` test them.
+- `older-convex` needs an older Convex image. `npm run test:browser -- --project install older-convex` goes back to one and forward again.
 - `update-failed` needs a version whose conversion breaks. `npm run test:browser -- --project install` makes one, and drives all of these pages between real versions.
 - `$V open /` right after a restart may show `Starting` first, which gives way by itself.

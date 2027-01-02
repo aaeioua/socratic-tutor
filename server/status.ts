@@ -8,9 +8,12 @@ export type Problem =
   | { kind: "failed"; details: string }
   // The Backup before the update couldn't be made, so nothing was done.
   | { kind: "not_backed_up"; version: number; details: string }
-  | { kind: "update_failed"; version: number; copy: string | undefined; details: string }
+  // `forOlderConvex` has the one that going back offers, if there is one, and is there if the update changed Convex.
+  | { kind: "update_failed"; version: number; copy: string | undefined; forOlderConvex: { copy: string | undefined } | undefined; details: string }
   // `needs` is the version that the data needs.
   | { kind: "older"; version: number; needs: number; copy: string | undefined }
+  // The data is from a newer Convex than this version has, so it was set aside.
+  | { kind: "older_convex"; copy: string | undefined; newer: boolean }
   // `newer` if there is a newer Backup, which this version can't open.
   | { kind: "missing"; copy: string | undefined; newer: boolean }
   // `before` is the Backup of what was there, if that was made.
@@ -27,7 +30,7 @@ const TRY_AGAIN = `<p>To try again, run this in the app's folder:</p>
 /** The Backup that the page has a button for. */
 export function restorableCopy(status: Status) {
   if (status.kind === "restore_failed") return status.before;
-  return status.kind === "older" || status.kind === "missing" ? status.copy : undefined;
+  return status.kind === "older" || status.kind === "older_convex" || status.kind === "missing" ? status.copy : undefined;
 }
 
 /** What a page says below its heading, in HTML. The form, if there is one, takes the place of what needs a sign-in. */
@@ -78,7 +81,7 @@ ${detailsOf(status)}`,
 ${TRY_AGAIN}
 <p>To go back, put the version you had before in the app's folder and run:</p>
 <pre>${START}</pre>
-${status.copy ? `<p>It then offers to restore that backup, from ${timeIn(status.copy)}.</p>` : ""}
+${goingBackTo(status)}
 ${detailsOf(status)}`,
       };
     case "older":
@@ -89,6 +92,18 @@ ${detailsOf(status)}`,
 ${
   status.copy
     ? `<p>To stay with this version, restore the last backup that it can open, from ${timeIn(status.copy)}. Anything since then is lost to this version. A backup of what you have now is made first, for the newer one.</p>
+${buttonFor(status.copy)}`
+    : "<p>There is no backup in the <code>backups</code> folder that this version can open.</p>"
+}`,
+      };
+    case "older_convex":
+      return {
+        heading: "This version has an older Convex than your data",
+        content: `<p>Nothing is lost. Convex is the app's database, and an older one can't use what a newer one has opened. So your data was set aside. To keep everything, put the newer version back in the app's folder and run:</p>
+<pre>${START}</pre>
+${
+  status.copy
+    ? `<p>To stay with this version, restore the last backup that it can open, from ${timeIn(status.copy)}. Anything since then is lost to this version, and to the newer one if you go back to it later.${status.newer ? " There is a newer backup, which only the newer version can open." : ""}</p>
 ${buttonFor(status.copy)}`
     : "<p>There is no backup in the <code>backups</code> folder that this version can open.</p>"
 }`,
@@ -124,6 +139,18 @@ ${buttonFor(status.before)}`
 ${detailsOf(status)}`,
       };
   }
+}
+
+/** What the version from before a failed update offers. */
+function goingBackTo({ copy, forOlderConvex }: { copy: string | undefined; forOlderConvex: { copy: string | undefined } | undefined }) {
+  if (forOlderConvex) {
+    return `<p>That version has an older Convex, the app's database, which can't open a backup made with this one. ${
+      forOlderConvex.copy
+        ? `It then offers to restore the last one that it can open, from ${timeIn(forOlderConvex.copy)}. Anything since then is lost to it.`
+        : "There is no older one in the <code>backups</code> folder, so that version would have nothing to open."
+    }</p>`;
+  }
+  return copy ? `<p>It then offers to restore that backup, from ${timeIn(copy)}.</p>` : "";
 }
 
 /** The page shown while the app can't be. To a device that isn't signed in, it shows the form in place of the details and the button. */

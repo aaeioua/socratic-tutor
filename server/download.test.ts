@@ -35,7 +35,7 @@ afterEach(() => {
 
 async function open(password = "") {
   const lock = lockWith(password, path.join(folder, "sign-in.json"));
-  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder, version: 3, restore: () => undefined }, lock);
+  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder, has: { version: 3, convex: 2 }, restore: () => undefined }, lock);
   door.openTo({ host: "127.0.0.1", port: 1 });
   if (!door.server.listening) await once(door.server, "listening");
 }

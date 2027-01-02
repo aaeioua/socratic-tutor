@@ -34,6 +34,12 @@ export function call(app: App, name: string, args: object) {
 export const setVariable = (app: App, name: string, value?: string) =>
   script(app, `import { setVariable } from "./server/convex.ts"; await setVariable(${JSON.stringify(name)}, ${JSON.stringify(value)});`);
 
+/** Until it answers, if only with a status page. Before that, Docker accepts a connection and drops it. */
+export async function start(app: App) {
+  composeOn(app, ["up", "-d", "--force-recreate"]);
+  await vi.waitFor(() => fetch(app.url), { timeout: 30_000, interval: 200 });
+}
+
 export const answers = (app: App) =>
   vi.waitFor(async () => expect((await fetch(app.url)).ok).toBe(true), { timeout: 180_000, interval: 500 });
 

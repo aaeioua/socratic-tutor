@@ -1,0 +1,11 @@
+# Added last for a version of the app that came with another Convex.
+x-convex-number: &convex-number ${TEST_CONVEX_NUMBER}
+
+services:
+  app:
+    environment:
+      CONVEX_NUMBER: *convex-number
+  convex:
+    image: ${TEST_CONVEX}
+    environment:
+      CONVEX_NUMBER: *convex-number

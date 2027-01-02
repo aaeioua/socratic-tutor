@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import http from "node:http";
 import type { Duplex } from "node:stream";
 import { timeOf } from "./backup.ts";
+import type { Versions } from "./backup.ts";
 import { sendBackup, sendJson, sendList } from "./download.ts";
 import type { BackupList } from "./download.ts";
 import type { Lock } from "./lock.ts";
@@ -44,8 +45,8 @@ const LONGEST_TIMER = 2 ** 31 - 1;
 type Backups = {
   /** Where they are. */
   folder: string;
-  /** The version of the data that this app opens. */
-  version: number;
+  /** What this app can open. */
+  has: Versions;
   /** Replaces everything with one of them. `from` is the place of one that was sent, which is then to be removed. */
   restore: (copy: string, from?: string) => void;
 };
@@ -57,13 +58,13 @@ type Backups = {
  * own page any. With a lock, all of the app needs a sign-in, also at localhost: a proxy on this
  * computer looks the same.
  */
-export function openDoor(port: number, convex: Address, { folder, version, restore }: Backups, lock?: Lock) {
+export function openDoor(port: number, convex: Address, { folder, has, restore }: Backups, lock?: Lock) {
   let status: Status = { kind: "starting" };
   let app: Address | undefined;
   // Tells a page that slept through a restore that what it shows was replaced. Empty if there was none since the start.
   let lastRestore = "";
   let notRestored: BackupList["notRestored"] = null;
-  const uploads = keepUploads(folder, version);
+  const uploads = keepUploads(folder, has);
   // What goes through to the app and to Convex now.
   const passing = new Set<Duplex | http.ServerResponse>();
   const letThrough = (one: Duplex | http.ServerResponse) => {
@@ -130,7 +131,7 @@ export function openDoor(port: number, convex: Address, { folder, version, resto
     }
 
     async function restoreKept(copy: string) {
-      await checkBackup(folder, copy, version);
+      await checkBackup(folder, copy, has);
       // The Learner has called it off, or is gone.
       if (res.destroyed) return;
       // Unless another page was quicker. Then this one loads again all the same.

@@ -3,8 +3,8 @@
 // step can be done again, so whatever stops this, the next start goes on from there.
 import fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { copiesIn, makeBackup, neededBy } from "./backup.ts";
-import type { Install } from "./backup.ts";
+import { canOpen, copiesIn, makeBackup, neededBy } from "./backup.ts";
+import type { Install, Versions } from "./backup.ts";
 import { moveIn } from "./restore.ts";
 import type { Problem } from "./status.ts";
 
@@ -13,6 +13,10 @@ const TRIES = 3;
 export type Openable = Install & {
   /** Waits until Convex answers. */
   whenUp(): Promise<void>;
+  /** The name of the data that was set aside because it is from a newer Convex, until a Backup has taken its place. Known once Convex answers. */
+  setAside(): string | null;
+  /** Says that one has. Until then, the newer Convex gets that data back. */
+  replaceSetAside(): void;
   /** Loads this version's functions and tables. */
   load(options: { tableCheck: boolean }): Promise<void>;
   /** Calls off everything that is still to run in Convex. */
@@ -36,22 +40,28 @@ export type Place = {
    * isn't, the names of the one restored and the one from before.
    */
   hadData: string;
-  /** The version of the data that this app opens. */
-  version: number;
+  /** A file with the number of the Convex that the app last opened with. */
+  openedWith: string;
+  /** What this app can open. */
+  has: Versions;
   wait?: (time: number) => Promise<unknown>;
 };
 
 /** Gets the data ready, or returns why it can't be opened. */
 export async function openData(install: Openable, place: Place): Promise<Problem | null> {
-  const { folder, hadData, version } = place;
+  const { folder, has } = place;
+  const { version } = has;
+  await install.whenUp();
+  const hadData = noteFor(install, place);
   const broken = brokenOff(hadData);
   // Unless somebody took that Backup away, as the page says, or put an older version in place.
-  if (broken && (await copiesIn(folder)).includes(broken.copy) && (await neededBy(folder, broken.copy)) <= version) {
+  if (broken && (await copiesIn(folder)).includes(broken.copy) && canOpen(has, await neededBy(folder, broken.copy))) {
     return finish(install, place, broken);
   }
   const found = await withRetries(place, install, () => install.look());
   if (!found) {
     const { copy, newer, any } = await copyFor(place);
+    if (install.setAside()) return { kind: "older_convex", copy, newer };
     if (any || fs.existsSync(hadData)) return { kind: "missing", copy, newer };
   } else if (found.needs > version) {
     return { kind: "older", version, needs: found.needs, copy: (await copyFor(place)).copy };
@@ -60,7 +70,7 @@ export async function openData(install: Openable, place: Place): Promise<Problem
   // An update that didn't finish, even if only the last step is missing.
   const unfinished = updateFrom(hadData);
   const isOlder = found !== null && (found.data < version || unfinished !== undefined);
-  let copy = unfinished ?? (isOlder ? (await copyFor({ folder, version: found.data })).copy : undefined);
+  let copy = unfinished ?? (isOlder ? (await copyFor({ folder, has: { ...has, version: found.data } })).copy : undefined);
   // Once an update has begun, the Backup from before it is the one to keep.
   if (isOlder && !unfinished && found.needs === found.data) {
     try {
@@ -74,22 +84,30 @@ export async function openData(install: Openable, place: Place): Promise<Problem
     await withRetries(place, install, () => getReady(install, place, isOlder));
     return null;
   } catch (error) {
-    if (!isOlder) throw error;
+    // One from before there was a number counts as the lowest.
+    const convexBefore = Number(noted(place.openedWith) || 1);
+    const isConvexNewer = found !== null && convexBefore < has.convex;
+    if (!isOlder && !isConvexNewer) throw error;
     // Somebody may have deleted it since.
     const isThere = copy !== undefined && (await copiesIn(folder)).includes(copy);
-    return { kind: "update_failed", version, copy: isThere ? copy : undefined, details: messageOf(error) };
+    // That Backup is already from the newer Convex, so going back needs an earlier one.
+    const older = isConvexNewer ? { copy: (await copyFor({ folder, has: { version: found.data, convex: convexBefore } })).copy } : undefined;
+    return { kind: "update_failed", version, copy: isThere ? copy : undefined, forOlderConvex: older, details: messageOf(error) };
   }
 }
 
 /** Replaces everything with a Backup and gets that ready, or returns why it couldn't. For an app that isn't open. */
 export async function restoreData(install: Openable, place: Place, copy: string): Promise<Problem | null> {
-  const { folder, hadData, version } = place;
+  const { folder, has } = place;
+  const hadData = noteFor(install, place);
   // What is there now came out of a Backup, or is in one already.
   const broken = brokenOff(hadData);
   if (broken) return finish(install, place, { copy, before: broken.before });
   try {
     const needs = await neededBy(folder, copy);
-    if (needs > version) throw new Error(`This backup needs version ${needs}, and this is version ${version}.`);
+    if (!canOpen(has, needs)) {
+      throw new Error(`This backup needs version ${needs.version} and Convex ${needs.convex}, and this is version ${has.version} with Convex ${has.convex}.`);
+    }
     // Before Convex has any tables, or a restore that is cut short would look like a new install.
     fs.writeFileSync(hadData, copy);
     await withRetries(place, install, async () => {
@@ -138,7 +156,7 @@ type Restore = { copy: string; before: string | undefined };
  */
 async function finish(install: Openable, place: Place, { copy, before }: Restore): Promise<Problem | null> {
   try {
-    fs.writeFileSync(place.hadData, [RESTORING, copy, ...(before ? [before] : [])].join(" "));
+    fs.writeFileSync(noteFor(install, place), [RESTORING, copy, ...(before ? [before] : [])].join(" "));
     await withRetries(place, install, async () => {
       await install.load({ tableCheck: false });
       await install.halt();
@@ -154,7 +172,7 @@ async function finish(install: Openable, place: Place, { copy, before }: Restore
   return null;
 }
 
-async function getReady(install: Openable, { hadData }: Place, isOlder: boolean) {
+async function getReady(install: Openable, place: Place, isOlder: boolean) {
   if (isOlder) {
     await install.load({ tableCheck: false });
     // What was still to run knows only one of the two versions.
@@ -165,7 +183,21 @@ async function getReady(install: Openable, { hadData }: Place, isOlder: boolean)
   await install.load({ tableCheck: true });
   await install.convert();
   await install.carryOn();
-  fs.writeFileSync(hadData, "");
+  const note = noteFor(install, place);
+  fs.writeFileSync(place.openedWith, `${place.has.convex}`);
+  fs.writeFileSync(place.hadData, "");
+  if (install.setAside() === null) return;
+  install.replaceSetAside();
+  fs.rmSync(note, { force: true });
+}
+
+/**
+ * The file for `hadData`. While data is set aside, what is in its place has a file of its own: the newer Convex may get
+ * its data back, and then goes on with what was noted for that.
+ */
+function noteFor(install: Openable, { hadData }: Place) {
+  const aside = install.setAside();
+  return aside === null ? hadData : `${hadData}-${aside}`;
 }
 
 const RESTORING = "restoring";
@@ -185,10 +217,10 @@ function updateFrom(hadData: string) {
 const noted = (hadData: string) => (fs.existsSync(hadData) ? fs.readFileSync(hadData, "utf8") : "");
 
 /** The newest copy that this version can open, whether there is a newer one that it can't, and whether there is any. */
-async function copyFor({ folder, version }: Pick<Place, "folder" | "version">) {
+async function copyFor({ folder, has }: Pick<Place, "folder" | "has">) {
   const all = await copiesIn(folder);
   for (const [i, copy] of all.entries()) {
-    if ((await neededBy(folder, copy)) <= version) return { copy, newer: i > 0, any: true };
+    if (canOpen(has, await neededBy(folder, copy))) return { copy, newer: i > 0, any: true };
   }
   return { copy: undefined, newer: all.length > 0, any: all.length > 0 };
 }

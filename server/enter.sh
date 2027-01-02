@@ -14,7 +14,9 @@ if [ "$uid" = 0 ] && [ "$outside" = 0 ]; then
   chown "$uid:$gid" /backups
 fi
 
-chown -R "$uid:$gid" /state /claude
+# What the app tells Convex's start-up lines in compose.yaml. The rest of /keys stays root's.
+mkdir -p /keys/from-app
+chown -R "$uid:$gid" /state /claude /keys/from-app
 
 # Convex reads scans with it. It stays root's, as which Convex runs and adds other languages.
 if ! cmp -s languages/eng.traineddata /languages/eng.traineddata; then

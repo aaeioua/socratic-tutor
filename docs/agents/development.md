@@ -24,6 +24,8 @@ This starts an empty Convex in a container and removes it afterwards. For Docker
 
 A change to the tables that existing records don't fit needs a conversion: add one at the end of `convex/conversions.ts`, and never change or remove an earlier one. Try it on a copy of real data.
 
+A change to the version of Convex in `compose.yaml` raises `x-convex-number` there by one, in the same release. That also holds for a change to an earlier version of Convex. An older Convex can't use data that a newer one has opened, so the number tells it to set such data aside, and tells the app which Backups it can open. Raise it once per release, never lower it, and don't raise it for anything else. Then set the image in `tests/install/older-convex.test.ts` to the version that you replaced, and run that test.
+
 Update the install on this computer to the code in this folder:
 
 ```
@@ -38,7 +40,7 @@ Test the whole app in Firefox and Chrome, with a scripted model in place of Clau
 npm run test:browser
 ```
 
-This builds the app, starts a second copy of it with its own data, and removes that copy afterwards. It also makes a Backup, restores its download into an empty third copy and then a Backup from the folder there, and takes a fourth through an update, a broken one, going back and missing data. A fifth stays empty for the first run. Each copy gets a free port, so separate checkouts can run the tests at the same time, but one checkout only once at a time. All of it takes about ten minutes. GitHub runs it after each push, in several parts at the same time, so here the files that cover your change are enough: `npm run test:browser -- --project firefox --project chrome tests/browser/thread.test.ts`. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for Backups and updates alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
+This builds the app, starts a second copy of it with its own data, and removes that copy afterwards. It also makes a Backup, restores its download into an empty third copy and then a Backup from the folder there, and takes a fourth through an update, a broken one, going back and missing data. A fifth stays empty for the first run, and a sixth goes back to an older Convex and forward again. Each copy gets a free port, so separate checkouts can run the tests at the same time, but one checkout only once at a time. All of it takes about ten minutes. GitHub runs it after each push, in several parts at the same time, so here the files that cover your change are enough: `npm run test:browser -- --project firefox --project chrome tests/browser/thread.test.ts`. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for Backups and updates alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
 
 Check how the tutor teaches, with the real model:
 

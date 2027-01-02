@@ -26,6 +26,7 @@ function fakeInstall() {
   const files = new Map<string, string>();
   const downloaded: string[] = [];
   const install: Install = {
+    convex: 1,
     look: async () => ({ data: 1, needs: 1 }),
     exportTables: async (to) => fs.writeFileSync(to, "all the tables"),
     listFiles: async () => [...files].map(([id, text]) => ({ ...stored(id, text), url: `http://convex/${id}` })),
@@ -150,6 +151,35 @@ test("the last copy from before an update stays beside the others, until the nex
   await days(120, 3);
   expect(copies()).toContain(beforeThird);
   expect(copies()).not.toContain(beforeSecond);
+});
+
+test("the last copy from an older Convex stays too, beside the one from just before the update", async () => {
+  const { install } = fakeInstall();
+  const day = async (needs: number, convex: number) => {
+    Object.assign(install, { convex, look: async () => ({ data: needs, needs }) });
+    await makeBackup(folder, install);
+    vi.setSystemTime(Date.now() + DAY);
+    return copies().at(-1)!;
+  };
+  const older = await day(1, 1);
+  // Convex updates itself before the app does.
+  const justBefore = await day(1, 2);
+  for (let i = 0; i < 60; i++) await day(2, 2);
+
+  expect(copies().slice(0, 2)).toEqual([older, justBefore]);
+});
+
+test("under a newer Convex, a Backup is made at once", async () => {
+  const { install } = fakeInstall();
+  await makeBackup(folder, install);
+  vi.setSystemTime(Date.now() + 60_000);
+
+  await startBackingUp(folder, install)();
+  expect(copies()).toHaveLength(1);
+
+  const stop = startBackingUp(folder, { ...install, convex: 2 });
+  await vi.waitFor(() => expect(copies()).toHaveLength(2));
+  await stop();
 });
 
 test("what a newer version had stays after going back, also through the next update", async () => {

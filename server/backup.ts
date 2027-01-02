@@ -3,6 +3,7 @@
 //   2026-12-26T07-15-00Z/data.zip    Convex's own copy of the tables
 //   2026-12-26T07-15-00Z/files.json  the files that were stored then
 //   2026-12-26T07-15-00Z/needs.json  the oldest version of the app that can open it
+//   2026-12-26T07-15-00Z/convex.json the number in compose.yaml of the Convex it was made with
 //   2026-12-26T07-15-00Z/replaced    there only if it was made because another was restored
 //   files/<SHA-256>                  each of those files, once for all copies
 //
@@ -24,8 +25,8 @@ export const PARTIAL = ".partial";
 export const COPY = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ$/;
 export const STORED = /^[\da-f]{64}$/;
 
-/** What a copy's own folder has. One from before there were conversions has no needs.json. */
-export const PARTS = ["data.zip", "files.json", "needs.json"];
+/** What a copy's own folder has. One from before there were conversions has no needs.json, and one from before Convex had a number no convex.json. */
+export const PARTS = ["data.zip", "files.json", "needs.json", "convex.json"];
 
 // Two restores on one day would otherwise leave only what the first one brought, and not what the Learner had.
 const REPLACED = "replaced";
@@ -51,8 +52,16 @@ export type ListedFile = StoredFile & { url: string };
  */
 export type Found = { data: number; needs: number };
 
+/** What a Backup needs, or what an app has: a version of the data, and the number of a Convex. An older Convex may not read what a newer one made. */
+export type Versions = { version: number; convex: number };
+
+/** Whether an app that has this can open a Backup that needs that. */
+export const canOpen = (has: Versions, needs: Versions) => needs.version <= has.version && needs.convex <= has.convex;
+
 /** What a Backup is made from. */
 export type Install = {
+  /** The number of its Convex in compose.yaml. */
+  convex: number;
   /** Null if there is nothing. */
   look(): Promise<Found | null>;
   exportTables(to: string): Promise<void>;
@@ -63,7 +72,7 @@ export type Install = {
 };
 
 /**
- * Makes a Backup now if the last one is more than a day old, and then every day for as
+ * Makes a Backup now if the last one is more than a day old or from another Convex, and then every day for as
  * long as the app runs, or until `stopping`. It looks at the clock every few minutes,
  * because a timer stands still while the computer sleeps.
  */
@@ -76,7 +85,7 @@ export async function keepBackingUp(
   const now = Date.now();
   // Not one from the future, made while the clock was wrong. A folder that can't be read
   // fails below, where the Learner is told.
-  const last = (await copiesIn(folder).catch(() => [])).map(timeOf).find((time) => time <= now);
+  const last = await lastBefore(now).catch(() => undefined);
   let next = last === undefined ? now : last + DAY;
   let failedAt: number | null = null;
   // Also on start, because what failed before may have been made up for.
@@ -90,6 +99,13 @@ export async function keepBackingUp(
     }
     isTold ||= await tell(failedAt);
     await wait(isTold ? 5 * MINUTE : MINUTE);
+  }
+
+  async function lastBefore(now: number) {
+    for (const copy of await copiesIn(folder)) {
+      if (timeOf(copy) <= now && (await neededBy(folder, copy)).convex === install.convex) return timeOf(copy);
+    }
+    return undefined;
   }
 
   /** Tries twice, because Convex may just be restarting. */
@@ -158,6 +174,7 @@ export async function makeBackup(folder: string, install: Install, restoring?: s
     await fs.writeFile(path.join(partial, "files.json"), JSON.stringify([...files.values()]), { flush: true });
     const { needs } = (await install.look()) ?? { needs: 1 };
     await fs.writeFile(path.join(partial, "needs.json"), JSON.stringify(needs), { flush: true });
+    await fs.writeFile(path.join(partial, "convex.json"), JSON.stringify(install.convex), { flush: true });
     if (restoring !== undefined) await fs.writeFile(path.join(partial, REPLACED), "");
     await fs.rename(partial, copy);
   } catch (error) {
@@ -256,28 +273,33 @@ export async function copiesIn(folder: string) {
   return whole;
 }
 
-/** The version of the app that a copy needs. Those from before there were conversions don't say. */
-export async function neededBy(folder: string, copy: string) {
-  const file = path.join(folder, copy, "needs.json");
-  try {
-    return Number(JSON.parse(await fs.readFile(file, "utf8")));
-  } catch (error) {
-    if (hasCode(error, "ENOENT")) return 1;
-    throw error;
-  }
+/** What a copy needs. Those from before there was a number for it don't say. */
+export async function neededBy(folder: string, copy: string): Promise<Versions> {
+  const numberIn = async (file: string) => {
+    try {
+      return Number(JSON.parse(await fs.readFile(path.join(folder, copy, file), "utf8")));
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) return 1;
+      throw error;
+    }
+  };
+  return { version: await numberIn("needs.json"), convex: await numberIn("convex.json") };
 }
 
 /**
  * The last copy that an older version can open, however old it is, because going back needs
- * it, and the last that needs a newer version, which was made when the Learner went back.
+ * it, and the last that needs a newer version, which was made when the Learner went back. The
+ * same for Convex: the copy from before an update is already from the newer one.
  */
 async function forOtherVersions(folder: string, [newest, ...others]: string[]) {
   if (newest === undefined) return [];
-  const version = await neededBy(folder, newest);
-  const needs = await Promise.all(others.map(async (copy) => ({ copy, version: await neededBy(folder, copy) })));
-  const older = needs.find((one) => one.version < version);
-  const newer = needs.find((one) => one.version > version);
-  return [older, newer].flatMap((one) => (one ? [one.copy] : []));
+  const newestNeeds = await neededBy(folder, newest);
+  const needs = await Promise.all(others.map(async (copy) => ({ copy, ...(await neededBy(folder, copy)) })));
+  return (["version", "convex"] as const).flatMap((part) => {
+    const older = needs.find((one) => one[part] < newestNeeds[part]);
+    const newer = needs.find((one) => one[part] > newestNeeds[part]);
+    return [older, newer].flatMap((one) => (one ? [one.copy] : []));
+  });
 }
 
 /** Those of the last weeks that hold what was there before another was restored. */

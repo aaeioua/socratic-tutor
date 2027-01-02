@@ -9,7 +9,7 @@ import { openBrowser, waitForText } from "../browser/app";
 import { composeOn, newApp, remove } from "../browser/compose";
 import type { App } from "../browser/compose";
 import { asks, judged } from "../fakeModel";
-import { answers, call, copiesOf, everythingIn, replies, run, send, threadsOf } from "./installs";
+import { answers, call, copiesOf, everythingIn, replies, run, send, start, threadsOf } from "./installs";
 
 const APP = await newApp("update");
 const RESTORE = "::-p-aria([role='button'][name='Restore that backup'])";
@@ -33,12 +33,6 @@ function later(name: string, ...added: string[]): App {
   change("schema.ts", "messages: ownedTable({", "messages: ownedTable({ words: v.number(),");
   change("conversions.ts", "/** The version of the data", `CONVERSIONS.push(${added.map((one) => `{ ${one} }`).join(", ")});\n\n/** The version of the data`);
   return { ...APP, version: folder };
-}
-
-/** Until it answers, if only with a status page. Before that, Docker accepts a connection and drops it. */
-async function start(app: App) {
-  composeOn(app, ["up", "-d", "--force-recreate"]);
-  await vi.waitFor(() => fetch(app.url), { timeout: 30_000, interval: 200 });
 }
 
 let browser: Browser;

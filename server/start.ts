@@ -11,7 +11,7 @@ import { startBackingUp } from "./backup.ts";
 import { openModelAddress } from "./claude.ts";
 import { CONVEX, setVariable } from "./convex.ts";
 import { openDoor } from "./door.ts";
-import { answers, openable, until } from "./install.ts";
+import { answers, openable, thisInstall, until } from "./install.ts";
 import { openKeyAddress } from "./keyAddress.ts";
 import { lockWith } from "./lock.ts";
 import { messageOf, openData, replaceData, restoreData } from "./opening.ts";
@@ -42,7 +42,8 @@ delete process.env.PASSWORD;
 // Compose opens the port, so only it knows where. What isn't surely this computer counts as the network.
 const isOpenToNetwork = !/^(127\.[\d.]+|\[?::1\]?)?$/.test(process.env.LISTEN ?? "");
 
-const place = { folder: "/backups", hadData: "/state/had-data", version: DATA_VERSION };
+const has = { version: DATA_VERSION, convex: thisInstall.convex };
+const place = { folder: "/backups", hadData: "/state/had-data", openedWith: "/state/convex-number", has };
 // Only while the app is open.
 let stopBackingUp: (() => Promise<void>) | undefined;
 const restore = (copy: string, from?: string) =>
@@ -58,7 +59,7 @@ const restore = (copy: string, from?: string) =>
       if (from) await fs.rm(from, { recursive: true, force: true });
     }
   });
-const door = openDoor(3000, CONVEX, { folder: place.folder, version: place.version, restore }, lock);
+const door = openDoor(3000, CONVEX, { folder: place.folder, has: place.has, restore }, lock);
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
 
 const authKey = () => loadAuthKey("/state/auth-key.json");

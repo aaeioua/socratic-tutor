@@ -34,7 +34,7 @@ afterEach(() => {
 
 async function open({ password = "", behind = NOWHERE } = {}) {
   const lock = lockWith(password, path.join(folder, "sign-in.json"));
-  door = openDoor(0, behind, { folder, version: 3, restore }, lock);
+  door = openDoor(0, behind, { folder, has: { version: 3, convex: 2 }, restore }, lock);
   door.openTo(behind);
   if (!door.server.listening) await once(door.server, "listening");
 }
@@ -181,6 +181,7 @@ test.each<[string, () => Buffer, string]>([
   ["has no tables in it", changed((all) => (all[`${COPY}/data.zip`] = zipSync({ a: bytes("b") }))), "damaged"],
   ["has a list that says nothing", changed((all) => (all[`${COPY}/files.json`] = bytes("{}"))), "damaged"],
   ["doesn't say its version", changed((all) => (all[`${COPY}/needs.json`] = bytes('"?"'))), "damaged"],
+  ["is from a newer Convex", changed((all) => (all[`${COPY}/convex.json`] = bytes("3"))), "newer version of Convex"],
   ["needs a newer version", changed((all) => (all[`${COPY}/needs.json`] = bytes("4"))), "newer version of the app"],
   [
     "has one byte that isn't right",
@@ -233,6 +234,7 @@ test("an upload that breaks off leaves nothing", async () => {
 test.each<[string, () => void, string]>([
   ["was removed", () => fs.rmSync(path.join(folder, COPY), { recursive: true }), "isn't in the folder any more"],
   ["needs a newer version", () => fs.writeFileSync(path.join(folder, COPY, "needs.json"), "4"), "newer version of the app"],
+  ["is from a newer Convex", () => fs.writeFileSync(path.join(folder, COPY, "convex.json"), "3"), "newer version of Convex"],
   ["lacks a stored file", () => fs.rmSync(path.join(folder, ALGEBRA)), "damaged"],
   ["has damaged tables", () => fs.truncateSync(path.join(folder, COPY, "data.zip"), 50), "damaged"],
 ])("a Backup in the folder that %s is refused, and the app stays open", async (_what, spoil, reason) => {

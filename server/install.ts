@@ -3,7 +3,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fieldsOf } from "../convex/checks.ts";
 import type { Install, ListedFile } from "./backup.ts";
-import { ADMIN_KEY, convex, CONVEX_URL, fromHere } from "./convex.ts";
+import { ADMIN_KEY, convex, CONVEX_URL, fromHere, REPLACED, SET_ASIDE } from "./convex.ts";
 import { loadBackup } from "./loadBackup.ts";
 import type { Openable } from "./opening.ts";
 
@@ -13,6 +13,9 @@ const FILES_AT_ONCE = 200;
 
 /** This install, as server/backup.ts copies it. It needs none of the app's functions, so it works with those of any version. */
 export const thisInstall: Install = {
+  // From compose.yaml.
+  convex: Number(process.env.CONVEX_NUMBER ?? 1),
+
   async look() {
     const version = await ask(`return await ctx.db.query("version").first();`);
     if (version) {
@@ -63,12 +66,23 @@ export const thisInstall: Install = {
   },
 };
 
+const contentOf = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+
 /** This install, as server/opening.ts opens it. The variables are for its functions. */
 export const openable = (variables: Record<string, string>): Openable => ({
   ...thisInstall,
 
   async whenUp() {
     await until("Convex", async () => fs.existsSync(ADMIN_KEY) && (await answers(`${CONVEX_URL}/version`)));
+  },
+
+  setAside() {
+    const name = contentOf(SET_ASIDE);
+    return name && name !== contentOf(REPLACED) ? path.basename(name.trim()) : null;
+  },
+
+  replaceSetAside() {
+    fs.writeFileSync(REPLACED, contentOf(SET_ASIDE));
   },
 
   async load({ tableCheck }) {

@@ -53,7 +53,7 @@ afterEach(() => {
 async function start(password: string, problem?: Status) {
   door?.server.close();
   const address = { host: "127.0.0.1", port: portOf(behind) };
-  door = openDoor(0, address, { folder, version: 3, restore }, lockWith(password, path.join(folder, "sign-in.json")));
+  door = openDoor(0, address, { folder, has: { version: 3, convex: 2 }, restore }, lockWith(password, path.join(folder, "sign-in.json")));
   if (!door.server.listening) await once(door.server, "listening");
   if (problem) door.show(problem);
   else door.openTo(address);
@@ -280,7 +280,7 @@ test("open to the network without a password, it says so and how to set one unde
 });
 
 test("while the app can't open, the page says why, and the details and the button come after signing in", async () => {
-  await start(PASSWORD, { kind: "update_failed", version: 3, copy: COPY, details: "The message: my secret" });
+  await start(PASSWORD, { kind: "update_failed", version: 3, copy: COPY, forOlderConvex: undefined, details: "The message: my secret" });
   const failed = await ask("/");
   expect(failed.status).toBe(503);
   expect(failed.body).toContain("The update to version 3 didn't finish");

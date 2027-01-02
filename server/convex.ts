@@ -7,6 +7,10 @@ import { promisify } from "node:util";
 export const CONVEX = { host: "convex", port: 3210 };
 export const CONVEX_URL = `http://${CONVEX.host}:${CONVEX.port}`;
 export const ADMIN_KEY = "/keys/admin_key";
+/** There while data that only a newer Convex can use is set aside, with the name of its folder. compose.yaml makes it, before Convex answers. */
+export const SET_ASIDE = "/keys/set-aside";
+/** That name again, once a Backup has taken the place of that data. Without it, a newer Convex gets the data back. */
+export const REPLACED = "/keys/from-app/replaced";
 
 /** The address of a stored file, or for sending one. Convex gives its own for itself, which only it can use. */
 export function fromHere(address: string) {

@@ -13,7 +13,7 @@ let url: string;
 
 beforeEach(async () => {
   restore.mockClear();
-  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder: "", version: 3, restore });
+  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder: "", has: { version: 3, convex: 2 }, restore });
   if (!door.server.listening) await once(door.server, "listening");
   url = `http://127.0.0.1:${(door.server.address() as AddressInfo).port}`;
 });
@@ -40,7 +40,7 @@ test("no other Backup, no other site and no other page can start it", async () =
   await press("2026-12-25T07-15-00Z");
   await press(COPY, { origin: "http://evil.example" });
   await fetch(`${url}/restore/${COPY}`);
-  door.show({ kind: "update_failed", version: 2, copy: COPY, details: "" });
+  door.show({ kind: "update_failed", version: 2, copy: COPY, forOlderConvex: undefined, details: "" });
   await press(COPY);
 
   expect(restore).not.toHaveBeenCalled();
@@ -50,12 +50,12 @@ test("each page says what happened, that nothing is lost and what to do", () => 
   const text = (status: Parameters<typeof statusPage>[0]) =>
     statusPage(status).body.replace(/<style>.*<\/style>/s, "").replaceAll(/<[^>]*>/g, " ").replaceAll(/\s+/g, " ");
 
-  const failed = text({ kind: "update_failed", version: 3, copy: COPY, details: 'Object: {name: "<b>"}' });
+  const failed = text({ kind: "update_failed", version: 3, copy: COPY, forOlderConvex: undefined, details: 'Object: {name: "<b>"}' });
   expect(failed).toContain("The update to version 3 didn't finish. Nothing is lost: a backup was made just before it.");
   expect(failed).toContain("26 December 2026, 07:15 UTC");
   expect(failed).toContain('Object: {name: "&#60;b&#62;"}');
   // Without the Backup, it doesn't speak of one.
-  expect(text({ kind: "update_failed", version: 3, copy: undefined, details: "" })).not.toContain("a backup was made");
+  expect(text({ kind: "update_failed", version: 3, copy: undefined, forOlderConvex: undefined, details: "" })).not.toContain("a backup was made");
 
   expect(text({ kind: "not_backed_up", version: 3, details: "" })).toContain("Nothing is lost: your data is as it was.");
   expect(text({ kind: "restore_failed", copy: COPY, before: undefined, details: "" })).toContain(`Move the folder ${COPY} out of`);
@@ -68,6 +68,18 @@ test("each page says what happened, that nothing is lost and what to do", () => 
   expect(older).toContain("Restore that backup");
   expect(older).toMatch(/since then is lost/);
 
+  const withNewConvex = text({ kind: "update_failed", version: 3, copy: COPY, forOlderConvex: { copy: "2026-12-25T07-15-00Z" }, details: "" });
+  expect(withNewConvex).toContain("the last one that it can open, from 25 December 2026, 07:15 UTC. Anything since then is lost to it.");
+  const withNothingOlder = text({ kind: "update_failed", version: 3, copy: COPY, forOlderConvex: { copy: undefined }, details: "" });
+  expect(withNothingOlder).toContain("that version would have nothing to open");
+  expect(withNothingOlder).not.toContain("offers to restore");
+
+  const olderConvex = text({ kind: "older_convex", copy: COPY, newer: true });
+  expect(olderConvex).toContain("This version has an older Convex than your data");
+  expect(olderConvex).toContain("from 26 December 2026, 07:15 UTC. Anything since then is lost");
+  expect(olderConvex).toContain("Restore that backup");
+  expect(olderConvex).not.toContain("missing");
+
   expect(text({ kind: "missing", copy: COPY, newer: false })).toContain("Your data is missing");
   expect(text({ kind: "missing", copy: undefined, newer: false })).not.toContain("Restore that backup");
 });
@@ -77,7 +89,7 @@ test("a stored file is only ever a book or a picture, whatever it was sent as", 
   const convex = http.createServer((req, res) => res.writeHead(200, page).end(req.url)).listen(0, "127.0.0.1");
   await once(convex, "listening");
   const behind = { host: "127.0.0.1", port: (convex.address() as AddressInfo).port };
-  const open = openDoor(0, behind, { folder: "", version: 3, restore });
+  const open = openDoor(0, behind, { folder: "", has: { version: 3, convex: 2 }, restore });
   open.openTo({ host: "127.0.0.1", port: 1 });
   if (!open.server.listening) await once(open.server, "listening");
   const id = "a".repeat(36);

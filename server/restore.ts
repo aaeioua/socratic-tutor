@@ -13,7 +13,7 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { isRecord } from "../convex/checks.ts";
 import { copiesIn, COPY, filesOf, hasCode, neededBy, PARTIAL, PARTS, pathOf, STORED, timeOf } from "./backup.ts";
-import type { StoredFile } from "./backup.ts";
+import type { StoredFile, Versions } from "./backup.ts";
 import { entriesIn } from "./zip.ts";
 
 // For the Learner to read the question and answer it.
@@ -32,15 +32,20 @@ const DAMAGED = "This backup is damaged, or a part of it is missing, so it can't
 const DISK_FULL = "The disk is full, so the file can't be unpacked. Nothing has changed.";
 
 /** Reads all of a Backup, and refuses it if this version of the app can't restore it. */
-export async function checkBackup(folder: string, copy: string, version: number) {
+export async function checkBackup(folder: string, copy: string, has: Versions) {
   if (!(await copiesIn(folder)).includes(copy)) throw new Refusal("This backup isn't in the folder any more. Nothing has changed.");
   await orRefuse(DAMAGED, async () => {
     const needs = await neededBy(folder, copy);
-    if (!Number.isInteger(needs)) throw new Error(`${copy} doesn't say which version it needs.`);
+    if (!Object.values(needs).every(Number.isInteger)) throw new Error(`${copy} doesn't say which version it needs.`);
     // First, because a newer version may keep the rest in another way.
-    if (needs > version) {
+    if (needs.version > has.version) {
       throw new Refusal(
-        `This backup needs a newer version of the app: version ${needs}, and this is version ${version}. Update the app first. Nothing has changed.`,
+        `This backup needs a newer version of the app: version ${needs.version}, and this is version ${has.version}. Update the app first. Nothing has changed.`,
+      );
+    }
+    if (needs.convex > has.convex) {
+      throw new Refusal(
+        "This backup was made with a newer version of Convex, the app's database, than this version of the app has. Update the app first. Nothing has changed.",
       );
     }
     const listed: unknown = await filesOf(folder, copy);
@@ -82,7 +87,7 @@ async function orRefuse<Result>(reason: string, task: () => Promise<Result>) {
 type Uploaded = { id: string; copy: string; folder: string };
 
 /** Keeps the last Backup that the Learner sent until it is restored or given up, or for an hour. */
-export function keepUploads(folder: string, version: number) {
+export function keepUploads(folder: string, has: Versions) {
   let kept: (Uploaded & { ending: NodeJS.Timeout }) | undefined;
 
   /** Hands it over, if it is still there. Whoever takes it removes its folder. */
@@ -113,7 +118,7 @@ export function keepUploads(folder: string, version: number) {
         await pipeline(sent, createWriteStream(zip));
         const copy = await unpack(zip, own);
         await fs.rm(zip);
-        await checkBackup(own, copy, version);
+        await checkBackup(own, copy, has);
         const previous = kept && takeOut(kept.id);
         const ending = setTimeout(() => void discard(id).catch((error: unknown) => console.error("[restore] not removed:", error)), KEPT_FOR);
         ending.unref();
@@ -162,7 +167,8 @@ export async function moveIn(from: string, folder: string, copy: string) {
   const target = path.join(folder, copy);
   // It was downloaded here, so there is nothing to replace.
   const isThere = async (part: string) => (await hashOf(path.join(from, copy, part))) === (await hashOf(path.join(target, part)).catch(() => undefined));
-  if ((await isThere("data.zip")) && (await isThere("files.json")) && (await neededBy(from, copy)) === (await neededBy(folder, copy))) return;
+  const needs = JSON.stringify(await neededBy(from, copy));
+  if ((await isThere("data.zip")) && (await isThere("files.json")) && needs === JSON.stringify(await neededBy(folder, copy))) return;
   const old = `${target}${PARTIAL}`;
   await fs.rm(old, { recursive: true, force: true });
   await fs.rename(target, old).catch((error: unknown) => {

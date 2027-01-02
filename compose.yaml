@@ -1,5 +1,9 @@
 name: socratic-tutor
 
+# Goes up by one with each release that changes the version of Convex below. An older
+# Convex can't use data that a newer one has opened, so it goes by this.
+x-convex-number: &convex-number "1"
+
 services:
   app:
     image: localhost/socratic-tutor:0.1.0
@@ -13,6 +17,7 @@ services:
       # The address and port above, which the app can't see from inside.
       LISTEN: ${LISTEN:-127.0.0.1}
       OUTER_PORT: ${PORT:-3000}
+      CONVEX_NUMBER: *convex-number
       # Compose goes by it itself. Here it says whether Ollama runs beside the app.
       COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
     # Only for server/enter.sh, which gives them all up before the app starts.
@@ -20,7 +25,8 @@ services:
     cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETPCAP, SETUID]
     security_opt: ["no-new-privileges:true"]
     volumes:
-      - keys:/keys:ro
+      # The app can write only to the folder in it that server/enter.sh makes.
+      - keys:/keys
       - state:/state
       # The sign-in to Claude. Only Claude Code reads it.
       - claude:/claude
@@ -37,17 +43,69 @@ services:
     security_opt: ["no-new-privileges:true"]
     # For an Ollama on this computer, which Podman and Docker Desktop name like this by themselves, and Docker on Linux doesn't.
     extra_hosts: ["host.docker.internal:host-gateway"]
-    # Writes the admin key where the app can read it, then starts as usual.
+    # Sets data aside that only a newer Convex can use, writes the admin key where the app can read it, then starts as usual.
     entrypoint: ["bash", "-ec"]
     command:
       - |
         cd /convex
+        shopt -s nullglob
+        number_of() { local name=$${1#data/newer-}; echo "$${name%%[-.]*}"; }
+        note_number() { echo "$$CONVEX_NUMBER" > data/number.new; sync data/number.new; mv -f data/number.new data/number; }
+        # Data from before there was a number counts as the lowest.
+        last=$$(cat data/number 2>/dev/null || echo 1)
+        aside=(data/newer-*Z)
+        # A name with .partial is being moved, one way or the other. Its number says where it belongs, wherever this was stopped.
+        partial=(data/newer-*.partial)
+        if [ "$$last" -ne "$$CONVEX_NUMBER" ] || [ "$${#partial[@]}" -gt 0 ]; then
+          # What Convex leaves here when it is killed would be in the way. Some of its folders are read-only, which holds for this root too.
+          [ ! -e data/tmp ] || chmod -R u+w data/tmp
+          rm -rf data/tmp
+        fi
+        if [ "$$last" -ne "$$CONVEX_NUMBER" ] && [ "$${#partial[@]}" -eq 0 ]; then
+          # Until the app says that a Backup has taken the place of what was set aside, there is at most a part of one.
+          if [ "$${#aside[@]}" -gt 0 ] && [ "$$(cat /keys/from-app/replaced 2>/dev/null)" != "$$aside" ]; then
+            rm -rf data/storage data/db.sqlite3*
+            if [ "$$(number_of "$$aside")" -le "$$CONVEX_NUMBER" ]; then
+              partial=("data/newer-$$(number_of "$$aside").partial")
+              mv "$$aside" "$$partial"
+            fi
+          elif [ "$$last" -gt "$$CONVEX_NUMBER" ] && [ -e data/db.sqlite3 ]; then
+            partial=("data/newer-$$last.partial")
+            mkdir "$$partial"
+          fi
+        fi
+        if [ "$${#partial[@]}" -gt 0 ]; then
+          number=$$(number_of "$$partial")
+          if [ "$$number" -gt "$$CONVEX_NUMBER" ]; then
+            echo "The data is from a newer Convex, so it is set aside."
+            find data -mindepth 1 -maxdepth 1 ! -name credentials ! -name 'number*' ! -name 'newer-*' -exec mv -t "$$partial" {} +
+            rm -rf data/newer-*Z
+            note_number
+            mv "$$partial" "data/newer-$$number-$$(date -u +%Y-%m-%dT%H-%M-%SZ)"
+          else
+            echo "The data that was set aside is put back."
+            find "$$partial" -mindepth 1 -maxdepth 1 -exec mv -t data {} +
+            note_number
+            rmdir "$$partial"
+          fi
+        fi
+        note_number
+        # Before Convex changes anything, also if the power fails.
+        sync -f data
+        # Tells the app why there is no data.
+        rm -f /keys/set-aside
+        for one in data/newer-*Z; do
+          [ "$$(number_of "$$one")" -le "$$CONVEX_NUMBER" ] || echo "$$one" > /keys/set-aside
+        done
         source ./read_credentials.sh
+        # It is read-only, so one that was left by a stop here can't be written over.
+        rm -f /keys/new
         ./generate_key "$$INSTANCE_NAME" "$$INSTANCE_SECRET" > /keys/new
         chmod 444 /keys/new
         mv -f /keys/new /keys/admin_key
         exec ./run_backend.sh
     environment:
+      CONVEX_NUMBER: *convex-number
       # Turns off its usage reports.
       DISABLE_BEACON: "true"
       # Its own address, which only it uses.

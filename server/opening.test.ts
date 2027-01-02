@@ -22,9 +22,14 @@ afterEach(() => {
 });
 
 /** Stands in for Convex with one text as all its data, under an app of this version. */
-function installAt(version: number, data?: Data) {
-  const state = { data, checked: true, halted: false, carriedOn: 0 };
+function installAt(version: number, data?: Data, convex = 1) {
+  const state = { setAside: null as string | null, data, checked: true, halted: false, carriedOn: 0 };
   const install: Openable = {
+    convex,
+    setAside: () => state.setAside,
+    replaceSetAside: () => {
+      state.setAside = null;
+    },
     whenUp: async () => undefined,
     look: async () => {
       const { data } = state;
@@ -57,7 +62,7 @@ function installAt(version: number, data?: Data) {
     download: async () => new Blob([]).stream(),
     setFailedAt: async () => undefined,
   };
-  const place = { folder, hadData: path.join(folder, "had-data"), version, wait: async () => undefined };
+  const place = { folder, hadData: path.join(folder, "had-data"), openedWith: path.join(folder, "convex-number"), has: { version, convex }, wait: async () => undefined };
   const replace = (copy: string, from?: string) => replaceData(install, place, copy, from);
   return { install, state, place, replace, open: () => openData(install, place), restore: (copy: string) => restoreData(install, place, copy) };
 }
@@ -66,8 +71,8 @@ const copies = () => fs.readdirSync(folder).filter((name) => /^\d{4}-/.test(name
 const inCopy = (name: string) => JSON.parse(fs.readFileSync(path.join(folder, name, "data.zip"), "utf8")) as Data;
 
 /** Makes a Backup of this data an hour after the last thing, and returns its name. */
-async function backedUp(data: Data) {
-  await makeBackup(folder, installAt(data.version, data).install);
+async function backedUp(data: Data, convex = 1) {
+  await makeBackup(folder, installAt(data.version, data, convex).install);
   const name = copies().at(-1)!;
   vi.setSystemTime(Date.now() + 60 * 60_000);
   return name;
@@ -125,7 +130,7 @@ test("an update that breaks says so, with the Backup made before it", async () =
 
   const problem = await open();
 
-  expect(problem).toEqual({ kind: "update_failed", version: 3, copy: copies()[0], details: "This one doesn't fit." });
+  expect(problem).toEqual({ kind: "update_failed", version: 3, copy: copies()[0], forOlderConvex: undefined, details: "This one doesn't fit." });
 });
 
 test("an update that breaks after all is converted still says so on the next start, with the same Backup", async () => {
@@ -193,6 +198,87 @@ test("missing data is noticed by a Backup or by an earlier start, and the newest
 
   await backedUp({ version: 2, text: "newer" });
   expect(await installAt(1).open()).toEqual({ kind: "missing", copy: newest, newer: true });
+});
+
+test("data that Convex set aside isn't called missing, and the last Backup that the older Convex can open is offered", async () => {
+  const daily = await backedUp({ version: 1, text: "mine" });
+  await backedUp({ version: 1, text: "since" }, 2);
+  const { open, restore, state } = installAt(1);
+  state.setAside = "newer-2";
+
+  expect(await open()).toEqual({ kind: "older_convex", copy: daily, newer: true });
+  expect(await restore(daily)).toBeNull();
+  expect(state.data).toEqual({ version: 1, text: "mine" });
+  expect(await open()).toBeNull();
+});
+
+test("a restore into an older Convex that breaks off is finished by the next start, and has no part in what the newer one goes on with", async () => {
+  const daily = await backedUp({ version: 1, text: "mine" });
+  const { install, open, restore, state } = installAt(1);
+  state.setAside = "newer-2";
+  const { replaceWith } = install;
+  install.replaceWith = async () => {
+    throw new Error("Convex is gone");
+  };
+  expect(await restore(daily)).toMatchObject({ kind: "restore_failed" });
+
+  // The newer one is back, with its data.
+  const newer = installAt(1, { version: 1, text: "since" }, 2);
+  expect(await newer.open()).toBeNull();
+  expect(newer.state.data).toEqual({ version: 1, text: "since" });
+
+  expect(state.setAside).toBe("newer-2");
+  install.replaceWith = replaceWith;
+  expect(await open()).toBeNull();
+  expect(state).toMatchObject({ setAside: null, data: { text: "mine" } });
+});
+
+test("without any Backup, data that was set aside is still not called missing", async () => {
+  const { open, state } = installAt(1);
+  state.setAside = "newer-2";
+
+  expect(await open()).toEqual({ kind: "older_convex", copy: undefined, newer: false });
+});
+
+test("a Backup from a newer Convex isn't restored, nor one that a newer version was restoring", async () => {
+  const daily = await backedUp({ version: 1, text: "mine" });
+  const newer = await backedUp({ version: 1, text: "since" }, 2);
+  const { open, place, restore, state } = installAt(1);
+  state.setAside = "newer-2";
+  expect(await restore(newer)).toMatchObject({ kind: "restore_failed" });
+
+  fs.writeFileSync(place.hadData, `restoring ${newer}`);
+  expect(await open()).toMatchObject({ kind: "older_convex", copy: daily });
+  expect(state.data).toBeUndefined();
+});
+
+test("an update that breaks and came with a newer Convex says which Backup going back offers", async () => {
+  const daily = await backedUp({ version: 1, text: "mine" });
+  const { install, open } = installAt(2, { version: 1, text: "since" }, 2);
+  install.convert = async () => {
+    throw new Error("This one doesn't fit.");
+  };
+
+  expect(await open()).toMatchObject({ kind: "update_failed", copy: copies()[1], forOlderConvex: { copy: daily } });
+  // Also if only Convex is newer, or there is no such Backup.
+  const same = installAt(1, { version: 1, text: "since" }, 2);
+  same.install.load = install.convert;
+  fs.rmSync(path.join(folder, "had-data"));
+  expect(await same.open()).toMatchObject({ kind: "update_failed", copy: undefined, forOlderConvex: { copy: daily } });
+  fs.rmSync(path.join(folder, daily), { recursive: true });
+  vi.setSystemTime(Date.now() + 60_000);
+  expect(await open()).toMatchObject({ kind: "update_failed", forOlderConvex: { copy: undefined } });
+});
+
+test("an update that breaks after the app has opened with the newer Convex offers the Backup made just before it", async () => {
+  await backedUp({ version: 1, text: "mine" });
+  await installAt(1, { version: 1, text: "since" }, 2).open();
+  const { install, open } = installAt(2, { version: 1, text: "since" }, 2);
+  install.convert = async () => {
+    throw new Error("This one doesn't fit.");
+  };
+
+  expect(await open()).toMatchObject({ kind: "update_failed", copy: copies()[1], forOlderConvex: undefined });
 });
 
 test("restoring replaces everything, and backs up what was there first", async () => {

@@ -12,7 +12,7 @@ Convex holds all the data and runs the server code: database, file storage, text
 - A self-hosted install runs two containers, and a third if the Learner has Compose run Ollama beside the app. The browser talks only to the app, which passes the live connection on to Convex.
 - The app must load its functions into Convex when it starts or is upgraded.
 - Convex installs packages that can't be bundled, such as LiteParse, from npm the first time, so a first start needs the internet.
-- An older Convex can't use data a newer one has opened, so going back to an older release starts Convex empty and restores a backup.
+- An older Convex can't use data a newer one has opened, so going back to an older release sets the data aside, starts Convex empty and restores a backup. A number in `compose.yaml` says which Convex is older.
 - Convex doesn't retry an action that a restart cuts short, so the app keeps its own job list.
 - Convex's text search doesn't match word forms, so "subgroups" misses "subgroup".
 - Programs such as Claude Code and Pandoc don't belong in Convex's container. Claude Code runs in the app's container.

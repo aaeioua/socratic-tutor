@@ -20,11 +20,12 @@ const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.y
 /**
  * A copy of the app for tests: its name in Compose, its address, where it keeps its Backups,
  * the folder with the tables and conversions of a later version, if it is one, its
- * password, if it has one, and what it has for LISTEN, if anything.
+ * password, if it has one, what it has for LISTEN, if anything, and its Convex with the number of
+ * that, if it has another than compose.yaml.
  */
-export type App = { project: string; url: string; backups: string; version?: string; password?: string; listen?: string };
+export type App = { project: string; url: string; backups: string; version?: string; password?: string; listen?: string; convex?: { image: string; number: number } };
 
-const COPIES = ["shared", "empty", "update", "new"] as const;
+const COPIES = ["shared", "empty", "update", "new", "convex"] as const;
 
 const projectOf = (copy: (typeof COPIES)[number]) => `${NAME}-${copy}`;
 
@@ -70,7 +71,8 @@ export function removeImage() {
 export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, args: string[], stdio: StdioOptions = "inherit") {
   // Or Docker would make it, and it would belong to root.
   fs.mkdirSync(app.backups, { recursive: true });
-  const chosen = [...files, ...(app.version ? ["tests/install/version.yaml"] : [])].flatMap((file) => ["-f", file]);
+  const added = [...(app.version ? ["tests/install/version.yaml"] : []), ...(app.convex ? ["tests/install/convex.yaml"] : [])];
+  const chosen = [...files, ...added].flatMap((file) => ["-f", file]);
   return execFileSync(ENGINE, ["compose", "-p", app.project, ...chosen, ...args], {
     stdio,
     encoding: "utf8",
@@ -85,6 +87,8 @@ export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, 
       TEST_IMAGE: IMAGE,
       TEST_BACKUPS: app.backups,
       TEST_VERSION: app.version,
+      TEST_CONVEX: app.convex?.image,
+      TEST_CONVEX_NUMBER: app.convex && String(app.convex.number),
     },
   });
 }
