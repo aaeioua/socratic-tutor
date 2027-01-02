@@ -4,7 +4,7 @@ import type { Browser, Page } from "puppeteer-core";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { version } from "../../package.json";
 import { latestReply, openBrowser, pasteKey, sendMessage, waitForText } from "../browser/app";
-import { composeOn, ENGINE, newApp, remove } from "../browser/compose";
+import { composeOn, ENGINE, makeBuild, newApp, remove } from "../browser/compose";
 import type { App } from "../browser/compose";
 import { judged, OLLAMA_ADDRESS, OPENROUTER_URL } from "../fakeModel";
 import { KEY_WITHOUT_CAP } from "../fakeOpenRouter";
@@ -12,7 +12,7 @@ import { answers, call, copiesOf, replies, restored, run, script, send, setVaria
 
 const APP: App = { ...(await newApp("published")), build: "published" };
 /** The copy that tests/install/backup.test.ts has too, one after the other. */
-const PRIVATE = await newApp("empty");
+const PRIVATE: App = { ...(await newApp("empty")), build: "private" };
 
 let browser: Browser;
 let page: Page;
@@ -20,8 +20,9 @@ let page: Page;
 beforeAll(async () => {
   remove(APP);
   remove(PRIVATE);
+  makeBuild(PRIVATE);
   composeOn(PRIVATE, ["up", "-d"]);
-  composeOn(APP, ["build"]);
+  makeBuild(APP);
   await start(APP);
   await Promise.all([answers(APP), answers(PRIVATE)]);
   const fakes = `import { openModelAddress } from "./server/fakeModel.ts"; openModelAddress(3002, "");`;

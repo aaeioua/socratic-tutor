@@ -30,7 +30,9 @@ RUN rm -rf node_modules/@*/*-musl node_modules/@napi-rs node_modules/@tesseract.
 RUN CLAUDE_CODE="$CLAUDE_CODE" node notices/collect.ts && rm -r notices
 
 FROM docker.io/library/node:26.15.1-slim
-LABEL app=socratic-tutor
+LABEL app=socratic-tutor \
+  org.opencontainers.image.source=https://github.com/aaeioua/socratic-tutor \
+  org.opencontainers.image.licenses=MIT
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app ./

@@ -9,15 +9,21 @@ import path from "node:path";
 // The same for every run in this checkout, so that a run can remove what a broken one left.
 const NAME = `socratic-tutor-test-${createHash("sha256").update(process.cwd()).digest("hex").slice(0, 8)}`;
 
-/** With Claude Code, as in a private build, or without it, as it is published. */
-type Build = "private" | "published";
+/**
+ * With Claude Code, as in a private build, or without it, as it is published. Or that one
+ * with the scripted model where Claude Code would be, for the tests that need a private build.
+ */
+type Build = "private" | "published" | "scripted";
+
+/** The published build, if it is made already, so that what is tested is what gets published. It is never made anew or removed. */
+const READY_IMAGE = process.env.READY_IMAGE;
 
 // What the copies in this checkout run.
 const IMAGE = `localhost/${NAME.replace("-test-", ":test-")}`;
-const IMAGES: Record<Build, string> = {
-  private: IMAGE,
-  published: `${IMAGE}-published`,
-};
+const MADE_HERE = { private: IMAGE, published: `${IMAGE}-published` };
+const IMAGES: Record<Build, string | undefined> = { ...MADE_HERE, ...(READY_IMAGE && { published: READY_IMAGE }), scripted: READY_IMAGE };
+
+const buildOf = ({ build }: Partial<App>): Build => build ?? (READY_IMAGE ? "scripted" : "private");
 
 /** What runs the copies. */
 export const ENGINE = process.env.CONTAINER_ENGINE ?? "podman";
@@ -25,13 +31,15 @@ export const ENGINE = process.env.CONTAINER_ENGINE ?? "podman";
 const FILES: Record<Build, string[]> = {
   private: ["compose.yaml", "compose.override.yaml", "tests/browser/compose.yaml"],
   published: ["compose.yaml", "tests/browser/published.yaml"],
+  scripted: ["compose.yaml", "tests/browser/scripted.yaml"],
 };
 
 /**
  * A copy of the app for tests: its name in Compose, its address, where it keeps its Backups,
  * the folder with the tables and conversions of a later version, if it is one, its
  * password, if it has one, what it has for LISTEN, if anything, and its Convex with the number of
- * that, if it has another than compose.yaml. It is a private build unless it says otherwise.
+ * that, if it has another than compose.yaml. It is a private build unless it says otherwise,
+ * or the ready one with the scripted model if there is one.
  */
 export type App = { project: string; url: string; backups: string; version?: string; password?: string; listen?: string; convex?: { image: string; number: number }; build?: Build };
 
@@ -60,6 +68,11 @@ function freePort() {
   });
 }
 
+/** Makes the build that a copy runs, unless it is ready. */
+export function makeBuild(app: App) {
+  if (IMAGES[buildOf(app)] !== READY_IMAGE) composeOn(app, ["build"]);
+}
+
 /** Removes a copy of the app with all its data. */
 export function remove(app: Pick<App, "project" | "backups">) {
   composeOn(app, ["down", "-v"]);
@@ -73,7 +86,7 @@ export function removeAll() {
 
 /** Removes this checkout's builds, over 1 GB each, but not the layers that make the next ones quick. */
 export function removeImages() {
-  for (const image of Object.values(IMAGES)) {
+  for (const image of Object.values(MADE_HERE)) {
     const id = execFileSync(ENGINE, ["images", "-q", image], { encoding: "utf8" }).trim();
     if (id) execFileSync(ENGINE, ["image", "rm", "--no-prune", image], { stdio: "inherit" });
   }
@@ -83,7 +96,7 @@ export function removeImages() {
 export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, args: string[], stdio: StdioOptions = "inherit") {
   // Or Docker would make it, and it would belong to root.
   fs.mkdirSync(app.backups, { recursive: true });
-  const { build = "private" } = app;
+  const build = buildOf(app);
   const added = [...(app.version ? ["tests/install/version.yaml"] : []), ...(app.convex ? ["tests/install/convex.yaml"] : [])];
   const chosen = [...FILES[build], ...added].flatMap((file) => ["-f", file]);
   return execFileSync(ENGINE, ["compose", "-p", app.project, ...chosen, ...args], {

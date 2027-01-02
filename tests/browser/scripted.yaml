@@ -1,0 +1,19 @@
+# Added to compose.yaml alone to run a published build that is made already, in the tests
+# that need a private one: the fake in place of Claude Code, and a folder that makes the
+# app take it for there. Without `build`, so that nothing can be tested but that image.
+services:
+  app:
+    image: ${TEST_IMAGE}
+    pull_policy: never
+    tmpfs: [/app/node_modules/@anthropic-ai/claude-agent-sdk]
+    volumes:
+      - ./tests/fakeModel.ts:/app/server/claude.ts:ro,z
+      - ./tests/fakeOpenRouter.ts:/app/server/fakeOpenRouter.ts:ro,z
+      - ./tests/fakeOllama.ts:/app/server/fakeOllama.ts:ro,z
+      # A folder that tests/browser/compose.ts names, or a volume.
+      - ${TEST_BACKUPS:-backups}:/backups:z
+      - claude:/claude
+
+volumes:
+  backups:
+  claude:

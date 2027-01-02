@@ -58,6 +58,16 @@ npm run test:browser
 
 This builds the app, starts a second copy of it with its own data, and removes that copy afterwards. It also makes a Backup, restores its download into an empty third copy and then a Backup from the folder there, and takes a fourth through an update, a broken one, going back and missing data. A fifth stays empty for the first run, and a sixth goes back to an older Convex and forward again. A seventh is the published build, and gets a Backup from a private one. All others are private builds: give a copy `build: "published"` to have it run the other. Each copy gets a free port, so separate checkouts can run the tests at the same time, but one checkout only once at a time. All of it takes about ten minutes. GitHub runs it after each push, in several parts at the same time, so here the files that cover your change are enough: `npm run test:browser -- --project firefox --project chrome tests/browser/thread.test.ts`. You need Firefox. Without Google Chrome, the first run downloads a copy for tests, about 400 MB, to `~/.cache/puppeteer`. For one browser only, add `-- --project firefox` or `-- --project chrome`, and for Backups and updates alone `-- --project install`. For Docker, set `CONTAINER_ENGINE=docker`.
 
+To run the install tests on a published build that is made already, name it: `READY_IMAGE=localhost/socratic-tutor:ready npm run test:browser -- --project install`. The scripted model is then put into that image, which is neither made again nor removed. Only the private build that `published.test.ts` compares it with is made from this folder.
+
+## Publishing
+
+`.github/workflows/images.yml` makes the published build for Intel/AMD and ARM, tests each on a computer of its kind, and tries the publishing with two small images and a registry that is thrown away. It runs when something changes that goes into the image or tests it, or by hand with `gh workflow run images.yml --ref BRANCH`. Neither publishes anything.
+
+Pushing a tag such as `v0.1.0` publishes, and can't be undone. So do it only when the developer says so. From then on the images count as public: GitHub's own pages disagree on whether a new package starts as private. The tag must have the version in `package.json` and `compose.yaml`. Once all tests have passed, the images that were tested get that version, and a draft of the release waits on GitHub with `compose.yaml`. A version that is there already is never changed. If the publishing itself fails, run that job again within three days, while GitHub still has the images.
+
+## How it teaches
+
 Check how the tutor teaches, with the real model:
 
 ```

@@ -1,6 +1,10 @@
 name: Check
 
-on: push
+on:
+  # For a tag, images.yml runs this.
+  push:
+    branches: ["**"]
+  workflow_call:
 
 permissions:
   contents: read

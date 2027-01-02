@@ -1,0 +1,171 @@
+name: Images
+
+# Makes the published build for Intel/AMD and for ARM, each on a computer of its kind, and
+# tests it there. Only a pushed version tag publishes, and only what was tested.
+on:
+  push:
+    tags: ["v*"]
+    # These don't count for a tag. All that .dockerignore lets into the image, and what tests it.
+    branches: ["**"]
+    paths:
+      - .dockerignore
+      - Dockerfile
+      - compose.yaml
+      - LICENSE
+      - notices/**
+      - convex/**
+      - sample/**
+      - server/**
+      - src/**
+      - convex.json
+      - next.config.mjs
+      - package.json
+      - package-lock.json
+      - postcss.config.mjs
+      - tsconfig.json
+      - compose.override.yaml
+      - tests/*.ts
+      - tests/install/**
+      - tests/browser/*.yaml
+      - tests/browser/app.ts
+      - tests/browser/compose.ts
+      - tests/browser/setup.ts
+      - tests/browser/sources.test.ts
+      - vitest.browser.config.ts
+      - scripts/release.sh
+      - .github/workflows/images.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    strategy:
+      # A failure on one kind doesn't hide how the other did.
+      fail-fast: false
+      matrix:
+        include:
+          - kind: amd64
+            computer: ubuntu-latest
+          - kind: arm64
+            computer: ubuntu-26.04-arm
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 60
+    env:
+      IMAGE: localhost/socratic-tutor:ready
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # Without the record of how it was made, which would be a second entry in the image.
+      - run: docker build --provenance=false --tag "$IMAGE" .
+      - id: built
+        run: echo "id=$(docker image inspect --format '{{.Id}}' "$IMAGE")" >> "$GITHUB_OUTPUT"
+      # Installs, Backups, updates and going back, then reading a PDF and a scan.
+      - run: npm run test:browser -- --project install --project firefox tests/install tests/browser/sources.test.ts
+        env:
+          CONTAINER_ENGINE: docker
+          READY_IMAGE: ${{ env.IMAGE }}
+      - name: Keep the image that was tested
+        run: |
+          [ "$(docker image inspect --format '{{.Id}}' "$IMAGE")" = "$BUILT" ]
+          docker save --output "$RUNNER_TEMP/$KIND.tar" "$IMAGE"
+        env:
+          BUILT: ${{ steps.built.outputs.id }}
+          KIND: ${{ matrix.kind }}
+      # Only for publishing, because anyone who is signed in to GitHub can download it from here.
+      - if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-${{ matrix.kind }}
+          path: ${{ runner.temp }}/${{ matrix.kind }}.tar
+          if-no-files-found: error
+          # Long enough to run a failed publishing again.
+          retention-days: 3
+
+  # The steps of publishing that need no permission, with a registry that is gone afterwards,
+  # and with two small images in place of the app's, which would have to be uploaded for it.
+  rehearse:
+    if: github.event_name != 'push' || github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      registry:
+        image: docker.io/library/registry:3
+        ports: ["5000:5000"]
+    env:
+      IMAGE: localhost:5000/socratic-tutor
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Make the two images
+        run: |
+          mkdir "$RUNNER_TEMP/images"
+          for kind in amd64 arm64; do
+            printf 'FROM docker.io/library/alpine:3\nLABEL app=rehearsal\n' |
+              docker build --provenance=false --platform "linux/$kind" --tag "localhost/rehearsal:$kind" -
+            docker save --output "$RUNNER_TEMP/images/$kind.tar" "localhost/rehearsal:$kind"
+          done
+      - run: sh scripts/release.sh upload "$IMAGE" "$RUNNER_TEMP/images"
+      - run: sh scripts/release.sh publish "$IMAGE" "$RUNNER_TEMP/images"
+      - name: The same version can't be published again
+        run: |
+          if sh scripts/release.sh publish "$IMAGE" "$RUNNER_TEMP/images" 2> refused.txt; then exit 1; fi
+          grep "is there already" refused.txt
+
+  tag:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sh scripts/release.sh check "$GITHUB_REF_NAME"
+
+  check:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [tag, check, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Two at once could both find that the version isn't there yet.
+    concurrency: publish
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+      # One file for Skopeo and Podman.
+      - run: echo "REGISTRY_AUTH_FILE=$RUNNER_TEMP/auth.json" >> "$GITHUB_ENV"
+      - run: echo "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - run: sh scripts/release.sh upload "$IMAGE" "$RUNNER_TEMP/images"
+      # Before the version is given, which comes last because it can't be undone: until then, all of this can run again.
+      - name: Draft the release
+        run: |
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            [ "$draft" = true ]
+            gh release upload "$GITHUB_REF_NAME" compose.yaml --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" compose.yaml --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+          fi
+      - run: sh scripts/release.sh publish "$IMAGE" "$RUNNER_TEMP/images"
