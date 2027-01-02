@@ -148,7 +148,7 @@ function Ask({ time, address, onClose }: { time: number; address: string; onClos
               <code className="font-mono text-sm">backups</code> folder.
             </p>
             <p>The app closes meanwhile, in every open tab, and opens by itself when it is done. That can take a few minutes.</p>
-            <p>The OpenRouter key and the Claude sign-in of this app stay as they are.</p>
+            <p>The keys and sign-ins of this app stay as they are.</p>
           </div>
         </AlertDialogDescription>
         {problem && (

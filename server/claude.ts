@@ -52,9 +52,6 @@ const SIGNED_OUT: Problem = {
   command: SIGN_IN_COMMAND,
 };
 
-// A Backup from an install with it can be restored into one without.
-const NOT_HERE: Problem = { message: "Claude Code isn't part of this install. Connect another provider in Settings, under Models.", ofKey: true };
-
 // Using a sign-in doesn't extend it, so the Learner hears of its end this long before.
 const WARN_BEFORE_MS = 3 * 24 * 60 * 60_000;
 
@@ -132,7 +129,6 @@ async function tellUse(res: http.ServerResponse) {
 
 async function checkSignIn(res: http.ServerResponse) {
   const send = (access: Access) => void res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(access));
-  if (!claudeCode()) return send({ problem: NOT_HERE });
   const { loggedIn, loginExpiresAt } = await signInStatus();
   // Without a date this is NaN, and no comparison with it holds.
   const endsAt = typeof loginExpiresAt === "string" ? Date.parse(loginExpiresAt) : Number.NaN;
@@ -143,19 +139,9 @@ async function checkSignIn(res: http.ServerResponse) {
   send(access);
 }
 
-/** Where Claude Code is, unless this install was built without it. */
-function claudeCode() {
-  try {
-    return import.meta.resolve(`@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`);
-  } catch {
-    return undefined;
-  }
-}
-
 /** Asks Claude Code, which answers from what it has saved, without using the network. */
 async function signInStatus() {
-  const claude = claudeCode();
-  if (!claude) throw new Error("Claude Code isn't part of this install.");
+  const claude = import.meta.resolve(`@anthropic-ai/claude-agent-sdk-linux-${process.arch}/claude`);
   const env = { ...ENVIRONMENT, NODE_ENV: "production" as const };
   const options = { cwd: EMPTY_FOLDER, env, timeout: 10_000 };
   const answer = await new Promise<string>((resolve, reject) => {
@@ -171,7 +157,7 @@ async function signInStatus() {
 async function listModels(res: http.ServerResponse) {
   const gone = new AbortController();
   res.on("close", () => gone.abort());
-  const models = claudeCode() ? await modelsOf(gone) : [];
+  const models = await modelsOf(gone);
   res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(models));
 }
 

@@ -21,7 +21,7 @@ podman compose exec app load-sample
 The first page asks where they come from:
 
 <details>
-<summary>Claude</summary>
+<summary>Claude (private builds only)</summary>
 
 ```sh
 podman compose exec app claude-login

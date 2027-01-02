@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Browser, install } from "@puppeteer/browsers";
 import { PUPPETEER_REVISIONS } from "puppeteer-core/internal/revisions.js";
 import type { TestProject } from "vitest/node";
-import { composeOn, newApp, removeAll, removeImage } from "./compose";
+import { composeOn, newApp, removeAll, removeImages } from "./compose";
 import type { App } from "./compose";
 
 declare module "vitest" {
@@ -38,7 +38,7 @@ export async function setup(project: TestProject) {
 
 export function teardown() {
   removeAll();
-  removeImage();
+  removeImages();
 }
 
 /** The one that is installed, as on GitHub, or else a copy for tests, downloaded once. */

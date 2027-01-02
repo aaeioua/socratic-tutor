@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { action, query } from "./_generated/server";
 import { isFree, isNearlyOut } from "./freeModels";
 import { trainingProblem } from "./freeTraining";
-import { currentAccess } from "./model";
+import { currentAccess, hasClaude, NO_CLAUDE } from "./model";
 import { askedFor } from "./modelSettings";
 import { NO_OLLAMA, ollamaAddressFor } from "./ollama";
 import { keyProblem } from "./openRouterKey";
@@ -27,20 +27,24 @@ export const tutoring = query({
   }),
   handler: async (ctx, { project }) => {
     const owner = await requireOwner(ctx);
-    const { tutoring, usesClaude } = await askedFor(ctx, { owner, project });
-    if (tutoring.provider === undefined) return { isOnClaude: true, usesClaude };
+    const asked = await askedFor(ctx, { owner, project });
+    const { tutoring } = asked;
+    const usesClaude = asked.usesClaude && hasClaude();
+    // Said also if only another job is set to Claude, because no sign-in helps.
+    const notHere = asked.usesClaude && !hasClaude() ? NO_CLAUDE : undefined;
+    if (tutoring.provider === undefined) return { isOnClaude: hasClaude(), usesClaude, problem: notHere };
     if (tutoring.provider === "ollama") {
       const isKnown = ollamaAddressFor(await settingsOf(ctx.db, owner)) !== undefined;
-      return { isOnClaude: false, usesClaude, problem: isKnown ? undefined : NO_OLLAMA };
+      return { isOnClaude: false, usesClaude, problem: isKnown ? notHere : NO_OLLAMA };
     }
     const now = Date.now();
     const { cap, free } = (await settingsOf(ctx.db, owner))?.openRouterKey ?? {};
     const problem = await keyProblem(ctx, owner);
     if (isFree(tutoring)) {
       const ofTraining = await trainingProblem(ctx, owner, { model: tutoring.model, job: "tutoring" });
-      return { isOnClaude: false, usesClaude, problem: problem ?? ofTraining, free: !problem && free && isNearlyOut(free, now) ? free : undefined };
+      return { isOnClaude: false, usesClaude, problem: problem ?? ofTraining ?? notHere, free: !problem && free && isNearlyOut(free, now) ? free : undefined };
     }
-    return { isOnClaude: false, usesClaude, problem, cap: !problem && cap && isNearCap(cap, now) ? cap : undefined };
+    return { isOnClaude: false, usesClaude, problem: problem ?? notHere, cap: !problem && cap && isNearCap(cap, now) ? cap : undefined };
   },
 });
 

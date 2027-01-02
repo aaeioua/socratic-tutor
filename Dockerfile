@@ -14,8 +14,13 @@ RUN mkdir -p public/pdfjs && cd node_modules/pdfjs-dist && \
 RUN mkdir languages && \
   gunzip -c node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz > languages/eng.traineddata
 RUN npx next build && rm -rf .next/cache && npm prune --omit=dev --no-audit --no-fund
+# Only a private build has Claude Code, which may not be passed on. compose.override.yaml asks for it.
+ARG CLAUDE_CODE=no
+RUN [ "$CLAUDE_CODE" = yes ] || { \
+  npm uninstall @anthropic-ai/claude-agent-sdk --omit=dev --ignore-scripts --no-audit --no-fund && \
+  rm -r node_modules/@anthropic-ai server/claude-login.sh; }
 # Builds for another kind of Linux, 300 MB of them Claude Code, and the canvas that
-# pdf.js uses outside a browser.
+# pdf.js uses outside a browser. Last, because npm puts back what is missing.
 RUN rm -rf node_modules/@*/*-musl node_modules/@napi-rs node_modules/@tesseract.js-data
 
 FROM docker.io/library/node:26.15.1-slim
@@ -23,8 +28,9 @@ LABEL app=socratic-tutor
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app ./
-RUN chmod +x server/claude-login.sh server/load-sample.ts && \
-  ln -s /app/server/claude-login.sh /usr/local/bin/claude-login && \
-  ln -s /app/server/load-sample.ts /usr/local/bin/load-sample
+RUN chmod +x server/load-sample.ts && ln -s /app/server/load-sample.ts /usr/local/bin/load-sample && \
+  if [ -e server/claude-login.sh ]; then \
+    chmod +x server/claude-login.sh && ln -s /app/server/claude-login.sh /usr/local/bin/claude-login; \
+  fi
 EXPOSE 3000
 CMD ["sh", "server/enter.sh"]

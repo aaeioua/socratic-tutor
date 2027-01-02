@@ -16,7 +16,9 @@ fi
 
 # What the app tells Convex's start-up lines in compose.yaml. The rest of /keys stays root's.
 mkdir -p /keys/from-app
-chown -R "$uid:$gid" /state /claude /keys/from-app
+chown -R "$uid:$gid" /state /keys/from-app
+# Only a private build has it.
+[ ! -d /claude ] || chown -R "$uid:$gid" /claude
 
 # Convex reads scans with it. It stays root's, as which Convex runs and adds other languages.
 if ! cmp -s languages/eng.traineddata /languages/eng.traineddata; then

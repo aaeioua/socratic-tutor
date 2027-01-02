@@ -12,7 +12,7 @@ import { chaptersOf, countToReadAgain } from "./chapters";
 import { conceptsJob, isStarted, pagesWithJob, readingBy } from "./jobs";
 import { daysFor, isFree } from "./freeModels";
 import { hasPages } from "./kinds";
-import { tokensIn } from "./model";
+import { hasClaude, tokensIn } from "./model";
 import type { Which } from "./model";
 import { pricedModelFor } from "./modelSettings";
 import type { Place } from "./modelSettings";
@@ -199,8 +199,8 @@ async function ratesFor(ctx: QueryCtx, owner: string, source: Id<"sources">, rea
   };
 }
 
-function costOf(job: Cost["job"], which: Which, requests: number, charge: number | null | undefined): Cost {
-  if (which.provider === undefined) return { job, kind: "claude" };
+function costOf(job: Cost["job"], which: Which, requests: number, charge: number | null | undefined): Cost | undefined {
+  if (which.provider === undefined) return hasClaude() ? { job, kind: "claude" } : undefined;
   if (which.provider === "ollama") return { job, kind: "ollama", requests };
   return isFree(which) ? { job, kind: "free", requests } : { job, kind: "paid", charge: charge ?? undefined };
 }

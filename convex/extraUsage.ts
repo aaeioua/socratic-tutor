@@ -9,6 +9,7 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { QueryCtx } from "./_generated/server";
 import { isCovered } from "./checks";
 import { resumeOn } from "./jobs";
+import { hasClaude } from "./model";
 import type { Problem } from "./model";
 import { requireOwner } from "./owner";
 import { problem, usedAllowance } from "./schema";
@@ -71,8 +72,9 @@ export const note = internalMutation({
   },
 });
 
-/** Those that haven't returned. */
+/** Those that haven't returned. None counts where there is no Claude to ask. */
 export async function usedUpNow({ db }: QueryCtx, owner: string): Promise<UsedAllowance[]> {
+  if (!hasClaude()) return [];
   const now = Date.now();
   return ((await settingsOf(db, owner))?.usedAllowances ?? []).filter(({ until }) => until > now);
 }

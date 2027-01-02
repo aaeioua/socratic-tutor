@@ -106,7 +106,7 @@ export async function restoreData(install: Openable, place: Place, copy: string)
   try {
     const needs = await neededBy(folder, copy);
     if (!canOpen(has, needs)) {
-      throw new Error(`This backup needs version ${needs.version} and Convex ${needs.convex}, and this is version ${has.version} with Convex ${has.convex}.`);
+      throw new Error(`This backup needs data version ${needs.version} and Convex ${needs.convex}, and this app has data version ${has.version} with Convex ${has.convex}.`);
     }
     // Before Convex has any tables, or a restore that is cut short would look like a new install.
     fs.writeFileSync(hadData, copy);

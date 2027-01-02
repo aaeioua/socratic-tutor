@@ -71,7 +71,7 @@ export function Backups() {
           another device.
         </p>
         <p className="mt-2">
-          They aren&apos;t encrypted: whoever has one can read your books, photos and threads. Your keys and the Claude sign-in
+          They aren&apos;t encrypted: whoever has one can read your books, photos and threads. Your keys and sign-ins
           aren&apos;t in them.
         </p>
         <p className="mt-2">

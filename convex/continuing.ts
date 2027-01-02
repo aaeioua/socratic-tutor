@@ -12,7 +12,7 @@ import type { UsedAllowance } from "./extraUsage";
 import { FREE_MODELS, freeLeft, isFree } from "./freeModels";
 import { refusesAll, routesFor, unanswered } from "./freeTraining";
 import { sendKept } from "./messages";
-import { currentAccess } from "./model";
+import { currentAccess, hasClaude } from "./model";
 import { change, chosenIn, DEFAULTS, freeFor, inUseBy, modelsInUse, offeredBy, requireOffered, requirePlace, sameOnOpenRouter, switchedIn } from "./modelSettings";
 import type { Chosen, Place, SettingJob } from "./modelSettings";
 import { ollamaAddressFor } from "./ollama";
@@ -209,7 +209,9 @@ async function changesIn(ctx: QueryCtx, place: Place) {
   const inUse = await inUseBy(ctx, place);
   return (await switchedIn(ctx, place)).flatMap(({ job, from = DEFAULTS[job] }) => {
     const to = inUse[job];
-    return to ? [{ project: place.project, job, from: nameOnly(from), to: nameOnly(to) }] : [];
+    // There is no way back to Claude in an install without it.
+    const canGoBack = from.provider !== undefined || hasClaude();
+    return to && canGoBack ? [{ project: place.project, job, from: nameOnly(from), to: nameOnly(to) }] : [];
   });
 }
 

@@ -8,9 +8,9 @@ import fs from "node:fs/promises";
 import { DATA_VERSION } from "../convex/conversions.ts";
 import { loadAuthKey } from "./authKey.ts";
 import { startBackingUp } from "./backup.ts";
-import { openModelAddress } from "./claude.ts";
 import { CONVEX, setVariable } from "./convex.ts";
 import { openDoor } from "./door.ts";
+import { isPrivate } from "./engine.ts";
 import { answers, openable, thisInstall, until } from "./install.ts";
 import { openKeyAddress } from "./keyAddress.ts";
 import { lockWith } from "./lock.ts";
@@ -73,11 +73,13 @@ const install = () =>
     LANGUAGES_FOLDER: "/languages",
     // Also if it is off, or the address from before would stay.
     OLLAMA_BESIDE,
+    WITHOUT_CLAUDE: isPrivate ? "" : "yes",
   });
 
 if (isOpenToNetwork && !lock) show({ kind: "no_password" });
 else {
-  openModelAddress(MODEL.port, SECRET);
+  // It brings Claude Code, which the published build doesn't have.
+  if (isPrivate) (await import("./claude.ts")).openModelAddress(MODEL.port, SECRET);
   // A folder that can't be read is a failed Backup, which the Learner is told of.
   await clearUploads(place.folder).catch((error: unknown) => console.error("[start] old uploads stay:", error));
   openKeyAddress(KEY.port, SECRET, setVariable);

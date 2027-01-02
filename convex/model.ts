@@ -234,15 +234,29 @@ export async function countRequest({ ctx, owner, spentOn }: Payer, { job, provid
   return await ctx.runMutation(internal.spending.begin, { owner, ...spentOn, job, provider, model, effort, ...paid });
 }
 
+/** Whether Claude Code is in this build. In the published one it isn't, and nothing is at its address. server/start.ts says so. */
+export const hasClaude = () => process.env.WITHOUT_CLAUDE !== "yes";
+
+/** What holds for a job that is set to Claude where there is none, as after restoring a Backup from a private build. */
+export const NO_CLAUDE: Problem = {
+  message: "This install can't use Claude. Choose another model in Settings, under Models, or in the project's settings if it has its own.",
+  ofKey: true,
+};
+
+/** A problem as it holds in this install. One that was kept can name the command that signs in to Claude. */
+export const asItIsHere = (problem?: Problem) => (problem?.command && !hasClaude() ? NO_CLAUDE : problem);
+
 /** How the sign-in to Claude stands. Asks no model. Fails if the address can't be reached, which says nothing about the access. */
-export async function currentAccess() {
+export async function currentAccess(): Promise<Access> {
+  if (!hasClaude()) return { problem: NO_CLAUDE };
   const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) });
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
   return (await response.json()) as Access;
 }
 
 /** The models that Claude Code has. This asks no model either. */
-export async function offeredModels() {
+export async function offeredModels(): Promise<OfferedModel[]> {
+  if (!hasClaude()) return [];
   const response = await call({ signal: AbortSignal.timeout(LONGEST_CHECK_MS) }, "/models");
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Comes from the same build of the app.
   return (await response.json()) as OfferedModel[];
@@ -283,6 +297,10 @@ async function eventsOf(asker: Payer, request: ModelRequest, signal: AbortSignal
 }
 
 async function* claudeEvents({ ctx, owner }: Asker, request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  if (!hasClaude()) {
+    yield { type: "problem", problem: NO_CLAUDE };
+    return;
+  }
   const { problem, extraAllowed }: FunctionReturnType<typeof internal.extraUsage.before> = await ctx.runQuery(internal.extraUsage.before, { owner, model: request.model });
   if (problem) {
     yield { type: "problem", problem, isHeld: true };

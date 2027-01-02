@@ -6,6 +6,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { isFromPhoto, resultFrom, resultOf, resultShown } from "./learnerModel";
 import { messageFor } from "./history";
 import { offerOf, offerShown } from "./missing";
+import { asItIsHere } from "./model";
 import { requireOwner, requireThread } from "./owner";
 import { isUnfinished, startReply, stopReply } from "./reply";
 import { turnWithRoom } from "./restart";
@@ -202,7 +203,7 @@ async function asShown(ctx: QueryCtx, { writing, lookups, ...message }: Doc<"mes
   const result = await resultFrom(ctx, message);
   const photos = await photoUrls(ctx, message);
   const offer = await offerOf(ctx, message);
-  return { _id, role, shown, photos, lead, model, status, problem, startsAgain, waitsFor, isLookingUp, beginsReview, citations, flagged, result, offer };
+  return { _id, role, shown, photos, lead, model, status, problem: asItIsHere(problem), startsAgain, waitsFor, isLookingUp, beginsReview, citations, flagged, result, offer };
 }
 
 /** Returns what the Learner wrote without the space around it, or refuses it. */

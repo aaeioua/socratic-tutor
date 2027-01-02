@@ -80,6 +80,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [The cost before starting](cost-before-starting.md): what a Chapter or a whole book will roughly take, on the button and in the questions.
 - [How it's going](how-its-going.md): Settings, with the measures of the tutoring, and the switch and values for the estimate.
 - [On your phone](on-your-phone.md): the page that explains how to reach the app from a phone, and opening it to the network.
+- [Version](version.md): Settings, with the version of the app that runs and how to update it.
 - [Theme](theme.md): light, dark, or as the system is set.
 - [The sign-in ends](sign-in-ends.md): the line in the last three days of a Claude sign-in. Needs `up --model claude`.
 - [Claude sign-in](claude-sign-in.md): what the Learner sees before signing in. Needs `up --model claude`.

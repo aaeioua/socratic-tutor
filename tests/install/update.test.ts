@@ -118,7 +118,7 @@ test("an update converts the data, and going back, a broken update and missing d
   const broken = later("broken", COUNTS, BREAKS);
   await start(broken);
   await page.goto(APP.url);
-  await waitForText(page, `The update to version ${version + 2} didn't finish. Nothing is lost: a backup was made just before it.`, LONG);
+  await waitForText(page, `The update to data version ${version + 2} didn't finish. Nothing is lost: a backup was made just before it.`, LONG);
   await waitForText(page, "doesn't fit.");
   // Trying again, now that the first of the two conversions is done, comes to the same.
   const beforeBroken = copiesOf(APP);

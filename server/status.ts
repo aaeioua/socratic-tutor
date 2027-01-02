@@ -1,5 +1,5 @@
 import { timeOf } from "./backup.ts";
-import { ENGINE } from "./engine.ts";
+import { ENGINE, isPrivate, START_COMMAND } from "./engine.ts";
 
 /** Why the app can't open. The copies are names in the backups folder. */
 export type Problem =
@@ -21,7 +21,9 @@ export type Problem =
 
 export type Status = { kind: "starting" } | { kind: "restoring" } | Problem;
 
-const START = `${ENGINE} compose up -d --build --force-recreate`;
+/** How to change to another version, such as "the newer version". A published one is its compose.yaml alone. */
+const putInPlace = (version: string) =>
+  isPrivate ? `put ${version} in the app's folder` : `put the <code>compose.yaml</code> of ${version} in the app's folder, in place of the one there,`;
 // Unlike a restart, it reads .env again.
 const READ_ENV_AGAIN = `${ENGINE} compose up -d --force-recreate`;
 const TRY_AGAIN = `<p>To try again, run this in the app's folder:</p>
@@ -69,7 +71,7 @@ ${detailsOf(status)}`,
       };
     case "not_backed_up":
       return {
-        heading: `The update to version ${status.version} didn't begin`,
+        heading: `The update to data version ${status.version} didn't begin`,
         content: `<p>Nothing is lost: your data is as it was. The app makes a backup before it updates, and that failed. The disk may be full, or the <code>backups</code> folder can't be written to.</p>
 ${TRY_AGAIN}
 ${detailsOf(status)}`,
@@ -77,18 +79,18 @@ ${detailsOf(status)}`,
     case "update_failed":
       return {
         heading: "The update didn't finish",
-        content: `<p>The update to version ${status.version} didn't finish. ${status.copy ? "Nothing is lost: a backup was made just before it." : "It carries on from where it was when you try again."}</p>
+        content: `<p>The update to data version ${status.version} didn't finish. ${status.copy ? "Nothing is lost: a backup was made just before it." : "It carries on from where it was when you try again."}</p>
 ${TRY_AGAIN}
-<p>To go back, put the version you had before in the app's folder and run:</p>
-<pre>${START}</pre>
+<p>To go back, ${putInPlace("the version you had before")} and run:</p>
+<pre>${START_COMMAND}</pre>
 ${goingBackTo(status)}
 ${detailsOf(status)}`,
       };
     case "older":
       return {
         heading: "This version is older than your data",
-        content: `<p>Nothing is lost. This is version ${status.version}, and your data needs version ${status.needs}. To keep everything, put the newer version back in the app's folder and run:</p>
-<pre>${START}</pre>
+        content: `<p>Nothing is lost. This version of the app can open data version ${status.version}, and yours is data version ${status.needs}. To keep everything, ${putInPlace("the newer version")} and run:</p>
+<pre>${START_COMMAND}</pre>
 ${
   status.copy
     ? `<p>To stay with this version, restore the last backup that it can open, from ${timeIn(status.copy)}. Anything since then is lost to this version. A backup of what you have now is made first, for the newer one.</p>
@@ -99,8 +101,8 @@ ${buttonFor(status.copy)}`
     case "older_convex":
       return {
         heading: "This version has an older Convex than your data",
-        content: `<p>Nothing is lost. Convex is the app's database, and an older one can't use what a newer one has opened. So your data was set aside. To keep everything, put the newer version back in the app's folder and run:</p>
-<pre>${START}</pre>
+        content: `<p>Nothing is lost. Convex is the app's database, and an older one can't use what a newer one has opened. So your data was set aside. To keep everything, ${putInPlace("the newer version")} and run:</p>
+<pre>${START_COMMAND}</pre>
 ${
   status.copy
     ? `<p>To stay with this version, restore the last backup that it can open, from ${timeIn(status.copy)}. Anything since then is lost to this version, and to the newer one if you go back to it later.${status.newer ? " There is a newer backup, which only the newer version can open." : ""}</p>
@@ -120,7 +122,7 @@ ${buttonFor(status.copy)}`
     : `<p>${status.newer ? "The backups in the <code>backups</code> folder need a newer version of the app." : "There is no backup in the <code>backups</code> folder. If you have one somewhere else, copy all of it there. Unpack one that you downloaded, and copy what is in it."}</p>
 ${TRY_AGAIN}`
 }
-<p>To start with an empty app instead, run this in the app's folder. It deletes all of the app's data, the Claude sign-in and the models of an Ollama beside the app:</p>
+<p>To start with an empty app instead, run this in the app's folder. It deletes all of the app's data${isPrivate ? ", the Claude sign-in" : ""} and the models of an Ollama beside the app:</p>
 <pre>${ENGINE} compose down -v</pre>
 <p>Then move the <code>backups</code> folder somewhere else, and run:</p>
 <pre>${ENGINE} compose up -d</pre>`,

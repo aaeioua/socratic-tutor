@@ -283,7 +283,7 @@ test("while the app can't open, the page says why, and the details and the butto
   await start(PASSWORD, { kind: "update_failed", version: 3, copy: COPY, forOlderConvex: undefined, details: "The message: my secret" });
   const failed = await ask("/");
   expect(failed.status).toBe(503);
-  expect(failed.body).toContain("The update to version 3 didn't finish");
+  expect(failed.body).toContain("The update to data version 3 didn't finish");
   expect(failed.body).toContain("<button>Open</button>");
   expect(failed.body).not.toContain("my secret");
   expect((await give("wrong")).body).toContain(WRONG);

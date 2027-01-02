@@ -9,23 +9,33 @@ import path from "node:path";
 // The same for every run in this checkout, so that a run can remove what a broken one left.
 const NAME = `socratic-tutor-test-${createHash("sha256").update(process.cwd()).digest("hex").slice(0, 8)}`;
 
-/** The build that the copies in this checkout run. */
-export const IMAGE = `localhost/${NAME.replace("-test-", ":test-")}`;
+/** With Claude Code, as in a private build, or without it, as it is published. */
+type Build = "private" | "published";
+
+// What the copies in this checkout run.
+const IMAGE = `localhost/${NAME.replace("-test-", ":test-")}`;
+const IMAGES: Record<Build, string> = {
+  private: IMAGE,
+  published: `${IMAGE}-published`,
+};
 
 /** What runs the copies. */
 export const ENGINE = process.env.CONTAINER_ENGINE ?? "podman";
 
-const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.yaml"];
+const FILES: Record<Build, string[]> = {
+  private: ["compose.yaml", "compose.override.yaml", "tests/browser/compose.yaml"],
+  published: ["compose.yaml", "tests/browser/published.yaml"],
+};
 
 /**
  * A copy of the app for tests: its name in Compose, its address, where it keeps its Backups,
  * the folder with the tables and conversions of a later version, if it is one, its
  * password, if it has one, what it has for LISTEN, if anything, and its Convex with the number of
- * that, if it has another than compose.yaml.
+ * that, if it has another than compose.yaml. It is a private build unless it says otherwise.
  */
-export type App = { project: string; url: string; backups: string; version?: string; password?: string; listen?: string; convex?: { image: string; number: number } };
+export type App = { project: string; url: string; backups: string; version?: string; password?: string; listen?: string; convex?: { image: string; number: number }; build?: Build };
 
-const COPIES = ["shared", "empty", "update", "new", "convex"] as const;
+const COPIES = ["shared", "empty", "update", "new", "convex", "published"] as const;
 
 const projectOf = (copy: (typeof COPIES)[number]) => `${NAME}-${copy}`;
 
@@ -61,18 +71,21 @@ export function removeAll() {
   for (const project of COPIES.map(projectOf)) remove({ project, backups: backupsOf(project) });
 }
 
-/** Removes this checkout's build, over 1 GB, but not the layers that make the next one quick. */
-export function removeImage() {
-  const id = execFileSync(ENGINE, ["images", "-q", IMAGE], { encoding: "utf8" }).trim();
-  if (id) execFileSync(ENGINE, ["image", "rm", "--no-prune", IMAGE], { stdio: "inherit" });
+/** Removes this checkout's builds, over 1 GB each, but not the layers that make the next ones quick. */
+export function removeImages() {
+  for (const image of Object.values(IMAGES)) {
+    const id = execFileSync(ENGINE, ["images", "-q", image], { encoding: "utf8" }).trim();
+    if (id) execFileSync(ENGINE, ["image", "rm", "--no-prune", image], { stdio: "inherit" });
+  }
 }
 
 /** Runs Compose on a copy of the app, and returns what it prints if that isn't shown. */
 export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, args: string[], stdio: StdioOptions = "inherit") {
   // Or Docker would make it, and it would belong to root.
   fs.mkdirSync(app.backups, { recursive: true });
+  const { build = "private" } = app;
   const added = [...(app.version ? ["tests/install/version.yaml"] : []), ...(app.convex ? ["tests/install/convex.yaml"] : [])];
-  const chosen = [...files, ...added].flatMap((file) => ["-f", file]);
+  const chosen = [...FILES[build], ...added].flatMap((file) => ["-f", file]);
   return execFileSync(ENGINE, ["compose", "-p", app.project, ...chosen, ...args], {
     stdio,
     encoding: "utf8",
@@ -84,7 +97,7 @@ export function composeOn(app: Pick<App, "project" | "backups"> & Partial<App>, 
       PASSWORD: app.password ?? "",
       LISTEN: app.listen ?? "",
       COMPOSE_PROFILES: "",
-      TEST_IMAGE: IMAGE,
+      TEST_IMAGE: IMAGES[build],
       TEST_BACKUPS: app.backups,
       TEST_VERSION: app.version,
       TEST_CONVEX: app.convex?.image,

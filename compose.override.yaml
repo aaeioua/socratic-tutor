@@ -1,5 +1,16 @@
-# A private build: makes the app from this folder. Compose reads this file by
-# itself.
+# A private build: makes the app from this folder, with Claude Code inside. Compose
+# reads this file by itself.
 services:
   app:
-    build: .
+    # Not the published one's name, or that would be taken for this build.
+    image: localhost/socratic-tutor:private
+    build:
+      context: .
+      args:
+        CLAUDE_CODE: "yes"
+    volumes:
+      # The sign-in to Claude. Only Claude Code reads it.
+      - claude:/claude
+
+volumes:
+  claude:

@@ -40,7 +40,7 @@ export async function checkBackup(folder: string, copy: string, has: Versions) {
     // First, because a newer version may keep the rest in another way.
     if (needs.version > has.version) {
       throw new Refusal(
-        `This backup needs a newer version of the app: version ${needs.version}, and this is version ${has.version}. Update the app first. Nothing has changed.`,
+        `This backup needs a newer version of the app: it has data version ${needs.version}, and this one can open data version ${has.version}. Update the app first. Nothing has changed.`,
       );
     }
     if (needs.convex > has.convex) {

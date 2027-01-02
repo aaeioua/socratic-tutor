@@ -6,7 +6,8 @@ x-convex-number: &convex-number "1"
 
 services:
   app:
-    image: localhost/socratic-tutor:0.1.0
+    # The version in package.json. This build is without Claude Code.
+    image: ghcr.io/aaeioua/socratic-tutor:0.1.0
     restart: always
     depends_on: [convex]
     # The only open port, and only on this computer unless LISTEN in .env says otherwise.
@@ -28,8 +29,6 @@ services:
       # The app can write only to the folder in it that server/enter.sh makes.
       - keys:/keys
       - state:/state
-      # The sign-in to Claude. Only Claude Code reads it.
-      - claude:/claude
       # Only server/enter.sh writes here: the language that scans are read in at first.
       - languages:/languages
       - ./backups:/backups:z
@@ -136,7 +135,6 @@ services:
       - ollama:/root/.ollama
 
 volumes:
-  claude:
   data:
   keys:
   languages:

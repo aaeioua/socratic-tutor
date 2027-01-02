@@ -1,0 +1,16 @@
+# Added to compose.yaml alone for the tests of the build that is published: made from
+# this folder, under names of its own. The stand-ins for the providers lie in it, for a
+# test to start.
+services:
+  app:
+    image: ${TEST_IMAGE:-localhost/socratic-tutor:test-published}
+    build: .
+    volumes:
+      - ./tests/fakeModel.ts:/app/server/fakeModel.ts:ro,z
+      - ./tests/fakeOpenRouter.ts:/app/server/fakeOpenRouter.ts:ro,z
+      - ./tests/fakeOllama.ts:/app/server/fakeOllama.ts:ro,z
+      # A folder that tests/browser/compose.ts names, or a volume.
+      - ${TEST_BACKUPS:-backups}:/backups:z
+
+volumes:
+  backups:

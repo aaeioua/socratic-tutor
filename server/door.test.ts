@@ -51,7 +51,7 @@ test("each page says what happened, that nothing is lost and what to do", () => 
     statusPage(status).body.replace(/<style>.*<\/style>/s, "").replaceAll(/<[^>]*>/g, " ").replaceAll(/\s+/g, " ");
 
   const failed = text({ kind: "update_failed", version: 3, copy: COPY, forOlderConvex: undefined, details: 'Object: {name: "<b>"}' });
-  expect(failed).toContain("The update to version 3 didn't finish. Nothing is lost: a backup was made just before it.");
+  expect(failed).toContain("The update to data version 3 didn't finish. Nothing is lost: a backup was made just before it.");
   expect(failed).toContain("26 December 2026, 07:15 UTC");
   expect(failed).toContain('Object: {name: "&#60;b&#62;"}');
   // Without the Backup, it doesn't speak of one.

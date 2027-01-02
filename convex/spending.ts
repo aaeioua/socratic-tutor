@@ -10,7 +10,7 @@ import { action, internalAction, internalMutation, internalQuery, query } from "
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { sure } from "./checks";
 import { isFree } from "./freeModels";
-import { planUse } from "./model";
+import { hasClaude, planUse } from "./model";
 import type { PlanUse } from "./model";
 import { chargeOf, COUNTED_AFTER_MS, lookAtKey } from "./openRouter";
 import { requireOwner } from "./owner";
@@ -81,7 +81,7 @@ export const get = query({
         : undefined,
       free: requestsTo("free"),
       ollama: requestsTo("ollama"),
-      claude: isUsed("claude") ? { plan: settings?.claudePlan } : undefined,
+      claude: hasClaude() && isUsed("claude") ? { plan: settings?.claudePlan } : undefined,
       earlier: [...before].map(([month, its]) => ({
         month,
         charge: total(its, "paid", "charge"),

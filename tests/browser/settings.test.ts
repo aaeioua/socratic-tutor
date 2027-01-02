@@ -139,7 +139,7 @@ test("Settings shows how tutoring is going, over every Project", async () => {
   await waitForText(page, "Not counted: ");
 
   expect(await told()).toEqual([count + 1, of + 1]);
-  expect(await page.$$eval("button[role='tab']", (tabs) => tabs.map(({ innerText }) => innerText))).toEqual(["Models", "Spending", "Backups", "How it's going", "On your phone"]);
+  expect(await page.$$eval("button[role='tab']", (tabs) => tabs.map(({ innerText }) => innerText))).toEqual(["Models", "Spending", "Backups", "How it's going", "On your phone", "Version"]);
 });
 
 test("Settings opens with each job's model and effort, which can be changed, and fits a phone", async () => {

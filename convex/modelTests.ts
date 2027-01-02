@@ -16,7 +16,7 @@ import { candidatesFor } from "./freeModels";
 import { cancelRun, isAlive } from "./jobs";
 import { KNOWN_ANSWERS } from "./knownAnswers";
 import type { KnownAnswer } from "./knownAnswers";
-import { wholeReplyTo } from "./model";
+import { asItIsHere, wholeReplyTo } from "./model";
 import type { Payer, Problem, Which } from "./model";
 import { modelFor, requirePlace } from "./modelSettings";
 import type { Place } from "./modelSettings";
@@ -398,7 +398,7 @@ function resultOf(test: Test, all: Test[]): Infer<typeof result> {
     exactModels: exactIn(test),
     at,
     status,
-    problem,
+    problem: asItIsHere(problem),
     done: answers.length,
     wrongPassed,
     rightFailed: shareOf(true, "failed"),

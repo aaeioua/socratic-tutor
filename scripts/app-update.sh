@@ -14,7 +14,7 @@ engine=${CONTAINER_ENGINE:-podman}
 # Without the last part, Podman keeps the old build running.
 "$engine" compose up -d --build --force-recreate
 
-image=$(sed -n 's/^ *image: *\(localhost\/.*\)$/\1/p' compose.yaml)
+image=$(sed -n 's/^ *image: *\(localhost\/.*\)$/\1/p' compose.override.yaml)
 built=$("$engine" image inspect --format '{{.Id}}' "$image")
 # Not with `compose ps`: Podman's can't give one service.
 label=com.docker.compose
