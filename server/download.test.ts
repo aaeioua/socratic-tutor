@@ -35,7 +35,7 @@ afterEach(() => {
 
 async function open(password = "") {
   const lock = lockWith(password, path.join(folder, "sign-in.json"));
-  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder, restore: () => undefined }, lock);
+  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder, version: 3, restore: () => undefined }, lock);
   door.openTo({ host: "127.0.0.1", port: 1 });
   if (!door.server.listening) await once(door.server, "listening");
 }
@@ -109,6 +109,7 @@ test("the list has the newest first, each with its time and the size of its down
       { name: COPY, time: Date.parse("2026-12-26T07:15:00Z"), size: await sizeOf(COPY) },
       { name: OLDER, time: Date.parse("2026-12-25T07:15:00Z"), size: await sizeOf(OLDER) },
     ],
+    notRestored: null,
   });
 
   // One that was made while the clock was ahead isn't the last.
@@ -120,7 +121,7 @@ test("the list has the newest first, each with its time and the size of its down
 });
 
 test("without any Backup, the list is empty", async () => {
-  expect(await list()).toEqual({ last: null, copies: [] });
+  expect(await list()).toEqual({ last: null, copies: [], notRestored: null });
 });
 
 test.each<[string, () => void]>([

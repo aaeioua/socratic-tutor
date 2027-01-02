@@ -12,7 +12,7 @@ import { resumeOn } from "./jobs";
 import { hasFreeRoom, isFree } from "./freeModels";
 import type { Problem, Which } from "./model";
 import { checkKey, COUNTED_AFTER_MS, lookAtKey, NO_KEY, openRouterKey } from "./openRouter";
-import { requireOwner } from "./owner";
+import { LEARNER, requireOwner } from "./owner";
 import { cap, freeDay, keyFound, keyKept, keyUse } from "./schema";
 import { changeSettings, settingsOf } from "./settings";
 import { monthOf, spentWith } from "./spending";
@@ -82,6 +82,22 @@ export const look = internalAction({
   handler: async (ctx, { owner }) => {
     // The next reply looks again.
     await lookAtKey(ctx, owner).catch(() => undefined);
+    return null;
+  },
+});
+
+/** Notes what this install's key can do once a Backup is restored, which speaks of the key that there was then, or of none. */
+export const lookAnew = internalAction({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const key = openRouterKey();
+    // Without one, what the Backup says tells the Learner that it has to be entered again.
+    if (!key) return null;
+    const checked = await checkKey(key).catch(() => undefined);
+    const isNoted = (await ctx.runQuery(internal.openRouterKey.noted, { owner: LEARNER })) !== null;
+    // If OpenRouter can't say, that there is a key is enough for it to be looked at later.
+    if (checked || !isNoted) await ctx.runMutation(internal.openRouterKey.note, { owner: LEARNER, ...(checked ?? { found: { hasCap: false } }) });
     return null;
   },
 });

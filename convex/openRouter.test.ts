@@ -6,7 +6,7 @@ import { GOOD_KEY, KEY_WITHOUT_CAP } from "../tests/fakeOpenRouter";
 import type { Answer, Cap, OpenRouterRequest } from "../tests/fakeOpenRouter";
 import { OPENING, seconds } from "../tests/learnerInThread";
 import { imagesIn, onOpenRouter, withBooks } from "../tests/onOpenRouter";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -54,6 +54,22 @@ describe("the key", () => {
     await app.remove();
     expect(await app.key()).toEqual({ isMissing: false });
     expect((await app.notice()).problem?.message).toContain("no OpenRouter key");
+  });
+
+  test("stays after a Backup is restored from before it was entered, also if OpenRouter can't be reached then", async () => {
+    for (const isDown of [false, true]) {
+      const app = await onOpenRouter();
+      await app.t.run(async ({ db }) => {
+        for (const { _id } of await db.query("settings").collect()) await db.patch(_id, { openRouterKey: undefined });
+      });
+      app.state.isDown = isDown;
+      await app.t.action(internal.openRouterKey.lookAnew);
+      app.state.isDown = false;
+
+      // As when Models is opened.
+      await app.learner.action(api.openRouterKey.refresh);
+      expect(await app.key()).toMatchObject({ lastFour: "7f3a", hasCap: true, cap: { limit: 10, left: 6.6 }, isMissing: false });
+    }
   });
 
   test("is in no table and no log line", async () => {

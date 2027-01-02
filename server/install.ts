@@ -93,6 +93,10 @@ export const openable = (variables: Record<string, string>): Openable => ({
     await convex(["run", "learnerModel:rebuild"]);
   },
 
+  async lookAtKeys() {
+    await convex(["run", "openRouterKey:lookAnew"]);
+  },
+
   replaceWith: loadBackup,
 });
 

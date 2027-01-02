@@ -3,6 +3,7 @@
 //   2026-12-26T07-15-00Z/data.zip    Convex's own copy of the tables
 //   2026-12-26T07-15-00Z/files.json  the files that were stored then
 //   2026-12-26T07-15-00Z/needs.json  the oldest version of the app that can open it
+//   2026-12-26T07-15-00Z/replaced    there only if it was made because another was restored
 //   files/<SHA-256>                  each of those files, once for all copies
 //
 // Whatever is still being written has a name that ends in ".partial". Only a whole copy
@@ -19,12 +20,17 @@ const DAY = 24 * 60 * MINUTE;
 const DAILY = 7;
 const WEEKLY = 4;
 
-const PARTIAL = ".partial";
-const COPY = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ$/;
-const STORED = /^[\da-f]{64}$/;
+export const PARTIAL = ".partial";
+export const COPY = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ$/;
+export const STORED = /^[\da-f]{64}$/;
 
 /** What a copy's own folder has. One from before there were conversions has no needs.json. */
 export const PARTS = ["data.zip", "files.json", "needs.json"];
+
+// Two restores on one day would otherwise leave only what the first one brought, and not what the Learner had.
+const REPLACED = "replaced";
+// As long as the last weekly copy.
+const REPLACED_KEPT_FOR = (DAILY + WEEKLY * 7) * DAY;
 
 /** A file in Convex, with the names Convex gives its details. */
 export type StoredFile = {
@@ -58,10 +64,15 @@ export type Install = {
 
 /**
  * Makes a Backup now if the last one is more than a day old, and then every day for as
- * long as the app runs. It looks at the clock every few minutes, because a timer stands
- * still while the computer sleeps.
+ * long as the app runs, or until `stopping`. It looks at the clock every few minutes,
+ * because a timer stands still while the computer sleeps.
  */
-export async function keepBackingUp(folder: string, install: Install, wait: (time: number) => Promise<unknown> = sleep) {
+export async function keepBackingUp(
+  folder: string,
+  install: Install,
+  wait: (time: number) => Promise<unknown> = sleep,
+  stopping?: AbortSignal,
+) {
   const now = Date.now();
   // Not one from the future, made while the clock was wrong. A folder that can't be read
   // fails below, where the Learner is told.
@@ -70,7 +81,7 @@ export async function keepBackingUp(folder: string, install: Install, wait: (tim
   let failedAt: number | null = null;
   // Also on start, because what failed before may have been made up for.
   let isTold = false;
-  for (;;) {
+  while (!stopping?.aborted) {
     // Further off than a day, the clock has been put back since.
     if (Date.now() >= next || next - Date.now() > DAY) {
       next = Date.now() + DAY;
@@ -85,6 +96,7 @@ export async function keepBackingUp(folder: string, install: Install, wait: (tim
   async function succeeds() {
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (attempt > 1) await wait(MINUTE);
+      if (stopping?.aborted) break;
       try {
         await makeBackup(folder, install);
         console.log("[backup] made");
@@ -105,6 +117,18 @@ export async function keepBackingUp(folder: string, install: Install, wait: (tim
       return false;
     }
   }
+}
+
+/** Keeps backing up until it is told to stop, which takes until a Backup that is being made is done. */
+export function startBackingUp(folder: string, install: Install) {
+  const stopping = new AbortController();
+  const { signal } = stopping;
+  const wait = (time: number) => sleep(time, undefined, { signal }).catch(() => undefined);
+  const stopped = keepBackingUp(folder, install, wait, signal);
+  return async () => {
+    stopping.abort();
+    await stopped;
+  };
 }
 
 /** Where a stored file is in the backups folder. */
@@ -134,6 +158,7 @@ export async function makeBackup(folder: string, install: Install, restoring?: s
     await fs.writeFile(path.join(partial, "files.json"), JSON.stringify([...files.values()]), { flush: true });
     const { needs } = (await install.look()) ?? { needs: 1 };
     await fs.writeFile(path.join(partial, "needs.json"), JSON.stringify(needs), { flush: true });
+    if (restoring !== undefined) await fs.writeFile(path.join(partial, REPLACED), "");
     await fs.rename(partial, copy);
   } catch (error) {
     await clearPartial(folder);
@@ -197,7 +222,7 @@ async function removeOld(folder: string, restoring?: string) {
   const now = Date.now();
   const ahead = all.filter((name) => timeOf(name) > now);
   const past = all.slice(ahead.length);
-  const kept = new Set([...ahead, ...toKeep(past), ...(await forOtherVersions(folder, past)), restoring]);
+  const kept = new Set([...ahead, ...toKeep(past), ...(await forOtherVersions(folder, past)), ...(await replacedIn(folder, past)), restoring]);
   for (const name of all.filter((one) => !kept.has(one))) {
     const old = path.join(folder, name);
     await fs.rename(old, `${old}${PARTIAL}`);
@@ -237,7 +262,7 @@ export async function neededBy(folder: string, copy: string) {
   try {
     return Number(JSON.parse(await fs.readFile(file, "utf8")));
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return 1;
+    if (hasCode(error, "ENOENT")) return 1;
     throw error;
   }
 }
@@ -255,6 +280,13 @@ async function forOtherVersions(folder: string, [newest, ...others]: string[]) {
   return [older, newer].flatMap((one) => (one ? [one.copy] : []));
 }
 
+/** Those of the last weeks that hold what was there before another was restored. */
+async function replacedIn(folder: string, names: string[]) {
+  const recent = names.filter((name) => Date.now() - timeOf(name) < REPLACED_KEPT_FOR);
+  const marked = await Promise.all(recent.map(async (name) => (await fs.readdir(path.join(folder, name))).includes(REPLACED)));
+  return recent.filter((_name, i) => marked[i]);
+}
+
 /** The newest of each of the last 7 days that have one, and of the 4 weeks before those days. */
 function toKeep(newestFirst: string[]) {
   const days = firstOfEach(newestFirst, (name) => Math.floor(timeOf(name) / DAY));
@@ -266,6 +298,9 @@ function toKeep(newestFirst: string[]) {
 function firstOfEach(names: string[], groupOf: (name: string) => number) {
   return names.filter((name, i) => i === 0 || groupOf(name) !== groupOf(names[i - 1] ?? ""));
 }
+
+/** Whether it is this error of the system's, such as ENOENT. */
+export const hasCode = (error: unknown, code: string) => error instanceof Error && "code" in error && error.code === code;
 
 /** Without colons, which Windows doesn't allow in a name. */
 const nameAt = (time: number) => new Date(time).toISOString().replace(/\.\d+/, "").replaceAll(":", "-");

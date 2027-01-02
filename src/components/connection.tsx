@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { fieldsOf } from "../../convex/checks";
 import { Button } from "@/components/ui/button";
-import { askBeforeLeaving } from "@/lib/unsaved";
+import { askBeforeLeaving, loadReplaced } from "@/lib/unsaved";
 
 /** Holds the live connection, and shows its children once it is signed in. */
 export function Connection({ children }: { children: ReactNode }) {
@@ -71,13 +71,21 @@ async function fetchAccessToken() {
   }
 }
 
+/** What the app said of the last restore when this page first asked. */
+let lastRestoreSeen: string | undefined;
+
 /** Returns undefined while the app is restarting. Taking that for an answer would sign the Learner out. */
 async function askForToken() {
   try {
     const response = await fetch("/auth/token");
-    if (response.status === 401) {
-      // The sign-in has ended. The app shows the password page at this address, and leads back to it.
-      location.reload();
+    const lastRestore = response.headers.get("X-Last-Restore") ?? "";
+    lastRestoreSeen ??= lastRestore;
+    // A Backup is being restored, or was while this device slept.
+    const isReplaced = response.status === 410 || (lastRestore !== "" && lastRestore !== lastRestoreSeen);
+    if (isReplaced) loadReplaced();
+    // The sign-in has ended. The app shows the password page at this address, and leads back to it.
+    if (response.status === 401) location.reload();
+    if (isReplaced || response.status === 401) {
       // Until this page is gone, so that nothing asks again.
       return await new Promise<never>(() => {});
     }

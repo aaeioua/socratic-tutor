@@ -1,7 +1,11 @@
+import { randomUUID } from "node:crypto";
 import http from "node:http";
 import type { Duplex } from "node:stream";
-import { sendBackup, sendList } from "./download.ts";
+import { timeOf } from "./backup.ts";
+import { sendBackup, sendJson, sendList } from "./download.ts";
+import type { BackupList } from "./download.ts";
 import type { Lock } from "./lock.ts";
+import { checkBackup, keepUploads, Refusal } from "./restore.ts";
 import { passwordPage, restorableCopy, signInForm, statusPage } from "./status.ts";
 import type { Status } from "./status.ts";
 
@@ -21,6 +25,10 @@ const RESTORE = /^\/restore\/([\w-]+)$/;
 // browser then always says which site's page asks. A link on another site wouldn't.
 const BACKUPS = /^\/backups(?:\/([\w-]+))?$/;
 
+// One of them to restore, or one that the page has sent with PUT to /backups. That can also be given up, with DELETE.
+const RESTORE_OPEN = /^\/backups\/([\w-]+)\/restore$/;
+const UPLOADED = /^\/backups\/uploaded\/([\w-]+)(\/restore)?$/;
+
 // Where the password is sent, with the address in the app to go to then.
 const SIGN_IN = /^\/sign-in(?:\?to=([^&]*))?$/;
 
@@ -33,16 +41,35 @@ const LONGEST_FORM = 10_000;
 // Node can't wait longer. The page opens its live connection again by itself.
 const LONGEST_TIMER = 2 ** 31 - 1;
 
+type Backups = {
+  /** Where they are. */
+  folder: string;
+  /** The version of the data that this app opens. */
+  version: number;
+  /** Replaces everything with one of them. `from` is the place of one that was sent, which is then to be removed. */
+  restore: (copy: string, from?: string) => void;
+};
+
 /**
  * The only way into the app. It answers from the first second: with a status
- * page until `openTo` is called, and with the app from then on. The button on that
- * page calls `restore` with the Backup that the page names. `folder` is where the Backups
- * are. With a lock, all of the app needs a sign-in, also at localhost: a proxy on this
+ * page until `openTo` is called, and with the app from then on, until a Backup is
+ * restored. The button on a status page restores the one that the page names, and the app's
+ * own page any. With a lock, all of the app needs a sign-in, also at localhost: a proxy on this
  * computer looks the same.
  */
-export function openDoor(port: number, convex: Address, { folder, restore }: { folder: string; restore: (copy: string) => void }, lock?: Lock) {
+export function openDoor(port: number, convex: Address, { folder, version, restore }: Backups, lock?: Lock) {
   let status: Status = { kind: "starting" };
   let app: Address | undefined;
+  // Tells a page that slept through a restore that what it shows was replaced. Empty if there was none since the start.
+  let lastRestore = "";
+  let notRestored: BackupList["notRestored"] = null;
+  const uploads = keepUploads(folder, version);
+  // What goes through to the app and to Convex now.
+  const passing = new Set<Duplex | http.ServerResponse>();
+  const letThrough = (one: Duplex | http.ServerResponse) => {
+    passing.add(one);
+    one.on("close", () => passing.delete(one));
+  };
 
   /** When the sender's sign-in ends, or undefined without one. */
   const signedInUntil = (req: http.IncomingMessage) => (lock ? lock.signedInUntil(req.headers) : Infinity);
@@ -75,6 +102,43 @@ export function openDoor(port: number, convex: Address, { folder, restore }: { f
     return true;
   }
 
+  /** Shuts the app, so that nothing more is written, and has the Backup restored. */
+  function shutAndRestore(copy: string, from?: string) {
+    app = undefined;
+    // Before the pages lose their connection, because they then ask what is going on.
+    status = { kind: "restoring" };
+    for (const one of passing) one.destroy();
+    restore(copy, from);
+  }
+
+  /** Answers what the page in Settings asks for to restore a Backup, or returns undefined if this is something else. */
+  function forRestoring(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> | undefined {
+    const { method, url = "" } = req;
+    const [, id, toRestore] = UPLOADED.exec(url) ?? [];
+    const copy = RESTORE_OPEN.exec(url)?.[1];
+    if (method === "PUT" && url === "/backups") return uploads.take(req).then((taken) => sendJson(res, 200, taken));
+    if (method === "DELETE" && id && !toRestore) return uploads.discard(id).then(() => void res.writeHead(204).end());
+    if (method === "POST" && id && toRestore) return restoreSent(id);
+    if (method === "POST" && copy) return restoreKept(copy);
+    return undefined;
+
+    async function restoreSent(id: string) {
+      const uploaded = uploads.takeOut(id);
+      if (!uploaded) throw new Refusal("The app no longer has this file. Choose the file again.");
+      res.writeHead(202).end();
+      shutAndRestore(uploaded.copy, uploaded.folder);
+    }
+
+    async function restoreKept(copy: string) {
+      await checkBackup(folder, copy, version);
+      // The Learner has called it off, or is gone.
+      if (res.destroyed) return;
+      // Unless another page was quicker. Then this one loads again all the same.
+      res.writeHead(202).end();
+      if (app) shutAndRestore(copy);
+    }
+  }
+
   const server = http.createServer((req, res) => {
     if (status.kind === "no_password") {
       // Under any name, because it gives nothing away. An open page loads again on a 401.
@@ -89,16 +153,29 @@ export function openDoor(port: number, convex: Address, { folder, restore }: { f
       const token = req.method === "POST" && UPLOAD.exec(req.url ?? "")?.[1];
       const [, kind, file, name] = (req.method === "GET" && FILE.exec(req.url ?? "")) || [];
       const backups = req.method === "POST" && BACKUPS.exec(req.url ?? "");
+      const restoring = forRestoring(req, res);
+      if (restoring) {
+        restoring.catch((error: unknown) => {
+          if (error instanceof Refusal) return sendJson(res, 422, { message: error.message });
+          // Also when the Learner leaves while the file is sent.
+          console.error("[restore] broken off:", error);
+          res.destroy();
+        });
+        return;
+      }
       if (backups) {
         const [, copy] = backups;
-        (copy ? sendBackup(folder, copy, res) : sendList(folder, res)).catch((error: unknown) => {
+        (copy ? sendBackup(folder, copy, res) : sendList(folder, notRestored, res)).catch((error: unknown) => {
           // Also when the Learner cancels the download.
           console.error("[backup] not sent:", error);
           res.destroy();
         });
-      } else if (token) passOn(req, res, { ...convex, path: `/api/storage/upload${token}` });
+        return;
+      }
+      letThrough(res);
+      if (token) passOn(req, res, { ...convex, path: `/api/storage/upload${token}` });
       else if (file) passOn(req, res, { ...convex, path: `/api/storage${file}` }, kind === "photo" ? AS_PHOTO : { ...AS_PDF, ...savedAs(name) });
-      else passOn(req, res, { ...app, path: req.url });
+      else passOn(req, res, { ...app, path: req.url }, req.url === TOKEN ? { "x-last-restore": lastRestore } : {});
     } else if (req.method === "POST") {
       const copy = RESTORE.exec(req.url ?? "")?.[1];
       // Not from a page that is out of date, nor twice.
@@ -109,9 +186,13 @@ export function openDoor(port: number, convex: Address, { folder, restore }: { f
       res.writeHead(303, { Location: "/" }).end();
     } else {
       const { headers, body } = statusPage(status);
-      res.writeHead(503, headers).end(body);
+      // An open page takes 503 for a restart and would stay as it is, with what is being replaced.
+      const isReplaced = status.kind === "restoring" && req.url === TOKEN;
+      res.writeHead(isReplaced ? 410 : 503, headers).end(body);
     }
   });
+  // Node's own is five minutes, and a large Backup from another device can take longer.
+  server.requestTimeout = 0;
 
   server.on("upgrade", (req, socket, head) => {
     socket.on("error", () => socket.destroy());
@@ -122,6 +203,7 @@ export function openDoor(port: number, convex: Address, { folder, restore }: { f
     else if (!app) refuse(socket, "503 Service Unavailable");
     else if (!path) refuse(socket, "404 Not Found");
     else {
+      letThrough(socket);
       connect(req, socket, head, { ...convex, path });
       const ending = setTimeout(() => socket.destroy(), Math.min(until - Date.now(), LONGEST_TIMER));
       socket.on("close", () => clearTimeout(ending));
@@ -135,7 +217,10 @@ export function openDoor(port: number, convex: Address, { folder, restore }: { f
     show(next: Status) {
       status = next;
     },
-    openTo(address: Address) {
+    /** `unchanged` says which Backup was to be restored and why nothing was replaced. */
+    openTo(address: Address, unchanged?: { copy: string; isBackedUp: boolean; details: string }) {
+      notRestored = unchanged ? { time: timeOf(unchanged.copy), isBackedUp: unchanged.isBackedUp, details: unchanged.details } : null;
+      if (status.kind === "restoring" && !unchanged) lastRestore = randomUUID();
       app = address;
     },
   };

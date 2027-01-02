@@ -18,9 +18,11 @@ export type BackupList = {
   last: number | null;
   /** The size is that of its download, or null if a part of it is missing. */
   copies: { name: string; time: number; size: number | null }[];
+  /** The last restore, if the app shut for it and then replaced nothing, and why. It is forgotten with the next one or the next start. */
+  notRestored: { time: number; isBackedUp: boolean; details: string } | null;
 };
 
-export async function sendList(folder: string, res: http.ServerResponse) {
+export async function sendList(folder: string, notRestored: BackupList["notRestored"], res: http.ServerResponse) {
   const copies: BackupList["copies"] = [];
   for (const name of await copiesIn(folder)) {
     const size = await partsOf(folder, name).then(zipLength, () => null);
@@ -29,8 +31,12 @@ export async function sendList(folder: string, res: http.ServerResponse) {
   const now = Date.now();
   // Not one that was made while the clock was ahead, unless there is no other.
   const last = (copies.find(({ time }) => time <= now) ?? copies[0])?.time ?? null;
+  sendJson(res, 200, { last, copies, notRestored } satisfies BackupList);
+}
+
+export function sendJson(res: http.ServerResponse, status: number, content: object) {
   const headers = { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-  res.writeHead(200, headers).end(JSON.stringify({ last, copies } satisfies BackupList));
+  res.writeHead(status, headers).end(JSON.stringify(content));
 }
 
 /**

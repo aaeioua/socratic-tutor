@@ -5,6 +5,7 @@ import fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { copiesIn, makeBackup, neededBy } from "./backup.ts";
 import type { Install } from "./backup.ts";
+import { moveIn } from "./restore.ts";
 import type { Problem } from "./status.ts";
 
 const TRIES = 3;
@@ -20,6 +21,8 @@ export type Openable = Install & {
   convert(): Promise<void>;
   /** Has the unfinished work go on. */
   carryOn(): Promise<void>;
+  /** Notes anew what the keys of this install can do. What a Backup says is of those it was made with. */
+  lookAtKeys(): Promise<void>;
   /** Replaces everything with a copy from the backups folder. */
   replaceWith(folder: string, copy: string): Promise<void>;
 };
@@ -29,7 +32,8 @@ export type Place = {
   folder: string;
   /**
    * A file that is there once this install has had data, kept apart from the data. While an
-   * update isn't finished, it has the name of the Backup from before it.
+   * update isn't finished, it has the name of the Backup from before it, and while a restore
+   * isn't, the names of the one restored and the one from before.
    */
   hadData: string;
   /** The version of the data that this app opens. */
@@ -40,6 +44,11 @@ export type Place = {
 /** Gets the data ready, or returns why it can't be opened. */
 export async function openData(install: Openable, place: Place): Promise<Problem | null> {
   const { folder, hadData, version } = place;
+  const broken = brokenOff(hadData);
+  // Unless somebody took that Backup away, as the page says, or put an older version in place.
+  if (broken && (await copiesIn(folder)).includes(broken.copy) && (await neededBy(folder, broken.copy)) <= version) {
+    return finish(install, place, broken);
+  }
   const found = await withRetries(place, install, () => install.look());
   if (!found) {
     const { copy, newer, any } = await copyFor(place);
@@ -72,9 +81,12 @@ export async function openData(install: Openable, place: Place): Promise<Problem
   }
 }
 
-/** Replaces everything with a Backup and gets that ready, or returns why it couldn't. */
+/** Replaces everything with a Backup and gets that ready, or returns why it couldn't. For an app that isn't open. */
 export async function restoreData(install: Openable, place: Place, copy: string): Promise<Problem | null> {
   const { folder, hadData, version } = place;
+  // What is there now came out of a Backup, or is in one already.
+  const broken = brokenOff(hadData);
+  if (broken) return finish(install, place, { copy, before: broken.before });
   try {
     const needs = await neededBy(folder, copy);
     if (needs > version) throw new Error(`This backup needs version ${needs}, and this is version ${version}.`);
@@ -84,14 +96,62 @@ export async function restoreData(install: Openable, place: Place, copy: string)
       await install.load({ tableCheck: false });
       await install.halt();
     });
-    if (await install.look()) await withRetries(place, install, () => makeBackup(folder, install, copy));
-    await withRetries(place, install, () => install.replaceWith(folder, copy));
+    const before = (await install.look()) ? await withRetries(place, install, () => makeBackup(folder, install, copy)) : undefined;
+    return await finish(install, place, { copy, before });
+  } catch (error) {
+    return { kind: "restore_failed", copy, before: undefined, details: messageOf(error) };
+  }
+}
+
+/** Why the app goes on with what it had. `isBackedUp` if it was something else than the Backup of that. */
+export type NotReplaced = { kind: "not_replaced"; copy: string; isBackedUp: boolean; details: string };
+
+/**
+ * Does what `restoreData` does in an app that was open until now, whose functions are still loaded. The Backup has been
+ * checked. Until what is there now is backed up, nothing changes, and the app can open again as it was. `from` is where
+ * the Backup is, if that isn't yet the backups folder.
+ */
+export async function replaceData(install: Openable, place: Place, copy: string, from?: string): Promise<Problem | NotReplaced | null> {
+  const { folder } = place;
+  let before: string | undefined;
+  try {
+    // It may have been removed since it was checked.
+    if (!(await copiesIn(from ?? folder)).includes(copy)) throw new Gone(`There is no backup ${copy}.`);
+    await withRetries(place, install, () => install.halt());
+    before = await withRetries(place, install, () => makeBackup(folder, install, copy));
+    if (from !== undefined) await moveIn(from, folder, copy);
+  } catch (error) {
+    await withRetries(place, install, () => install.carryOn());
+    return { kind: "not_replaced", copy, isBackedUp: before !== undefined || error instanceof Gone, details: messageOf(error) };
+  }
+  return finish(install, place, { copy, before });
+}
+
+class Gone extends Error {}
+
+/** A restore that has begun to replace what is there. `before` is the Backup of that, if there was anything. */
+type Restore = { copy: string; before: string | undefined };
+
+/**
+ * Puts the Backup in place. From here on the next start does this again if it is cut short, because nobody can tell
+ * what is there by then: Convex may go on with it alone.
+ */
+async function finish(install: Openable, place: Place, { copy, before }: Restore): Promise<Problem | null> {
+  try {
+    fs.writeFileSync(place.hadData, [RESTORING, copy, ...(before ? [before] : [])].join(" "));
+    await withRetries(place, install, async () => {
+      await install.load({ tableCheck: false });
+      await install.halt();
+    });
+    await withRetries(place, install, () => install.replaceWith(place.folder, copy));
     console.log(`[start] restored ${copy}`);
     await withRetries(place, install, () => getReady(install, place, true));
-    return null;
   } catch (error) {
-    return { kind: "restore_failed", copy, details: messageOf(error) };
+    return { kind: "restore_failed", copy, before, details: messageOf(error) };
   }
+  // The Backup is in place, whatever comes of this.
+  await install.lookAtKeys().catch((error: unknown) => console.error("[start] couldn't look at the keys:", error));
+  return null;
 }
 
 async function getReady(install: Openable, { hadData }: Place, isOlder: boolean) {
@@ -108,10 +168,21 @@ async function getReady(install: Openable, { hadData }: Place, isOlder: boolean)
   fs.writeFileSync(hadData, "");
 }
 
-/** The Backup from before an update that hasn't finished. */
-function updateFrom(hadData: string) {
-  return fs.existsSync(hadData) ? fs.readFileSync(hadData, "utf8") || undefined : undefined;
+const RESTORING = "restoring";
+
+/** The restore that was cut short after it began to replace what was there, if one was. */
+function brokenOff(hadData: string): Restore | undefined {
+  const [what, copy, before] = noted(hadData).split(" ");
+  return what === RESTORING && copy ? { copy, before } : undefined;
 }
+
+/** The Backup from before an update or a restore that hasn't finished. */
+function updateFrom(hadData: string) {
+  const broken = brokenOff(hadData);
+  return broken ? (broken.before ?? broken.copy) : noted(hadData) || undefined;
+}
+
+const noted = (hadData: string) => (fs.existsSync(hadData) ? fs.readFileSync(hadData, "utf8") : "");
 
 /** The newest copy that this version can open, whether there is a newer one that it can't, and whether there is any. */
 async function copyFor({ folder, version }: Pick<Place, "folder" | "version">) {

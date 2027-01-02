@@ -53,7 +53,7 @@ afterEach(() => {
 async function start(password: string, problem?: Status) {
   door?.server.close();
   const address = { host: "127.0.0.1", port: portOf(behind) };
-  door = openDoor(0, address, { folder, restore }, lockWith(password, path.join(folder, "sign-in.json")));
+  door = openDoor(0, address, { folder, version: 3, restore }, lockWith(password, path.join(folder, "sign-in.json")));
   if (!door.server.listening) await once(door.server, "listening");
   if (problem) door.show(problem);
   else door.openTo(address);
@@ -306,7 +306,7 @@ test("while the app can't open, the page says why, and the details and the butto
 
   // An open page whose sign-in has ended has to tell this from a restart, and shows the form.
   expect((await ask("/auth/token")).status).toBe(401);
-  expect((await ask("/auth/token", { headers })).status).toBe(503);
+  expect((await ask("/auth/token", { headers })).status).toBe(410);
 
   // Nothing to hide, so nothing to ask for.
   expect((await ask("/")).body).toContain("<h1>Restoring</h1>");

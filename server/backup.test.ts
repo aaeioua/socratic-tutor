@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { keepBackingUp, makeBackup } from "./backup";
+import { keepBackingUp, makeBackup, startBackingUp } from "./backup";
 import type { Install, StoredFile } from "./backup";
 
 const DAY = 24 * 60 * 60_000;
@@ -360,4 +360,35 @@ test("a copy whose list can't be read leaves every stored file where it is", asy
 
   expect((await runFor(0.5, install)).map(([, what]) => what)).toEqual(["copied", "all well"]);
   expect(keptFiles()).toEqual(["Algebra"]);
+});
+
+test("told to stop, it finishes the Backup it is making, and makes no more until it is started again", async () => {
+  const { install } = fakeInstall();
+  const { exportTables } = install;
+  let goOn: () => void = () => undefined;
+  let tries = 0;
+  install.exportTables = async (to) => {
+    tries++;
+    await new Promise<void>((resolve) => void (goOn = resolve));
+    await exportTables(to);
+  };
+  const stop = startBackingUp(folder, install);
+  await expect.poll(() => tries).toBe(1);
+  let isStopped = false;
+  const stopping = stop().then(() => (isStopped = true));
+  await new Promise((resolve) => void setTimeout(resolve, 20));
+  expect(isStopped).toBe(false);
+
+  goOn();
+  await stopping;
+  expect(copies()).toEqual(["2026-12-26T07-15-00Z"]);
+
+  vi.setSystemTime(Date.now() + 2 * DAY);
+  await new Promise((resolve) => void setTimeout(resolve, 20));
+  expect(tries).toBe(1);
+  const stopAgain = startBackingUp(folder, install);
+  await expect.poll(() => tries).toBe(2);
+  goOn();
+  await stopAgain();
+  expect(copies()).toHaveLength(2);
 });

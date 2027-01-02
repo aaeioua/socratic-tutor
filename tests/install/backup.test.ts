@@ -6,8 +6,8 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { SHARED as FULL } from "../browser/app";
 import { composeOn, newApp, remove } from "../browser/compose";
 import { asks, judged, OPENROUTER_URL } from "../fakeModel";
-import { GOOD_KEY } from "../fakeOpenRouter";
-import { answers, call, copiesOf, everythingIn, replies, run, script, send, setVariable, threadsOf, unzipped } from "./installs";
+import { GOOD_KEY, KEY_WITHOUT_CAP } from "../fakeOpenRouter";
+import { answers, call, copiesOf, everythingIn, replies, restored, run, script, send, setVariable, threadsOf, unzipped } from "./installs";
 
 const EMPTY = await newApp("empty");
 
@@ -39,7 +39,7 @@ afterAll(async () => {
   await answers(FULL);
 }, 200_000);
 
-/** Signs in, downloads a Backup and unpacks it into a new folder. */
+/** Signs in and downloads a Backup. Returns it, and a new folder that it is unpacked into. */
 async function download(copy: string) {
   const body = new URLSearchParams({ password: PASSWORD });
   const signedIn = await fetch(`${FULL.url}/sign-in`, { method: "POST", body, redirect: "manual" });
@@ -49,13 +49,14 @@ async function download(copy: string) {
   expect(answer.status).toBe(200);
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "socratic-tutor-test-download-"));
   const zip = path.join(folder, "backup.zip");
-  fs.writeFileSync(zip, Buffer.from(await answer.arrayBuffer()));
+  const whole = Buffer.from(await answer.arrayBuffer());
+  fs.writeFileSync(zip, whole);
   const unpacked = unzipped(zip);
   fs.rmSync(folder, { recursive: true });
-  return unpacked;
+  return { whole, unpacked };
 }
 
-test("a Backup made on start holds everything and no secret, belongs to who started the app, and its download loads into an empty install", async () => {
+test("a Backup made on start holds everything and no secret, belongs to who started the app, and its download is restored into an empty install", async () => {
   // As the person who started it, who may delete all of it.
   for (const name of fs.readdirSync(FULL.backups)) fs.rmSync(path.join(FULL.backups, name), { recursive: true });
   composeOn({ ...FULL, password: PASSWORD }, ["up", "-d", "--force-recreate"]);
@@ -79,7 +80,7 @@ test("a Backup made on start holds everything and no secret, belongs to who star
       `import { convex } from "./server/convex.ts"; console.log(await convex(["env", "get", "MODEL_SECRET"]));`,
     ),
   };
-  const downloaded = await download(copy);
+  const { whole, unpacked: downloaded } = await download(copy);
   const tables = unzipped(path.join(downloaded, copy, "data.zip"));
   const isIn = (folder: string) => fs.readdirSync(folder, { recursive: true, encoding: "utf8" }).map((name) => path.join(folder, name));
   const contents = [...all, ...isIn(downloaded), ...isIn(tables)]
@@ -116,9 +117,13 @@ test("a Backup made on start holds everything and no secret, belongs to who star
   expect(Object.keys(before.files)).toHaveLength(1);
 
   await answers(EMPTY);
-  fs.cpSync(downloaded, EMPTY.backups, { recursive: true });
   fs.rmSync(downloaded, { recursive: true });
-  script(EMPTY, `import { loadBackup } from "./server/loadBackup.ts"; await loadBackup("/backups", "${copy}");`);
+  const cutOff = await fetch(`${EMPTY.url}/backups`, { method: "PUT", body: whole.subarray(0, -1000) });
+  expect(cutOff.status).toBe(422);
+  const taken = await fetch(`${EMPTY.url}/backups`, { method: "PUT", body: whole });
+  expect(taken.status).toBe(200);
+  await restored(EMPTY, `uploaded/${((await taken.json()) as { id: string }).id}`);
+  expect(fs.readdirSync(EMPTY.backups).filter((name) => name.includes("partial"))).toEqual([]);
 
   const after = everythingIn(EMPTY);
   const counts = (tables: Record<string, string[]>) =>
@@ -127,4 +132,35 @@ test("a Backup made on start holds everything and no secret, belongs to who star
   expect(after).toEqual(before);
   // So that the Learner hears that it has to be entered again.
   expect(call(EMPTY, "openRouterKey:get", {})).toEqual({ isMissing: true });
+});
+
+test("a Backup in the folder replaces what came since, which is backed up, and the keys stay", async () => {
+  // The app that the test before this one has filled.
+  const [copy] = copiesOf(EMPTY) as [string];
+  const before = everythingIn(EMPTY);
+  run(EMPTY, "app", "sh", "-c", `echo ${SIGN_IN} > /claude/.credentials.json`);
+  setVariable(EMPTY, "OPENROUTER_URL", OPENROUTER_URL);
+  // The Backup knows of another, which has a spending limit.
+  call(EMPTY, "openRouterKey:save", { key: KEY_WITHOUT_CAP });
+  const [thread, other] = threadsOf(EMPTY).threads as [string, string];
+  send(EMPTY, thread, "Since then", [judged("other"), "This goes."]);
+  await replies(EMPTY, thread, { status: "complete", shown: "This goes." });
+  send(EMPTY, other, "Go on", [judged("other"), "Half of it", 20_000, " and the rest."]);
+  await replies(EMPTY, other, { status: "writing", shown: "Half of it" });
+
+  await restored(EMPTY, copy);
+
+  const after = everythingIn(EMPTY);
+  // The settings say what the key can do now.
+  expect({ ...after.tables, settings: [] }).toEqual({ ...before.tables, settings: [] });
+  expect(after.files).toEqual(before.files);
+  expect(call(EMPTY, "openRouterKey:get", {})).toMatchObject({ lastFour: KEY_WITHOUT_CAP.slice(-4), hasCap: false, isMissing: false });
+  expect(run(EMPTY, "app", "cat", "/claude/.credentials.json")).toBe(SIGN_IN);
+
+  // What was there has become the newest, and its half-written reply is written again.
+  const newest = copiesOf(EMPTY).at(-1)!;
+  expect(newest).not.toBe(copy);
+  await restored(EMPTY, newest);
+  await replies(EMPTY, thread, { status: "complete", shown: "This goes." });
+  await replies(EMPTY, other, { status: "complete", shown: "Half of it and the rest." }, 60_000);
 });

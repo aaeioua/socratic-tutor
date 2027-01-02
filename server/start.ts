@@ -4,16 +4,19 @@
 // does none of that and only says so.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import fs from "node:fs/promises";
 import { DATA_VERSION } from "../convex/conversions.ts";
 import { loadAuthKey } from "./authKey.ts";
-import { keepBackingUp } from "./backup.ts";
+import { startBackingUp } from "./backup.ts";
 import { openModelAddress } from "./claude.ts";
 import { CONVEX, setVariable } from "./convex.ts";
 import { openDoor } from "./door.ts";
 import { answers, openable, until } from "./install.ts";
 import { openKeyAddress } from "./keyAddress.ts";
 import { lockWith } from "./lock.ts";
-import { messageOf, openData, restoreData } from "./opening.ts";
+import { messageOf, openData, replaceData, restoreData } from "./opening.ts";
+import type { NotReplaced } from "./opening.ts";
+import { clearUploads } from "./restore.ts";
 import type { Problem } from "./status.ts";
 
 const APP = { host: "127.0.0.1", port: 3001 };
@@ -23,6 +26,8 @@ const MODEL = { url: "http://app:3002", port: 3002 };
 const KEY = { url: "http://app:3003", port: 3003 };
 // For both of them.
 const SECRET = randomBytes(32).toString("hex");
+
+let isAppRunning = false;
 
 const began = Date.now();
 const log = (message: string) =>
@@ -35,8 +40,22 @@ delete process.env.PASSWORD;
 const isOpenToNetwork = !/^(127\.[\d.]+|\[?::1\]?)?$/.test(process.env.LISTEN ?? "");
 
 const place = { folder: "/backups", hadData: "/state/had-data", version: DATA_VERSION };
-const restore = (copy: string) => void openWith(() => restoreData(install(), place, copy));
-const door = openDoor(3000, CONVEX, { folder: place.folder, restore }, lock);
+// Only while the app is open.
+let stopBackingUp: (() => Promise<void>) | undefined;
+const restore = (copy: string, from?: string) =>
+  void openWith(async () => {
+    const stop = stopBackingUp;
+    stopBackingUp = undefined;
+    if (!stop) return restoreData(install(), place, copy);
+    try {
+      // It and the Backup of what is there now would get in each other's way.
+      await stop();
+      return await replaceData(install(), place, copy, from);
+    } finally {
+      if (from) await fs.rm(from, { recursive: true, force: true });
+    }
+  });
+const door = openDoor(3000, CONVEX, { folder: place.folder, version: place.version, restore }, lock);
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
 
 const authKey = () => loadAuthKey("/state/auth-key.json");
@@ -53,19 +72,23 @@ const install = () =>
 if (isOpenToNetwork && !lock) show({ kind: "no_password" });
 else {
   openModelAddress(MODEL.port, SECRET);
+  // A folder that can't be read is a failed Backup, which the Learner is told of.
+  await clearUploads(place.folder).catch((error: unknown) => console.error("[start] old uploads stay:", error));
   openKeyAddress(KEY.port, SECRET, setVariable);
   await openWith(() => openData(install(), place));
 }
 
 /** Opens the app once the data is ready. If that can't be, it stays up to show what happened. Exiting would only start it over and over. */
-async function openWith(getReady: () => Promise<Problem | null>) {
+async function openWith(getReady: () => Promise<Problem | NotReplaced | null>) {
   try {
     const problem = await getReady();
-    if (problem) return show(problem);
-    await startApp(authKey().privateKey);
-    door.openTo(APP);
-    log("serving");
-    void keepBackingUp(place.folder, install());
+    if (problem && problem.kind !== "not_replaced") return show(problem);
+    // It keeps running while a Backup is restored, out of reach.
+    if (!isAppRunning) await startApp(authKey().privateKey);
+    isAppRunning = true;
+    door.openTo(APP, problem ?? undefined);
+    log(problem ? `serving what was there: ${problem.details}` : "serving");
+    stopBackingUp = startBackingUp(place.folder, install());
   } catch (error) {
     show({ kind: "failed", details: messageOf(error) });
   }

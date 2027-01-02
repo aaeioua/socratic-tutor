@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
 import { dollars } from "../../convex/spendingLimit";
 import { counted } from "@/lib/counted";
+import { inWords } from "@/lib/in-words";
 import { useLook } from "@/lib/use-look";
 import { useNow } from "@/lib/use-now";
 
@@ -216,5 +217,3 @@ function inAll({ charge, free, ollama }: Spent["earlier"][number]) {
 
 /** "January 2027" for 2027-01. */
 const nameOf = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" });
-
-const inWords = (time: number) => new Date(time).toLocaleString();

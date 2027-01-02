@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { makeBackup } from "./backup";
-import { openData, restoreData } from "./opening";
+import { openData, replaceData, restoreData } from "./opening";
 import type { Openable } from "./opening";
 
 type Data = { version: number; converting?: true; text: string };
@@ -45,7 +45,9 @@ function installAt(version: number, data?: Data) {
     },
     carryOn: async () => {
       state.carriedOn++;
+      state.halted = false;
     },
+    lookAtKeys: async () => undefined,
     replaceWith: async (_folder, copy) => {
       if (state.checked) throw new Error("The table check would refuse this.");
       state.data = JSON.parse(fs.readFileSync(path.join(folder, copy, "data.zip"), "utf8")) as Data;
@@ -56,7 +58,8 @@ function installAt(version: number, data?: Data) {
     setFailedAt: async () => undefined,
   };
   const place = { folder, hadData: path.join(folder, "had-data"), version, wait: async () => undefined };
-  return { install, state, place, open: () => openData(install, place), restore: (copy: string) => restoreData(install, place, copy) };
+  const replace = (copy: string, from?: string) => replaceData(install, place, copy, from);
+  return { install, state, place, replace, open: () => openData(install, place), restore: (copy: string) => restoreData(install, place, copy) };
 }
 
 const copies = () => fs.readdirSync(folder).filter((name) => /^\d{4}-/.test(name)).toSorted();
@@ -198,7 +201,7 @@ test("restoring replaces everything, and backs up what was there first", async (
 
   expect(await restore(before)).toBeNull();
 
-  expect(state).toMatchObject({ data: { version: 1, text: "mine" }, checked: true, halted: true, carriedOn: 1 });
+  expect(state).toMatchObject({ data: { version: 1, text: "mine" }, checked: true, carriedOn: 1 });
   expect(copies().map(inCopy)).toEqual([{ version: 1, text: "mine" }, { version: 2, text: "newer" }]);
   // Which the newer version can have back.
   expect(await installAt(2).open()).toMatchObject({ kind: "missing", copy: copies()[1] });
@@ -229,7 +232,7 @@ test("nothing is replaced that couldn't be backed up", async () => {
     throw new Error("The disk is full.");
   };
 
-  expect(await restore(before)).toEqual({ kind: "restore_failed", copy: before, details: "The disk is full." });
+  expect(await restore(before)).toEqual({ kind: "restore_failed", copy: before, before: undefined, details: "The disk is full." });
   expect(state.data).toEqual({ version: 2, text: "newer" });
 });
 
@@ -243,4 +246,105 @@ test("a restore that was cut short doesn't end in an empty app", async () => {
   fs.rmSync(path.join(folder, copy), { recursive: true });
 
   expect(await open()).toMatchObject({ kind: "missing" });
+});
+
+test("a Backup replaces what is in the open app, which is backed up first, and an older one is converted", async () => {
+  const before = await backedUp({ version: 1, text: "mine" });
+  const { replace, state } = installAt(2, { version: 2, text: "since" });
+
+  expect(await replace(before)).toBeNull();
+
+  expect(state).toMatchObject({ data: { version: 2, text: "mine, converted" }, checked: true, carriedOn: 1 });
+  expect(copies().map(inCopy)).toEqual([{ version: 1, text: "mine" }, { version: 2, text: "since" }]);
+});
+
+test("one that was sent is moved into the folder, but not before what is there now is backed up", async () => {
+  const sent = await backedUp({ version: 1, text: "sent" });
+  const from = path.join(folder, "upload");
+  fs.mkdirSync(from);
+  fs.renameSync(path.join(folder, sent), path.join(from, sent));
+  const { install, replace, state } = installAt(1, { version: 1, text: "mine" });
+  const { exportTables } = install;
+  install.exportTables = async () => {
+    throw new Error("The disk is full.");
+  };
+  await replace(sent, from);
+  expect(copies()).toEqual([]);
+
+  install.exportTables = exportTables;
+  expect(await replace(sent, from)).toBeNull();
+
+  expect(state.data).toEqual({ version: 1, text: "sent" });
+  expect(copies().map(inCopy)).toEqual([{ version: 1, text: "sent" }, { version: 1, text: "mine" }]);
+});
+
+test("what couldn't be backed up stays in the open app, and its work goes on", async () => {
+  const before = await backedUp({ version: 1, text: "mine" });
+  const { install, open, replace, state } = installAt(1, { version: 1, text: "since" });
+  install.exportTables = async () => {
+    throw new Error("The disk is full.");
+  };
+
+  expect(await replace(before)).toEqual({ kind: "not_replaced", copy: before, isBackedUp: false, details: "The disk is full." });
+  expect(state).toMatchObject({ data: { version: 1, text: "since" }, checked: true, halted: false, carriedOn: 1 });
+  expect(await open()).toBeNull();
+});
+
+test("if the Backup is gone by then, the open app stays as it is", async () => {
+  const before = await backedUp({ version: 1, text: "mine" });
+  const { replace, state } = installAt(1, { version: 1, text: "since" });
+  fs.rmSync(path.join(folder, before), { recursive: true });
+
+  expect(await replace(before)).toMatchObject({ kind: "not_replaced", isBackedUp: true });
+  expect(state).toMatchObject({ data: { text: "since" }, halted: false });
+});
+
+test("what the Learner had stays in the folder for weeks, however many Backups are restored that day", async () => {
+  const first = await backedUp({ version: 1, text: "first" });
+  const { install, replace } = installAt(1, { version: 1, text: "mine" });
+  const inFolder = () => copies().map((name) => inCopy(name).text);
+
+  await replace(first);
+  vi.setSystemTime(Date.now() + 60_000);
+  await replace(first);
+  vi.setSystemTime(Date.now() + 60_000);
+  await makeBackup(folder, install);
+  expect(inFolder()).toContain("mine");
+
+  for (let week = 0; week < 12; week++) {
+    vi.setSystemTime(Date.now() + 7 * 24 * 60 * 60_000);
+    await makeBackup(folder, install);
+  }
+  expect(inFolder()).not.toContain("mine");
+});
+
+test("a restore that breaks off is finished by the next start, or what was there before is put back", async () => {
+  const wanted = await backedUp({ version: 1, text: "wanted" });
+  const { install, open, replace, restore, state } = installAt(2, { version: 2, text: "mine" });
+  const { convert, replaceWith } = install;
+  const breaks = async () => {
+    throw new Error("This one doesn't fit.");
+  };
+  install.replaceWith = async () => {
+    throw new Error("Convex is gone");
+  };
+  const failed = await replace(wanted);
+  const mine = copies().at(-1)!;
+  expect(failed).toEqual({ kind: "restore_failed", copy: wanted, before: mine, details: "Convex is gone" });
+
+  // The Backup arrives now, but doesn't convert.
+  Object.assign(install, { replaceWith, convert: breaks });
+  expect(await open()).toEqual({ kind: "restore_failed", copy: wanted, before: mine, details: "This one doesn't fit." });
+
+  install.convert = convert;
+  expect(await open()).toBeNull();
+  expect(state.data).toEqual({ version: 2, text: "wanted, converted" });
+
+  // The same again, but the Learner goes back.
+  install.convert = breaks;
+  vi.setSystemTime(Date.now() + 60_000);
+  await replace(wanted);
+  install.convert = convert;
+  expect(await restore(mine)).toBeNull();
+  expect(state.data).toEqual({ version: 2, text: "mine" });
 });

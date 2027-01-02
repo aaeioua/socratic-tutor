@@ -13,7 +13,8 @@ export type Problem =
   | { kind: "older"; version: number; needs: number; copy: string | undefined }
   // `newer` if there is a newer Backup, which this version can't open.
   | { kind: "missing"; copy: string | undefined; newer: boolean }
-  | { kind: "restore_failed"; copy: string; details: string };
+  // `before` is the Backup of what was there, if that was made.
+  | { kind: "restore_failed"; copy: string; before: string | undefined; details: string };
 
 export type Status = { kind: "starting" } | { kind: "restoring" } | Problem;
 
@@ -25,6 +26,7 @@ const TRY_AGAIN = `<p>To try again, run this in the app's folder:</p>
 
 /** The Backup that the page has a button for. */
 export function restorableCopy(status: Status) {
+  if (status.kind === "restore_failed") return status.before;
   return status.kind === "older" || status.kind === "missing" ? status.copy : undefined;
 }
 
@@ -111,9 +113,14 @@ ${TRY_AGAIN}`
     case "restore_failed":
       return {
         heading: "Restoring didn't finish",
-        content: `<p>Nothing is lost: the backup is still in the <code>backups</code> folder, and what you had before stays until a backup of it is made.</p>
+        content: `<p>Nothing is lost: the backup is still in the <code>backups</code> folder, and what you had before ${status.before ? "is there too" : "stays until a backup of it is made"}.</p>
 ${TRY_AGAIN}
-<p>If it fails each time, that backup may be damaged. Move the folder <code>${status.copy}</code> out of <code>backups</code>, and the app offers the one before it.</p>
+${
+  status.before
+    ? `<p>To go back to what you had before, restore the backup of that, from ${timeIn(status.before)}.</p>
+${buttonFor(status.before)}`
+    : `<p>If it fails each time, that backup may be damaged. Move the folder <code>${status.copy}</code> out of <code>backups</code>, and the app offers the one before it.</p>`
+}
 ${detailsOf(status)}`,
       };
   }

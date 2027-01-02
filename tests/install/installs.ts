@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect, vi } from "vitest";
 import { composeOn } from "../browser/compose";
 import type { App } from "../browser/compose";
@@ -43,6 +44,19 @@ export function threadsOf(app: App) {
   const [project] = call(app, "projects:list", {}) as { _id: string }[];
   const threads = call(app, "threads:list", { project: project!._id }) as { _id: string }[];
   return { project: project!._id, threads: threads.map(({ _id }) => _id) };
+}
+
+/** Has a Backup restored as the page in Settings does, and waits until the app is open again. */
+export async function restored(app: App, backup: string) {
+  // The app may have closed the last connection while a command held this process up, which it has to hear first.
+  await sleep(100);
+  const answer = await fetch(`${app.url}/backups/${backup}/restore`, { method: "POST" });
+  expect([answer.status, await answer.text()]).toEqual([202, ""]);
+  expect(await (await fetch(app.url)).text()).toContain("<h1>Restoring</h1>");
+  await answers(app);
+  // Or it would have opened with what was there before.
+  const list = (await (await fetch(`${app.url}/backups`, { method: "POST" })).json()) as object;
+  expect(list).toMatchObject({ notRestored: null });
 }
 
 /** Sends a message that tells the fake how to answer it. */

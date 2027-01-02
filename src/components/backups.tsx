@@ -4,7 +4,9 @@ import { useQuery } from "convex/react";
 import { useCallback, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { BackupList } from "../../server/download";
+import { RestoreFile, RestoreFromFolder } from "@/components/restore-backup";
 import { Button } from "@/components/ui/button";
+import { inWords } from "@/lib/in-words";
 import { useLook } from "@/lib/use-look";
 
 /** The Backups in the folder, whether the last one failed, and each to download as one file. */
@@ -13,6 +15,7 @@ export function Backups() {
   const look = useCallback(async () => setListed(await askForList()), []);
   const { problem } = useLook(look, "The app couldn't look into the backups folder. Reload the page to try again.");
   const failedAt = useQuery(api.backups.failedAt);
+  const key = useQuery(api.openRouterKey.get);
 
   return (
     <>
@@ -23,6 +26,26 @@ export function Backups() {
         <p role="status" className="mt-4 text-destructive">
           The backup of {inWords(failedAt)} failed. The app tries again the next day. The disk may be full, or the{" "}
           <Folder /> folder can&apos;t be written to.
+        </p>
+      )}
+      {listed?.notRestored && (
+        <div role="alert" className="mt-4 text-destructive">
+          <p>
+            The backup of {inWords(listed.notRestored.time)} wasn&apos;t restored, and nothing has changed.{" "}
+            {listed.notRestored.isBackedUp ? (
+              "Something went wrong before it could replace what is there."
+            ) : (
+              <>
+                What is in the app now couldn&apos;t be backed up first. The disk may be full, or the <Folder /> folder can&apos;t be written to.
+              </>
+            )}
+          </p>
+          <p className="mt-1 text-sm wrap-anywhere">{listed.notRestored.details}</p>
+        </div>
+      )}
+      {key?.isMissing && (
+        <p role="status" className="mt-4 text-destructive">
+          A backup never holds a key, so your OpenRouter key has to be entered again, in Settings under Models.
         </p>
       )}
       {problem && (
@@ -68,24 +91,28 @@ export function Backups() {
           </ul>
         </section>
       )}
+      <RestoreFile />
     </>
   );
 }
 
 function Copy({ name, time, size }: BackupList["copies"][number]) {
   return (
-    <li className="flex items-center justify-between gap-4 py-2">
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
       <div className="min-w-0">
         <p>{inWords(time)}</p>
         <p className="text-sm text-muted-foreground tabular-nums">{size === null ? "A part of it is missing from the folder." : sizeInWords(size)}</p>
       </div>
       {size !== null && (
-        // Not a link, because another site could have one too. See server/door.ts.
-        <form method="post" action={`/backups/${name}`}>
-          <Button type="submit" variant="outline" size="sm" aria-label={`Download the backup of ${inWords(time)}`}>
-            Download
-          </Button>
-        </form>
+        <div className="flex gap-2">
+          <RestoreFromFolder name={name} time={time} />
+          {/* Not a link, because another site could have one too. See server/door.ts. */}
+          <form method="post" action={`/backups/${name}`}>
+            <Button type="submit" variant="outline" size="sm" aria-label={`Download the backup of ${inWords(time)}`}>
+              Download
+            </Button>
+          </form>
+        </div>
       )}
     </li>
   );
@@ -101,8 +128,6 @@ async function askForList() {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Written by server/download.ts.
   return (await answer.json()) as BackupList;
 }
-
-const inWords = (time: number) => new Date(time).toLocaleString();
 
 function sizeInWords(bytes: number) {
   const inMegabytes = bytes / 1e6;

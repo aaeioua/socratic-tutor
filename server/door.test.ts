@@ -13,7 +13,7 @@ let url: string;
 
 beforeEach(async () => {
   restore.mockClear();
-  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder: "", restore });
+  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder: "", version: 3, restore });
   if (!door.server.listening) await once(door.server, "listening");
   url = `http://127.0.0.1:${(door.server.address() as AddressInfo).port}`;
 });
@@ -58,7 +58,10 @@ test("each page says what happened, that nothing is lost and what to do", () => 
   expect(text({ kind: "update_failed", version: 3, copy: undefined, details: "" })).not.toContain("a backup was made");
 
   expect(text({ kind: "not_backed_up", version: 3, details: "" })).toContain("Nothing is lost: your data is as it was.");
-  expect(text({ kind: "restore_failed", copy: COPY, details: "" })).toContain(`Move the folder ${COPY} out of`);
+  expect(text({ kind: "restore_failed", copy: COPY, before: undefined, details: "" })).toContain(`Move the folder ${COPY} out of`);
+  const halfway = text({ kind: "restore_failed", copy: "2026-12-25T07-15-00Z", before: COPY, details: "" });
+  expect(halfway).toContain("To go back to what you had before, restore the backup of that, from 26 December 2026, 07:15 UTC.");
+  expect(halfway).toContain("Restore that backup");
 
   const older = text({ kind: "older", version: 1, needs: 2, copy: COPY });
   expect(older).toContain("This version is older than your data");
@@ -74,7 +77,7 @@ test("a stored file is only ever a book or a picture, whatever it was sent as", 
   const convex = http.createServer((req, res) => res.writeHead(200, page).end(req.url)).listen(0, "127.0.0.1");
   await once(convex, "listening");
   const behind = { host: "127.0.0.1", port: (convex.address() as AddressInfo).port };
-  const open = openDoor(0, behind, { folder: "", restore });
+  const open = openDoor(0, behind, { folder: "", version: 3, restore });
   open.openTo({ host: "127.0.0.1", port: 1 });
   if (!open.server.listening) await once(open.server, "listening");
   const id = "a".repeat(36);
