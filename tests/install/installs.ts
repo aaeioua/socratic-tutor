@@ -70,6 +70,13 @@ export function everythingIn(app: App) {
   const folder = unzipped(path.join(app.backups, name));
   // Convex won't write over it the next time.
   fs.rmSync(path.join(app.backups, name));
+  const inside = recordsAndFilesIn(folder);
+  fs.rmSync(folder, { recursive: true });
+  return inside;
+}
+
+/** The records and stored files in an unpacked export of Convex's. */
+export function recordsAndFilesIn(folder: string) {
   const tables: Record<string, string[]> = {};
   const files: Record<string, string> = {};
   for (const inside of fs.readdirSync(folder, { recursive: true, encoding: "utf8" })) {
@@ -84,7 +91,6 @@ export function everythingIn(app: App) {
       tables[table] = records.map((line) => line.replace(/,"internalId":"[^"]*"/, "")).toSorted();
     }
   }
-  fs.rmSync(folder, { recursive: true });
   return { tables, files };
 }
 

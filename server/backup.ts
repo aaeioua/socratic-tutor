@@ -23,6 +23,9 @@ const PARTIAL = ".partial";
 const COPY = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ$/;
 const STORED = /^[\da-f]{64}$/;
 
+/** What a copy's own folder has. One from before there were conversions has no needs.json. */
+export const PARTS = ["data.zip", "files.json", "needs.json"];
+
 /** A file in Convex, with the names Convex gives its details. */
 export type StoredFile = {
   _id: string;

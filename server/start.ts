@@ -34,7 +34,9 @@ delete process.env.PASSWORD;
 // Compose opens the port, so only it knows where. What isn't surely this computer counts as the network.
 const isOpenToNetwork = !/^(127\.[\d.]+|\[?::1\]?)?$/.test(process.env.LISTEN ?? "");
 
-const door = openDoor(3000, CONVEX, (copy) => void openWith(() => restoreData(install(), place, copy)), lock);
+const place = { folder: "/backups", hadData: "/state/had-data", version: DATA_VERSION };
+const restore = (copy: string) => void openWith(() => restoreData(install(), place, copy));
+const door = openDoor(3000, CONVEX, { folder: place.folder, restore }, lock);
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
 
 const authKey = () => loadAuthKey("/state/auth-key.json");
@@ -47,7 +49,6 @@ const install = () =>
     MODEL_SECRET: SECRET,
     LANGUAGES_FOLDER: "/languages",
   });
-const place = { folder: "/backups", hadData: "/state/had-data", version: DATA_VERSION };
 
 if (isOpenToNetwork && !lock) show({ kind: "no_password" });
 else {

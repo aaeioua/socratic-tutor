@@ -65,13 +65,16 @@ export function LeftColumn() {
   );
 }
 
-/** There only if the last Backup failed. */
+/** There only if the last Backup failed. It leads to the Backups. */
 function FailedBackup() {
   const failedAt = useQuery(api.backups.failedAt);
   if (!failedAt) return null;
   return (
     <p role="status" className="mb-4 text-xs text-destructive">
-      The backup of {new Date(failedAt).toLocaleString()} failed. The app tries again the next day.
+      <Link href="/settings/backups" className="underline">
+        The backup of {new Date(failedAt).toLocaleString()} failed.
+      </Link>{" "}
+      The app tries again the next day.
     </p>
   );
 }
@@ -169,7 +172,9 @@ function Sources({ project }: { project: Id<"projects"> }) {
 }
 
 function PageLink({ href, children }: { href: string; children: string }) {
-  const isOpen = usePathname() === href;
+  const path = usePathname();
+  // Also at the address of a tab in it.
+  const isOpen = path === href || path.startsWith(`${href}/`);
 
   return (
     <Link href={href} aria-current={isOpen ? "page" : undefined} className={row}>

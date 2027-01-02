@@ -39,7 +39,23 @@ afterAll(async () => {
   await answers(FULL);
 }, 200_000);
 
-test("a Backup made on start holds everything and no secret, belongs to who started the app, and loads into an empty install", async () => {
+/** Signs in, downloads a Backup and unpacks it into a new folder. */
+async function download(copy: string) {
+  const body = new URLSearchParams({ password: PASSWORD });
+  const signedIn = await fetch(`${FULL.url}/sign-in`, { method: "POST", body, redirect: "manual" });
+  expect(signedIn.status).toBe(303);
+  const cookie = signedIn.headers.get("set-cookie")!.split(";")[0]!;
+  const answer = await fetch(`${FULL.url}/backups/${copy}`, { method: "POST", headers: { cookie } });
+  expect(answer.status).toBe(200);
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "socratic-tutor-test-download-"));
+  const zip = path.join(folder, "backup.zip");
+  fs.writeFileSync(zip, Buffer.from(await answer.arrayBuffer()));
+  const unpacked = unzipped(zip);
+  fs.rmSync(folder, { recursive: true });
+  return unpacked;
+}
+
+test("a Backup made on start holds everything and no secret, belongs to who started the app, and its download loads into an empty install", async () => {
   // As the person who started it, who may delete all of it.
   for (const name of fs.readdirSync(FULL.backups)) fs.rmSync(path.join(FULL.backups, name), { recursive: true });
   composeOn({ ...FULL, password: PASSWORD }, ["up", "-d", "--force-recreate"]);
@@ -63,9 +79,10 @@ test("a Backup made on start holds everything and no secret, belongs to who star
       `import { convex } from "./server/convex.ts"; console.log(await convex(["env", "get", "MODEL_SECRET"]));`,
     ),
   };
-  const tables = unzipped(path.join(FULL.backups, copy, "data.zip"));
-  const inside = fs.readdirSync(tables, { recursive: true, encoding: "utf8" }).map((name) => path.join(tables, name));
-  const contents = [...all, ...inside]
+  const downloaded = await download(copy);
+  const tables = unzipped(path.join(downloaded, copy, "data.zip"));
+  const isIn = (folder: string) => fs.readdirSync(folder, { recursive: true, encoding: "utf8" }).map((name) => path.join(folder, name));
+  const contents = [...all, ...isIn(downloaded), ...isIn(tables)]
     .filter((name) => fs.statSync(name).isFile())
     .map((name) => fs.readFileSync(name));
   fs.rmSync(tables, { recursive: true });
@@ -84,8 +101,6 @@ test("a Backup made on start holds everything and no secret, belongs to who star
     isMissing: false,
   });
 
-  const body = new URLSearchParams({ password: PASSWORD });
-  expect((await fetch(`${FULL.url}/sign-in`, { method: "POST", body, redirect: "manual" })).status).toBe(303);
   // Neither is it where the app's functions could read it, nor in the log.
   const variables = script(FULL, `import { convex } from "./server/convex.ts"; console.log(await convex(["env", "list"]));`);
   expect(variables).toContain(secrets.model);
@@ -101,8 +116,8 @@ test("a Backup made on start holds everything and no secret, belongs to who star
   expect(Object.keys(before.files)).toHaveLength(1);
 
   await answers(EMPTY);
-  fs.cpSync(path.join(FULL.backups, copy), path.join(EMPTY.backups, copy), { recursive: true });
-  fs.cpSync(path.join(FULL.backups, "files"), path.join(EMPTY.backups, "files"), { recursive: true });
+  fs.cpSync(downloaded, EMPTY.backups, { recursive: true });
+  fs.rmSync(downloaded, { recursive: true });
   script(EMPTY, `import { loadBackup } from "./server/loadBackup.ts"; await loadBackup("/backups", "${copy}");`);
 
   const after = everythingIn(EMPTY);

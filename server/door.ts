@@ -1,5 +1,6 @@
 import http from "node:http";
 import type { Duplex } from "node:stream";
+import { sendBackup, sendList } from "./download.ts";
 import type { Lock } from "./lock.ts";
 import { passwordPage, restorableCopy, signInForm, statusPage } from "./status.ts";
 import type { Status } from "./status.ts";
@@ -16,6 +17,10 @@ const FILE = /^\/(file|photo)(\/[\da-f-]{36})(?:\?save=([^&]*))?$/;
 // Where the button on a status page leads.
 const RESTORE = /^\/restore\/([\w-]+)$/;
 
+// The list of Backups, and one of them to download. Both are asked for with POST, because a
+// browser then always says which site's page asks. A link on another site wouldn't.
+const BACKUPS = /^\/backups(?:\/([\w-]+))?$/;
+
 // Where the password is sent, with the address in the app to go to then.
 const SIGN_IN = /^\/sign-in(?:\?to=([^&]*))?$/;
 
@@ -31,10 +36,11 @@ const LONGEST_TIMER = 2 ** 31 - 1;
 /**
  * The only way into the app. It answers from the first second: with a status
  * page until `openTo` is called, and with the app from then on. The button on that
- * page calls `restore` with the Backup that the page names. With a lock, all of the
- * app needs a sign-in, also at localhost: a proxy on this computer looks the same.
+ * page calls `restore` with the Backup that the page names. `folder` is where the Backups
+ * are. With a lock, all of the app needs a sign-in, also at localhost: a proxy on this
+ * computer looks the same.
  */
-export function openDoor(port: number, convex: Address, restore: (copy: string) => void, lock?: Lock) {
+export function openDoor(port: number, convex: Address, { folder, restore }: { folder: string; restore: (copy: string) => void }, lock?: Lock) {
   let status: Status = { kind: "starting" };
   let app: Address | undefined;
 
@@ -82,7 +88,15 @@ export function openDoor(port: number, convex: Address, restore: (copy: string) 
     } else if (app) {
       const token = req.method === "POST" && UPLOAD.exec(req.url ?? "")?.[1];
       const [, kind, file, name] = (req.method === "GET" && FILE.exec(req.url ?? "")) || [];
-      if (token) passOn(req, res, { ...convex, path: `/api/storage/upload${token}` });
+      const backups = req.method === "POST" && BACKUPS.exec(req.url ?? "");
+      if (backups) {
+        const [, copy] = backups;
+        (copy ? sendBackup(folder, copy, res) : sendList(folder, res)).catch((error: unknown) => {
+          // Also when the Learner cancels the download.
+          console.error("[backup] not sent:", error);
+          res.destroy();
+        });
+      } else if (token) passOn(req, res, { ...convex, path: `/api/storage/upload${token}` });
       else if (file) passOn(req, res, { ...convex, path: `/api/storage${file}` }, kind === "photo" ? AS_PHOTO : { ...AS_PDF, ...savedAs(name) });
       else passOn(req, res, { ...app, path: req.url });
     } else if (req.method === "POST") {

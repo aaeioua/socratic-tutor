@@ -67,7 +67,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Add from a Thread](add-from-a-thread.md): the offer to add what the Learner asked about to the map, or to start its Chapter, and Undo.
 - [Lookups](lookups.md): the tutor looks in the book, cites its pages, and moves on to another Concept.
 - [Citations](citations.md): press a page number in a reply, and see the cited lines highlighted, or the words in a text, or on a phone the lines, the page's text and the original.
-- [Backups](backups.md): the daily copy in the backups folder, and the line that says one failed.
+- [Backups](backups.md): the daily copy in the backups folder, the line that says one failed, and the tab in Settings that lists them and downloads one.
 - [When the app can't open](cannot-open.md): the pages for missing data and for a version older than the data, and restoring a Backup.
 - [Page layout](page-layout.md): the right panel, and the menu in a narrow window.
 - [Models](models.md): Settings, with the model and the effort of each of the three jobs.

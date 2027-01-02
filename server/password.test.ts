@@ -53,7 +53,7 @@ afterEach(() => {
 async function start(password: string, problem?: Status) {
   door?.server.close();
   const address = { host: "127.0.0.1", port: portOf(behind) };
-  door = openDoor(0, address, restore, lockWith(password, path.join(folder, "sign-in.json")));
+  door = openDoor(0, address, { folder, restore }, lockWith(password, path.join(folder, "sign-in.json")));
   if (!door.server.listening) await once(door.server, "listening");
   if (problem) door.show(problem);
   else door.openTo(address);

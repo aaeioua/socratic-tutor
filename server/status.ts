@@ -100,7 +100,7 @@ ${
     ? `<p>The newest backup ${status.newer ? "that this version can open " : ""}is from ${timeIn(status.copy)}. Anything since then is lost.</p>
 ${status.newer ? "<p>There is a newer one, which needs a newer version of the app.</p>" : ""}
 ${buttonFor(status.copy)}`
-    : `<p>${status.newer ? "The backups in the <code>backups</code> folder need a newer version of the app." : "There is no backup in the <code>backups</code> folder. If you have one somewhere else, copy all of it there."}</p>
+    : `<p>${status.newer ? "The backups in the <code>backups</code> folder need a newer version of the app." : "There is no backup in the <code>backups</code> folder. If you have one somewhere else, copy all of it there. Unpack one that you downloaded, and copy what is in it."}</p>
 ${TRY_AGAIN}`
 }
 <p>To start with an empty app instead, run this in the app's folder. It deletes all of the app's data and the Claude sign-in:</p>
@@ -127,6 +127,14 @@ export function statusPage(status: Status, form?: string) {
 
 /** The page shown in place of the app to a device that isn't signed in. */
 export const passwordPage = (form: string) => wholePage("Socratic Tutor", form);
+
+/** The page shown in place of a download, if that Backup isn't there or isn't whole. */
+export const missingBackupPage = () =>
+  wholePage(
+    "That backup can't be downloaded",
+    `<p>It has been removed since, or a part of it is missing from the <code>backups</code> folder.</p>
+<p><a href="/settings/backups">Back to the backups</a></p>`,
+  );
 
 /** Asks for the password, then leads to an address in the app. `wait` is in milliseconds. */
 export function signInForm({ to, wasWrong, wait }: { to: string; wasWrong: boolean; wait: number }) {

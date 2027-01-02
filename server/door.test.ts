@@ -13,7 +13,7 @@ let url: string;
 
 beforeEach(async () => {
   restore.mockClear();
-  door = openDoor(0, { host: "127.0.0.1", port: 1 }, restore);
+  door = openDoor(0, { host: "127.0.0.1", port: 1 }, { folder: "", restore });
   if (!door.server.listening) await once(door.server, "listening");
   url = `http://127.0.0.1:${(door.server.address() as AddressInfo).port}`;
 });
@@ -74,7 +74,7 @@ test("a stored file is only ever a book or a picture, whatever it was sent as", 
   const convex = http.createServer((req, res) => res.writeHead(200, page).end(req.url)).listen(0, "127.0.0.1");
   await once(convex, "listening");
   const behind = { host: "127.0.0.1", port: (convex.address() as AddressInfo).port };
-  const open = openDoor(0, behind, restore);
+  const open = openDoor(0, behind, { folder: "", restore });
   open.openTo({ host: "127.0.0.1", port: 1 });
   if (!open.server.listening) await once(open.server, "listening");
   const id = "a".repeat(36);
