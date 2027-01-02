@@ -335,8 +335,8 @@ describe("a book on free models", () => {
     all.state.credit = { bought: 20, used: 0 };
     await all.app.learner.action(api.modelSettings.chooseProvider, { provider: "openrouter", project: all.second.project });
     await all.app.start(all.second.groups);
-    const read = await all.app.until(all.reading(all.second.source), ({ progress }) => progress === null);
-    expect(read.problem).toBeUndefined();
+    await all.isWorkedOff(all.second.source);
+    expect((await all.reading(all.second.source)()).problem).toBeUndefined();
   });
 
   test("goes on once the Learner lets a model train", async () => {

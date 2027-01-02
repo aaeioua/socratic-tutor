@@ -127,5 +127,11 @@ export async function withBooks() {
   const onOpenRouter = { provider: "openrouter" as const, project: first.project };
   await app.learner.action(api.modelSettings.chooseProvider, onOpenRouter);
   const reading = (source: Id<"sources">) => () => app.learner.query(api.pages.reading, { source });
-  return { app, first, second, ...outside, refused, reading };
+  /** Until nothing is left to do for a Source. Its progress has nothing to show either before the pages to read are chosen. */
+  const isWorkedOff = (source: Id<"sources">) =>
+    app.until(
+      () => app.t.run((ctx) => ctx.db.query("jobs").withIndex("by_source", (q) => q.eq("source", source)).collect()),
+      (jobs) => jobs.every(({ status }) => status === "done" || status === "failed"),
+    );
+  return { app, first, second, ...outside, refused, reading, isWorkedOff };
 }

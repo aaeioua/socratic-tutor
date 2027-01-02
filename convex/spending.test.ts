@@ -86,11 +86,11 @@ describe("what is charged", () => {
   });
 
   test("for the map and for pages is split by Project, and stays with the last name of a deleted one", async () => {
-    const { app, first, second, requests, reading, state } = await withBooks();
+    const { app, first, second, requests, isWorkedOff, state } = await withBooks();
     await seconds(10);
     state.charge = 0.01;
     await app.start(first.rings);
-    await app.until(reading(first.source), ({ progress }) => progress === null && requests.length > 0);
+    await isWorkedOff(first.source);
     await app.until(() => app.concepts(first.project), (all) => all.length > 0);
     await seconds(10);
     const pages = requests.filter(({ messages }) => JSON.stringify(messages).includes("image_url")).length;
@@ -102,7 +102,7 @@ describe("what is charged", () => {
     await app.learner.action(api.modelSettings.chooseProvider, { provider: "openrouter", project: second.project });
     await app.learner.mutation(api.projects.rename, { project: first.project, name: "Rings at last" });
     await app.start(second.groups);
-    await app.until(reading(second.source), ({ progress }) => progress === null);
+    await isWorkedOff(second.source);
     await app.until(() => app.concepts(second.project), (all) => all.length > 0);
     await seconds(10);
     await app.learner.mutation(api.projects.remove, { project: first.project });

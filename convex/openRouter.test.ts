@@ -408,20 +408,22 @@ describe("a book", () => {
   });
 
   test("whose pages wait for OpenRouter holds up none that Claude reads, and goes on with a new key", async () => {
-    const { app, first, second, requests, refused, reading } = await withBooks();
+    const { app, first, second, requests, refused, reading, isWorkedOff } = await withBooks();
     refused.isOn = true;
     await app.start(first.groups);
     await app.until(reading(first.source), ({ problem }) => problem !== undefined);
     await app.start(second.groups);
-    await app.until(reading(second.source), ({ progress }) => progress === null);
-    expect((await reading(first.source)()).problem!.message).toContain("no credit left");
+    await isWorkedOff(second.source);
+    // They may just be tried once more.
+    await app.until(reading(first.source), ({ problem }) => problem?.message.includes("no credit left") === true);
 
     refused.isOn = false;
     requests.length = 0;
     await app.learner.action(api.openRouterKey.save, { key: KEY_WITHOUT_CAP });
     // Long before it would be tried again by itself.
     await app.until(reading(first.source), () => requests.length > 0);
-    await app.until(reading(first.source), ({ progress }) => progress === null);
+    await isWorkedOff(first.source);
+    expect(requests.some((one) => imagesIn(one).length > 0)).toBe(true);
   });
 
   const HOUR = 60 * 60_000;

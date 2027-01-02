@@ -45,7 +45,7 @@ async function books() {
   await app.learner.action(api.modelSettings.chooseProvider, { provider: "openrouter", project: second.project });
   const choose = (job: Job, model: string, provider?: "openrouter") => app.learner.action(api.modelSettings.chooseModel, { project: first.project, job, model, provider });
   const isDone = async ({ source, project }: typeof first) => {
-    await app.until(all.reading(source), ({ progress }) => progress === null);
+    await all.isWorkedOff(source);
     await app.until(() => app.concepts(project), (found) => found.length > 0);
     await seconds(30);
   };

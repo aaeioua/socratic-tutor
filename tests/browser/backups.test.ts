@@ -18,7 +18,8 @@ test("the Learner downloads a Backup from Settings, and everything in the app is
   const page = await context.newPage();
   await createProject(page, "Backed up");
   // Or what goes on after the Backup would make the app differ from it.
-  await expect.poll(() => everythingIn(SHARED).tables.jobs!.filter((job) => !job.includes('"status":"done"')), { timeout: 30_000 }).toEqual([]);
+  // The tests before this one leave some that failed.
+  await expect.poll(() => everythingIn(SHARED).tables.jobs!.filter((job) => !/"status":"(done|failed)"/.test(job)), { timeout: 30_000 }).toEqual([]);
   // Without any, one is made on start.
   for (const name of copiesOf(SHARED)) fs.rmSync(path.join(SHARED.backups, name), { recursive: true });
   await restartWith({});
