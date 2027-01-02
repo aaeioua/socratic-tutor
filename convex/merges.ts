@@ -143,7 +143,7 @@ export async function matchesOf(ctx: QueryCtx, { _id, project, quotes }: Doc<"co
 }
 
 /** Whether an undo put a Concept back into this one, which has had all its quotes since, so it brings nothing of its own. */
-export function isPutBack({ split, unmatched }: Doc<"concepts">, into: Concept) {
+export function isPutBack({ split, unmatched }: Pick<Doc<"concepts">, "split" | "unmatched">, into: Concept) {
   return split?.from === into || unmatched?.undone === true;
 }
 

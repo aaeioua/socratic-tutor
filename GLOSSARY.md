@@ -77,5 +77,5 @@ A complete copy of everything in an install except keys and sign-ins, made so th
 _Avoid_: Snapshot, export, archive
 
 **Export**:
-A copy of one Project's Threads and Learner Model for reading outside the app. It can't be loaded back in.
+A copy of one Project's Threads, Learner Model and Concept Map for reading outside the app. It can't be loaded back in.
 _Avoid_: Backup, download, dump

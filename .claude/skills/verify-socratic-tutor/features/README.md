@@ -35,7 +35,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 - [Password](password.md): the page that asks for it, wrong tries and the wait, and what changing it does.
 - [Projects](projects.md): start one from a file or a web page, list and switch.
 - [Start from a goal](goal.md): write what to learn, have its Concept Map drafted, add a Source later, and change the goal.
-- [Project settings](project-settings.md): rename a Project, give it its own models, and delete it with everything in it.
+- [Project settings](project-settings.md): rename a Project, give it its own models, export it, and delete it with everything in it.
 - [Instructions](instructions.md): say how the tutor should write, and set what it does, for one Project or for every one.
 - [Sources](sources.md): add a PDF, an EPUB, a text or a web page, follow its reading, what is refused, and a restart partway.
 - [Remove a Source](remove-a-source.md): download the original file, see what goes and what stays, and remove it.

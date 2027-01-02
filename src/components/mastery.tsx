@@ -12,48 +12,14 @@ import { ActionButton } from "@/components/action-button";
 import { Markdown } from "@/components/markdown";
 import { counted } from "@/lib/counted";
 import { usePanel } from "@/lib/reader";
+import { dateOf, PART, SAYS, shownOutcome, STATUS, whyNothing, wordsFor } from "@/lib/record-words";
+import type { Result } from "@/lib/record-words";
 import { cn } from "@/lib/utils";
 
 type ConceptDetails = FunctionReturnType<typeof api.learnerModel.get>;
 type PartDetails = ConceptDetails["parts"][number];
-type Result = PartDetails["results"][number];
 type Taught = NonNullable<FunctionReturnType<typeof api.threads.get>["concept"]>;
 type ResultShown = NonNullable<FunctionReturnType<typeof api.messages.list>["page"][number]["result"]>;
-
-const STATUS = {
-  not_started: { text: "Not started", colour: "text-muted-foreground" },
-  learning: { text: "Learning", colour: "text-unsure" },
-  mastered: { text: "Mastered", colour: "text-passed" },
-};
-const PART = {
-  untouched: { text: "Not asked yet", colour: "text-muted-foreground", bar: "bg-input" },
-  shown: { text: "Shown, not passed", colour: "text-unsure", bar: "bg-unsure" },
-  shaky: { text: "Asked, not passed", colour: "text-unsure", bar: "bg-unsure" },
-  passed: { text: "Passed", colour: "text-passed", bar: "bg-passed" },
-};
-const SAYS = { i_know_this: "I know this", i_dont_know_this: "I don't know this" };
-
-/** What a Part's state is called. The Learner's word isn't a pass. */
-function wordsFor({ state, onWord }: Pick<PartDetails, "state" | "onWord">) {
-  return onWord ? "On your word" : PART[state].text;
-}
-
-const OUTCOME = {
-  pass: { text: "Passed", colour: "text-passed" },
-  miss: { text: "Missed", colour: "text-unsure" },
-  not_counted: { text: "Not counted", colour: "text-muted-foreground" },
-};
-
-const WITHDRAWN = { text: "Withdrawn", colour: "text-muted-foreground" };
-const WHY_WITHDRAWN = {
-  tutor: "the tutor found that it had judged this wrongly",
-  edit: "you edited this message",
-  misread: "you said that the photo was misread",
-};
-
-function shownOutcome({ outcome, withdrawn }: Pick<Result, "outcome" | "withdrawn">) {
-  return withdrawn ? WITHDRAWN : OUTCOME[outcome];
-}
 
 /** The same in words alone. */
 export function statusLabel({ status, isDue }: { status: ConceptDetails["status"]; isDue: boolean }) {
@@ -195,10 +161,6 @@ function OwnWord({ concept, status, ownWord, corrections }: { concept: Id<"conce
   );
 }
 
-function dateOf(at: number, timeZone?: string) {
-  return new Date(at).toLocaleDateString("en-GB", { dateStyle: "medium", timeZone });
-}
-
 /** A Part and where it stands. */
 export function PartLine(part: Omit<PartDetails, "results">) {
   return (
@@ -219,13 +181,12 @@ function PartHeading({ text, state, says }: Pick<PartDetails, "text" | "state"> 
 
 function Part({ results, ...part }: PartDetails) {
   if (results.length === 0) return <PartLine {...part} />;
-  const says = part.state === "untouched" ? "Not asked again yet" : wordsFor(part);
   return (
     <details>
       <summary className="cursor-pointer thumb:py-2.5">
         {/* A summary that is a flex box has no arrow. */}
         <span className="inline-flex w-[calc(100%-1.25rem)] items-baseline gap-3 align-top">
-          <PartHeading text={part.text} state={part.state} says={says} />
+          <PartHeading text={part.text} state={part.state} says={wordsFor(part, true)} />
         </span>
       </summary>
       <Answers results={results} />
@@ -245,11 +206,10 @@ function Answers({ results }: { results: Result[] }) {
   );
 }
 
-function Answer({ at, root, question, answer, kind, outcome, replySeen, withdrawn, withdrawnBy }: Result) {
-  const { text, colour } = shownOutcome({ outcome, withdrawn });
-  const why = withdrawn
-    ? `Withdrawn, because ${WHY_WITHDRAWN[withdrawnBy ?? "tutor"]}.`
-    : outcome === "not_counted" && whyNotCounted(kind, replySeen);
+function Answer(result: Result) {
+  const { at, root, question, answer } = result;
+  const { text, colour } = shownOutcome(result);
+  const why = whyNothing(result);
   return (
     <>
       <p className="text-sm text-muted-foreground">
@@ -267,22 +227,6 @@ function Answer({ at, root, question, answer, kind, outcome, replySeen, withdraw
       {why && <p className="mt-1 text-sm text-muted-foreground">{why}</p>}
     </>
   );
-}
-
-function whyNotCounted(kind: Result["kind"], replySeen: Result["replySeen"]) {
-  if (replySeen) return "Not counted, because you edited a message about this question, or said that its photo was misread, after seeing the reply.";
-  switch (kind) {
-    case "right":
-      return "Not counted, because it came after a hint, an explanation or another reply that may have helped.";
-    case "right_no_reason":
-      return "Not counted, because it was right but had no reason.";
-    case "partial":
-      return "Not counted, because something was missing from it.";
-    case "wants_answer":
-      return "Not counted, because you asked to be told.";
-    default:
-      return "Not counted.";
-  }
 }
 
 const threshold = Math.round(MASTERED_FROM * 100);

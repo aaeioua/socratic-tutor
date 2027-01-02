@@ -15,19 +15,21 @@ type TypesetProps = {
   /** What is done to it before its formulas are typeset, while they are still code. */
   rehype?: NonNullable<Options["rehypePlugins"]>;
   components?: Components;
+  /** Has the browser itself draw the formulas, for a page that can't have KaTeX's styles and fonts. */
+  inMathML?: boolean;
 };
 
 /**
  * Shows Markdown with its maths typeset. The text may be hostile: HTML in it
  * stays text, and nothing in it is loaded or opened by itself.
  */
-export function Typeset({ text, className, remark = [], rehype = [], components }: TypesetProps) {
+export function Typeset({ text, className, remark = [], rehype = [], components, inMathML = false }: TypesetProps) {
   return (
     <div className={cn("markdown", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkMath, ...remark]}
         // `maxSize` keeps a formula from covering the rest of the page.
-        rehypePlugins={[...rehype, [rehypeKatex, { strict: "ignore", errorColor: "currentColor", maxSize: 20 }]]}
+        rehypePlugins={[...rehype, [rehypeKatex, { strict: "ignore", errorColor: "currentColor", maxSize: 20, output: inMathML ? "mathml" : "htmlAndMathml" }]]}
         components={{ ...inert, ...components }}
       >
         {withDollarSigns(text)}

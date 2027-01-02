@@ -1,6 +1,7 @@
 "use client";
 
 import { DeleteProject } from "@/components/delete-project";
+import { ExportProject } from "@/components/export-project";
 import { ProjectModels } from "@/components/models";
 import { Page } from "@/components/page";
 import { ProjectGoal } from "@/components/project-goal";
@@ -17,6 +18,7 @@ export default function ProjectSettingsPage() {
         <ProjectName {...project} />
         <ProjectGoal key={project._id} project={project._id} />
         <ProjectModels key={`models of ${project._id}`} project={project._id} />
+        <ExportProject key={`export of ${project._id}`} {...project} />
         <DeleteProject {...project} />
       </div>
     </Page>

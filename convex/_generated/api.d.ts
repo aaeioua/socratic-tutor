@@ -39,6 +39,7 @@ import type * as edits from "../edits.js";
 import type * as epubFile from "../epubFile.js";
 import type * as epubPages from "../epubPages.js";
 import type * as estimates from "../estimates.js";
+import type * as exports from "../exports.js";
 import type * as extraUsage from "../extraUsage.js";
 import type * as figures from "../figures.js";
 import type * as findAgain from "../findAgain.js";
@@ -177,6 +178,7 @@ declare const fullApi: ApiFromModules<{
   epubFile: typeof epubFile;
   epubPages: typeof epubPages;
   estimates: typeof estimates;
+  exports: typeof exports;
   extraUsage: typeof extraUsage;
   figures: typeof figures;
   findAgain: typeof findAgain;

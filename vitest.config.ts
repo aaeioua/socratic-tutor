@@ -1,6 +1,8 @@
 import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // The page's own files name each other by "@/".
+  resolve: { tsconfigPaths: true },
   test: {
     // These have a configuration of their own.
     exclude: [...configDefaults.exclude, "tests/browser/**", "tests/install/**"],
