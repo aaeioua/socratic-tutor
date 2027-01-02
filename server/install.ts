@@ -100,7 +100,8 @@ export const openable = (variables: Record<string, string>): Openable => ({
 function withoutTableCheck() {
   const folder = "/tmp/without-table-check";
   fs.rmSync(folder, { recursive: true, force: true });
-  for (const name of ["convex", "convex.json", "package.json", "tsconfig.json"]) {
+  // The sample too, because convex/testRequest.ts reads from it.
+  for (const name of ["convex", "sample", "convex.json", "package.json", "tsconfig.json"]) {
     fs.cpSync(name, path.join(folder, name), { recursive: true });
   }
   fs.symlinkSync(path.resolve("node_modules"), path.join(folder, "node_modules"));

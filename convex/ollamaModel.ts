@@ -93,7 +93,9 @@ function fetchNoting(noted: Noted, { effort }: ModelRequest, signal: AbortSignal
   };
 }
 
-const NODES_OWN = Symbol.for("undici.globalDispatcher.1");
+// From Node 24 on it is under the second name, and what Node 26 has under the first takes no limits.
+const NODES_OWN = Symbol.for("undici.globalDispatcher.2");
+const NODES_OLDER = Symbol.for("undici.globalDispatcher.1");
 
 /**
  * Node's fetch gives up if an answer hasn't begun within 5 minutes, and Ollama says nothing while it reads the prompt.
@@ -102,7 +104,8 @@ const NODES_OWN = Symbol.for("undici.globalDispatcher.1");
  */
 function withPatience(): object {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Node doesn't declare it.
-  const { [NODES_OWN]: own } = globalThis as { [NODES_OWN]?: { constructor: new (limits: object) => object } };
+  const { [NODES_OWN]: newer, [NODES_OLDER]: older } = globalThis as Partial<Record<typeof NODES_OWN | typeof NODES_OLDER, { constructor: new (limits: object) => object }>>;
+  const own = newer ?? older;
   // `ask` has the limit that counts.
   return own ? { dispatcher: new own.constructor({ headersTimeout: 0, bodyTimeout: 0 }) } : {};
 }

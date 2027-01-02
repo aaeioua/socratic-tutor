@@ -80,6 +80,9 @@ test("an update converts the data, and going back, a broken update and missing d
   const before = everythingIn(APP);
   // The next message changes when this Thread was last used.
   before.tables.threads = before.tables.threads!.filter((record) => !record.includes(`"_id":"${talking}"`));
+  // And what was asked for this month.
+  expect(before.tables.spending).toHaveLength(1);
+  before.tables.spending = [];
   expect(before.tables.log).toHaveLength(1);
   expect(Object.keys(before.files)).toHaveLength(1);
   const thread = `${APP.url}/projects/${project}/threads/${talked}`;
