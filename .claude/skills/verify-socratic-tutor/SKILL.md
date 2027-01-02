@@ -35,8 +35,8 @@ You need `npm ci` done, Firefox at `/usr/bin/firefox`, and Podman with `podman-c
 
 For a Project whose Chapters are ready to be taught, run `$V compose exec -T app load-sample` once it is up.
 
-- `$V up` puts the scripted model in place of `server/claude.ts`, and a stand-in in place of OpenRouter. Every feature but two uses this.
-- `$V up --model claude` runs the real `server/claude.ts`, signed out. See [sign-in-ends](features/sign-in-ends.md) and [claude-sign-in](features/claude-sign-in.md).
+- `$V up` puts the scripted model in place of `server/claude.ts`, and a stand-in in place of OpenRouter. Every feature but three uses this.
+- `$V up --model claude` runs the real `server/claude.ts`, signed out. See [first-run](features/first-run.md), [sign-in-ends](features/sign-in-ends.md) and [claude-sign-in](features/claude-sign-in.md).
 
 A change to the code needs `$V down` and `$V up` again. If `up` fails, read what it printed, run `$V compose logs`, then `$V down`.
 
@@ -86,6 +86,7 @@ Names are accessible names, matched whole. Every command waits up to 10 or 15 se
 | `signin <days>` | Signs in with a made-up sign-in that ends in so many days, or ended if below 0. Needs `up --model claude` and an empty database. |
 | `password [text]` | Starts the instance again with this password, or without one, and waits until it is open. `up` starts it without one, whatever `.env` says. |
 | `listen [address]` | The same for `LISTEN`: `$V listen 0.0.0.0` opens the instance to the network, and `$V listen` closes it again. Without a password, the app doesn't open, and this waits for the page that says so. |
+| `started` | Ends the [first run](features/first-run.md), as `Start learning` does. |
 | `beside [address]` | Has the app take the Ollama at this address for the one that Compose runs beside it, and without an address, for none: `$V beside app:11434` gives it the stand-in. A restart ends it. |
 | `compose <args>` | Runs Compose on this instance: `compose logs app`, `compose restart app`. `exec` needs `-T`. Read its output, because it can fail and still exit 0. |
 

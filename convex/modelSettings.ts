@@ -9,12 +9,13 @@ import type { Id } from "./_generated/dataModel";
 import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { FREE_MODELS, FREE_TUTOR_READS_IMAGES, isFree } from "./freeModels";
-import { DEFAULT_CONTEXT, offeredModels } from "./model";
+import { DEFAULT_CONTEXT, LEAST_CONTEXT, offeredModels } from "./model";
 import type { ModelRequest, OfferedModel, Which } from "./model";
 import { listedOnOllama, NO_OLLAMA } from "./ollama";
 import { hasCredit, listedOnOpenRouter, NO_KEY, openRouterKey } from "./openRouter";
 import { requireOwner, requireProject } from "./owner";
 import { chosenModel, chosenModels, effortLevel, offeredModel, price, provider, settingJob, which } from "./schema";
+import type { NamedProvider } from "./schema";
 import { changeSettings, settingsOf } from "./settings";
 
 export type SettingJob = Infer<typeof settingJob>;
@@ -118,11 +119,28 @@ export const chooseProvider = action({
   returns: v.null(),
   handler: async (ctx, { project, provider }) => {
     const owner = await requireOwner(ctx);
-    const models = provider === "claude" ? await onClaude() : await onOpenRouter(ctx, owner);
+    const models = await modelsOn(ctx, owner, provider);
     await ctx.runMutation(internal.modelSettings.save, { owner, project, models });
     return null;
   },
 });
+
+/** What a provider does all three jobs with, until the Learner chooses otherwise. */
+export async function modelsOn(ctx: ActionCtx, owner: string, provider: NamedProvider): Promise<Infer<typeof inUse>> {
+  if (provider === "claude") return await onClaude();
+  return provider === "openrouter" ? await onOpenRouter(ctx, owner) : await onOllama(ctx, owner);
+}
+
+/** The model that was installed last, because Ollama lists that first. One that holds less than any request is only taken if there is no other. */
+async function onOllama(ctx: ActionCtx, owner: string): Promise<Infer<typeof inUse>> {
+  const listed = await offeredBy(ctx, owner, "ollama");
+  const roomy = listed.filter(({ context = Infinity }) => context >= LEAST_CONTEXT);
+  const fit = roomy.length > 0 ? roomy : listed;
+  const [first] = fit;
+  if (!first) throw new ConvexError({ code: "NOT_OFFERED", message: "No model that can do a job is installed in Ollama." });
+  const reader = fit.find(({ readsImages }) => readsImages);
+  return { tutoring: startingAt("tutoring", first), concept_map: startingAt("concept_map", first), reading: reader ? startingAt("reading", reader) : null };
+}
 
 async function onClaude() {
   if ((await offeredModels()).length > 0) return DEFAULTS;
@@ -191,11 +209,16 @@ export const save = internalMutation({
   returns: v.null(),
   handler: async (ctx, { models, ...place }) => {
     await requirePlace(ctx, place);
-    await change(ctx, place, models);
-    if (models.tutoring) await ctx.scheduler.runAfter(0, internal.modelTests.startShort, place);
+    await saveModels(ctx, place, models);
     return null;
   },
 });
+
+/** Sets these models, and has one that is new for tutoring tested. */
+export async function saveModels(ctx: MutationCtx, place: Place, models: Infer<typeof chosenModels>) {
+  await change(ctx, place, models);
+  if (models.tutoring) await ctx.scheduler.runAfter(0, internal.modelTests.startShort, place);
+}
 
 /** Changes how much effort a job's model puts in, to a level that it has. */
 export const chooseEffort = mutation({

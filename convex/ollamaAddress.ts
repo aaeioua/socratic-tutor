@@ -4,13 +4,11 @@ import { internal } from "./_generated/api";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { resumeOn } from "./jobs";
-import { DEFAULT_CONTEXT } from "./model";
+import { DEFAULT_CONTEXT, LEAST_CONTEXT } from "./model";
 import { addressIn, checkOllama, isBesideTheApp, ollamaAddressFor } from "./ollama";
 import { requireOwner } from "./owner";
 import { changeSettings, settingsOf } from "./settings";
 
-// With less, not even the tutor's instructions and a page or two fit.
-const LEAST_CONTEXT = 8192;
 const MOST_CONTEXT = 1_048_576;
 
 export const get = query({

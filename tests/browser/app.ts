@@ -119,3 +119,17 @@ export function firstLineDrawn(page: Page) {
     return firstDark < 0 ? undefined : Math.round((firstDark / 4 / width / height) * 792);
   });
 }
+
+/** As if the Learner pasted this into the box for the OpenRouter key. */
+export async function pasteKey(page: Page, text: string) {
+  await page.locator("::-p-aria(OpenRouter key)").wait();
+  // From the page itself, or Firefox wouldn't let the page see what is pasted.
+  await page.evaluate((text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    // Firefox has none in an event that a script makes.
+    Object.defineProperty(event, "clipboardData", { value: clipboardData });
+    document.querySelector("main input[type=password]")!.dispatchEvent(event);
+  }, text);
+}

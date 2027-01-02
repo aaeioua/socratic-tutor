@@ -8,7 +8,7 @@ import { KNOWN_ANSWERS } from "../convex/knownAnswers.ts";
 // tests/browser/compose.yaml puts it beside this one.
 import { freshState, ollama } from "./fakeOllama.ts";
 import type { Answer as OllamaAnswer, OllamaRequest } from "./fakeOllama.ts";
-import { openRouter } from "./fakeOpenRouter.ts";
+import { LISTED, openRouter } from "./fakeOpenRouter.ts";
 import type { Answer, OpenRouterRequest } from "./fakeOpenRouter.ts";
 
 /**
@@ -114,6 +114,14 @@ export const OLLAMA_ADDRESS = "app:11434";
 /** In the app's container. A test writes an Access here, and without it all is well. */
 export const ACCESS_FILE = "/tmp/access.json";
 
+/** The same for which models there are. With "none" in it there is no Claude Code, and with "unknown" nobody can say. */
+export const CLAUDE_MODELS_FILE = "/tmp/claude-models";
+
+/** The same for a model that OpenRouter lists no more. */
+export const DROPPED_FILE = "/tmp/dropped-by-openrouter";
+
+const written = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim() : undefined);
+
 /** Same as in server/claude.ts, which tests/browser/compose.yaml puts this file in place of. */
 export function openModelAddress(port: number, secret: string) {
   const server = http.createServer((req, res) => {
@@ -122,6 +130,8 @@ export function openModelAddress(port: number, secret: string) {
       if (path) {
         const body = Buffer.concat(await req.toArray()).toString();
         const headers = { Authorization: req.headers.authorization ?? "" };
+        const dropped = written(DROPPED_FILE);
+        if (path === "/models" && dropped) return res.end(JSON.stringify({ data: LISTED.filter(({ id }) => id !== dropped) }));
         const answer = await openRouter(path, { headers, body }, scriptedAnswer);
         res.writeHead(answer.status, Object.fromEntries(answer.headers));
         for await (const piece of answer.body!) res.write(piece);
@@ -129,9 +139,12 @@ export function openModelAddress(port: number, secret: string) {
       }
       if (req.headers.authorization !== `Bearer ${secret}`) return res.writeHead(401).end();
       if (req.method !== "POST") {
-        if (isForModels(req.url)) return res.end(JSON.stringify(OFFERED));
+        if (isForModels(req.url)) {
+          const which = written(CLAUDE_MODELS_FILE);
+          return which === "unknown" ? res.writeHead(500).end() : res.end(JSON.stringify(which === "none" ? [] : OFFERED));
+        }
         if (isForUse(req.url)) return res.end(JSON.stringify(PLAN));
-        return res.end(fs.existsSync(ACCESS_FILE) ? fs.readFileSync(ACCESS_FILE) : "null");
+        return res.end(written(ACCESS_FILE) ?? "null");
       }
       const request = JSON.parse(Buffer.concat(await req.toArray()).toString()) as ModelRequest;
       const reply = play(scriptIn(request) ?? usual(request));

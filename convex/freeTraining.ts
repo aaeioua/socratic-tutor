@@ -49,7 +49,10 @@ export const answer = mutation({
       throw new ConvexError({ code: "NOT_ASKED", message: "There is nothing to answer about this model. Reload the page." });
     }
     await keep(ctx, owner, [{ model, training: mayTrain ? "allowed" : "refused" }]);
-    if (mayTrain) await resumeOn(ctx, owner, "openrouter", ({ ofKey, onlyFree }) => ofKey === true && !onlyFree);
+    if (mayTrain) {
+      await resumeOn(ctx, owner, "openrouter", ({ ofKey, onlyFree }) => ofKey === true && !onlyFree);
+      await ctx.scheduler.runAfter(0, internal.modelTests.repeatUnanswered, { owner });
+    }
     return null;
   },
 });

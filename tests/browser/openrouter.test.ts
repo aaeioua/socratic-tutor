@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { judged, OPENROUTER_URL } from "../fakeModel";
 import { GOOD_KEY, KEY_WITHOUT_CAP, KEY_WITHOUT_CREDIT } from "../fakeOpenRouter";
 import { call, setVariable } from "../install/installs";
-import { APP_URL, createProject, latestReply, openBrowser, sendMessage, SHARED, waitForText } from "./app";
+import { APP_URL, createProject, latestReply, openBrowser, pasteKey, sendMessage, SHARED, waitForText } from "./app";
 
 let browser: Browser;
 let page: Page;
@@ -24,19 +24,6 @@ afterAll(async () => {
 const press = (role: string, name: string) => page.locator(`::-p-aria([role='${role}'][name='${name}'])`).click();
 const chosen = () => page.$$eval("main select", (all) => all.map((one) => one.selectedOptions[0]!.text));
 
-async function paste(text: string) {
-  await page.locator("::-p-aria(OpenRouter key)").wait();
-  // From the page itself, or Firefox wouldn't let the page see what is pasted.
-  await page.evaluate((text) => {
-    const clipboardData = new DataTransfer();
-    clipboardData.setData("text/plain", text);
-    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-    // Firefox has none in an event that a script makes.
-    Object.defineProperty(event, "clipboardData", { value: clipboardData });
-    document.querySelector("main input[type=password]")!.dispatchEvent(event);
-  }, text);
-}
-
 test("the Learner pastes a key, has OpenRouter do all jobs, finds another model, and gets a reply", async () => {
   const outside: string[] = [];
   page.on("request", (request) => {
@@ -47,15 +34,15 @@ test("the Learner pastes a key, has OpenRouter do all jobs, finds another model,
   await page.goto(`${APP_URL}/settings`);
   await waitForText(page, "Make a key on OpenRouter");
 
-  await paste("sk-or-v1-somebody-elses-key");
+  await pasteKey(page, "sk-or-v1-somebody-elses-key");
   await waitForText(page, "OpenRouter doesn't know this key.");
-  await paste(KEY_WITHOUT_CAP);
+  await pasteKey(page, KEY_WITHOUT_CAP);
   await waitForText(page, `Your key ends in ${KEY_WITHOUT_CAP.slice(-4)}.`);
   await waitForText(page, "This key has no spending limit.");
   await waitForText(page, "No job uses it yet.");
   expect(await page.content()).not.toContain(KEY_WITHOUT_CAP);
   await press("button", "Replace key");
-  await paste(GOOD_KEY);
+  await pasteKey(page, GOOD_KEY);
   await waitForText(page, "$3.40 of $10 used this month.");
 
   await press("button", "Use OpenRouter for all three jobs");
@@ -107,7 +94,7 @@ test("a Learner without credit gets free models, says which may train on what th
   await waitForText(page, "Make a key on OpenRouter");
   // From the test before.
   await press("button", "Use Claude Pro for all three jobs");
-  await paste(KEY_WITHOUT_CREDIT);
+  await pasteKey(page, KEY_WITHOUT_CREDIT);
   await waitForText(page, "9 of 50 free requests left today.");
   await press("button", "Use OpenRouter for all three jobs");
   await expect.poll(chosen).toEqual(Array(3).fill("Free models (OpenRouter)"));

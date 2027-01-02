@@ -18,7 +18,7 @@ podman compose exec app load-sample
 
 ### Models
 
-Choose where they come from:
+The first page asks where they come from:
 
 <details>
 <summary>Claude</summary>
@@ -32,7 +32,7 @@ podman compose exec app claude-login
 <details>
 <summary>OpenRouter</summary>
 
-Enter a key from [OpenRouter](https://openrouter.ai) in Settings under Models.
+Enter a key from [OpenRouter](https://openrouter.ai) there, or later in Settings under Models.
 
 </details>
 
@@ -52,7 +52,7 @@ podman compose up -d --force-recreate
 podman compose exec ollama ollama pull MODEL
 ```
 
-Alternatively, you can run Ollama on the computer itself. In that case, enter its address in Settings under Models:
+Alternatively, you can run Ollama on the computer itself. In that case, enter its address on the first page, or later in Settings under Models:
 
 ```sh
 OLLAMA_HOST=0.0.0.0 ollama serve

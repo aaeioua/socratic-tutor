@@ -47,7 +47,7 @@ export function notReached(address: string): Problem {
     return { message: "The app can't reach the Ollama that runs beside it. It may still be starting, so try again in a moment. If that doesn't help, start the app again with Compose.", ofKey: true };
   }
   if (/^(https:\/\/)?(localhost|127\.|0\.0\.0\.0|\[::1?\])/.test(address)) {
-    return { message: "The app runs in a container, where localhost is the app itself. For an Ollama on this computer, enter host.docker.internal:11434 in Settings, under Models.", ofKey: true };
+    return { message: "The app runs in a container, where localhost is the app itself. For an Ollama on this computer, enter host.docker.internal:11434 instead.", ofKey: true };
   }
   return {
     message: `The app can't reach Ollama at ${address}. Start it, and have it listen beyond the computer itself, with OLLAMA_HOST set to 0.0.0.0. Ollama has no password, so whoever can reach that address can use it too.`,

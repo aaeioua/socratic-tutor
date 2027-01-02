@@ -4,7 +4,7 @@ The Learner opens the app's address and is signed in, here without a password. [
 
 ## Sub-features
 
-- `open-first` shows the New Project page when there are no Projects.
+- `open-first` shows the New Project page when there are no Projects and a model can answer. Without one, the [first run](first-run.md) shows.
 - `open-starting` shows a waiting page until Convex and the app are ready.
 - `open-restart` keeps every Project and Thread.
 - `open-refused` turns away other host names and other sites' pages.

@@ -24,7 +24,7 @@ const files = ["compose.yaml", "compose.override.yaml", "tests/browser/compose.y
  */
 export type App = { project: string; url: string; backups: string; version?: string; password?: string; listen?: string };
 
-const COPIES = ["shared", "empty", "update"] as const;
+const COPIES = ["shared", "empty", "update", "new"] as const;
 
 const projectOf = (copy: (typeof COPIES)[number]) => `${NAME}-${copy}`;
 

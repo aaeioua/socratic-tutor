@@ -31,6 +31,7 @@ Each file has a title, one paragraph on what the Learner sees, and these H2 sect
 
 ## Features
 
+- [First run](first-run.md): the page of a new install, on which the Learner connects a provider or restores a Backup. Needs `up --model claude`.
 - [Open the app](open-the-app.md): the first page, the page shown while it starts, restarts, and refused addresses.
 - [Password](password.md): the page that asks for it, wrong tries and the wait, and what changing it does.
 - [Projects](projects.md): start one from a file or a web page, list and switch.

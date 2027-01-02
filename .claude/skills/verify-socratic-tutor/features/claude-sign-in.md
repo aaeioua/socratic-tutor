@@ -1,6 +1,6 @@
 # Claude sign-in
 
-Replies come from the Learner's own Claude subscription. Until they sign in, a line at the top of every page says how to, and so does each message that wasn't answered. This file and [The sign-in ends](sign-in-ends.md) are the only ones that run the real `server/claude.ts`.
+Replies come from the Learner's own Claude subscription. In a new install, the [first run](first-run.md) says how to sign in. After that, a line at the top of every page does while they are signed out, and so does each message that wasn't answered. This file, that one and [The sign-in ends](sign-in-ends.md) are the only ones that run the real `server/claude.ts`.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ Replies come from the Learner's own Claude subscription. Until they sign in, a l
 
 ## How to get to it (user POV)
 
-- Open the app before signing in, and come back to the page after.
+- Open the app while signed out, and come back to the page after signing in.
 - Send a message before signing in.
 - Run `podman compose exec app claude-login` in the app's folder, or `claude-login status` in place of `claude-login`.
 
@@ -22,7 +22,7 @@ Replies come from the Learner's own Claude subscription. Until they sign in, a l
 Preconditions:
 
 - The instance was started with `$V up --model claude`.
-- A new Project is open. Run `$V project "Signed out"`.
+- The [first run](first-run.md) is over, and a new Project is open. Run `$V started` and `$V project "Signed out"`.
 
 - **On opening.** Run `$V open /`, `$V wait "podman compose exec app claude-login"` and `$V proof signed-out-on-opening`. The line at the top has the command to run.
 - **Not signed in.** Run `$V click link "Signed out"`, `$V send "Hello"`, `$V wait "Not answered. The app isn't signed in to Claude."`, `$V proof signed-out` and `$V look`. Prints `button "Send again"` and `button "Edit"`.

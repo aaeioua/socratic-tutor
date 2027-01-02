@@ -18,6 +18,7 @@ Preconditions:
 
 - The instance was started with `$V up --model claude`.
 - The database is empty.
+- The [first run](first-run.md) is over. Run `$V started`.
 
 - **About to end.** The sign-in is made up, with an end in two days. Run `$V signin 2`, `$V open /settings`, `$V wait "Your Claude sign-in ends on"`, `$V gone "The app isn't signed in to Claude"` and `$V proof sign-in-ends`. The picture shows the line at the bottom of the left column, with the day, the time and the whole command, above the theme.
 - **In a narrow window.** Run `$V resize 800 900`, `$V click button "Open the menu"`, `$V wait "Your Claude sign-in ends on"` and `$V proof sign-in-ends-narrow`. The picture shows the same line in the menu. Run `$V press Escape`, `$V resize 1400 900` and `$V wait "Your Claude sign-in ends on"`. It is back in the left column.

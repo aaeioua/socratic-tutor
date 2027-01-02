@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { messageOf } from "@/lib/message-of";
 
@@ -13,6 +13,8 @@ export function ActionButton(props: {
   label?: string;
   disabled?: boolean;
   className?: string;
+  variant?: ComponentProps<typeof Button>["variant"];
+  size?: ComponentProps<typeof Button>["size"];
   children: ReactNode;
 }) {
   const [acting, setActing] = useState(false);
@@ -34,8 +36,8 @@ export function ActionButton(props: {
     <>
       <Button
         type="button"
-        variant="outline"
-        size="sm"
+        variant={props.variant ?? "outline"}
+        size={props.size ?? "sm"}
         aria-label={props.label}
         className={props.className}
         disabled={props.disabled || acting}

@@ -43,7 +43,7 @@ export function ModelTest({ project }: { project?: Id<"projects"> }) {
 
   return (
     <div className="mt-4 space-y-3 text-sm">
-      {short && !(result && result.at > short.at) && <Short {...short} project={project} />}
+      {short && !(result && result.at > short.at) && <ShortTest {...short} project={project} />}
       {running ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p role="status">
@@ -85,7 +85,7 @@ export function ModelTest({ project }: { project?: Id<"projects"> }) {
 }
 
 /** What came of the one answer that a model is tested with when it is chosen. */
-function Short({ project, ...test }: Result & { project?: Id<"projects"> }) {
+export function ShortTest({ project, ...test }: Result & { project?: Id<"projects"> }) {
   const repeat = useMutation(api.modelTests.repeatShort);
   const name = named(test);
   if (test.status === "running") {

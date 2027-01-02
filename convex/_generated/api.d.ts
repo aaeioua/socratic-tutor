@@ -45,6 +45,7 @@ import type * as figures from "../figures.js";
 import type * as findAgain from "../findAgain.js";
 import type * as findChapters from "../findChapters.js";
 import type * as findConcepts from "../findConcepts.js";
+import type * as firstRun from "../firstRun.js";
 import type * as fit from "../fit.js";
 import type * as fitting from "../fitting.js";
 import type * as flags from "../flags.js";
@@ -184,6 +185,7 @@ declare const fullApi: ApiFromModules<{
   findAgain: typeof findAgain;
   findChapters: typeof findChapters;
   findConcepts: typeof findConcepts;
+  firstRun: typeof firstRun;
   fit: typeof fit;
   fitting: typeof fitting;
   flags: typeof flags;

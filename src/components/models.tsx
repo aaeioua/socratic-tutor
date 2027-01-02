@@ -117,8 +117,8 @@ export function ProjectModels({ project }: { project: Id<"projects"> }) {
   );
 }
 
-/** The models that there are to choose from, or why they aren't known. */
-function useOffered() {
+/** The models that there are to choose from, or why they aren't known. Also what Claude Code and Ollama say by themselves. */
+export function useOffered() {
   const openRouterKey = useQuery(api.openRouterKey.get);
   const hasKey = openRouterKey?.lastFour !== undefined;
   const ollama = useQuery(api.ollamaAddress.get);
@@ -130,12 +130,13 @@ function useOffered() {
   // Claude's don't wait for the others. But that there are none is only said once it is sure.
   const isLooking = claude.isLooking || openRouterKey === undefined || ollama === undefined || (claude.list?.length === 0 && (openRouter.isLooking || onOllama.isLooking));
   const problem = claude.problem ?? openRouter.problem ?? onOllama.problem;
-  return { openRouterKey, ollama, hasNoneOnOllama: onOllama.list?.length === 0, offered: isLooking || (problem && offered.length === 0) ? undefined : offered, problem };
+  return { openRouterKey, ollama, claude, onOllama, hasNoneOnOllama: onOllama.list?.length === 0, offered: isLooking || (problem && offered.length === 0) ? undefined : offered, problem };
 }
 
 /** What one provider offers, once the page wants to know, and again if it is at another address. */
 function useList(look: () => Promise<Offered>, isWanted: boolean, address?: string) {
   const [found, setFound] = useState<{ list?: Offered; problem?: string }>();
+  const [times, setTimes] = useState(0);
 
   useEffect(() => {
     if (!isWanted) return;
@@ -152,16 +153,17 @@ function useList(look: () => Promise<Offered>, isWanted: boolean, address?: stri
       isOver = true;
       setFound(undefined);
     };
-  }, [look, isWanted, address]);
+  }, [look, isWanted, address, times]);
 
-  return { ...(isWanted && found), isLooking: isWanted && !found };
+  return { ...(isWanted && found), isLooking: isWanted && !found, lookAgain: () => setTimes((n) => n + 1) };
 }
 
 /** One Project, with the models for every Project and those of its own. */
 type OfProject = { project: Id<"projects">; everyProject: InUse; own: Partial<InUse> };
 
-function Jobs(props: { inUse?: InUse; offered?: Offered; problem?: string; ofProject?: OfProject }) {
-  const { inUse, offered, problem, ofProject } = props;
+/** `isFirstRun` leaves out what that page has in another place: one provider for all, and the test. */
+export function Jobs(props: { inUse?: InUse; offered?: Offered; problem?: string; ofProject?: OfProject; isFirstRun?: boolean }) {
+  const { inUse, offered, problem, ofProject, isFirstRun = false } = props;
   return (
     <>
       {problem && (
@@ -177,9 +179,9 @@ function Jobs(props: { inUse?: InUse; offered?: Offered; problem?: string; ofPro
         )
       ) : (
         <>
-          <OneForAll inUse={inUse} offered={offered ?? []} project={ofProject?.project} />
+          {!isFirstRun && <OneForAll inUse={inUse} offered={offered ?? []} project={ofProject?.project} />}
           {JOBS.map((one) => (
-            <OneJob key={one.job} {...one} inUse={inUse} offered={offered ?? []} ofProject={ofProject} />
+            <OneJob key={one.job} {...one} inUse={inUse} offered={offered ?? []} ofProject={ofProject} isFirstRun={isFirstRun} />
           ))}
         </>
       )}
@@ -219,8 +221,8 @@ function valueOf(one: Pick<Offered[number], "provider" | "model"> | null) {
 const nameOf = (one: Pick<Offered[number], "provider" | "model"> | null) =>
   one ? nameWithPlace(one) : "None";
 
-function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered; ofProject?: OfProject }) {
-  const { job, title, about, inUse, offered, ofProject } = props;
+function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered; ofProject?: OfProject; isFirstRun: boolean }) {
+  const { job, title, about, inUse, offered, ofProject, isFirstRun } = props;
   const id = useId();
   const now = inUse[job];
   const project = ofProject?.project;
@@ -363,7 +365,7 @@ function OneJob(props: (typeof JOBS)[number] & { inUse: InUse; offered: Offered;
           {problem}
         </p>
       )}
-      {job === "tutoring" && isOwn && !isChanging && <ModelTest project={project} />}
+      {job === "tutoring" && isOwn && !isChanging && !isFirstRun && <ModelTest project={project} />}
     </section>
   );
 }

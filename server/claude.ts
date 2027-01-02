@@ -52,6 +52,9 @@ const SIGNED_OUT: Problem = {
   command: SIGN_IN_COMMAND,
 };
 
+// A Backup from an install with it can be restored into one without.
+const NOT_HERE: Problem = { message: "Claude Code isn't part of this install. Connect another provider in Settings, under Models.", ofKey: true };
+
 // Using a sign-in doesn't extend it, so the Learner hears of its end this long before.
 const WARN_BEFORE_MS = 3 * 24 * 60 * 60_000;
 
@@ -128,6 +131,8 @@ async function tellUse(res: http.ServerResponse) {
 }
 
 async function checkSignIn(res: http.ServerResponse) {
+  const send = (access: Access) => void res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(access));
+  if (!claudeCode()) return send({ problem: NOT_HERE });
   const { loggedIn, loginExpiresAt } = await signInStatus();
   // Without a date this is NaN, and no comparison with it holds.
   const endsAt = typeof loginExpiresAt === "string" ? Date.parse(loginExpiresAt) : Number.NaN;
@@ -135,7 +140,7 @@ async function checkSignIn(res: http.ServerResponse) {
   // After the end, Claude Code still says `loggedIn`.
   if (loggedIn !== true || endsAt <= Date.now()) access = { problem: SIGNED_OUT };
   else if (endsAt - Date.now() <= WARN_BEFORE_MS) access = { endsAt, command: SIGN_IN_COMMAND };
-  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(access));
+  send(access);
 }
 
 /** Where Claude Code is, unless this install was built without it. */

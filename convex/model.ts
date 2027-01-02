@@ -123,6 +123,8 @@ export function tokensIn(texts: string[], images: number) {
 
 /** How much context a model in Ollama gets, in tokens, until the Learner changes it. Twice as much as a usual request for tutoring takes. */
 export const DEFAULT_CONTEXT = 32_768;
+/** With less, not even the tutor's instructions and a page or two fit. */
+export const LEAST_CONTEXT = 8192;
 
 const LONGEST_REPLY_MS = 5 * 60_000;
 // Without a graphics card, a long prompt alone takes that long to read.

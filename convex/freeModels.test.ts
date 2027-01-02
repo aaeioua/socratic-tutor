@@ -144,6 +144,15 @@ describe("training", () => {
     expect(await app.hears("Hi", HELLO)).toMatchObject({ shown: "Hello." });
   });
 
+  test("once allowed, has the short test done that got no answer without it", async () => {
+    const app = await onFree({ trains: ALL });
+    const short = async () => (await app.learner.query(api.modelTests.get, {})).short;
+    expect(await short()).toMatchObject({ status: "ended", problem: { message: saying("may train on what you send") } });
+    await answer(app, SECOND, true);
+    for (let waited = 0; waited < 20 && (await short())?.status !== "complete"; waited++) await seconds(1);
+    expect(await short()).toMatchObject({ model: FREE_MODELS, status: "complete" });
+  });
+
   test("keeps a model from being used after a no, until the Learner changes that", async () => {
     const app = await onFree({ trains: ALL });
     for (const model of ALL) await answer(app, model, false);

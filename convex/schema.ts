@@ -1,7 +1,7 @@
 // The tables of the first slice. A later step adds the fields it needs.
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import type { PropertyValidators } from "convex/values";
+import type { Infer, PropertyValidators } from "convex/values";
 import { pageOrigin } from "./savedCopy";
 import { tableCheck } from "./tableCheck";
 
@@ -76,6 +76,10 @@ export const effortLevel = v.union(v.literal("none"), v.literal("minimal"), v.li
 
 /** Who is asked for a model's answers. Without one, it is Claude Code. */
 export const provider = v.optional(v.union(v.literal("openrouter"), v.literal("ollama")));
+
+/** The same where the Learner picks one of them, so that Claude needs a name too. */
+export const namedProvider = v.union(v.literal("claude"), v.literal("openrouter"), v.literal("ollama"));
+export type NamedProvider = Infer<typeof namedProvider>;
 
 /** A model by the name that its provider knows, and how much effort it puts in. Without one, it goes by its own default. */
 export const which = v.object({
@@ -417,6 +421,17 @@ export default defineSchema({
   settings: ownedTable({
     // The one that the browser last reported, by its IANA name.
     timeZone: v.optional(v.string()),
+    // That the first run is over, or what it has come to: the provider that the Learner picked, and the one that the models
+    // were filled in for, with what tells its key or address from another. Not there before it begins, or if it never does.
+    firstRun: v.optional(
+      v.union(
+        v.literal("over"),
+        v.object({
+          picked: v.optional(namedProvider),
+          filled: v.optional(v.object({ provider: namedProvider, connection: v.optional(v.string()) })),
+        }),
+      ),
+    ),
     // When the last Backup failed, if none has been made since.
     backupFailedAt: v.optional(v.number()),
     // The Learner's Instructions for every Project.

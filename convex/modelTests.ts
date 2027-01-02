@@ -174,6 +174,18 @@ export const repeatShort = mutation({
   },
 });
 
+/** The same by itself, if the last one got no answer and what kept it from one is gone. */
+export const repeatUnanswered = internalMutation({
+  args: { owner: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { owner }) => {
+    const now = await modelFor(ctx, { owner }, "tutoring");
+    const last = (await testsOf(ctx, owner, true)).find((one) => isSame(one.which, now));
+    if (last?.status === "ended") await beginShort(ctx, { owner });
+    return null;
+  },
+});
+
 /** Ends the long test that is under way. What it has so far stays. */
 export const stop = mutation({
   args: {},

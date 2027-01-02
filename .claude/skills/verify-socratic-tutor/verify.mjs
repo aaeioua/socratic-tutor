@@ -70,6 +70,8 @@ const commands = {
   listen: (address = "") => restart({ listen: address }),
   // As server/start.ts does when Compose runs one beside the app. It sets its own again on each start.
   beside: (address = "") => convex("env", "set", "--force", `OLLAMA_BESIDE=${address}`),
+  // As "Start learning" does on the first page of a new install.
+  started: () => convex("run", "--identity", '{"subject":"learner"}', "firstRun:finish"),
   // Straight to the terminal, because Compose can fail and still exit 0.
   compose: (...args) => void compose(args, load(), { stdio: "inherit" }),
 };
