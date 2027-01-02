@@ -26,6 +26,18 @@ A change to the tables that existing records don't fit needs a conversion: add o
 
 A change to the version of Convex in `compose.yaml` raises `x-convex-number` there by one, in the same release. That also holds for a change to an earlier version of Convex. An older Convex can't use data that a newer one has opened, so the number tells it to set such data aside, and tells the app which Backups it can open. Raise it once per release, never lower it, and don't raise it for anything else. Then set the image in `tests/install/older-convex.test.ts` to the version that you replaced, and run that test.
 
+## Licences
+
+The image has a file with the licences of everything in it. The build writes it from the packages that are really there, and fails for one without a licence, without the text of it, or with a licence that isn't in `notices/accepted.ts`.
+
+- **A text is missing, something isn't listed, or a package is listed with another version**: run `npm run notices`, which finds the texts on the network and writes them to `notices/within.json`. It needs Git and Cargo, and takes about a minute. If a package leaves out more than its source maps show, add that in `scripts/notices.ts`.
+- **A licence isn't accepted**: read it. If it asks for no more than its text and a notice, add it to the list. If it asks for more, do that, say so in `notices/about.txt`, and accept it for that one package. If that can't be done, the package can't be used.
+- **A file that isn't from a package**, such as a font or copied code: add it to `notices/files.txt`.
+
+What only builds or tests the app is a `devDependency`, and isn't in the image. Tailwind is a `dependency`, because its styles are.
+
+## The app and its tests
+
 Update the install on this computer to the code in this folder:
 
 ```

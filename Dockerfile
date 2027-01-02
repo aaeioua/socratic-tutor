@@ -21,7 +21,13 @@ RUN [ "$CLAUDE_CODE" = yes ] || { \
   rm -r node_modules/@anthropic-ai server/claude-login.sh; }
 # Builds for another kind of Linux, 300 MB of them Claude Code, and the canvas that
 # pdf.js uses outside a browser. Last, because npm puts back what is missing.
-RUN rm -rf node_modules/@*/*-musl node_modules/@napi-rs node_modules/@tesseract.js-data
+# Also what Next.js only needs for building, and for changing and drawing pictures, which the app
+# doesn't do. Most of that is under licences that ask for source code. scripts/notices.ts skips what goes here.
+RUN rm -rf node_modules/@*/*-musl node_modules/@napi-rs node_modules/@tesseract.js-data \
+  node_modules/@next/swc-* node_modules/@next/safe-image-optimization* node_modules/@img node_modules/sharp \
+  node_modules/next/dist/compiled/@vercel/og
+# After everything that adds or removes a package. Fails if one may not be passed on.
+RUN CLAUDE_CODE="$CLAUDE_CODE" node notices/collect.ts && rm -r notices
 
 FROM docker.io/library/node:26.15.1-slim
 LABEL app=socratic-tutor

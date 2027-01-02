@@ -12,11 +12,13 @@
 
 That appendix is at the end of `judson.pdf`, on pages 25 to 31 of the file.
 
-## What was changed
+## History
 
-On 24 December 2026, for this repository:
+**Three chapters of Abstract Algebra: Theory and Applications**, 24 December 2026, made by aaeioua from the edition above, by Thomas W. Judson and Robert A. Beezer, and published with Socratic Tutor at <https://github.com/aaeioua/socratic-tutor>:
 
 - **`judson.pdf`** holds 31 of the book's 357 pages: the title page and the page with the notice above, chapters 6, 10 and 11, and the appendix with the licence. The pages themselves are unchanged.
 - **`judson.json`** holds the text of those pages, taken from the PDF by a program that gets some formulas wrong, and a list of the ideas in the three chapters, which was made by a language model.
 
 The authors had no part in this and don't endorse it.
+
+Both files stay under the licence above, with what was changed in them. Whoever passes them on passes them on under it, with this notice. The version they were made from can be had from the book's page, and its source text from <https://github.com/twjudson/aata>.

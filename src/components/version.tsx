@@ -34,6 +34,18 @@ export function Version({ version, isPrivate, command }: { version: string; isPr
         </ol>
         <p className="mt-4">Before the new version changes your data, the app makes a backup of it.</p>
       </section>
+
+      <section aria-labelledby="licences" className="mt-8">
+        <h2 id="licences" className="font-semibold">
+          Licences
+        </h2>
+        <p className="mt-2">
+          The app is under the MIT licence. The sample is under the licence of its book.{" "}
+          <a href="/notices.txt" target="_blank" className="underline">
+            All licences and notices
+          </a>
+        </p>
+      </section>
     </>
   );
 }

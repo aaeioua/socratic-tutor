@@ -1,0 +1,37 @@
+LICENCES AND NOTICES
+
+This is what the image of Socratic Tutor is made of, and under which licences.
+The app itself is under the MIT licence, which comes first. Then come the
+sample, which is under a licence of its own, what was copied into the app, and
+the packages that it uses. A text that is the same for several stands once,
+below their names.
+
+What the image is built on has its licences where it always has them:
+
+- Node.js: /usr/local/LICENSE
+- npm and its packages: in their folders in /usr/local/lib/node_modules/npm
+- Debian's packages: /usr/share/doc/NAME/copyright, and the full texts in
+  /usr/share/common-licenses
+
+Some of Debian's packages are under the GNU General Public License or the GNU
+Lesser General Public License. They are unchanged. Their source code is at
+https://snapshot.debian.org under the names and versions that this prints:
+
+  dpkg-query -W -f '${source:Package} ${source:Version}\n'
+
+Some licences ask to be told apart:
+
+- This software is based in part on the work of the Independent JPEG Group.
+- Portions of this software are copyright (c) The FreeType Project
+  (https://www.freetype.org). All rights reserved.
+- caniuse-lite, by Ben Briggs and others, holds data from https://caniuse.com
+  by Alexis Deveria, under the Creative Commons Attribution 4.0 International
+  licence (https://creativecommons.org/licenses/by/4.0/). It is unchanged.
+- DOMPurify is under either of two licences. Here it is used under the Apache
+  License 2.0.
+- The fonts of KaTeX and the Geist fonts are under the SIL Open Font License
+  1.1. They are unchanged. The font of Temml is made from one of KaTeX's, by
+  Temml's makers, and is under the same licence. None is sold by itself.
+- PDFium, which LiteParse brings, has parts under about twenty short licences.
+  They stand together below its name.
+

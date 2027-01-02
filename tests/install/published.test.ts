@@ -110,3 +110,12 @@ test("Settings says which version runs, and that a new compose.yaml updates it, 
   await waitForText(page, `Version ${version} of the app`);
   expect(await page.$$eval("main pre", (all) => all.map((one) => one.innerText))).toEqual([`${ENGINE} compose up -d --build --force-recreate`]);
 });
+
+test("Settings leads to the licences of everything in the image, and there is nothing of Claude Code among them", async () => {
+  await page.goto(`${APP.url}/settings/version`);
+  const address = await page.locator("::-p-aria([role='link'][name='All licences and notices'])").map((link) => (link as HTMLAnchorElement).href).wait();
+  const notices = await (await fetch(address)).text();
+  // The app, the sample, a package, one that is compiled into another, a font, and the styles.
+  for (const one of ["MIT License", "GNU Free Documentation License", "\nreact 1", "Tesseract (in @llamaindex/liteparse)", "KaTeX's fonts", "\ntailwindcss 4"]) expect(notices).toContain(one);
+  expect(notices).not.toContain("claude-agent-sdk");
+});

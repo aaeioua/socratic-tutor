@@ -1,12 +1,14 @@
 # Only what the image needs, so that no key, Backup or book of the Learner's can end up
 # in it. The sample is an openly licensed one.
 *
+!LICENSE
+!notices
 !convex
 !sample
 !server
 !src
 !convex.json
-!next.config.ts
+!next.config.mjs
 !package.json
 !package-lock.json
 !postcss.config.mjs
